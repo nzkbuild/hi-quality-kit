@@ -222,3 +222,12 @@ describe("forgesOwnerRow (agents never sign as owner)", () => {
     expect(forgesOwnerRow(["docs/PRD.md"], "| Q1 | x | owner |")).toBe(false);
   });
 });
+
+test("forgesOwnerRow catches an owner row appended through bash", () => {
+  expect(
+    forgesOwnerRow(
+      ["DECISIONS.md"],
+      'echo "| D9 | 2026-12-06 | x | - | y | owner |" >> docs/DECISIONS.md',
+    ),
+  ).toBe(true);
+});

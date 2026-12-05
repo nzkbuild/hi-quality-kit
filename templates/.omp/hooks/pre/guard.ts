@@ -137,7 +137,7 @@ export const decisionCovers = (current: string, base: string, file: string): boo
 };
 
 // A DECISIONS row whose Who cell is `owner` unlocks a gate loosening (gate-ratchet); only the owner writes it.
-const OWNER_ROW = /^\s*\+?\s*\|.*\|\s*owner\s*\|\s*$/imu;
+const OWNER_ROW = /\|\s*owner\s*\|/iu;
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
