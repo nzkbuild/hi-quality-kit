@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  CODE_FILE,
   addedText,
   gitViolation,
   suppressionViolation,
@@ -68,5 +69,17 @@ describe("suppressionViolation (LINT.md §6)", () => {
     "x: int = y  # type: ignore",
   ])("refuses %s", (line) => {
     expect(suppressionViolation(line)).toBe(line);
+  });
+});
+
+describe("CODE_FILE (suppressions checked only in code)", () => {
+  test.each(["src/a.ts", "src/b.tsx", "x.mjs", "y.cjs", "z.js", "app/m.py"])(
+    "checks %s",
+    (file) => {
+      expect(CODE_FILE.test(file)).toBe(true);
+    },
+  );
+  test.each(["docs/LINT.md", "README.md", "notes.txt", ".oxlintrc.json"])("skips %s", (file) => {
+    expect(CODE_FILE.test(file)).toBe(false);
   });
 });

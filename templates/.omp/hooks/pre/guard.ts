@@ -71,6 +71,9 @@ export const touchedPaths = (input: Record<string, unknown>): string[] => {
 export const gitViolation = (command: string): string | undefined =>
   BLOCKED_GIT.find((rule) => rule.test(command))?.source;
 
+// Suppressions only matter in code; docs (LINT.md) quote them as examples.
+export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
+
 export const suppressionViolation = (text: string): string | undefined =>
   text
     .split("\n")
@@ -115,7 +118,9 @@ export default function guard(pi: HookAPI): void {
         );
       }
     }
-    const bad = suppressionViolation(addedText(input));
+    const bad = touchedPaths(input).some((file) => CODE_FILE.test(file))
+      ? suppressionViolation(addedText(input))
+      : undefined;
     if (bad !== undefined) {
       return block(
         `suppression not in LINT.md §6 form: "${bad}". Fix the code, or use \`// oxlint-disable-next-line <rule> -- <why>\` on that one line.`,
