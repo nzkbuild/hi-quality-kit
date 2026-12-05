@@ -1,0 +1,159 @@
+import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import {
+  lockMismatches,
+  loosenings,
+  ownerApproved,
+  severity,
+} from "../templates/.omp/scripts/gate-ratchet";
+import type { Json } from "../templates/.omp/scripts/gate-ratchet";
+
+const json = (value: unknown): string => JSON.stringify(value, null, 2);
+const oxlint = {
+  categories: { correctness: "error", pedantic: "error" },
+  rules: { "eslint/no-console": "error", "eslint/max-lines": ["error", { max: 400 }] },
+  options: { typeAware: true, denyWarnings: true },
+  ignorePatterns: ["dist"],
+};
+
+describe("severity", () => {
+  const cases: Array<[Json, number]> = [
+    ["error", 2],
+    ["warn", 1],
+    ["off", 0],
+    [2, 2],
+    [["error", { max: 1 }], 2],
+  ];
+  test.each(cases)("%p -> %p", (value, want) => {
+    expect(severity(value)).toBe(want);
+  });
+});
+
+describe("loosenings: .oxlintrc.json", () => {
+  const gate = (now: unknown) =>
+    loosenings({ file: ".oxlintrc.json", base: json(oxlint), now: json(now) });
+  test("unchanged or stricter passes", () => {
+    expect(gate(oxlint)).toEqual([]);
+    expect(gate({ ...oxlint, rules: { ...oxlint.rules, "eslint/no-var": "error" } })).toEqual([]);
+  });
+  test.each([
+    ["rule demoted", { ...oxlint, rules: { ...oxlint.rules, "eslint/no-console": "warn" } }],
+    ["rule removed", { ...oxlint, rules: { "eslint/max-lines": ["error", { max: 400 }] } }],
+    ["category off", { ...oxlint, categories: { correctness: "error", pedantic: "off" } }],
+    ["option off", { ...oxlint, options: { typeAware: true, denyWarnings: false } }],
+    ["ignore added", { ...oxlint, ignorePatterns: ["dist", "src/legacy"] }],
+    [
+      "override relaxes",
+      { ...oxlint, overrides: [{ files: ["src/**"], rules: { "eslint/no-console": "off" } }] },
+    ],
+  ])("%s fails", (_name, now) => {
+    expect(gate(now).length).toBeGreaterThan(0);
+  });
+});
+
+describe("loosenings: other gate files", () => {
+  test("a removed check step fails, an added one passes", () => {
+    const base = json({ scripts: { check: "oxlint && knip && tsc --noEmit" } });
+    expect(
+      loosenings({
+        file: "package.json",
+        base,
+        now: json({ scripts: { check: "oxlint && tsc --noEmit" } }),
+      }),
+    ).toEqual(["check step removed: knip"]);
+    expect(
+      loosenings({
+        file: "package.json",
+        base,
+        now: json({ scripts: { check: "oxlint && knip && tsc --noEmit && x" } }),
+      }),
+    ).toEqual([]);
+  });
+  test("a strict compiler option turned off fails", () => {
+    const base = json({ compilerOptions: { strict: true, noUnusedLocals: true } });
+    const now = json({ compilerOptions: { strict: true } });
+    expect(loosenings({ file: "tsconfig.base.json", base, now })).toEqual([
+      "compilerOptions.noUnusedLocals turned off",
+    ]);
+  });
+  test("a knip ignore entry added fails", () => {
+    const base = json({ ignoreDependencies: ["@swc/core"], workspaces: { ".": { ignore: [] } } });
+    const now = json({
+      ignoreDependencies: ["@swc/core"],
+      workspaces: { ".": { ignore: ["src/old/**"] } },
+    });
+    expect(loosenings({ file: "knip.json", base, now }).length).toBe(1);
+  });
+  test("a removed hook or CI command fails; continue-on-error fails", () => {
+    expect(
+      loosenings({ file: "lefthook.yml", base: "  run: bun run check\n", now: "  run: echo ok\n" })
+        .length,
+    ).toBe(1);
+    const ci = "      - run: bun run check\n      - run: bun audit\n";
+    expect(
+      loosenings({
+        file: ".github/workflows/check.yml",
+        base: ci,
+        now: "      - run: bun run check\n",
+      }).length,
+    ).toBe(1);
+    expect(
+      loosenings({
+        file: ".github/workflows/check.yml",
+        base: ci,
+        now: `${ci}        continue-on-error: true\n`,
+      }).length,
+    ).toBe(1);
+  });
+  test("any .gitleaks.toml change and a deleted gate file fail", () => {
+    expect(loosenings({ file: ".gitleaks.toml", base: "a", now: "b" }).length).toBe(1);
+    expect(loosenings({ file: "knip.json", base: "{}", now: undefined })).toEqual([
+      "knip.json deleted",
+    ]);
+  });
+  test("a file new at this commit has no base to loosen", () => {
+    expect(loosenings({ file: ".oxlintrc.json", base: undefined, now: "{}" })).toEqual([]);
+  });
+});
+
+describe("ownerApproved", () => {
+  const base = "| # | Date | Decision | Options | Why | Who |\n|---|---|---|---|---|---|";
+  test("a new row naming the file with Who = owner approves", () => {
+    expect(
+      ownerApproved(
+        base,
+        `${base}\n| D3 | 2026-12-06 | knip.json: ignore src/gen | - | generated | owner |`,
+        "knip.json",
+      ),
+    ).toBe(true);
+  });
+  test("agent as Who, or another file, does not", () => {
+    expect(
+      ownerApproved(
+        base,
+        `${base}\n| D3 | 2026-12-06 | knip.json: ignore | - | x | agent |`,
+        "knip.json",
+      ),
+    ).toBe(false);
+    expect(
+      ownerApproved(
+        base,
+        `${base}\n| D3 | 2026-12-06 | lefthook.yml | - | x | owner |`,
+        "knip.json",
+      ),
+    ).toBe(false);
+  });
+});
+
+const sum = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+describe("lockMismatches", () => {
+  test("matching files pass; edited or missing files fail", () => {
+    const lock = { files: { a: sum("A"), b: sum("B"), c: sum("C") } };
+    const files: Record<string, string> = { a: "A", b: "B edited" };
+    expect(lockMismatches(lock, (path) => files[path])).toEqual([
+      "kit-managed b differs from .omp/kit-lock.json",
+      "kit-managed c differs from .omp/kit-lock.json",
+    ]);
+  });
+});

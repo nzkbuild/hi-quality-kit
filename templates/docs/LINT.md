@@ -116,7 +116,8 @@ Add one `overrides` block per project rule, each with a DECISIONS row and a fixt
 - Write `// oxlint-disable-next-line <rule> -- <why>` on the line itself. No file-wide or blanket disables.
 - `reportUnusedDisableDirectives: error` removes a suppression once its reason is gone.
 - `@ts-ignore` and `@ts-nocheck` are banned; `@ts-expect-error` needs a description.
-- The OMP guard hook (`.omp/hooks/pre/guard.ts`) refuses any suppression not in the forms above, and asks the owner before the agent changes gate config (lint, format and type config, `package.json`, `.omp/`, `.github/`), by an edit tool or a bash command that writes. Approve only with a DECISIONS row for the change.
+- The OMP guard hook (`.omp/hooks/pre/guard.ts`) refuses any suppression not in the forms above. It allows a gate config edit (lint, format and type config, `package.json`, `.omp/`, `.github/`, by an edit tool or a bash command that writes) only when `docs/DECISIONS.md` has a new uncommitted row naming the file.
+- Gate config only gets stricter. The gate ratchet (`.omp/scripts/gate-ratchet.ts`, in `bun run check`) fails when, against the base commit, a rule is removed or demoted, an ignore or allowlist entry is added, a `check` step is removed, a strict compiler option is turned off, or a kit-managed file no longer matches `.omp/kit-lock.json`. Loosening passes only with a DECISIONS row naming the file whose Who cell is `owner`, written by the owner; the guard refuses that row from an agent. The ratchet makes tampering visible and fails by default; it is not unforgeable.
 
 ## 7. Python (only if the project has Python)
 ruff 0.17.6, `ruff check` + `ruff format --check`:
@@ -136,9 +137,9 @@ What the families are for: `S` security (SQL built from strings, hard-coded secr
 ## 8. Where it runs (the single definition; other docs point here)
 | When | What |
 |---|---|
-| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`); the guard hook refuses suppressions not in §6 form and asks the owner before a gate config change |
-| Agent stops (OMP `agent_end`) | the guard hook runs `bun run check`; a failure goes back to the agent, up to 3 rounds |
+| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`); the guard hook refuses suppressions not in §6 form and gate config edits without a new DECISIONS row naming the file |
+| Agent stops (OMP `agent_end`) | the guard hook re-runs `bun run check` until it passes, up to 3 rounds |
 | Commit (lefthook `pre-commit`, staged files) | `oxlint --type-aware` · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
 | Push (lefthook `pre-push`) | `bun run check` |
-| `bun run check` | `oxlint --type-aware` · `oxfmt --check` · type-check without emit (`check-types` if the scaffold has it, else `tsc --noEmit`) · `tsc -p .omp` (the guard hook) · dependency-cruiser · knip · `gitleaks git` |
+| `bun run check` | `oxlint --type-aware` · `oxfmt --check` · type-check without emit (`check-types` if the scaffold has it, else `tsc --noEmit`) · `tsc -p .omp` (the guard hook) · dependency-cruiser · knip · `gitleaks git` · docs check (`.omp/scripts/docs-check.ts`) · gate ratchet (`.omp/scripts/gate-ratchet.ts`) |
 | CI (every pull request into `staging` or `main`) | `bun run check` · `bun audit` · vitest · build (+ Playwright smoke and ruff when the project has them) |

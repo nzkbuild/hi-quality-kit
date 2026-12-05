@@ -1,0 +1,304 @@
+// Gate ratchet: gate config may only get stricter. Compares each gate file with the base commit and fails when
+// a lint rule is removed or demoted, an ignore or allowlist grows, a `check` step or CI/hook command is
+// removed, a strict compiler option is turned off, or a kit-managed file no longer matches .omp/kit-lock.json.
+// A loosening passes only with a new docs/DECISIONS.md row naming the file whose Who column is `owner`.
+// Base: GATE_BASE, else origin/$GITHUB_BASE_REF, else merge-base with origin/staging, else HEAD (HEAD^ when
+// the tree is clean and HEAD is the base, so a push to staging checks its last commit).
+// Usage: bun .omp/scripts/gate-ratchet.ts
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+type Obj = Record<string, Json>;
+
+const SEVERITY: Record<string, number> = { off: 0, allow: 0, warn: 1, error: 2, deny: 2 };
+const STRICT_OPTIONS = [
+  "strict",
+  "noUncheckedIndexedAccess",
+  "exactOptionalPropertyTypes",
+  "noImplicitOverride",
+  "noImplicitReturns",
+  "noPropertyAccessFromIndexSignature",
+  "noFallthroughCasesInSwitch",
+  "noUnusedLocals",
+  "noUnusedParameters",
+  "verbatimModuleSyntax",
+  "isolatedModules",
+];
+
+const isObj = (value: unknown): value is Obj =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const parse = (text: string): Obj => {
+  const value: unknown = JSON.parse(text);
+  return isObj(value) ? value : {};
+};
+
+/** Numeric level of an oxlint/eslint severity (`"error"`, `2`, `["error", {...}]`). */
+export const severity = (value: Json | undefined): number => {
+  const head = Array.isArray(value) ? value[0] : value;
+  if (typeof head === "number") {
+    return head;
+  }
+  return typeof head === "string" ? (SEVERITY[head] ?? 0) : 0;
+};
+
+const lowered = (base: Obj, now: Obj, what: string): string[] =>
+  Object.entries(base)
+    .filter(([key, value]) => severity(now[key]) < severity(value))
+    .map(
+      ([key, value]) =>
+        `${what} ${key}: ${JSON.stringify(value)} -> ${JSON.stringify(now[key] ?? "removed")}`,
+    );
+
+const grown = (base: Json | undefined, now: Json | undefined, what: string): string[] => {
+  const before = new Set((Array.isArray(base) ? base : []).map((item) => JSON.stringify(item)));
+  return (Array.isArray(now) ? now : [])
+    .map((item) => JSON.stringify(item))
+    .filter((item) => !before.has(item))
+    .map((item) => `${what} added ${item}`);
+};
+
+export const oxlintLoosened = (base: Obj, now: Obj): string[] => {
+  const field = (obj: Obj, key: string): Obj => {
+    const value = obj[key];
+    return isObj(value) ? value : {};
+  };
+  const options = Object.entries(field(base, "options"))
+    .filter(([key, value]) => value === true && field(now, "options")[key] !== true)
+    .map(([key]) => `option ${key} turned off`);
+  const before = new Set(
+    (Array.isArray(base["overrides"]) ? base["overrides"] : []).map((item) => JSON.stringify(item)),
+  );
+  const overrides = (Array.isArray(now["overrides"]) ? now["overrides"] : [])
+    .filter((item) => !before.has(JSON.stringify(item)) && isObj(item))
+    .flatMap((item) =>
+      Object.entries(isObj(item) && isObj(item["rules"]) ? item["rules"] : {})
+        .filter(([, value]) => severity(value) < 2)
+        .map(([rule]) => `override relaxes ${rule}`),
+    );
+  return [
+    ...lowered(field(base, "categories"), field(now, "categories"), "category"),
+    ...lowered(field(base, "rules"), field(now, "rules"), "rule"),
+    ...options,
+    ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
+    ...overrides,
+  ];
+};
+
+export const checkStepsRemoved = (base: Obj, now: Obj): string[] => {
+  const steps = (pkg: Obj): string[] => {
+    const scripts = pkg["scripts"];
+    const check = isObj(scripts) ? scripts["check"] : undefined;
+    return typeof check === "string" ? check.split("&&").map((step) => step.trim()) : [];
+  };
+  const kept = new Set(steps(now));
+  return steps(base)
+    .filter((step) => !kept.has(step))
+    .map((step) => `check step removed: ${step}`);
+};
+
+export const strictOptionsOff = (base: Obj, now: Obj): string[] => {
+  const options = (obj: Obj): Obj => {
+    const value = obj["compilerOptions"];
+    return isObj(value) ? value : {};
+  };
+  return STRICT_OPTIONS.filter(
+    (key) => options(base)[key] === true && options(now)[key] !== true,
+  ).map((key) => `compilerOptions.${key} turned off`);
+};
+
+export const knipLoosened = (base: Obj, now: Obj): string[] => {
+  const keys = (obj: Obj, prefix: string): Array<[string, Json]> =>
+    Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
+      isObj(value) ? keys(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
+    );
+  const before = new Map(keys(base, ""));
+  return keys(now, "")
+    .filter(([key]) => /(^|\.)ignore\w*$/u.test(key))
+    .flatMap(([key, value]) => grown(before.get(key), value, key));
+};
+
+/** Lines of `base` matching `pattern` that are gone from `now` (commands in hooks and CI). */
+export const linesRemoved = (
+  base: string,
+  now: string,
+  pattern: RegExp,
+  what: string,
+): string[] => {
+  const kept = new Set(now.split("\n").map((line) => line.trim()));
+  return base
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => pattern.test(line) && !kept.has(line))
+    .map((line) => `${what} removed: ${line}`);
+};
+
+export const workflowLoosened = (base: string, now: string): string[] => [
+  ...linesRemoved(base, now, /^-?\s*(run|uses):/u, "CI step"),
+  ...(/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(now) &&
+  !/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(base)
+    ? ["CI step made optional (continue-on-error or if: false)"]
+    : []),
+];
+
+const errorCount = (text: string): number => text.match(/severity:\s*["']error["']/gu)?.length ?? 0;
+
+export const depcruiseLoosened = (base: string, now: string): string[] => {
+  return [
+    ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule"),
+    ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
+  ];
+};
+
+/** Files whose sha256 differs from the lock (`{ "files": { "<path>": "<sha256>" } }`). */
+export const lockMismatches = (lock: Obj, read: (path: string) => string | undefined): string[] => {
+  const files = isObj(lock["files"]) ? lock["files"] : {};
+  return Object.entries(files)
+    .filter(([path, sum]) => {
+      const text = read(path);
+      return text === undefined || createHash("sha256").update(text).digest("hex") !== sum;
+    })
+    .map(([path]) => `kit-managed ${path} differs from .omp/kit-lock.json`);
+};
+
+/** New DECISIONS rows (absent at base) whose last cell is `owner` and that name the file. */
+export const ownerApproved = (base: string, now: string, file: string): boolean => {
+  const old = new Set(base.split("\n"));
+  return now
+    .split("\n")
+    .some(
+      (line) =>
+        !old.has(line) &&
+        /^\|\s*D?\d+\s*\|/u.test(line) &&
+        /\|\s*owner\s*\|\s*$/iu.test(line) &&
+        line.includes(file.split("/").at(-1) ?? file),
+    );
+};
+
+export type Gate = { file: string; base: string | undefined; now: string | undefined };
+
+export const loosenings = (gate: Gate): string[] => {
+  const { file, base, now } = gate;
+  if (base === undefined) {
+    return [];
+  }
+  if (now === undefined) {
+    return [`${file} deleted`];
+  }
+  const name = file.split("/").at(-1) ?? file;
+  if (name === ".oxlintrc.json") {
+    return oxlintLoosened(parse(base), parse(now));
+  }
+  if (name === "package.json") {
+    return checkStepsRemoved(parse(base), parse(now));
+  }
+  if (/^tsconfig.*\.json$/u.test(name)) {
+    return strictOptionsOff(parse(base), parse(now));
+  }
+  if (name === "knip.json") {
+    return knipLoosened(parse(base), parse(now));
+  }
+  if (name === "lefthook.yml") {
+    return linesRemoved(base, now, /^-?\s*run:/u, "hook command");
+  }
+  if (name === ".dependency-cruiser.mjs") {
+    return depcruiseLoosened(base, now);
+  }
+  if (name === ".gitleaks.toml") {
+    return base === now ? [] : [".gitleaks.toml changed (direction cannot be checked)"];
+  }
+  if (file.startsWith(".github/workflows/")) {
+    return workflowLoosened(base, now);
+  }
+  return [];
+};
+
+const read = (path: string): string | undefined =>
+  existsSync(path) ? readFileSync(path, "utf8") : undefined;
+
+const git = (args: string[]): string | undefined => {
+  const proc = Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe" });
+  return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
+};
+
+const baseRef = (): string | undefined => {
+  const explicit = process.env["GATE_BASE"];
+  if (explicit !== undefined && explicit !== "") {
+    return explicit;
+  }
+  const ci = process.env["GITHUB_BASE_REF"];
+  if (ci !== undefined && ci !== "") {
+    return git(["merge-base", "HEAD", `origin/${ci}`])?.trim();
+  }
+  const head = git(["rev-parse", "HEAD"])?.trim();
+  const merge = git(["merge-base", "HEAD", "origin/staging"])?.trim() ?? head;
+  const clean = git(["status", "--porcelain"])?.trim() === "";
+  return merge === head && clean ? (git(["rev-parse", "HEAD^"])?.trim() ?? head) : merge;
+};
+
+const gateFiles = (): string[] => {
+  const nested = ["apps", "packages"]
+    .filter((dir) => existsSync(dir))
+    .flatMap((dir) => readdirSync(dir).map((name) => join(dir, name)));
+  const workflows = existsSync(".github/workflows")
+    ? readdirSync(".github/workflows").map((name) => `.github/workflows/${name}`)
+    : [];
+  return [
+    ".oxlintrc.json",
+    "package.json",
+    "tsconfig.json",
+    "tsconfig.base.json",
+    "knip.json",
+    "lefthook.yml",
+    ".dependency-cruiser.mjs",
+    ".gitleaks.toml",
+    ...nested.flatMap((dir) => [`${dir}/package.json`, `${dir}/tsconfig.json`]),
+    ...workflows,
+  ];
+};
+
+const main = (): void => {
+  const base = baseRef();
+  if (base === undefined) {
+    console.log("gate-ratchet: no git base; skipped");
+    return;
+  }
+  // Before the kit was installed at the base there is nothing to ratchet from: init-project replaces a
+  // scaffold's gate files on purpose.
+  const lockBase = git(["show", `${base}:.omp/kit-lock.json`]);
+  if (lockBase === undefined) {
+    console.log("gate-ratchet: kit not installed at the base commit; skipped");
+    return;
+  }
+  const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
+  const decisionsNow = read("docs/DECISIONS.md") ?? "";
+  const findings = gateFiles().flatMap((file) =>
+    loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file) })
+      .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
+      .map((finding) => `${file}: ${finding}`),
+  );
+  const lockText = read(".omp/kit-lock.json");
+  if (lockText !== undefined) {
+    findings.push(...lockMismatches(parse(lockText), read));
+    if (lockBase !== lockText && !ownerApproved(decisionsBase, decisionsNow, "kit-lock.json")) {
+      findings.push(
+        ".omp/kit-lock.json changed: kit updates need a DECISIONS row naming kit-lock.json with Who = owner",
+      );
+    }
+  }
+  for (const finding of findings) {
+    console.error(`gate-ratchet: ${finding}`);
+  }
+  if (findings.length > 0) {
+    console.error(
+      "gate-ratchet: gate config may only get stricter. Undo the loosening, or ask the owner and record a DECISIONS row naming the file with Who = owner.",
+    );
+    process.exitCode = 1;
+  }
+};
+
+if (import.meta.main) {
+  main();
+}

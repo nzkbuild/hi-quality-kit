@@ -75,7 +75,9 @@ Delete the throwaway folders at the end.
 - **Git hooks:** setting `core.hooksPath` in the repo replaces a global hooks path (and its pre-push build check). Chain from the existing hook instead.
 
 ## 6. Enforcement layers
-What runs at each stage (agent edit, agent stop, commit, push, `bun run check`, CI) is defined once in [LINT.md §8](templates/docs/LINT.md#8-where-it-runs-the-single-definition-other-docs-point-here). The OMP guard hook (`templates/.omp/hooks/pre/guard.ts`) runs the check when the agent is about to stop and gives it another turn on any finding (cap at 3).
+What runs at each stage (agent edit, agent stop, commit, push, `bun run check`, CI) is defined once in [LINT.md §8](templates/docs/LINT.md#8-where-it-runs-the-single-definition-other-docs-point-here). The OMP guard hook (`templates/.omp/hooks/pre/guard.ts`) re-runs the check when the agent is about to stop until it passes (cap at 3). The gate ratchet fails any change that loosens the config, so a new pack starts strict and only gets stricter.
+
+A project type marked "Partly" in [STACKS.md](STACKS.md) needs this playbook run for its missing language before feature work; the result becomes that type's lint pack.
 
 ## 7. Prompt for an OMP agent
 Paste this, with the scope filled in:

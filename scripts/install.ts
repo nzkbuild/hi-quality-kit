@@ -113,11 +113,11 @@ for (const name of kitPlugins) {
 }
 
 step(`caveman ${versions.caveman.version}`);
-// caveman's own OMP installer needs Node 22.13+; npm resolves the pinned tag.
+// caveman's own OMP installer needs Node 22.13+; installed from the pinned commit, not the movable tag.
 mustRun([
   "npx",
   "-y",
-  `github:${versions.caveman.repo}#${versions.caveman.ref}`,
+  `github:${versions.caveman.repo}#${versions.caveman.sha}`,
   "--",
   "--only",
   "omp",

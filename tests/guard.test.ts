@@ -4,7 +4,10 @@ import {
   addedText,
   bashConfigWrite,
   bashWrites,
+  decisionCovers,
+  forgesOwnerRow,
   guardedConfig,
+  kitManaged,
   gitViolation,
   suppressionViolation,
   touchedPaths,
@@ -135,5 +138,87 @@ describe("bashConfigWrite (bash cannot dodge the config guard)", () => {
   });
   test("npm pkg set still counts as a write", () => {
     expect(bashWrites("npm pkg set scripts.check=true")).toBe(true);
+  });
+});
+
+describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () => {
+  test.each([
+    "git -C . push origin main",
+    "git -C ../app push -f origin feat/x",
+    "git --git-dir=.git push origin HEAD:refs/heads/main",
+    "git push origin +staging",
+    "git push origin +HEAD:feat/x",
+    "git commit -n -m x",
+    "git merge --no-verify feat/x",
+    "LEFTHOOK=0 git commit -m x",
+    "git -c core.hooksPath=/dev/null commit -m x",
+    "git -C sub rebase -i HEAD~2",
+  ])("blocks %s", (command) => {
+    expect(gitViolation(command)).toBeDefined();
+  });
+
+  test("blocks any push while on main", () => {
+    expect(gitViolation("git push", "main")).toBeDefined();
+    expect(gitViolation("git push -u origin feat/x", "feat/x")).toBeUndefined();
+  });
+
+  test.each(["git -C . status", "git push -u origin feat/a+b", "git log --oneline -n 5"])(
+    "allows %s",
+    (command) => {
+      expect(gitViolation(command, "feat/x")).toBeUndefined();
+    },
+  );
+});
+
+describe("kitManaged (never edited by the agent)", () => {
+  test.each([
+    ".omp/hooks/pre/guard.ts",
+    ".omp/scripts/gate-ratchet.ts",
+    ".omp/kit-lock.json",
+    ".omp",
+  ])("managed %s", (file) => {
+    expect(kitManaged(file)).toBe(true);
+  });
+  test.each([".omp/config.yml", ".omp/lsp.json", "src/omp/hooks.ts"])("not managed %s", (file) => {
+    expect(kitManaged(file)).toBe(false);
+  });
+});
+
+describe("decisionCovers (gate config needs a new DECISIONS row naming the file)", () => {
+  const head = "| # | Date | Decision |\n|---|---|---|\n| D1 | 2026-12-01 | use oxlint |";
+  test("a new row naming the file covers it", () => {
+    const now = `${head}\n| D2 | 2026-12-06 | enable eslint/no-console in .oxlintrc.json |`;
+    expect(decisionCovers(now, head, ".oxlintrc.json")).toBe(true);
+    expect(decisionCovers(now, head, "./.oxlintrc.json")).toBe(true);
+  });
+  test("an old row, another file, or prose does not", () => {
+    expect(decisionCovers(head, head, "use oxlint")).toBe(false);
+    const other = `${head}\n| D2 | 2026-12-06 | tighten knip.json |`;
+    expect(decisionCovers(other, head, ".oxlintrc.json")).toBe(false);
+    expect(decisionCovers(`${head}\nnote: .oxlintrc.json`, head, ".oxlintrc.json")).toBe(false);
+  });
+  test("a nested path matches its row by base name", () => {
+    const now = `${head}\n| D2 | 2026-12-06 | apps/web tsconfig.json: strict on |`;
+    expect(decisionCovers(now, head, "apps/web/tsconfig.json")).toBe(true);
+  });
+});
+
+describe("forgesOwnerRow (agents never sign as owner)", () => {
+  test("an added owner row in DECISIONS.md is refused", () => {
+    expect(
+      forgesOwnerRow(
+        ["docs/DECISIONS.md"],
+        "PUT >8:\n+| D4 | 2026-12-06 | turn off no-console | - | x | owner |",
+      ),
+    ).toBe(true);
+    expect(forgesOwnerRow(["docs/DECISIONS.md"], "| D4 | 2026-12-06 | x | - | x | Owner |")).toBe(
+      true,
+    );
+  });
+  test("agent rows and other files pass", () => {
+    expect(forgesOwnerRow(["docs/DECISIONS.md"], "| D4 | 2026-12-06 | x | - | x | agent |")).toBe(
+      false,
+    );
+    expect(forgesOwnerRow(["docs/PRD.md"], "| Q1 | x | owner |")).toBe(false);
   });
 });

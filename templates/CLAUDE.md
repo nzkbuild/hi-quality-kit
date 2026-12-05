@@ -1,9 +1,9 @@
 # <product>: agent rules
 
-This project follows hi-quality-kit (https://github.com/nzkbuild/hi-quality-kit). Read its `AGENTS.md` and `METHOD.md` first; they win over anything here that contradicts them.
+This project follows hi-quality-kit (https://github.com/nzkbuild/hi-quality-kit). Read its `AGENTS.md` and `METHOD.md` first; they win over anything here that contradicts them. The owner is not technical: ask only what `AGENTS.md` §2 allows, decide the rest, and report in one plain line.
 
 Read before any work, in this order:
-1. `docs/PRD.md`: scope. Anything not in it is scope creep: stop and ask.
+1. `docs/PRD.md`: scope. Anything not in it is scope creep: add it as a PRD feature with a default, or ask if it costs money or cannot be undone.
 2. `docs/DECISIONS.md`: the latest row on a topic wins.
 3. `docs/CAPABILITIES.md`: permissions, roles, screens, API calls.
 4. `docs/TRD.md` (pinned stack) and `docs/ARCHITECTURE.md` (who owns what).

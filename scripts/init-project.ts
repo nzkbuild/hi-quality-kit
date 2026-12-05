@@ -8,10 +8,11 @@ import {
   readFileSync,
   renameSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { KIT_ROOT, mustRun, readJsonFile, run, versions, writeJson } from "./lib";
+import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -36,11 +37,19 @@ const GATE_FILES: Record<string, true> = {
   ".oxfmtrc.json": true,
   ".gitleaks.toml": true,
 };
+// The guard and the check scripts belong to the kit: always the kit's copy, pinned in .omp/kit-lock.json so
+// gate-ratchet fails when anything edits them.
+const KIT_MANAGED = /^\.omp[\\/](hooks|scripts)[\\/]/u;
+const locked: Record<string, string> = {};
 
 for (const file of walk(templates)) {
   const rel = relative(templates, file);
   const dest = join(target, rel);
-  if (!existsSync(dest)) {
+  if (KIT_MANAGED.test(rel)) {
+    cpSync(file, dest, { recursive: true });
+    locked[rel.split("\\").join("/")] = sha256(readFileSync(dest));
+    console.log(`kit  ${rel}`);
+  } else if (!existsSync(dest)) {
     cpSync(file, dest, { recursive: true });
     console.log(`add  ${rel}`);
   } else if (GATE_FILES[rel] === true && !existsSync(`${dest}.bak`)) {
@@ -61,6 +70,12 @@ for (const file of walk(templates)) {
     console.log(`skip ${rel} (exists; merge by hand)`);
   }
 }
+const kitSha = run(["git", "-C", KIT_ROOT, "rev-parse", "HEAD"]).stdout.trim();
+writeFileSync(
+  join(target, ".omp", "kit-lock.json"),
+  `${JSON.stringify({ kit: kitSha === "" ? "unknown" : kitSha, files: locked }, null, 2)}\n`,
+);
+console.log(`lock .omp/kit-lock.json (${Object.keys(locked).length} kit-managed files)`);
 
 const Pkg = z.looseObject({
   packageManager: z.string().optional(),
@@ -83,7 +98,7 @@ const typecheck =
   pkg.scripts?.["check-types"] === undefined ? "tsc --noEmit" : "bun run check-types";
 pkg.scripts = {
   ...pkg.scripts,
-  check: `oxlint --type-aware && oxfmt --check && ${typecheck} && tsc -p .omp && bun .omp/scripts/depcruise.ts && knip && gitleaks git --redact --no-banner`,
+  check: `oxlint --type-aware && oxfmt --check && ${typecheck} && tsc -p .omp && bun .omp/scripts/depcruise.ts && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
   prepare: "lefthook install",
 };
 writeJson(pkgFile, pkg);

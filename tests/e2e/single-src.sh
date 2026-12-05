@@ -37,6 +37,34 @@ git add -A
 expect kit-commit 0 commit -m "chore: add hi-quality-kit"
 expect check-clean 0 bun run check
 
+# Doc rules run inside `bun run check`; the fresh templates pass them.
+for s in docs-check gate-ratchet; do
+  [ -f ".omp/scripts/$s.ts" ] && grep -q "$s.ts" package.json && echo "ok   $s in check" || { echo "FAIL $s missing from check"; fail=1; }
+done
+expect docs-check-clean 0 bun .omp/scripts/docs-check.ts
+# expect_rule <name> <text>: `bun run check` fails, and its log names the reason.
+expect_rule() {
+  expect "$1" nonzero bun run check
+  grep -q "$2" "$P.$1.log" && echo "ok   $1 names $2" || { echo "FAIL $1 log lacks $2"; fail=1; }
+}
+printf '| D1 | 2026-01-01 | Use Bun | Node | Speed | agent |\n' >> docs/DECISIONS.md
+git add docs/DECISIONS.md
+expect decision-commit 0 commit -m "docs: record D1"
+sed -i 's/Use Bun/Use Deno/' docs/DECISIONS.md
+expect_rule check-edited-decision decisions-append-only
+git checkout -q docs/DECISIONS.md
+bun -e 'const f="package.json";const p=JSON.parse(await Bun.file(f).text());p.dependencies={"left-pad":"^1.0.0"};await Bun.write(f,JSON.stringify(p,null,2)+"\n")'
+bun x oxfmt --write package.json > /dev/null 2>&1
+expect_rule check-range-dependency exact-version
+git checkout -q package.json
+printf '// local edit\n' >> .omp/hooks/pre/guard.ts
+expect_rule check-edited-guard "differs from .omp/kit-lock.json"
+git checkout -q .omp/hooks/pre/guard.ts
+# Gate config only gets stricter: demoting a rule fails even with an agent-written DECISIONS row.
+sed -i 's/"pedantic": "error"/"pedantic": "off"/' .oxlintrc.json
+expect_rule check-loosened-lint "category pedantic"
+git checkout -q .oxlintrc.json
+
 printf 'export const bad = (x: any): unknown => { if (x == 1) { return x!; } return 0; };\n' > src/bad.ts
 expect check-bad-code nonzero bun run check
 rm src/bad.ts

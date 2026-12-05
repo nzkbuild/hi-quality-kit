@@ -1,5 +1,7 @@
 # Runbook
 
+Steps marked **`wizard`** can only be done by the owner (accounts, payments, legal agreements, store listings). The agent runs them as a guided `wizard` and does everything around them. Each section with a drill is run once before go-live and then at every phase exit; record the result in `VERIFICATION.md`.
+
 ## Local
 `bun install` · `bun dev` · `bun run check` · `bun x vitest run`
 
@@ -9,13 +11,48 @@
 - Hotfix: `fix/…` from `main`, pull request into `main`, release, then pull request from the same branch into `staging`.
 - Only `main` and `staging` live on. Delete a branch on GitHub and locally after its last merge.
 
+## Provisioning
+| Service | Purpose | Plan and monthly cost | Account holder | Set up by |
+|---|---|---|---|---|
+| <host> | <app, database, email, storage, domain> | <plan, cost> | owner | **`wizard`**: create the account and add payment; agent: everything after |
+
+Secrets go into the host's secret store, never the repo. List each secret's name (not its value) here.
+
+## Deploy
+- Staging: every merge into `staging` deploys automatically.
+- Production: the release below. Write the exact deploy command or pipeline here.
+
 ## Release
-1. Check the change on staging; the release's IPD tasks are ticked and CI is green.
-2. Release pull request `staging` → `main`; merge.
-3. Tag `vX.Y.Z` on `main` → build → the owner approves the deploy.
+1. The phase's IPD tasks are done, CI is green, and every stand-in gate in `VERIFICATION.md` passed on staging.
+2. The agent sends the owner a plain summary (what is new, what it costs, anything risky). Default is go ahead unless the owner said to wait.
+3. Release pull request `staging` → `main`; merge; tag `vX.Y.Z` on `main` → build → deploy.
+4. Check production with the main flows; watch alerts for one hour.
+
+## Monitoring and alerts
+| Signal | Threshold (TRD §5c) | Alert goes to | First step |
+|---|---|---|---|
+| Uptime | | | |
+| Error rate | | | |
+| Slow pages (Core Web Vitals) | | | |
+| Failed backups | | | |
+
+Drill: trigger one test alert and confirm it arrives.
+
+## Backups and restore
+- What is backed up, how often, how long kept, where.
+- Drill: restore the latest backup into a scratch database, run the main flows' tests against it, record the time it took.
 
 ## Rollback
-## Backups and restore
+## Privacy and legal pages
+- Privacy policy, terms, and cookie notice where the privacy law in PRD §3c needs one. The agent drafts them from SECURITY §1 and §4.
+- **`wizard`**: the owner reads and accepts the final text, or has a lawyer do so. The agent does not sign or publish legal text alone.
+- Data requests (access, export, deletion): who handles them and how fast.
+
+## App-store release (mobile only)
+- **`wizard`**: developer accounts (Apple, Google), payment, tax and banking forms, store listing approval.
+- Agent: builds, screenshots per store size, listing text, privacy labels, review notes, submission.
+- Record each review result and rejection reason here.
+
 ## When something breaks
 ## Rotate secrets
 ## Contacts

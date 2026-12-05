@@ -4,3 +4,16 @@ Every claim the design depends on, with how it was checked. Status: **Verified**
 
 | # | Claim | Status | Evidence |
 |---|---|---|---|
+
+## Stand-in gates
+Gates and their pass rules: hi-quality-kit METHOD §5 (persona usability, accessibility, performance, copy, visual judge, honesty and trust). They are run by machines and fresh agents; none waits for a person. A result is Verified only with its evidence saved (report, screenshots, scan output, scores). A failed run lists its defects; each is fixed or gets a DECISIONS row, then the gate runs again.
+
+Visual judge rubric (score 1–5 each, judged as the persona would see it, not as a designer):
+1. I can tell what this screen is for within five seconds.
+2. The one next step is obvious.
+3. Text is easy to read at this size, and nothing is cut off or overlapping.
+4. It matches its signed frame: layout, tokens, components, states.
+5. It looks trustworthy and finished; nothing feels broken or out of place.
+
+| # | Gate | Phase | Date | Result | Defects | Evidence |
+|---|---|---|---|---|---|---|

@@ -1,6 +1,7 @@
 // Checks this machine matches versions.json. Exit code 1 when anything is off.
 // Usage: bun scripts/doctor.ts   (respects OMP_PROFILE)
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   MARKETPLACE,
@@ -106,6 +107,79 @@ for (const agent of ["codebase-memory", "codebase-memory-scout", "codebase-memor
 for (const key of ["advisor.enabled", "autolearn.enabled"]) {
   const value = run(["omp", "config", "get", key]).stdout.trim().split("\n").at(-1);
   check(key, value === "true", value ?? "unset");
+}
+
+// Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
+// which one loads is not stable, so any duplicate fails, not only one that wins today.
+const skillNames = (root: string): string[] => {
+  if (!existsSync(root)) {
+    return [];
+  }
+  return readdirSync(root)
+    .filter((name) => !name.startsWith(".") && name !== "node_modules")
+    .flatMap((name) => {
+      const path = join(root, name);
+      if (!existsSync(path) || !statSync(path).isDirectory()) {
+        return [];
+      }
+      const skill = join(path, "SKILL.md");
+      if (!existsSync(skill)) {
+        return skillNames(path);
+      }
+      // OMP loads a skill by its frontmatter name, which can differ from its folder (taste-skill).
+      const declared = /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(
+        readFileSync(skill, "utf8"),
+      )?.[1];
+      return [declared ?? name];
+    });
+};
+const pluginRoot = join(homedir(), ".omp", "plugins");
+const pinnedDirs = [
+  ...readdirSync(join(pluginRoot, "cache", "plugins"))
+    .filter((name) => name.startsWith(`${MARKETPLACE}___`))
+    .map((name) => join(pluginRoot, "cache", "plugins", name)),
+  join(pluginRoot, "node_modules", "caveman", "skills"),
+];
+const pinnedSkills = new Set(pinnedDirs.flatMap((root) => skillNames(root)));
+const looseRoots = [
+  join(homedir(), ".agents", "skills"),
+  join(homedir(), ".claude", "skills"),
+  join(dir, "skills"),
+  join(dir, "managed-skills"),
+];
+for (const root of looseRoots) {
+  const shadows = skillNames(root).filter((name) => pinnedSkills.has(name));
+  check(
+    `skills in ${root.replace(homedir(), "~")}`,
+    shadows.length === 0,
+    shadows.length === 0
+      ? "no copy of a pinned skill"
+      : `${shadows.join(", ")} duplicate pinned skills; move them out`,
+  );
+}
+// Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
+const probes = [
+  ...new Set([
+    "product-spec",
+    "ux-ui",
+    "ux-motion",
+    ...pinnedDirs.map((root) => skillNames(root)[0]).filter((name) => name !== undefined),
+  ]),
+];
+const resolved = await Promise.all(
+  probes.map(async (name) => {
+    const proc = Bun.spawn(["omp", "read", `skill://${name}`], { stdout: "pipe", stderr: "pipe" });
+    const out = await new Response(proc.stdout).text();
+    const first = out.split("\n")[0] ?? "";
+    return { name, path: /^\[Skill file: (.+)\]$/u.exec(first)?.[1] ?? "unknown skill" };
+  }),
+);
+for (const { name, path } of resolved) {
+  check(
+    `skill ${name} loads pinned copy`,
+    path.startsWith(pluginRoot),
+    path.replace(homedir(), "~"),
+  );
 }
 
 for (const item of checks) {

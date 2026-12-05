@@ -3,15 +3,24 @@
 Version 0.1 · <date> · Depends on: PRD, DECISIONS, CAPABILITIES, AFD, BSD, DBD, TRD, ARCHITECTURE. Work one task per session. Tick `[x]` only when its "Done when" check passes. Before each phase starts, the full audit (METHOD §6) runs and its findings are fixed.
 
 ## Phase 0 — Foundation (deliverable: <one sentence>)
-| # | Task | Needs | Done when | |
-|---|---|---|---|---|
-| 0.1 | Scaffold with the TRD §2 command | — | dev server runs; `bun run check` clean | [ ] |
-| 0.2 | Pin TRD §3 exactly; run hi-quality-kit `init-project.ts`; lint, hooks and CI as `LINT.md` §8. Then clear every finding on the scaffold: fix the code, delete what knip and depcruise show is unused, list each real exception (CSS-only deps, framework-required exports) in `knip.json` with a DECISIONS row | 0.1 | `bun install --frozen-lockfile` and `bun run check` pass in CI | [ ] |
+| # | Task | Needs | Done when | Size | |
+|---|---|---|---|---|---|
+| 0.1 | Scaffold with the TRD §2 command | — | dev server runs; `bun run check` clean | S | [ ] |
+| 0.2 | Pin TRD §3 exactly; run hi-quality-kit `init-project.ts`; lint, hooks and CI as `LINT.md` §8. Then clear every finding on the scaffold: fix the code, delete what knip and depcruise show is unused, list each real exception (CSS-only deps, framework-required exports) in `knip.json` with a DECISIONS row | 0.1 | `bun install --frozen-lockfile` and `bun run check` pass in CI | M | [ ] |
 
-## Timeline and effort
+## Estimate (agent effort, not calendar; METHOD §2.2)
+Size: S = one file or a small change, low risk · M = a few files or one flow · L = many files, money, auth or data integrity.
+| Phase | Tasks (S / M / L) | Expected agent runs | Expected model spend | Owner-only steps |
+|---|---|---|---|---|
+| 0 | <n> (<s> / <m> / <l>) | <range> | <range>, uncalibrated | <n> |
+
+Ranges stay "uncalibrated" until a phase has recorded actuals below; then use its runs and cost per size.
+
 ## Definition of Done (every task)
-Test written first and green · module boundaries clean · no new lint or type warning · reviewed (money, auth, permissions, data integrity by a second person or a review agent) · docs updated if behaviour changed · deployed to staging · progress ticked.
+Test written first and green · module boundaries clean · no new lint or type warning · reviewed by a review agent (plus `security-audit` for money, auth, permissions, data integrity) · docs updated if behaviour changed · deployed to staging · screens match their frames at 390 and 1440 · actuals recorded below.
+
+Every phase also ends with the stand-in gates (METHOD §5): persona usability, accessibility, performance, copy, visual judge; honesty and trust before release. Results go to `VERIFICATION.md`.
 
 ## Progress
-| Phase | Tasks | Done |
-|---|---|---|
+| Phase | Task | Size | Runs | Minutes | Cost | Done |
+|---|---|---|---|---|---|---|
