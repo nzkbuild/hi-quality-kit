@@ -1,0 +1,25 @@
+{
+  "$schema": "https://unpkg.com/knip@6.51.1/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        ".omp/hooks/pre/*.ts",
+        ".omp/scripts/*.ts"
+      ],
+      "project": [
+        ".omp/**/*.ts"
+      ]
+    },
+    "apps/*": {
+      "entry": [
+        "src/routeTree.gen.ts"
+      ]
+    }
+  },
+  "ignoreBinaries": [
+    "gitleaks"
+  ],
+  "ignoreDependencies": [
+    "@swc/core"
+  ]
+}

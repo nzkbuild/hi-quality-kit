@@ -1,0 +1,103 @@
+// Adds the kit's lint, hook, CI and OMP templates to a project repo. Replaces gate files (old copy kept as .bak).
+// Usage: bun <kit>/scripts/init-project.ts <project dir>
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+} from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { z } from "zod";
+import { KIT_ROOT, mustRun, readJsonFile, run, versions, writeJson } from "./lib";
+
+const arg = process.argv[2];
+if (arg === undefined || !existsSync(join(arg, "package.json"))) {
+  throw new Error("usage: bun scripts/init-project.ts <project dir with package.json>");
+}
+const target = resolve(arg);
+const templates = join(KIT_ROOT, "templates");
+
+const walk = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? walk(full) : [full];
+  });
+
+// Files the gates depend on: a scaffold's own copy (Better-T-Stack ships lefthook.yml) would silently drop
+// the kit's hooks, so the kit's version wins and the old one is kept beside it as <name>.bak to merge by hand.
+const GATE_FILES: Record<string, true> = {
+  "lefthook.yml": true,
+  "knip.json": true,
+  ".dependency-cruiser.mjs": true,
+  ".oxlintrc.json": true,
+  ".oxfmtrc.json": true,
+  ".gitleaks.toml": true,
+};
+
+for (const file of walk(templates)) {
+  const rel = relative(templates, file);
+  const dest = join(target, rel);
+  if (!existsSync(dest)) {
+    cpSync(file, dest, { recursive: true });
+    console.log(`add  ${rel}`);
+  } else if (GATE_FILES[rel] === true) {
+    renameSync(dest, `${dest}.bak`);
+    cpSync(file, dest);
+    console.log(`REPLACED ${rel} (old copy: ${rel}.bak; merge anything project-specific back in)`);
+  } else if (rel === ".gitignore") {
+    const have = new Set(readFileSync(dest, "utf8").split(/\r?\n/u));
+    const add = readFileSync(file, "utf8")
+      .split(/\r?\n/u)
+      .filter((line) => line !== "" && !have.has(line));
+    if (add.length > 0) {
+      appendFileSync(dest, `\n${add.join("\n")}\n`);
+    }
+    console.log(`merge .gitignore (+${add.length} lines)`);
+  } else {
+    console.log(`skip ${rel} (exists; merge by hand)`);
+  }
+}
+
+const Pkg = z.looseObject({
+  packageManager: z.string().optional(),
+  scripts: z.record(z.string(), z.string()).optional(),
+  devDependencies: z.record(z.string(), z.string()).optional(),
+});
+const pkgFile = join(target, "package.json");
+const pkg = readJsonFile(pkgFile, Pkg);
+pkg.packageManager = `bun@${versions.runtime.bun}`;
+pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
+// Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
+const roots = ["src", "apps", "packages"].filter((dir) => existsSync(join(target, dir)));
+if (roots.length === 0) {
+  throw new Error(
+    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §8.2 step 3)",
+  );
+}
+// Type-check without emitting: a monorepo's root `tsc -b` would compile every package into stray .js files.
+const typecheck =
+  pkg.scripts?.["check-types"] === undefined ? "tsc --noEmit" : "bun run check-types";
+pkg.scripts = {
+  ...pkg.scripts,
+  check: `oxlint --type-aware && oxfmt --check && ${typecheck} && tsc -p .omp && bun .omp/scripts/depcruise.ts && knip && gitleaks git --redact --no-banner`,
+  prepare: "lefthook install",
+};
+writeJson(pkgFile, pkg);
+console.log(
+  `pin  package.json: packageManager bun@${versions.runtime.bun}, ${Object.keys(versions.devDependencies).length} dev tools exact, check script`,
+);
+
+mustRun(["bun", "install"], target);
+const mwg = versions.projectSkills["modern-web-guidance"];
+if (
+  mwg !== undefined &&
+  run(["npx", "-y", `modern-web-guidance@${mwg}`, "install"], target).code === 0
+) {
+  console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
+}
+console.log(
+  "\nNext: tsconfig.json extends ./tsconfig.base.json; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`.",
+);

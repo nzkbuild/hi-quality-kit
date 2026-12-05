@@ -1,0 +1,47 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { KIT_ROOT, versions } from "../scripts/lib";
+
+const Source = z.looseObject({ ref: z.string(), sha: z.string() });
+const Catalog = z.object({
+  plugins: z.array(
+    z.looseObject({ name: z.string(), version: z.string(), source: z.union([z.string(), Source]) }),
+  ),
+});
+const catalog = Catalog.parse(
+  JSON.parse(readFileSync(join(KIT_ROOT, ".omp-plugin", "marketplace.json"), "utf8")),
+);
+
+test("every marketplace plugin matches versions.json and is pinned to a full commit", () => {
+  for (const [name, pin] of Object.entries(versions.plugins)) {
+    const entry = catalog.plugins.find((plugin) => plugin.name === name);
+    expect(entry?.version).toBe(pin.version);
+    const source = Source.parse(entry?.source);
+    expect(source.sha).toBe(pin.sha);
+    expect(source.ref).toBe(pin.ref);
+    expect(source.sha).toMatch(/^[0-9a-f]{40}$/u);
+  }
+});
+
+test("dev tools and binaries carry exact versions", () => {
+  for (const version of Object.values(versions.devDependencies)) {
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/u);
+  }
+  for (const binary of Object.values(versions.binaries)) {
+    for (const asset of Object.values(binary.assets)) {
+      expect(asset.sha256).toMatch(/^[0-9a-f]{64}$/u);
+    }
+  }
+});
+
+test("CI actions are pinned by commit", () => {
+  const workflow = readFileSync(
+    join(KIT_ROOT, "templates", ".github", "workflows", "check.yml"),
+    "utf8",
+  );
+  for (const line of workflow.split("\n").filter((row) => row.includes("uses:"))) {
+    expect(line).toMatch(/@[0-9a-f]{40} #/u);
+  }
+});

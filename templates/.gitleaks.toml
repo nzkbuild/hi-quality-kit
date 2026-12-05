@@ -1,0 +1,10 @@
+# gitleaks 8.30.1: the built-in rules, plus one narrow exception.
+[extend]
+useDefault = true
+
+# Vendored agent-skill docs (modern-web-guidance) quote WebCrypto algorithm names that the
+# generic-api-key rule mistakes for keys. Only that rule, only those vendored folders.
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Vendored agent skill docs"
+paths = ['''^\.(agents|claude)/skills/''']

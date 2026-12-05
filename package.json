@@ -1,0 +1,21 @@
+{
+  "name": "hi-quality-kit",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "devDependencies": {
+    "@oh-my-pi/pi-coding-agent": "19.4.3",
+    "@types/bun": "1.4.5",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "check": "oxlint -c .oxlintrc.json --type-aware scripts tests templates/.omp templates/commitlint.config.ts && oxfmt --check scripts tests templates/.omp && tsc -p tsconfig.json",
+    "test": "bun test"
+  }
+}

@@ -1,0 +1,108 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import pinned from "../versions.json" with { type: "json" };
+import { z } from "zod";
+
+export const KIT_ROOT = join(import.meta.dir, "..");
+export type Asset = { file: string; sha256: string };
+export type Binary = { version: string; url: string; assets: Record<string, Asset> };
+export type Versions = {
+  omp: { package: string; version: string };
+  runtime: { bun: string; node: string };
+  plugins: Record<string, { repo: string; ref: string; sha: string; version: string }>;
+  caveman: { repo: string; ref: string; sha: string; version: string };
+  binaries: Record<string, Binary>;
+  mcp: Record<string, { type: string; url: string }>;
+  projectSkills: Record<string, string>;
+  devDependencies: Record<string, string>;
+};
+
+export const versions: Versions = pinned;
+export const MARKETPLACE = "hi-quality-kit";
+export const platformKey = `${process.platform}-${process.arch}`;
+
+export const binDir = join(homedir(), ".local", "bin");
+
+export type RunResult = { code: number; stdout: string; stderr: string };
+
+export const run = (cmd: string[], cwd?: string): RunResult => {
+  const proc = Bun.spawnSync(cmd, {
+    ...(cwd === undefined ? {} : { cwd }),
+    stdout: "pipe",
+    stderr: "pipe",
+    env: process.env,
+  });
+  return { code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
+};
+
+export const mustRun = (cmd: string[], cwd?: string): string => {
+  const result = run(cmd, cwd);
+  if (result.code !== 0) {
+    throw new Error(
+      `${cmd.join(" ")} failed (${result.code}):\n${result.stdout}\n${result.stderr}`,
+    );
+  }
+  return result.stdout;
+};
+
+/** Version text of a pinned binary: gitleaks answers `version`, codebase-memory-mcp `--version`. */
+export const installedVersion = (path: string): string =>
+  `${run([path, "--version"]).stdout} ${run([path, "version"]).stdout}`.trim();
+
+export const sha256 = (bytes: Uint8Array): string =>
+  createHash("sha256").update(bytes).digest("hex");
+
+/** Download a pinned release asset and refuse it unless its SHA-256 matches versions.json. */
+export const fetchVerified = async (binary: Binary, dest: string): Promise<Asset> => {
+  const asset = binary.assets[platformKey];
+  if (asset === undefined) {
+    throw new Error(`no pinned asset for ${platformKey}`);
+  }
+  const response = await fetch(binary.url.replace("{asset}", asset.file));
+  if (!response.ok) {
+    throw new Error(`download ${asset.file}: HTTP ${response.status}`);
+  }
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const got = sha256(bytes);
+  if (got !== asset.sha256) {
+    throw new Error(`checksum mismatch for ${asset.file}: expected ${asset.sha256}, got ${got}`);
+  }
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, bytes);
+  return asset;
+};
+
+/** OMP's agent dir for the active profile (OMP_PROFILE), as `omp config path` reports it. */
+export const agentDir = (): string => {
+  const out = run(["omp", "config", "path"]).stdout.trim().split("\n").at(-1);
+  return out !== undefined && out.length > 0 ? out : join(homedir(), ".omp", "agent");
+};
+
+/** Read a JSON file through its schema; a missing file reads as `{}`. */
+export const readJsonFile = <T>(file: string, schema: z.ZodType<T>): T =>
+  schema.parse(JSON.parse(existsSync(file) ? readFileSync(file, "utf8") : "{}"));
+
+export const McpConfig = z.looseObject({
+  mcpServers: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** `omp plugin list --json`. */
+export const PluginList = z.looseObject({
+  marketplace: z
+    .array(
+      z.looseObject({ id: z.string(), entries: z.array(z.looseObject({ version: z.string() })) }),
+    )
+    .optional(),
+  npm: z
+    .array(z.looseObject({ name: z.string(), version: z.string(), enabled: z.boolean() }))
+    .optional(),
+});
+
+export const writeJson = (file: string, value: unknown): void => {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(value, null, "\t")}\n`);
+};
+
+export const exe = (name: string): string => (process.platform === "win32" ? `${name}.exe` : name);

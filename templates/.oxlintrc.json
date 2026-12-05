@@ -1,0 +1,304 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "react",
+    "jsx-a11y",
+    "promise",
+    "vitest",
+    "node"
+  ],
+  "options": {
+    "typeAware": true,
+    "denyWarnings": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "eslint/require-unicode-regexp": "off",
+    "eslint/no-inline-comments": "off",
+    "eslint/no-negated-condition": "off",
+    "eslint/require-await": "off",
+    "typescript/prefer-readonly-parameter-types": "off",
+    "eslint/max-lines": [
+      "error",
+      {
+        "max": 400,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-lines-per-function": [
+      "error",
+      {
+        "max": 120,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-depth": [
+      "error",
+      4
+    ],
+    "eslint/complexity": [
+      "error",
+      {
+        "max": 15
+      }
+    ],
+    "eslint/max-nested-callbacks": [
+      "error",
+      3
+    ],
+    "import/max-dependencies": [
+      "error",
+      {
+        "max": 20,
+        "ignoreTypeImports": true
+      }
+    ],
+    "typescript/no-confusing-void-expression": [
+      "error",
+      {
+        "ignoreArrowShorthand": true
+      }
+    ],
+    "typescript/strict-boolean-expressions": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": false,
+        "requireDefaultForNonUnion": true
+      }
+    ],
+    "eslint/no-param-reassign": [
+      "error",
+      {
+        "props": true
+      }
+    ],
+    "eslint/no-var": "error",
+    "eslint/no-console": [
+      "error",
+      {
+        "allow": [
+          "warn",
+          "error"
+        ]
+      }
+    ],
+    "eslint/no-alert": "error",
+    "eslint/no-bitwise": "error",
+    "eslint/no-sequences": "error",
+    "eslint/no-proto": "error",
+    "eslint/no-empty": "error",
+    "eslint/no-use-before-define": [
+      "error",
+      {
+        "functions": false,
+        "classes": true,
+        "variables": true
+      }
+    ],
+    "eslint/eqeqeq": [
+      "error",
+      "always"
+    ],
+    "import/no-cycle": "error",
+    "import/no-default-export": "error",
+    "import/no-commonjs": "error",
+    "import/no-amd": "error",
+    "import/no-dynamic-require": "error",
+    "node/no-process-env": "error",
+    "node/no-path-concat": "error",
+    "oxc/no-const-enum": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-dynamic-delete": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/use-unknown-in-catch-callback-variable": "error",
+    "react/button-has-type": "error",
+    "react/no-danger": "error",
+    "react/only-export-components": "error",
+    "unicorn/no-abusive-eslint-disable": "error",
+    "unicorn/no-array-for-each": "error",
+    "unicorn/no-array-reduce": [
+      "error",
+      {
+        "allowSimpleOperations": true
+      }
+    ],
+    "unicorn/no-document-cookie": "error",
+    "unicorn/no-process-exit": "error",
+    "unicorn/prefer-module": "error",
+    "unicorn/prefer-node-protocol": "error",
+    "unicorn/prefer-number-properties": "error",
+    "eslint/curly": [
+      "error",
+      "all"
+    ],
+    "eslint/prefer-const": "error",
+    "eslint/object-shorthand": "error",
+    "eslint/prefer-template": "error",
+    "eslint/prefer-object-has-own": "error",
+    "eslint/prefer-spread": "error",
+    "eslint/prefer-rest-params": "error",
+    "eslint/prefer-exponentiation-operator": "error",
+    "eslint/logical-assignment-operators": "error",
+    "eslint/no-nested-ternary": "error",
+    "eslint/no-return-assign": "error",
+    "eslint/no-multi-assign": "error",
+    "eslint/no-implicit-coercion": "error",
+    "eslint/no-labels": "error",
+    "eslint/no-lone-blocks": "error",
+    "eslint/no-useless-computed-key": "error",
+    "eslint/default-param-last": "error",
+    "eslint/yoda": "error",
+    "import/first": "error",
+    "import/no-duplicates": "error",
+    "import/no-mutable-exports": "error",
+    "import/consistent-type-specifier-style": [
+      "error",
+      "prefer-top-level"
+    ],
+    "typescript/consistent-type-imports": "error",
+    "typescript/consistent-type-exports": "error",
+    "typescript/consistent-type-definitions": [
+      "error",
+      "type"
+    ],
+    "typescript/consistent-indexed-object-style": [
+      "error",
+      "record"
+    ],
+    "typescript/consistent-type-assertions": [
+      "error",
+      {
+        "assertionStyle": "as",
+        "objectLiteralTypeAssertions": "never"
+      }
+    ],
+    "typescript/array-type": [
+      "error",
+      {
+        "default": "array-simple"
+      }
+    ],
+    "typescript/method-signature-style": [
+      "error",
+      "property"
+    ],
+    "typescript/no-inferrable-types": "error",
+    "typescript/prefer-for-of": "error",
+    "typescript/prefer-function-type": "error",
+    "typescript/prefer-readonly": "error",
+    "react/self-closing-comp": "error",
+    "react/jsx-boolean-value": "error",
+    "react/jsx-curly-brace-presence": "error",
+    "react/jsx-fragments": "error",
+    "react/hook-use-state": "error",
+    "react/jsx-pascal-case": "error",
+    "unicorn/filename-case": [
+      "error",
+      {
+        "cases": {
+          "kebabCase": true,
+          "pascalCase": true
+        }
+      }
+    ],
+    "unicorn/switch-case-braces": "error",
+    "unicorn/throw-new-error": "error",
+    "unicorn/error-message": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "unicorn/prefer-global-this": "error",
+    "unicorn/prefer-includes": "error",
+    "unicorn/prefer-optional-catch-binding": "error",
+    "unicorn/prefer-export-from": "error",
+    "unicorn/no-await-expression-member": "error",
+    "promise/param-names": "error",
+    "promise/no-return-wrap": "error",
+    "promise/no-nesting": "error",
+    "promise/prefer-await-to-then": "error",
+    "promise/prefer-await-to-callbacks": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/e2e/**"
+      ],
+      "rules": {
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-lines": "off",
+        "eslint/max-nested-callbacks": "off",
+        "eslint/no-await-in-loop": "off",
+        "typescript/no-non-null-assertion": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-assignment": "off"
+      }
+    },
+    {
+      "files": [
+        "*.config.{ts,mts,cts,js,mjs,cjs}",
+        "**/*.config.{ts,mts,cts,js,mjs,cjs}",
+        "**/routes/**"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": [
+        "**/env.ts",
+        "**/env.*.ts",
+        "*.config.{ts,mts,cts,js,mjs,cjs}",
+        "**/*.config.{ts,mts,cts,js,mjs,cjs}",
+        "**/scripts/**"
+      ],
+      "rules": {
+        "node/no-process-env": "off",
+        "eslint/no-console": "off",
+        "unicorn/no-process-exit": "off"
+      }
+    },
+    {
+      "files": [
+        "**/.omp/hooks/**"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": [
+        ".dependency-cruiser.mjs"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      "files": [
+        "**/routes/**"
+      ],
+      "rules": {
+        "react/only-export-components": "off"
+      }
+    }
+  ]
+}

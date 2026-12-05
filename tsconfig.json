@@ -1,0 +1,15 @@
+{
+  "extends": "./templates/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [
+      "bun"
+    ]
+  },
+  "include": [
+    "scripts",
+    "tests",
+    "templates/.omp",
+    "templates/commitlint.config.ts"
+  ]
+}
