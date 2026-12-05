@@ -22,7 +22,7 @@ You are an OMP (oh-my-pi) agent. This repo is the method for building software a
 4. **Change sweep.** A changed decision, stack choice or design rule is fixed in every doc, example file and the Doop canvas in the same pull request, and the sweep is listed in the PR.
 5. **Proven libraries over hand-built code.** A maintained library before code by hand; a hand-built part needs a DECISIONS row.
 6. **Smallest complete change** (`ponytail`). Test first (`tdd`) for money, auth, permissions and data integrity.
-7. **Lint is law.** Every rule is on from the first commit; warnings fail. Fix the code; a suppression only in `LINT.md` §6 form (one line, named rule, reason). A lint/type config edit needs a DECISIONS row and the owner's yes; the guard hook asks and refuses without it.
+7. **Lint is law.** Every rule is on from the first commit; warnings fail. Fix the code; a suppression only in `LINT.md` §6 form (one line, named rule, reason). A gate config edit (lint, format, types, `package.json`, `.omp/`, CI) needs a DECISIONS row and the owner's yes; the guard hook asks and refuses without it.
 8. **Pinned versions only.** Exact versions, no `^` or `~`. No new dependency without a TRD §3 row first.
 9. **Git:** branch from `staging` (`feat/…`, `fix/…`), pull request into `staging`; never push to `main`; no force push; delete a branch after its last merge.
 10. **Never claim what you didn't check.** Every report names the checks that ran and their results. A claim the design depends on is in `VERIFICATION.md` as Verified or Assumed, and nothing builds on Assumed.

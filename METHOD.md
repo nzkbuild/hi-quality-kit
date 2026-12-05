@@ -116,7 +116,7 @@ Everything is pinned in `versions.json` and installed by `scripts/install.ts`; `
 | `autolearn.enabled` | `true` | The agent may save reusable procedures as managed skills |
 | `modelRoles` | your own models | `default` for the main agent, `smol` for fast subagents (`scout`), `advisor` for the advisor. Pick them in OMP (`/model`); the kit does not choose a provider |
 
-- Per project (`templates/.omp/`): `config.yml` turns on `lsp.diagnosticsOnEdit`; `lsp.json` adds `oxlint --lsp`; `hooks/pre/guard.ts` refuses suppressions not in `LINT.md` §6 form, asks the owner before a lint/type config edit, blocks pushes to `main`, force pushes, history rewrites and `--no-verify`, and runs `bun run check` when the agent stops (up to 3 rounds).
+- Per project (`templates/.omp/`): `config.yml` turns on `lsp.diagnosticsOnEdit`; `lsp.json` adds `oxlint --lsp`; `hooks/pre/guard.ts` refuses suppressions not in `LINT.md` §6 form, asks the owner before any change to gate config (lint, format and type config, `package.json`, `.omp/`, `.github/`), whether by an edit tool or a bash command that writes, blocks pushes to `main`, force pushes, history rewrites and `--no-verify`, and runs `bun run check` when the agent stops (up to 3 rounds).
 
 ### 7.2 MCP servers (`~/.omp/agent/mcp.json`)
 | Server | Type | Source | Use it for |

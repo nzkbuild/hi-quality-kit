@@ -43,7 +43,8 @@ for (const file of walk(templates)) {
   if (!existsSync(dest)) {
     cpSync(file, dest, { recursive: true });
     console.log(`add  ${rel}`);
-  } else if (GATE_FILES[rel] === true) {
+  } else if (GATE_FILES[rel] === true && !existsSync(`${dest}.bak`)) {
+    // A .bak means an earlier run already replaced this file: never overwrite the owner's original.
     renameSync(dest, `${dest}.bak`);
     cpSync(file, dest);
     console.log(`REPLACED ${rel} (old copy: ${rel}.bak; merge anything project-specific back in)`);

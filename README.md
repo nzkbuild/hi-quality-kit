@@ -49,7 +49,7 @@ The TRD names the stack with exact versions and the exact scaffold command. Run 
 bun ~/hi-quality-kit/scripts/init-project.ts .
 bun run check
 ```
-`init-project.ts` copies the lint config, guard hook, OMP project settings, git hooks, commitlint, secrets scan and CI; pins the dev tools; adds `bun run check`; and installs `modern-web-guidance`. It needs a `package.json` and a `src/`, `apps/` or `packages/` folder, so run it after the scaffold. Your docs from step 2 are left alone. Files the gates depend on (`lefthook.yml`, `knip.json`, `.oxlintrc.json`, `.oxfmtrc.json`, `.dependency-cruiser.mjs`, `.gitleaks.toml`) replace a scaffold's own copy, which is kept as `<name>.bak` for you to merge back. `.gitignore` gets the missing lines; every other existing file is left alone.
+`init-project.ts` copies the lint config, guard hook, OMP project settings, git hooks, commitlint, secrets scan and CI; pins the dev tools; adds `bun run check`; and installs `modern-web-guidance`. It needs a `package.json` and a `src/`, `apps/` or `packages/` folder, so run it after the scaffold. Your docs from step 2 are left alone. Files the gates depend on (`lefthook.yml`, `knip.json`, `.oxlintrc.json`, `.oxfmtrc.json`, `.dependency-cruiser.mjs`, `.gitleaks.toml`) replace a scaffold's own copy, which is kept as `<name>.bak` for you to merge back; a re-run leaves a file alone once its `.bak` exists. `.gitignore` gets the missing lines; every other existing file is left alone.
 
 The first `bun run check` on a fresh scaffold **fails on purpose**: scaffolds ship default exports, unused packages and unawaited promises. IPD task 0.2 is clearing it. Tell the agent: "Build IPD task 0.2."
 
@@ -77,7 +77,7 @@ Tell the agent: "Build the next IPD task." For each task it:
 6. gets a review (a security review too for money, sign-in, permissions or data integrity);
 7. opens a pull request into `staging`, then merges and deletes the branch once CI is green.
 
-While it works, the guard hook keeps it honest: no push to `main`, no force push, no lint suppression without a named rule and a reason, no lint-config change without your yes, and `bun run check` after every run.
+While it works, the guard hook keeps it honest: no push to `main`, no force push, no lint suppression without a named rule and a reason, no change to gate config (lint, format, types, `package.json`, `.omp/`, CI) without your yes, even through bash, and `bun run check` after every run.
 
 **Gate per task:** its "Done when" test passes and CI is green. **Gate per phase:** `ponytail-audit` plus the full audit come back clean before the next phase starts.
 

@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   CODE_FILE,
   addedText,
+  bashConfigWrite,
+  bashWrites,
+  guardedConfig,
   gitViolation,
   suppressionViolation,
   touchedPaths,
@@ -81,5 +84,55 @@ describe("CODE_FILE (suppressions checked only in code)", () => {
   );
   test.each(["docs/LINT.md", "README.md", "notes.txt", ".oxlintrc.json"])("skips %s", (file) => {
     expect(CODE_FILE.test(file)).toBe(false);
+  });
+});
+
+describe("guardedConfig (owner approves gate config edits)", () => {
+  test.each([
+    ".oxlintrc.json",
+    ".oxfmtrc.json",
+    "package.json",
+    "apps/web/package.json",
+    ".gitleaks.toml",
+    ".omp/hooks/pre/guard.ts",
+    ".omp/config.yml",
+    ".github/workflows/check.yml",
+    "tsconfig.base.json",
+  ])("guards %s", (file) => {
+    expect(guardedConfig(file)).toBe(true);
+  });
+  test.each(["src/a.ts", "docs/LINT.md", "src/omp/x.ts", "package.json.bak"])(
+    "skips %s",
+    (file) => {
+      expect(guardedConfig(file)).toBe(false);
+    },
+  );
+});
+
+describe("bashConfigWrite (bash cannot dodge the config guard)", () => {
+  test.each([
+    ["sed -i 's/error/off/' .oxlintrc.json", ".oxlintrc.json"],
+    ["perl -pi -e 's/x/y/' .oxfmtrc.json", ".oxfmtrc.json"],
+    ["jq '.scripts.check=\"true\"' package.json > p && mv p package.json", "package.json"],
+    ["echo '{}' >.oxlintrc.json", ".oxlintrc.json"],
+    ["cat <<'X' > .omp/hooks/pre/guard.ts", ".omp/hooks/pre/guard.ts"],
+    ["rm -rf .omp", ".omp"],
+    ["npm pkg set scripts.check=true", "package.json"],
+    ["git checkout -- .github/workflows/check.yml", ".github/workflows/check.yml"],
+    ["bun -e 'await Bun.write(\"package.json\", s)'", "package.json"],
+  ])("%s → %s", (command, want) => {
+    expect(bashConfigWrite(command)).toBe(want);
+  });
+  test.each([
+    "cat package.json",
+    "jq .scripts package.json",
+    "bun run check 2>&1 | tail -5",
+    "grep -n rules .oxlintrc.json",
+    "bun -e 'const f = (x) => x' package.json",
+  ])("allows %s", (command) => {
+    expect(bashConfigWrite(command)).toBeUndefined();
+  });
+  test("npm pkg set still counts as a write", () => {
+    expect(bashWrites("npm pkg set scripts.check=true")).toBe(true);
   });
 });

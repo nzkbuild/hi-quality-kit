@@ -1,5 +1,6 @@
 // Project guard for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
-// 1. Lint/type config edits need the owner's yes (asked in the UI; refused without one).
+// 1. Edits to lint/type/gate config, package.json, .omp/ and .github/ need the owner's yes (asked in the
+//    UI; refused without one), whether made by an edit tool or a bash command that writes.
 // 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
 // 3. Blocks pushes to main, force pushes, history rewrites and --no-verify.
 // 4. After an agent run that edited files, runs `bun run check` and hands any failure back (max 3 rounds).
@@ -13,8 +14,13 @@ const SUPPRESSION =
 // LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
+// Gate config: lint, format, types, boundaries, dead code, hooks, commits, secrets, the `check` script
+// (package.json), the guard itself (.omp/) and CI (.github/).
 const GUARDED_CONFIG =
-  /(^|[\\/])(\.oxlintrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml)$/;
+  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.(omp|github)([\\/]|$)/u;
+// A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
+const BASH_WRITE =
+  /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\bnpm\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 const BLOCKED_GIT = [
   /\bgit\s+push\b[^\n]*\s(-f|--force|--force-with-lease)\b/,
   /\bgit\s+push\b[^\n]*[\s:]main(\s|$)/,
@@ -80,9 +86,41 @@ export const suppressionViolation = (text: string): string | undefined =>
     .map((line) => line.trim())
     .find((line) => SUPPRESSION.test(line) && !ALLOWED_SUPPRESSION.test(line));
 
+export const bashWrites = (command: string): boolean => BASH_WRITE.test(command);
+
+/** First gate-config path a writing bash command names; `npm pkg set|delete` writes package.json. */
+export const bashConfigWrite = (command: string): string | undefined => {
+  if (/\bnpm\s+pkg\s+(set|delete)\b/u.test(command)) {
+    return "package.json";
+  }
+  if (!bashWrites(command)) {
+    return undefined;
+  }
+  return command.split(/[\s'"`;|&<>()=,]+/u).find((token) => GUARDED_CONFIG.test(token));
+};
+
+export const guardedConfig = (file: string): boolean => GUARDED_CONFIG.test(file);
+
 const hasCheckScript = (cwd: string): boolean => {
   const file = join(cwd, "package.json");
   return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf8"));
+};
+
+const approveConfig = async (
+  config: string,
+  ctx: { hasUI: boolean; ui: { confirm: (title: string, body: string) => Promise<boolean> } },
+): Promise<{ block: true; reason: string } | undefined> => {
+  const approved =
+    ctx.hasUI &&
+    (await ctx.ui.confirm(
+      "hi-quality-kit: gate config change",
+      `The agent wants to change ${config}. Approve only with a DECISIONS row for it.`,
+    ));
+  return approved
+    ? undefined
+    : block(
+        `${config} is gate config. The owner did not approve this change; write a DECISIONS row and ask.`,
+      );
 };
 
 export default function guard(pi: HookAPI): void {
@@ -92,30 +130,28 @@ export default function guard(pi: HookAPI): void {
   pi.on("tool_call", async (event, ctx): Promise<{ block: true; reason: string } | void> => {
     const input = event.input;
     if (event.toolName === "bash") {
-      const rule = gitViolation(typeof input["command"] === "string" ? input["command"] : "");
+      const command = typeof input["command"] === "string" ? input["command"] : "";
+      const rule = gitViolation(command);
       if (rule !== undefined) {
         return block(
           `blocked git command (${rule}). main takes release PRs only; no force push, no history rewrite, no --no-verify.`,
         );
       }
-      return;
+      if (bashWrites(command)) {
+        changed = true;
+      }
+      const config = bashConfigWrite(command);
+      return config === undefined ? undefined : approveConfig(config, ctx);
     }
     if (event.toolName !== "edit" && event.toolName !== "write" && event.toolName !== "ast_edit") {
       return;
     }
     changed = true;
-    const config = touchedPaths(input).find((file) => GUARDED_CONFIG.test(file));
+    const config = touchedPaths(input).find((file) => guardedConfig(file));
     if (config !== undefined) {
-      const approved =
-        ctx.hasUI &&
-        (await ctx.ui.confirm(
-          "hi-quality-kit: lint/type config change",
-          `The agent wants to edit ${config}. Approve only with a DECISIONS row for it.`,
-        ));
-      if (!approved) {
-        return block(
-          `${config} is a lint/type config. The owner did not approve this edit; write a DECISIONS row and ask.`,
-        );
+      const refused = await approveConfig(config, ctx);
+      if (refused !== undefined) {
+        return refused;
       }
     }
     const bad = touchedPaths(input).some((file) => CODE_FILE.test(file))

@@ -116,7 +116,7 @@ Add one `overrides` block per project rule, each with a DECISIONS row and a fixt
 - Write `// oxlint-disable-next-line <rule> -- <why>` on the line itself. No file-wide or blanket disables.
 - `reportUnusedDisableDirectives: error` removes a suppression once its reason is gone.
 - `@ts-ignore` and `@ts-nocheck` are banned; `@ts-expect-error` needs a description.
-- The OMP guard hook (`.omp/hooks/pre/guard.ts`) refuses any suppression not in the forms above, and asks the owner before the agent edits a lint/type config. Approve only with a DECISIONS row for the change.
+- The OMP guard hook (`.omp/hooks/pre/guard.ts`) refuses any suppression not in the forms above, and asks the owner before the agent changes gate config (lint, format and type config, `package.json`, `.omp/`, `.github/`), by an edit tool or a bash command that writes. Approve only with a DECISIONS row for the change.
 
 ## 7. Python (only if the project has Python)
 ruff 0.17.6, `ruff check` + `ruff format --check`:
@@ -136,7 +136,7 @@ What the families are for: `S` security (SQL built from strings, hard-coded secr
 ## 8. Where it runs (the single definition; other docs point here)
 | When | What |
 |---|---|
-| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`); the guard hook refuses suppressions not in §6 form and asks the owner before a lint/type config edit |
+| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`); the guard hook refuses suppressions not in §6 form and asks the owner before a gate config change |
 | Agent stops (OMP `agent_end`) | the guard hook runs `bun run check`; a failure goes back to the agent, up to 3 rounds |
 | Commit (lefthook `pre-commit`, staged files) | `oxlint --type-aware` · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
 | Push (lefthook `pre-push`) | `bun run check` |

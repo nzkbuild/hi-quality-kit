@@ -27,6 +27,9 @@ git add -A && commit -m "chore: scaffold" --no-verify
 
 expect init 0 bun "$KIT/scripts/init-project.ts" .
 grep -q gitleaks lefthook.yml && echo "ok   scaffold lefthook replaced" || { echo "FAIL lefthook not replaced"; fail=1; }
+# A re-run must not overwrite the scaffold's original kept in lefthook.yml.bak.
+expect init-rerun 0 bun "$KIT/scripts/init-project.ts" .
+grep -q scaffold-hook lefthook.yml.bak && echo "ok   rerun keeps scaffold .bak" || { echo "FAIL rerun overwrote lefthook.yml.bak"; fail=1; }
 # The project names its own entry point (IPD 0.2).
 bun -e 'const f="knip.json";const k=JSON.parse(await Bun.file(f).text());k.workspaces["."].entry.push("src/index.ts");k.workspaces["."].project.push("src/**/*.ts");await Bun.write(f,JSON.stringify(k,null,2)+"\n")'
 bun x oxfmt --write . > /dev/null 2>&1
