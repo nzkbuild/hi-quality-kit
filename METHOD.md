@@ -169,7 +169,7 @@ The table in `AGENTS.md` §3 is the one list.
 
 ### 8.2 New project
 1. Create the repo with two long-lived branches: `staging` (default) and `main` (production; takes only a release PR from `staging`; ships on a `vX.Y.Z` tag the owner approves). Short branches only, deleted after their last merge. Hotfix: `fix/…` from `main`, then merge the same branch into `staging`.
-2. Run `product-spec`; write the docs set (§3) and the project's `CLAUDE.md` with the read order and §1.
+2. Copy the kit's doc templates (`templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`) into the repo; run `product-spec` and fill them in: the docs set (§3) and the project's `CLAUDE.md` with the read order and §1. No code yet.
 3. Pick the stack in TRD with exact versions. Scaffold, then `bun <kit>/scripts/init-project.ts .`: it copies the lint, hook, CI and OMP templates, pins the dev tools, adds the `check` script and installs `modern-web-guidance`. The first `bun run check` on a fresh scaffold fails by design (scaffolds ship default exports, unused deps and unawaited promises); IPD task 0.2 clears it before any feature work.
 4. Create the Doop canvas; follow §4 until every flow is drawn.
 5. Run the audit (§6) until clean; the owner signs off frames; start the IPD loop (§2.1).
