@@ -118,6 +118,7 @@ describe("bashConfigWrite (bash cannot dodge the config guard)", () => {
     ["cat <<'X' > .omp/hooks/pre/guard.ts", ".omp/hooks/pre/guard.ts"],
     ["rm -rf .omp", ".omp"],
     ["npm pkg set scripts.check=true", "package.json"],
+    ["bun pm pkg set scripts.check=true", "package.json"],
     ["git checkout -- .github/workflows/check.yml", ".github/workflows/check.yml"],
     ["bun -e 'await Bun.write(\"package.json\", s)'", "package.json"],
   ])("%s → %s", (command, want) => {

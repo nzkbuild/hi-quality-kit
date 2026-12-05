@@ -20,7 +20,7 @@ const GUARDED_CONFIG =
   /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.(omp|github)([\\/]|$)/u;
 // A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
 const BASH_WRITE =
-  /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\bnpm\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
+  /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 const BLOCKED_GIT = [
   /\bgit\s+push\b[^\n]*\s(-f|--force|--force-with-lease)\b/,
   /\bgit\s+push\b[^\n]*[\s:]main(\s|$)/,
@@ -88,9 +88,9 @@ export const suppressionViolation = (text: string): string | undefined =>
 
 export const bashWrites = (command: string): boolean => BASH_WRITE.test(command);
 
-/** First gate-config path a writing bash command names; `npm pkg set|delete` writes package.json. */
+/** First gate-config path a writing bash command names; `npm|bun pm pkg set|delete` writes package.json. */
 export const bashConfigWrite = (command: string): string | undefined => {
-  if (/\bnpm\s+pkg\s+(set|delete)\b/u.test(command)) {
+  if (/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command)) {
     return "package.json";
   }
   if (!bashWrites(command)) {
