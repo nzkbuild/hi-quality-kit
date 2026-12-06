@@ -23,7 +23,7 @@ flowchart TD
   D --> E[Scaffold + init-project; IPD 0.x clears the check]
   E --> F[Doop: tokens, components, guides, every screen and state]
   F --> G[Design gate: frame walk + visual judge]
-  G --> H[Full audit: 4 parallel reviewers, fixes]
+  G --> H[Audit sized to the project (§6), fixes]
   H -->|clean| I[Audit gate sets frames ready_for_dev; owner may veto]
   I --> J[IPD task loop]
   J --> K[Phase exit: ponytail-audit, full audit, stand-in gates]
@@ -106,7 +106,7 @@ Every gate is run by a machine or an agent. A "fresh agent" is a `task` subagent
 
 | Gate | When | Passes when |
 |---|---|---|
-| Docs audit | Before design and before each phase | 4 reviewers (§6) report no High finding |
+| Docs audit | Before design and before each phase | Reviewers sized per §6 report no High finding |
 | Design gate | Before frames become `ready_for_dev` | Frame walk: a fresh agent given the PRD goal, one persona and the frame screenshots in row order says what it would do at each step, with no stuck point. Visual judge (below) passes on the frames |
 | Task check | Every task | Its "Done when" test passes; `bun run check` clean |
 | Review | Before merge | Review skill finds nothing blocking; security review for money, auth, permissions, data integrity |
@@ -121,7 +121,15 @@ Every gate is run by a machine or an agent. A "fresh agent" is a `task` subagent
 Definition of done for code: test written first and green; module boundaries clean; no new lint or type warning; docs updated in the same PR if behaviour changed; deployed to staging.
 
 ## 6. Audit pattern (agents)
-Run four read-only reviewers in one `task` batch, each writing a report to `local://`:
+Reviews cost more than anything else (sample project: reviewer agents about 40% of spend, the advisor about 25%). Scale them to the PRD `Size` (§3):
+
+| Size | Per pull request | Audit before each phase | Re-verify after fixes |
+|---|---|---|---|
+| small | one `reviewer` agent (plus `security-audit` only for money, auth, permissions, data integrity) | one `reviewer` agent covering all four lenses below | none; the next PR review covers it |
+| medium | one `reviewer` agent | two reviewers: docs (decisions, scope) and flows (permissions, canvas) | one pass |
+| large | one `reviewer` agent, plus `security-reviewer` where it applies | four reviewers in one `task` batch | one pass |
+
+Never review the same diff twice. Reviewers run on the `smol` model unless the change touches money, auth or permissions. The lenses, each writing to `local://`:
 
 | Reviewer | Checks |
 |---|---|
@@ -130,13 +138,13 @@ Run four read-only reviewers in one `task` batch, each writing a report to `loca
 | Scope, plan, stack | PRD ↔ IPD coverage, task order, stack consistency, stranded references, duplicated text |
 | Canvas | Guides, tokens, components and every frame against the docs |
 
-Then: decide every technical finding yourself with a DECISIONS row; put only the questions `AGENTS.md` §2 allows to the owner (one `ask` form, recommendation preselected, default used until answered). Fan out fixers with **one owner per file** plus one canvas fixer. Re-run a verify pass after the fixes.
+Then: decide every technical finding yourself with a DECISIONS row; put only the questions `AGENTS.md` §2 allows to the owner (one `ask` form, recommendation preselected, default used until answered). Fan out fixers with **one owner per file** plus one canvas fixer.
 
 ## 7. OMP setup
 Everything is pinned in `versions.json` (OMP, runtime, MCP servers, binaries, plugins, project skills) and the plugin marketplace `.omp-plugin/marketplace.json`; `scripts/install.ts` installs it and `scripts/doctor.ts` checks it. Those files are the list; this section does not repeat them.
 
 ### 7.1 Settings and project guards
-- `~/.omp/agent/config.yml` (set by the installer): `advisor.enabled` (a second model reviews each turn; needs a `modelRoles.advisor` model), `autolearn.enabled`, and `modelRoles` you pick in OMP (`/model`): `default`, `smol` for fast subagents, `advisor`, and `judge` (a TypeSafe jev model; needs a TypeSafe login).
+- `~/.omp/agent/config.yml` (set by the installer): `advisor.enabled` (a second model reviews each turn; needs a `modelRoles.advisor` model, which should be cheaper than `default`: it watches, it does not write code), `autolearn.enabled`, and `modelRoles` you pick in OMP (`/model`): `default`, `smol` for fast subagents, `advisor`, and `judge` (a TypeSafe jev model; needs a TypeSafe login).
 - Kit rules (`rules/*.md`, shipped in the kit plugin, so every session loads them): stream rules OMP checks on every reply and edit. `hqk-ui-profile` fires on the first UI file edit and points at the UI job profile, because agents do not open skills on their own (eval: 0 skill reads in 18 runs). Judged rules ask the `judge` model one yes/no question about each finished reply or edit and send a warning on yes: `hqk-honest-done` (claims done or green without showing the proving check), `hqk-no-gaming-checks` (weakened tests, special-cased inputs), `hqk-ux-honesty` (dark patterns, unconfirmed deletes, unhelpful errors), `hqk-plain-copy` (terse chat style in user-facing text), `hqk-plain-owner` (technical questions to the owner). `tests/rule-cases.json` holds the expected answers; re-run them through the judge whenever a question changes. Doctor fails when the judge role, `ttsr.enabled` or a kit rule is missing.
 - Per project (`templates/.omp/`): `config.yml` turns on `lsp.diagnosticsOnEdit`; `lsp.json` adds `oxlint --lsp`.
 - `hooks/pre/guard.ts`: refuses suppressions not in `LINT.md` §6 form; allows a gate-config edit (lint, format and type config, `package.json`, `.omp/`, `.github/`, by an edit tool or a bash command that writes) only when `docs/DECISIONS.md` has a new uncommitted row naming the file; blocks pushes to `main`, force pushes, history rewrites and `--no-verify`; re-runs `bun run check` when the agent stops until green, up to 3 rounds.
