@@ -3,8 +3,8 @@
 How we build software with OMP agents for a non-technical owner. The owner states goals, steers, and reports what looks wrong. The agent does everything else and proves quality with machine checks. Every project, machine and environment starts from this file. Rule zero: **all work runs in OMP** (oh-my-pi); its skills, hooks, subagents and MCP servers are part of the method.
 
 ## 1. Non-negotiables
-1. **Docs before design, design before code.** Nothing is built that the docs don't describe, and no screen is coded that Doop hasn't drawn.
-2. **Doop is the design protocol.** Every screen, state, email, document and printed output is drawn on a Doop canvas first. The canvas is the source of truth for the look.
+1. **Docs before design, design before code.** Nothing is built that the docs don't describe, and no screen is coded that has no signed frame.
+2. **Design before code.** Every screen, state, email, document and printed output is drawn first: on a Doop canvas, or as HTML frames when Doop is not signed in (§4 step 9). The frames are the source of truth for the look.
 3. **Decisions are written down.** One `DECISIONS.md` row per decision; a later row supersedes. Append-only is checked by the docs check in `bun run check`.
 4. **Change sweep.** A changed decision, stack choice or design rule is swept across every doc, example file and the Doop canvas in the same pull request.
 5. **Proven libraries over hand-built code.** A hand-built part needs a decision row saying why.
@@ -99,6 +99,7 @@ Draw the complete product before code, so nothing important is missed.
 6. **Check each frame** with `get_frame_screenshot` after every create or significant edit.
 7. **Sign-off:** when the design gate (§5) and the audit (§6) are clean, the agent running the audit marks the frames `ready_for_dev` and sends the owner a plain summary with the main screens. The owner may veto by naming a frame; a vetoed frame goes back to `draft`. No answer means proceed.
 8. **Change:** a design change starts on the canvas, then DBD, then code (§1 rule 4). A changed frame returns to `draft` until the design gate passes again.
+9. **Doop not signed in (no owner today):** do not stop. Draw each frame as a static HTML and CSS file in `design/` (one file per screen and state, using the tokens), screenshot each at 390 and 1440 wide with the browser into `design/frames/`, and run the design gate on those screenshots. The same sign-off rule (step 7) applies. When the owner signs in to Doop later, import the frames there. Mobbin unavailable: use Doop inspiration or `web_search` for references and say so in VERIFICATION.
 
 ## 5. Quality gates
 Every gate is run by a machine or an agent. A "fresh agent" is a `task` subagent whose prompt holds only what the gate names: no repo paths, no code, no docs beyond that. Each run is recorded in `VERIFICATION.md` with its evidence (report, screenshots, scores). Testing with real people is an optional extra the owner may add; its findings are defects like any other, and it never blocks a gate.

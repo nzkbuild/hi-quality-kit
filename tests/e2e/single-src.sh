@@ -23,6 +23,8 @@ printf '{\n  "extends": "./tsconfig.base.json",\n  "compilerOptions": { "noEmit"
 printf 'import { add } from "./add";\n\nexport const twice = (a: number): number => add(a, a);\n' > src/index.ts
 printf 'export const add = (a: number, b: number): number => a + b;\n' > src/add.ts
 printf 'pre-commit:\n  jobs:\n    - run: echo scaffold-hook\n' > lefthook.yml
+# METHOD step 2 writes the docs before init (init never adds them).
+mkdir -p docs && cp "$KIT"/templates/docs/*.md docs/
 git add -A && commit -m "chore: scaffold" --no-verify
 
 expect init 0 bun "$KIT/scripts/init-project.ts" .
@@ -30,6 +32,7 @@ grep -q gitleaks lefthook.yml && echo "ok   scaffold lefthook replaced" || { ech
 # A re-run must not overwrite the scaffold's original kept in lefthook.yml.bak.
 expect init-rerun 0 bun "$KIT/scripts/init-project.ts" .
 grep -q scaffold-hook lefthook.yml.bak && echo "ok   rerun keeps scaffold .bak" || { echo "FAIL rerun overwrote lefthook.yml.bak"; fail=1; }
+rm -rf /tmp/hqk-init-docs && mkdir -p /tmp/hqk-init-docs && printf '{"name":"x"}' > /tmp/hqk-init-docs/package.json && mkdir /tmp/hqk-init-docs/src && bun "$KIT/scripts/init-project.ts" /tmp/hqk-init-docs > /dev/null 2>&1; [ ! -e /tmp/hqk-init-docs/docs ] && echo "ok   init adds no docs" || { echo "FAIL init added docs"; fail=1; }; rm -rf /tmp/hqk-init-docs
 # The project names its own entry point (IPD 0.2).
 bun -e 'const f="knip.json";const k=JSON.parse(await Bun.file(f).text());k.workspaces["."].entry.push("src/index.ts");k.workspaces["."].project.push("src/**/*.ts");await Bun.write(f,JSON.stringify(k,null,2)+"\n")'
 bun x oxfmt --write . > /dev/null 2>&1

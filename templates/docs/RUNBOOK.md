@@ -23,6 +23,7 @@ Secrets go into the host's secret store, never the repo. List each secret's name
 - Production: the release below. Write the exact deploy command or pipeline here.
 
 ## Release
+No host account yet (an owner `wizard` step): still release. Merge the release PR into `main`, tag `vX.Y.Z`, and publish a GitHub release with the built bundle attached, so the owner can deploy it the moment the account exists. Tell the owner the one step left in plain words.
 1. The phase's IPD tasks are done, CI is green, and every stand-in gate in `VERIFICATION.md` passed on staging.
 2. The agent sends the owner a plain summary (what is new, what it costs, anything risky). Default is go ahead unless the owner said to wait.
 3. Release pull request `staging` → `main`; merge; tag `vX.Y.Z` on `main` → build → deploy.

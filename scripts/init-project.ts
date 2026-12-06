@@ -42,7 +42,10 @@ const GATE_FILES: Record<string, true> = {
 const KIT_MANAGED = /^\.omp[\\/](hooks|scripts)[\\/]/u;
 const locked: Record<string, string> = {};
 
-for (const file of walk(templates)) {
+// Docs belong to METHOD step 2 and are sized to the project (METHOD §3); init never adds them.
+for (const file of walk(templates).filter(
+  (path) => !relative(templates, path).startsWith("docs"),
+)) {
   const rel = relative(templates, file);
   const dest = join(target, rel);
   if (KIT_MANAGED.test(rel)) {
