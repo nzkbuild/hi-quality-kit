@@ -126,6 +126,18 @@ const roles = z
     ),
   );
 const judge = roles["judge"] ?? "";
+// Same model at another effort level costs about the same: compare without the `:effort` suffix.
+const advisor = roles["advisor"] ?? "";
+const base = roles["default"]?.split(":")[0];
+const cheaperAdvisor = advisor !== "" && base !== undefined && advisor.split(":")[0] !== base;
+check(
+  "advisor model",
+  cheaperAdvisor,
+  cheaperAdvisor
+    ? advisor
+    : `${advisor === "" ? "unset" : advisor}: pick a cheaper model than default; the advisor watches, it does not write code`,
+  true,
+);
 check(
   "judge role",
   judge.startsWith("typesafe/jev"),

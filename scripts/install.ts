@@ -149,5 +149,5 @@ for (const [key, value] of [
 }
 
 console.log(
-  `\nDone. Make sure ${binDir} is on PATH, pick your models in OMP (/model, incl. the advisor role), then run: bun scripts/doctor.ts`,
+  `\nDone. Make sure ${binDir} is on PATH, pick your models in OMP (/model, incl. an advisor model cheaper than default and a typesafe/jev judge), then run: bun scripts/doctor.ts`,
 );

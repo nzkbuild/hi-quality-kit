@@ -127,7 +127,7 @@ Reviews cost more than anything else (sample project: reviewer agents about 40% 
 |---|---|---|---|
 | small | one `reviewer` agent (plus `security-audit` only for money, auth, permissions, data integrity) | one `reviewer` agent covering all four lenses below | none; the next PR review covers it |
 | medium | one `reviewer` agent | two reviewers: docs (decisions, scope) and flows (permissions, canvas) | one pass |
-| large | one `reviewer` agent, plus `security-reviewer` where it applies | four reviewers in one `task` batch | one pass |
+| large | one `reviewer` agent, plus `security-audit` (focused) for money, auth, permissions, data integrity | four reviewers in one `task` batch | one pass |
 
 Never review the same diff twice. Reviewers run on the `smol` model unless the change touches money, auth or permissions. The lenses, each writing to `local://`:
 
