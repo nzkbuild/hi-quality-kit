@@ -14,7 +14,13 @@ import {
   readJsonFile,
   run,
   versions,
+  KIT_ROOT,
 } from "./lib";
+import { z } from "zod";
+
+const kitPlugin = z
+  .object({ version: z.string() })
+  .parse(JSON.parse(readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")));
 
 type Check = { name: string; ok: boolean; detail: string };
 const checks: Check[] = [];
@@ -54,7 +60,7 @@ check(
 const listed = PluginList.parse(
   JSON.parse(run(["omp", "plugin", "list", "--json"]).stdout || "{}"),
 );
-const pinned: Record<string, string> = { "hi-quality-kit": "1.0.0" };
+const pinned: Record<string, string> = { "hi-quality-kit": kitPlugin.version };
 for (const [name, pin] of Object.entries(versions.plugins)) {
   pinned[name] = pin.version;
 }
@@ -107,6 +113,37 @@ for (const agent of ["codebase-memory", "codebase-memory-scout", "codebase-memor
 for (const key of ["advisor.enabled", "autolearn.enabled"]) {
   const value = run(["omp", "config", "get", key]).stdout.trim().split("\n").at(-1);
   check(key, value === "true", value ?? "unset");
+}
+
+// Judged rules (rules/*.md with `question:`) need the judge role on a native TypeSafe jev model
+// (ttsr.judge auto); without it they register but never fire.
+const roles = z
+  .record(z.string(), z.string())
+  .parse(
+    JSON.parse(
+      run(["omp", "config", "get", "modelRoles"]).stdout.trim().split("\n").at(-1) ?? "{}",
+    ),
+  );
+const judge = roles["judge"] ?? "";
+check(
+  "judge role",
+  judge.startsWith("typesafe/jev"),
+  judge === "" ? "unset: set modelRoles.judge to a typesafe/jev model" : judge,
+);
+const ttsrOn = run(["omp", "config", "get", "ttsr.enabled"]).stdout.trim().split("\n").at(-1);
+check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
+const ttsrMode = run(["omp", "config", "get", "ttsr.judge"]).stdout.trim().split("\n").at(-1);
+check("ttsr.judge", ttsrMode !== "off", ttsrMode ?? "unset");
+const kitRules = readdirSync(join(KIT_ROOT, "rules"))
+  .filter((name) => name.endsWith(".md"))
+  .map((name) => name.slice(0, -3));
+const registered = run(["omp", "ttsr", "list"]).stdout;
+for (const rule of kitRules) {
+  check(
+    `rule ${rule}`,
+    registered.includes(rule),
+    registered.includes(rule) ? "registered" : "not loaded: run bun scripts/install.ts",
+  );
 }
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,

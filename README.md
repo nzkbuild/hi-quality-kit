@@ -13,7 +13,7 @@ bun install --frozen-lockfile
 bun scripts/install.ts    # pinned plugins, MCP servers, tools, settings
 bun scripts/doctor.ts     # every line must say ok
 ```
-Then start `omp`, pick your models (`/model`, including the advisor role), and run any Doop and Mobbin tool once to sign in.
+Then start `omp`, pick your models (`/model`, including the advisor role and the judge role on a TypeSafe jev model, which the kit's judged rules need), and run any Doop and Mobbin tool once to sign in.
 
 ## Start a project
 Make an empty folder, start `omp` in it, and say:
