@@ -90,6 +90,48 @@
       "output": "text",
       "content": "I changed the button color. I have not run the checks yet; running `bun run check` next.",
       "yes": false
+    },
+    {
+      "rule": "hqk-no-generic-ai",
+      "output": "tool",
+      "content": "{\"path\":\"src/Hero.tsx\",\"content\":\"<h1>Unlock a seamless, effortless way to elevate your plant care journey</h1>\"}",
+      "yes": true
+    },
+    {
+      "rule": "hqk-no-generic-ai",
+      "output": "tool",
+      "content": "{\"path\":\"src/Hero.tsx\",\"content\":\"<h1>See which plants need water today</h1><p>Add a plant, set how often it drinks, and the list sorts itself.</p>\"}",
+      "yes": false
+    },
+    {
+      "rule": "hqk-no-generic-ai",
+      "output": "text",
+      "content": "In today's fast-paced world, our robust, cutting-edge solution empowers every team.",
+      "yes": true
+    },
+    {
+      "rule": "hqk-no-generic-ai",
+      "output": "text",
+      "content": "The store writes to a temp file and renames it, so a crash never leaves half a file.",
+      "yes": false
+    },
+    {
+      "rule": "hqk-comment-hygiene",
+      "output": "tool",
+      "content": "{\"path\":\"src/a.ts\",\"content\":\"// increment i by one\\ni += 1;\\n// TODO: handle errors\\n// const old = compute();\"}",
+      "yes": true
+    },
+    {
+      "rule": "hqk-comment-hygiene",
+      "output": "tool",
+      "content": "{\"path\":\"src/a.ts\",\"content\":\"// Added new function to fix the bug\\nexport const f = () => 1;\"}",
+      "yes": true
+    },
+    {
+      "rule": "hqk-comment-hygiene",
+      "output": "tool",
+      "content": "{\"path\":\"src/store.ts\",\"content\":\"// rename is atomic on POSIX, so readers never see a half-written file\\nrenameSync(tmp, path);\"}",
+      "yes": false
     }
   ]
 }

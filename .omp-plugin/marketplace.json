@@ -3,12 +3,12 @@
 	"owner": { "name": "nzkbuild", "url": "https://github.com/nzkbuild" },
 	"metadata": {
 		"description": "Every OMP plugin the hi-quality-kit method uses, each pinned to an exact commit.",
-		"version": "1.1.1"
+		"version": "1.2.0"
 	},
 	"plugins": [
 		{
 			"name": "hi-quality-kit",
-			"version": "1.1.1",
+			"version": "1.2.0",
 			"description": "The kit's own skills (product-spec, ux-ui, ux-motion) and TTSR rules (rules/).",
 			"source": "./"
 		},

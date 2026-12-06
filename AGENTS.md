@@ -55,4 +55,4 @@ One lead skill per job. Load the lead first, the rest only when the job needs th
 
 Smaller helpers: `pr` (pull request body), `caveman-commit` (commit subject), `prototype` (throwaway design question), `handoff` (hand work to another agent), `antislop-code` (code comments).
 
-Full method, gates and audit: `METHOD.md`. Stacks: `STACKS.md`. Pins: `versions.json`.
+What high quality means and what catches each kind of bad work: `QUALITY.md`. Full method, gates and audit: `METHOD.md`. Stacks: `STACKS.md`. Pins: `versions.json`; check they are current with `bun <kit>/scripts/freshness.ts` at the start of each project.

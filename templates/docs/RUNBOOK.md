@@ -42,6 +42,9 @@ Drill: trigger one test alert and confirm it arrives.
 - What is backed up, how often, how long kept, where.
 - Drill: restore the latest backup into a scratch database, run the main flows' tests against it, record the time it took.
 
+## Keep dependencies current
+At every phase exit run `bun outdated`. Update anything a major version behind as its own task (read the changelog, run `bun run check` and the tests); record the update in DECISIONS when behaviour changes. Never pin a pre-release.
+
 ## Rollback
 ## Privacy and legal pages
 - Privacy policy, terms, and cookie notice where the privacy law in PRD §3c needs one. The agent drafts them from SECURITY §1 and §4.
