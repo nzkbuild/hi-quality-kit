@@ -25,6 +25,13 @@ jobs:
           tar -xzf gl.tgz gitleaks && sudo mv gitleaks /usr/local/bin/
       - run: bun install --frozen-lockfile
       - run: bun run check
+      # A PR must not judge itself: also run the ratchet as it was on the base branch.
+      - name: gate-ratchet from the base commit
+        if: github.event_name == 'pull_request'
+        run: |
+          if git show "origin/${GITHUB_BASE_REF}:.omp/scripts/gate-ratchet.ts" > "$RUNNER_TEMP/gate-ratchet.ts" 2>/dev/null; then
+            bun "$RUNNER_TEMP/gate-ratchet.ts"
+          fi
       - run: bun audit
       - run: bun x vitest run
       - run: bun run build
