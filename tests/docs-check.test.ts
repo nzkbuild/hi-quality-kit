@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   checkCapabilities,
+  checkDocsSize,
   checkDecisionRefs,
   checkDecisionsAppendOnly,
   checkIpd,
@@ -262,5 +263,18 @@ describe("checkProject", () => {
     expect(checkProject(root).map((v) => `${v.file}: ${v.message}`)).toEqual([
       'apps/web/package.json: b "^1.0.0" is not an exact version',
     ]);
+  });
+});
+
+describe("checkDocsSize", () => {
+  test("a small project over 4000 words fails; LINT.md is not counted", () => {
+    expect(
+      checkDocsSize("Size: small", { "docs/PRD.md": 3000, "docs/TRD.md": 1500 })[0]?.rule,
+    ).toBe("docs-size");
+    expect(checkDocsSize("Size: small", { "docs/PRD.md": 3000, "docs/LINT.md": 2000 })).toEqual([]);
+  });
+  test("large has no budget; a missing size fails", () => {
+    expect(checkDocsSize("Size: large", { "docs/PRD.md": 50_000 })).toEqual([]);
+    expect(checkDocsSize("# PRD", {})[0]?.rule).toBe("docs-size");
   });
 });

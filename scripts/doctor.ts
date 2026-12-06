@@ -22,10 +22,11 @@ const kitPlugin = z
   .object({ version: z.string() })
   .parse(JSON.parse(readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")));
 
-type Check = { name: string; ok: boolean; detail: string };
+// `warn` marks an optional capability: reported, never fails the run.
+type Check = { name: string; ok: boolean; detail: string; warn?: boolean };
 const checks: Check[] = [];
-const check = (name: string, ok: boolean, detail: string): void => {
-  checks.push({ name, ok, detail });
+const check = (name: string, ok: boolean, detail: string, warn = false): void => {
+  checks.push({ name, ok, detail, warn });
 };
 
 const semverAtLeast = (have: string, want: string): boolean => {
@@ -116,7 +117,7 @@ for (const key of ["advisor.enabled", "autolearn.enabled"]) {
 }
 
 // Judged rules (rules/*.md with `question:`) need the judge role on a native TypeSafe jev model
-// (ttsr.judge auto); without it they register but never fire.
+// (ttsr.judge auto). Optional: without it they register but never fire; pattern rules and gates still apply.
 const roles = z
   .record(z.string(), z.string())
   .parse(
@@ -128,21 +129,38 @@ const judge = roles["judge"] ?? "";
 check(
   "judge role",
   judge.startsWith("typesafe/jev"),
-  judge === "" ? "unset: set modelRoles.judge to a typesafe/jev model" : judge,
+  judge === ""
+    ? "unset: judged rules stay silent; set modelRoles.judge to a typesafe/jev model to turn them on"
+    : judge,
+  true,
 );
 const ttsrOn = run(["omp", "config", "get", "ttsr.enabled"]).stdout.trim().split("\n").at(-1);
 check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
 const ttsrMode = run(["omp", "config", "get", "ttsr.judge"]).stdout.trim().split("\n").at(-1);
 check("ttsr.judge", ttsrMode !== "off", ttsrMode ?? "unset");
+const pluginRoot = join(homedir(), ".omp", "plugins");
 const kitRules = readdirSync(join(KIT_ROOT, "rules"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => name.slice(0, -3));
 const registered = run(["omp", "ttsr", "list"]).stdout;
+const installedRules = join(
+  pluginRoot,
+  "cache",
+  "plugins",
+  `${MARKETPLACE}___hi-quality-kit___${kitPlugin.version}`,
+  "rules",
+);
 for (const rule of kitRules) {
+  const installed = join(installedRules, `${rule}.md`);
+  const same =
+    existsSync(installed) &&
+    readFileSync(installed, "utf8") === readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8");
   check(
     `rule ${rule}`,
-    registered.includes(rule),
-    registered.includes(rule) ? "registered" : "not loaded: run bun scripts/install.ts",
+    registered.includes(rule) && same,
+    same
+      ? "registered, matches the kit"
+      : "installed copy differs or missing: bump the kit version and run install.ts",
   );
 }
 
@@ -170,7 +188,6 @@ const skillNames = (root: string): string[] => {
       return [declared ?? name];
     });
 };
-const pluginRoot = join(homedir(), ".omp", "plugins");
 const pinnedDirs = [
   ...readdirSync(join(pluginRoot, "cache", "plugins"))
     .filter((name) => name.startsWith(`${MARKETPLACE}___`))
@@ -220,9 +237,11 @@ for (const { name, path } of resolved) {
 }
 
 for (const item of checks) {
-  console.log(`${item.ok ? "ok  " : "FAIL"} ${item.name}: ${item.detail}`);
+  const failMark = item.warn === true ? "warn" : "FAIL";
+  const mark = item.ok ? "ok  " : failMark;
+  console.log(`${mark} ${item.name}: ${item.detail}`);
 }
-const failed = checks.filter((item) => !item.ok).length;
+const failed = checks.filter((item) => !item.ok && item.warn !== true).length;
 console.log(
   failed === 0 ? "\nAll checks ok." : `\n${failed} check(s) failed. Run: bun scripts/install.ts`,
 );

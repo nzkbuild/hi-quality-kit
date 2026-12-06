@@ -211,6 +211,39 @@ const decisionsAtBase = (root: string): string | undefined => {
 const listDir = (root: string, dir: string): string[] =>
   existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : [];
 
+// Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
+// docs/*.md (LINT.md, copied from the kit, is not counted). A placeholder size is a fresh template: skipped.
+const BUDGET: Record<string, number> = { small: 4000, medium: 12_000 };
+
+export const checkDocsSize = (prd: string, words: Record<string, number>): Violation[] => {
+  const size = /^Size:\s*(\w+)/mu.exec(prd)?.[1]?.toLowerCase();
+  if (size === undefined) {
+    return [
+      {
+        file: "docs/PRD.md",
+        line: 1,
+        rule: "docs-size",
+        message: "declare `Size: small`, `medium` or `large` (METHOD §3)",
+      },
+    ];
+  }
+  const budget = BUDGET[size];
+  const total = Object.entries(words)
+    .filter(([file]) => file !== "docs/LINT.md")
+    .reduce((sum, [, count]) => sum + count, 0);
+  if (budget === undefined || total <= budget) {
+    return [];
+  }
+  return [
+    {
+      file: "docs",
+      line: 0,
+      rule: "docs-size",
+      message: `${total} words for a ${size} project; the budget is ${budget}. Cut docs this size does not need (METHOD §3).`,
+    },
+  ];
+};
+
 export const checkProject = (root: string): Violation[] => {
   const read = (path: string): string | undefined =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined;
@@ -238,6 +271,16 @@ export const checkProject = (root: string): Violation[] => {
       on(path, (text) => checkDecisionRefs(ids, path, text)),
     ),
     ...on("docs/PRD.md", checkPrd),
+    ...on("docs/PRD.md", (prd) =>
+      /^Size:\s*</mu.test(prd)
+        ? []
+        : checkDocsSize(
+            prd,
+            Object.fromEntries(
+              docs.map((path) => [path, (read(path) ?? "").split(/\s+/u).filter(Boolean).length]),
+            ),
+          ),
+    ),
     ...on("docs/IPD.md", checkIpd),
     ...on("docs/CAPABILITIES.md", (text) =>
       checkCapabilities(text, (path) => existsSync(join(root, path))),

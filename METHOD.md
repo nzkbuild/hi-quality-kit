@@ -56,6 +56,16 @@ Format: "Phase 1: 14 tasks (9 S, 4 M, 1 L), about 40 agent runs and $X–$Y (unc
 ## 3. The docs set
 Order of change: PRD feature → DECISIONS row → CAPABILITIES → BSD → code. Write them with `product-spec`, then sharpen with `grilling` and `domain-modeling`. The docs check in `bun run check` verifies the shapes other tools rely on: D-ids, Q-ids with a default and an "answer by", a "Done when" on every IPD task, a test on every CAPABILITIES row.
 
+Size the docs to the risk, not to the template list. Write `Size:` near the top of the PRD; the docs check enforces the word budget (LINT.md excluded).
+
+| Size | When | Docs | Budget |
+|---|---|---|---|
+| small | One user or a small trusted group; no money, no sign-in for others, no other people's personal data | CLAUDE.md, PRD (folds in flows, screens, risks and privacy), DECISIONS, TRD (folds in architecture), IPD, VERIFICATION, LINT | 4,000 words |
+| medium | Sign-in, roles, or other people's personal data | small set + CAPABILITIES, SECURITY, BSD, AFD, RUNBOOK | 12,000 words |
+| large | Money, regulated data, several services or teams | every doc below | none |
+
+A doc the size does not list is not written. A section with nothing to say is deleted, not filled.
+
 | Doc | Holds |
 |---|---|
 | `CLAUDE.md` + `AGENTS.md` | Agent rules for the repo: the read order below and §1; AGENTS.md points to CLAUDE.md |

@@ -4,6 +4,8 @@
 |---|---|---|---|
 | Draft, for review | <owner> | <approvers> | 0.1 · <date> |
 
+Size: <small | medium | large> (METHOD §3)
+
 Sources: <where the requirements come from>. Each open decision in §8 has its own "Answer by" point. The agent works on the default until then; no answer by then means the default stands.
 
 ## 1. Problem
