@@ -280,7 +280,9 @@ const main = (): void => {
       .map((finding) => `${file}: ${finding}`),
   );
   const lockText = read(".omp/kit-lock.json");
-  if (lockText !== undefined) {
+  if (lockText === undefined) {
+    findings.push(".omp/kit-lock.json deleted: kit-managed files are no longer pinned");
+  } else {
     findings.push(...lockMismatches(parse(lockText), read));
     if (lockBase !== lockText && !ownerApproved(decisionsBase, decisionsNow, "kit-lock.json")) {
       findings.push(

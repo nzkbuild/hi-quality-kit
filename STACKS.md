@@ -6,11 +6,11 @@ This file names tools, never versions. Versions are found and pinned per project
 
 | Project type | Default stack | Lint pack | Deploy target |
 |---|---|---|---|
-| Web app (sign-in, data, dashboards) | TypeScript on Bun; React with Vite; PostgreSQL; vitest | Covered (`templates/docs/LINT.md`) | Managed container or app host plus managed PostgreSQL with daily backups; host chosen in TRD §5 by monthly cost |
-| Marketing site or landing page | TypeScript on Bun; React with Vite, built to static files | Covered | Static host with a CDN |
-| API or backend service | TypeScript on Bun; Hono; PostgreSQL; vitest | Covered | Managed container host plus managed PostgreSQL with daily backups |
+| Web app (sign-in, data, dashboards) | TypeScript on Bun; React with Vite; PostgreSQL; vitest | Not yet proven: gates proven only on a plain TypeScript/Bun package (`tests/e2e`) | Managed container or app host plus managed PostgreSQL with daily backups; host chosen in TRD §5 by monthly cost |
+| Marketing site or landing page | TypeScript on Bun; React with Vite, built to static files | Not yet proven: gates proven only on a plain TypeScript/Bun package (`tests/e2e`) | Static host with a CDN |
+| API or backend service | TypeScript on Bun; Hono; PostgreSQL; vitest | Not yet proven: gates proven only on a plain TypeScript/Bun package (`tests/e2e`) | Managed container host plus managed PostgreSQL with daily backups |
 | Mobile app | TypeScript; React Native with Expo | Partly: TypeScript covered; React Native rules and any native (Swift, Kotlin) code need `LINT-PLAYBOOK.md` work first | Apple App Store and Google Play through the Expo build and submit service |
-| Command-line tool | TypeScript on Bun, compiled to one binary (`bun build --compile`) | Covered | GitHub release with binaries per OS; npm when users install with a package manager |
+| Command-line tool | TypeScript on Bun, compiled to one binary (`bun build --compile`) | Not yet proven: gates proven only on a plain TypeScript/Bun package (`tests/e2e`) | GitHub release with binaries per OS; npm when users install with a package manager |
 | Data or AI pipeline | Python (the data and model libraries live there) | Partly: ruff only (`LINT.md` §7); type checking and tests need `LINT-PLAYBOOK.md` work first | Scheduled job on a managed container host; data in managed PostgreSQL or object storage |
 
 "Covered" means the kit's gates (`init-project.ts`, `bun run check`, CI) work for this stack today. "Partly" means the kit cannot yet call the project high quality: build the missing lint pack with `LINT-PLAYBOOK.md`, record it in the project's `LINT.md`, and only then start feature work.

@@ -60,6 +60,9 @@ git checkout -q package.json
 printf '// local edit\n' >> .omp/hooks/pre/guard.ts
 expect_rule check-edited-guard "differs from .omp/kit-lock.json"
 git checkout -q .omp/hooks/pre/guard.ts
+mv .omp/kit-lock.json /tmp/kit-lock.json.e2e
+expect_rule check-deleted-lock "kit-lock.json deleted"
+mv /tmp/kit-lock.json.e2e .omp/kit-lock.json
 # Gate config only gets stricter: demoting a rule fails even with an agent-written DECISIONS row.
 sed -i 's/"pedantic": "error"/"pedantic": "off"/' .oxlintrc.json
 expect_rule check-loosened-lint "category pedantic"
