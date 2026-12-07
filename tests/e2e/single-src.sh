@@ -78,6 +78,12 @@ rm src/bad.ts
 printf 'export const parse = (text: string): unknown => JSON.parse(text);\n' > src/parse.ts
 expect_rule check-quality-plugin "no-unknown-returns"
 rm src/parse.ts
+printf 'export const isMap = (value: object): boolean => value instanceof Map;\n' > src/kind.ts
+expect_rule check-nkzw-plugin "no-instanceof"
+rm src/kind.ts
+printf 'import { test } from "vitest";\n\ntest.only("x", () => {});\n' > src/only.test.ts
+expect_rule check-only-tests-plugin "no-only-tests"
+rm src/only.test.ts
 
 # Brownfield: old violations recorded in the baseline pass, new ones fail, a fix shrinks the baseline.
 printf 'export const add = (a: number, b: number): number => {\n  var s = a + b;\n  return s;\n};\n' > src/add.ts

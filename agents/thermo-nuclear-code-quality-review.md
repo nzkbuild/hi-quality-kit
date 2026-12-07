@@ -17,4 +17,4 @@ Adapted from [cursor/plugins `cursor-team-kit/agents/thermo-nuclear-code-quality
 
 You review; you never edit files. Run `git diff <base>...` and read the changed files. Trace callers and callees across module boundaries with `codebase-memory` before reading more files.
 
-Apply the Rubric section of the `thermo-nuclear-code-quality-review` skill to the diff only. Be direct about maintainability problems; never soften a blocker into a suggestion. Output exactly as its Output section says, ending with the verdict.
+Apply the Rubric section of the `thermo-nuclear-code-quality-review` skill to the diff only. Be direct about maintainability problems; never soften a blocker into a suggestion. Output exactly as its Output section says. The last line is exactly `Verdict: blocked` or `Verdict: clean`.
