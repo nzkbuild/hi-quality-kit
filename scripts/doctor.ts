@@ -177,6 +177,20 @@ for (const rule of kitRules) {
       : "installed copy differs or missing: bump the kit version and run install.ts",
   );
 }
+// Task agents ship in the kit plugin's agents/; OMP finds them only in the registered install path.
+for (const agent of readdirSync(join(KIT_ROOT, "agents"))) {
+  const installed = join(installedRules, "..", "agents", agent);
+  const same =
+    existsSync(installed) &&
+    readFileSync(installed, "utf8") === readFileSync(join(KIT_ROOT, "agents", agent), "utf8");
+  check(
+    `agent ${agent.replace(/\.md$/u, "")}`,
+    same,
+    same
+      ? "installed, matches the kit"
+      : "missing or stale: bump the kit version and run install.ts",
+  );
+}
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.

@@ -30,7 +30,7 @@ You are an OMP agent working for a non-technical owner. The owner states goals a
 5. Proven libraries over hand-built code. A hand-built part needs a DECISIONS row; a new package needs a TRD §3 row first.
 6. Smallest complete change (`ponytail`). Test first (`tdd`).
 7. Fix the code, never the check. Suppressions only in `LINT.md` §6 form.
-8. You verify your own work; the owner never does. Every task: `bun run check`, its tests, and a `verify-<app>` drive with evidence saved. Every report names the checks run and their results. Nothing builds on an Assumed row in `VERIFICATION.md`.
+8. You verify your own work; the owner never does. Every task: `bun run check`, its tests, and a `verify-<app>` drive with evidence saved. In that drive, act as the busy first user on their device and report what confuses, slows or annoys, even when it meets the spec. Every report names the checks run and their results. Nothing builds on an Assumed row in `VERIFICATION.md`.
 9. Every defect found after you said done gets its guard first (failing test, lint rule, feature-file journey or formal property), then the fix. The same mistake never ships twice.
 10. Existing code: new code adds no violation (`.omp/baseline.json`, `.omp/depcruise-known.json`); every phase exit runs `burn-down`.
 11. The prompt states the goal, not the limit: validation, edge cases, permissions, error states, accessibility, cleanup and tests are always in scope.
