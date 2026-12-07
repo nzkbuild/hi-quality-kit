@@ -17,6 +17,7 @@ import {
   gitViolation,
   repoPath,
   suppressionViolation,
+  toolInput,
   touchedPaths,
   unsolicitedMarkdown,
 } from "../templates/.omp/hooks/pre/guard";
@@ -112,6 +113,42 @@ describe("touchedPaths", () => {
     expect(touchedPaths({ input: "[.oxlintrc.json#1A2B]\nPUT 3:\n+x" })).toEqual([
       ".oxlintrc.json",
     ]);
+  });
+});
+
+// Payloads shaped like OMP's edit modes (edit/schemas.ts) and ast_edit (tools/ast-edit.ts).
+describe("toolInput sees every edit mode", () => {
+  test("patch mode: edits[].diff and renames", () => {
+    const input = toolInput({
+      path: "src/a.ts",
+      edits: [{ op: "update", rename: "src/b.ts", diff: "-old\n+// @ts-ignore\n+x" }],
+    });
+    expect(touchedPaths(input)).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(suppressionViolation(addedText(input))).toBe("+// @ts-ignore");
+  });
+  test("ast_edit: ops[].out and paths[]", () => {
+    const input = toolInput({
+      ops: [{ pat: "f($A)", out: "f($A) // added" }],
+      paths: ["src/x.ts"],
+    });
+    expect(touchedPaths(input)).toEqual(["src/x.ts"]);
+    expect(addedText(input)).toContain("// added");
+  });
+  test("apply_patch: file headers name the paths and are not body text", () => {
+    const input = toolInput({
+      input: "*** Begin Patch\n*** Update File: PLAN.md\n+do it\n*** End Patch",
+    });
+    expect(touchedPaths(input)).toEqual(["PLAN.md"]);
+    expect(addedText(input)).not.toContain("Update File");
+  });
+  test("replace mode: new_string", () => {
+    const input = toolInput({
+      path: "a.py",
+      old_string: "x",
+      new_string: "x  # bump",
+      replace_all: false,
+    });
+    expect(addedText(input)).toBe("x  # bump");
   });
 });
 

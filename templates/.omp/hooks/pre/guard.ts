@@ -49,52 +49,58 @@ const block = (reason: string): Block => ({
   reason: `hi-quality-kit: ${reason}`,
 });
 
-/** The string and string-list fields of a tool call; the guard reads nothing else. */
+/**
+ * The string fields of a tool call. Fields nested in arrays of objects (`edits[].diff`, `edits[].new_string`,
+ * `ops[].out`) are lifted to string lists under their own name, so patch-mode and ast_edit bodies are seen.
+ */
 export type ToolInput = Record<string, string | string[]>;
 
-export const toolInput = (raw: unknown): ToolInput =>
-  Object.fromEntries(
-    Object.entries(typeof raw === "object" && raw !== null ? raw : {}).flatMap(
-      ([key, value]: [string, unknown]): Array<[string, string | string[]]> => {
-        if (typeof value === "string") {
-          return [[key, value]];
-        }
-        return Array.isArray(value)
-          ? [[key, value.filter((item) => typeof item === "string")]]
-          : [];
-      },
-    ),
-  );
-
-export const addedText = (input: ToolInput): string => {
-  const parts: string[] = [];
-  for (const key of ["content", "input", "new_string", "newText", "patch"]) {
-    const value = input[key];
+export const toolInput = (raw: unknown): ToolInput => {
+  const out = new Map<string, string | string[]>();
+  const push = (key: string, value: string): void => {
+    out.set(key, [out.get(key) ?? []].flat().concat(value));
+  };
+  for (const [key, value] of Object.entries(typeof raw === "object" && raw !== null ? raw : {})) {
     if (typeof value === "string") {
-      parts.push(value);
+      out.set(key, value);
+    }
+    for (const item of Array.isArray(value) ? (value as unknown[]) : []) {
+      if (typeof item === "string") {
+        push(key, item);
+      }
+      for (const [field, text] of Object.entries(
+        typeof item === "object" && item !== null ? item : {},
+      )) {
+        if (typeof text === "string") {
+          push(field, text);
+        }
+      }
     }
   }
-  // hashline edits: keep only added body rows (+...)
-  return parts
-    .join("\n")
-    .split("\n")
-    .filter((line) => !line.startsWith("-"))
-    .join("\n");
+  return Object.fromEntries(out);
 };
 
+const strings = (input: ToolInput, keys: string[]): string[] =>
+  keys.flatMap((key) => [input[key] ?? []].flat());
+
+export const addedText = (input: ToolInput): string =>
+  strings(input, ["content", "input", "new_string", "newText", "patch", "diff", "out"])
+    .join("\n")
+    .split("\n")
+    // hashline and patch edits: drop removed rows (-...) and apply_patch file headers
+    .filter((line) => !line.startsWith("-") && !line.startsWith("*** "))
+    .join("\n");
+
 export const touchedPaths = (input: ToolInput): string[] => {
-  const found = new Set<string>();
-  for (const key of ["path", "file_path", "paths"]) {
-    for (const value of [input[key] ?? []].flat()) {
-      found.add(value);
+  const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
+  for (const text of strings(input, ["input"])) {
+    for (const match of text.matchAll(
+      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+))$/gmu,
+    )) {
+      found.add(match[1] ?? match[2] ?? "");
     }
   }
-  const text = typeof input["input"] === "string" ? input["input"] : "";
-  for (const match of text.matchAll(/^\[([^\]#]+)#[0-9A-F]{4}\]/gmu)) {
-    if (match[1] !== undefined) {
-      found.add(match[1]);
-    }
-  }
+  found.delete("");
   return [...found];
 };
 
