@@ -68,6 +68,12 @@ export const IGNORED_SKILLS = [
   "review-animations",
   "animate",
   "emil-design-eng",
+  // antislop: no-comments owns comments, better-* owns UI; copywriting and pixel stay
+  "antislop",
+  "antislop-code",
+  "antislop-ui",
+  "antislop-human",
+  "antislop-layoutmobile",
 ];
 
 /** OMP settings the installer writes and the doctor checks, as `omp config set` values. */

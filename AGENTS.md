@@ -2,11 +2,6 @@
 
 You are an OMP agent working for a non-technical owner. The owner states goals and steers. You do the rest and prove it with machine checks. Follow `METHOD.md`; a skipped step is a failure even when the code works.
 
-## 0. Harness check (every session, first)
-1. `omp --version` prints `omp/19.4.3` or later, else stop: the kit is OMP-only.
-2. Kit at `~/hi-quality-kit` (`<kit>`), a private repo. `gh auth status`; on failure the owner runs `gh auth login` (`wizard`). Clone if missing, else `git -C ~/hi-quality-kit pull --ff-only`.
-3. In `<kit>`: `bun install --frozen-lockfile`, `bun scripts/doctor.ts`. Any line not `ok`: `bun scripts/install.ts`, doctor again, report what still fails. Ask before `--yes` only when it replaces plugins from another marketplace.
-
 ## 1. Job
 | The owner asks for | Do |
 |---|---|
@@ -58,7 +53,7 @@ Load the lead skill first, and every skill the row names when the job reaches it
 | Backend, data, API | `tdd` | `codebase-design`, `codebase-memory`, `create-formal-verification-skill` (concurrency, retries, state machines, money) | `security-audit` for money, auth, permissions, webhooks, keys |
 | App has no `verify-<app>` | `create-verification-skill` | — | the generated skill ran once end to end |
 | Bug or slowness | `diagnosing-bugs` | `codebase-memory`, `tdd` | `ponytail-review` |
-| Before merge | `deslop`, then `no-comments`, then `thermo-nuclear-code-quality-review` | `security-audit` (focused) | `Verdict: clean`; CI green |
+| Before merge | `deslop` | `thermo-nuclear-code-quality-review` (verdict clean); only when screens changed: `interface-review`, then `better-interface` (`Approve`, every HIGH fixed), `break-ui` on changed components; only when the diff adds comment lines: `no-comments`; `build-design` from a design image when Doop is not signed in | `security-audit` (focused) for money, auth, permissions, data integrity, or medium+ size; CI green |
 | End of phase | `ponytail-audit` | `burn-down`, `ponytail-debt`, `improve-codebase-architecture` (you pick the candidate; DECISIONS rows are its ADRs, `docs/GLOSSARY.md` its glossary, never a root `GLOSSARY.md`; no owner question) | audit, stand-in gates |
 | Release and operations | `wizard` | `pr`, `diagnosing-bugs` | RUNBOOK drills |
 | Agent docs (CLAUDE.md, AGENTS.md, skills) | `writing-for-agents` | — | — |

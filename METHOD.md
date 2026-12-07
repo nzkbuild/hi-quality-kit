@@ -18,7 +18,7 @@ The owner is asked only at the points `AGENTS.md` §2 lists.
 3. Write the test from "Done when" and watch it fail (`tdd`).
 4. Write the smallest code that passes (`ponytail`). UI parts from the registry; screens follow the frame.
 5. Prove it: `bun run check`, the task's tests, and a `verify-<app>` drive of every feature the task touched (feature file added or updated in the same PR), evidence saved. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check.
-6. On the diff, in order: `deslop`, `no-comments`, `thermo-nuclear-code-quality-review` (the per-PR review, §6).
+6. Review the diff: `deslop`, then `thermo-nuclear-code-quality-review` (verdict clean, §6). Screens changed: `interface-review`, then `better-interface` (`Approve`, every HIGH fixed) and `break-ui` on each changed component. Comment lines added: `no-comments` on the diff.
 7. Every issue from steps 5–6: failing test, journey or property first, then the fix, then step 5 again.
 8. PR into `staging` (`pr`): task id, checks run, evidence paths, docs touched, sweep. CI green → merge → delete the branch → record actual runs, minutes and cost in the IPD progress table.
 9. Tell the owner in one plain line what changed for them.
@@ -54,7 +54,7 @@ A fresh agent is a `task` subagent given only what the gate names. Every run goe
 | Docs audit | Before design and before each phase | Reviewers (§6) report no High finding |
 | Design gate | Before `ready_for_dev` | A fresh agent with the PRD goal, one persona and the frame screenshots in row order names its next step at each frame with no stuck point; visual judge passes |
 | Task check | Every task | §2 step 5 green |
-| Review | Before merge | Nothing blocking; `security-audit` for money, auth, permissions, data integrity |
+| Review | Before merge | `thermo-nuclear-code-quality-review` verdict clean; screens changed: `better-interface` `Approve`; `security-audit` for money, auth, permissions, data integrity |
 | Persona usability | Phase end, on staging | Per PRD persona, a fresh agent completes every AFD main flow in a real browser at 390 and 1440; every stuck point is a defect fixed before the gate passes |
 | Accessibility | Phase end | `better-interface` on every main flow: no HIGH finding; axe-class scan: zero serious or critical on every screen and state; every main flow keyboard-only; contrast pairs pass (contrast MCP) |
 | Performance | Phase end | Core Web Vitals under throttled mobile network and CPU meet TRD §6 on every main screen; `fix-layout-shift` finds no shift; `animation-performance` finds no dropped frame |
@@ -68,24 +68,22 @@ Reviews are the biggest cost. Size them to the PRD `Size`; never review the same
 
 | Size | Per PR | Audit before each phase | Re-verify after fixes |
 |---|---|---|---|
-| small | `thermo-nuclear-code-quality-review` (plus `security-audit` for money, auth, permissions, data integrity) | one `reviewer`, all four lenses | none |
-| medium | `thermo-nuclear-code-quality-review` | two: docs (decisions, scope) and flows (permissions, canvas) | one pass |
-| large | `thermo-nuclear-code-quality-review` + `security-audit` (focused) | four, one `task` batch | one pass |
+| small | `deslop`, `thermo-nuclear-code-quality-review` (+ `security-audit` only for money, auth, permissions, data integrity) | one `reviewer`, all four lenses | none |
+| medium | small + `security-audit` (focused) | two: docs (decisions, scope) and flows (permissions, canvas) | one pass |
+| large | medium, and screen changes add `interface-review`, then `better-interface` (`Approve`), then `break-ui` | four, one `task` batch | one pass |
 
 Lenses: decisions sweep (superseded decisions still stated); permissions and flows (CAPABILITIES × AFD × BSD); scope, plan, stack (PRD ↔ IPD coverage, order, stranded references); canvas (guides, tokens, frames against the docs). Decide each technical finding with a DECISIONS row; only `AGENTS.md` §2 questions go to the owner. Fixers: one owner per file.
 
 ## 7. Setup and guards
 Pins: `versions.json` and `.omp-plugin/marketplace.json`; `scripts/install.ts` installs, `scripts/doctor.ts` checks.
 - Settings: `advisor.enabled`, `autolearn.enabled`, `skills.ignoredSkills` (pinned plugin skills the method never uses), and model roles `default`, `smol`, `advisor` (cheaper than default), `judge` (TypeSafe jev).
-- Kit rules (`rules/`, loaded every session): `hqk-ui-profile` points UI edits at the UI job profile; judged rules `hqk-honest-done` and `hqk-no-gaming-checks` warn on unproven "done" and gamed checks. `rules-optional/` holds judged copy and UX rules a project may copy into `.omp/rules/`; each costs a judge call per matching edit. Expected judge answers: `tests/rule-cases.json`.
-- Project guards (copied from `templates/.omp/`, kit-managed): `.omp/hooks/pre/guard.ts` blocks suppressions outside `LINT.md` §6, new comments off the `no-comments` keep list, gate-config edits without a new DECISIONS row, pushes to `main`, force pushes, history rewrites and hook bypasses, and re-runs `bun run check` when the agent stops (3 rounds). `.omp/scripts/baseline.ts` fails any lint or type violation above `.omp/baseline.json` and makes every shrink a committed change. `.omp/scripts/gate-ratchet.ts` fails any gate loosening or baseline growth unless a DECISIONS row with Who = `owner` names the file. What runs where: `LINT.md` §8.
+- Kit rules: `hqk-ui-profile` loads in every session and points UI edits at the UI job profile; the judged rules (`hqk-honest-done`, `hqk-no-gaming-checks`) ship with each project in `.agents/rules/` and warn on unproven "done" and gamed checks, so they fire only in kit projects. `rules-optional/` holds judged copy and UX rules a project may copy into `.agents/rules/` as new files; each costs a judge call per matching edit. Expected judge answers: `tests/rule-cases.json`.
+- Project guards (copied from `templates/`, kit-managed): `.omp/hooks/pre/guard.ts` blocks suppressions outside `LINT.md` §6, new comments off the `no-comments` keep list, edits to kit-managed files (`.omp/hooks/`, `.omp/scripts/`, adopted rule files stay read-only), gate-config edits without a new DECISIONS row, pushes to `main`, force pushes, history rewrites and hook bypasses, and re-runs `bun run check` when the agent stops (3 rounds). `.omp/scripts/baseline.ts` fails any lint or type violation above `.omp/baseline.json` and makes every shrink a committed change. `.omp/scripts/gate-ratchet.ts` fails any gate loosening or baseline growth. A `.omp/kit-lock.json` change from a kit upgrade passes with an agent DECISIONS row naming it (Who = agent, locked files must match); only gate weakening needs Who = `owner`. What runs where: `LINT.md` §8.
 - MCP: Doop, Mobbin (sign in on first use), `codebase-memory-mcp`, `antislop-contrast`. Not included: 21st.dev (mount with `o2ctl mcp mount` plus a DECISIONS row).
 
 ## 8. Starting
 ### 8.1 New machine
-1. Bun 1.4.5, then `bun install -g @oh-my-pi/pi-coding-agent@19.4.3`; sign in and pick models (`/model`).
-2. `gh auth login`; clone the kit; `bun install --frozen-lockfile`; `bun scripts/install.ts`.
-3. `bun scripts/doctor.ts`: every line `ok`. Run any Doop and Mobbin tool once to sign in.
+Machine setup and kit maintenance live in `HARNESS.md`: OMP and Bun versions, sign-in and model picks, `gh auth`, clone, install, doctor, Doop and Mobbin sign-in.
 
 ### 8.2 New project
 1. Repo with `staging` (default) and `main` (release PRs only, `vX.Y.Z` tags). Hotfix: `fix/…` from `main`, merged into both.

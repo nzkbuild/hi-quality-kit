@@ -52,6 +52,15 @@ describe("unsolicited Markdown", () => {
   });
 });
 
+describe("project rules (.agents/rules)", () => {
+  test("edits are kit-managed gate config", () => {
+    expect(guardedConfig(".agents/rules/hqk-no-gaming-checks.md")).toBe(true);
+    expect(kitManaged(".agents/rules/hqk-no-gaming-checks.md")).toBe(true);
+    expect(kitManaged(".agents/rules/whatever.md")).toBe(true);
+    expect(kitManaged("src/a.ts")).toBe(false);
+  });
+});
+
 describe("hedgeViolation", () => {
   test.each([
     "+You should run the tests first.",

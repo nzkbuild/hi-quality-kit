@@ -45,6 +45,9 @@ for s in docs-check gate-ratchet; do
   [ -f ".omp/scripts/$s.ts" ] && grep -q "$s.ts" package.json && echo "ok   $s in check" || { echo "FAIL $s missing from check"; fail=1; }
 done
 expect docs-check-clean 0 bun .omp/scripts/docs-check.ts
+# Judged rules ship with the project: they register here, not outside it.
+omp ttsr list 2>/dev/null | grep -q hqk-no-gaming-checks && echo "ok   project rule loads" || { echo "FAIL project rule missing"; fail=1; }
+(cd /tmp && omp ttsr list 2>/dev/null | grep -q hqk-no-gaming-checks && { echo "FAIL judge rule leaks globally"; fail=1; } || echo "ok   no global judge rule")
 # expect_rule <name> <text>: `bun run check` fails, and its log names the reason.
 expect_rule() {
   expect "$1" nonzero bun run check
@@ -66,6 +69,12 @@ git checkout -q .omp/hooks/pre/guard.ts
 mv .omp/kit-lock.json /tmp/kit-lock.json.e2e
 expect_rule check-deleted-lock "kit-lock.json deleted"
 mv /tmp/kit-lock.json.e2e .omp/kit-lock.json
+# Kit upgrade: a new kit SHA fails until an agent DECISIONS row names kit-lock.json, then passes.
+sed -i -E 's/"kit": "[0-9a-f]+"/"kit": "deadbeef"/' .omp/kit-lock.json
+expect_rule check-lock-no-row "kit-lock.json changed"
+printf '| D99 | 2026-01-01 | kit 1.9.0 kit-lock.json deadbeef | recorded upgrade | agent |\n' >> docs/DECISIONS.md
+expect check-lock-agent-row 0 bun .omp/scripts/gate-ratchet.ts
+git checkout -q .omp/kit-lock.json docs/DECISIONS.md
 # Gate config only gets stricter: demoting a rule fails even with an agent-written DECISIONS row.
 sed -i 's/"pedantic": "error"/"pedantic": "off"/' .oxlintrc.json
 expect_rule check-loosened-lint "category pedantic"

@@ -41,7 +41,7 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
 | `agents/` | `comment-sicko` (spawned by `no-comments`), `thermo-nuclear-code-quality-review` (the per-PR reviewer) |
-| `rules/`, `rules-optional/` | Rules every session loads; judged rules a project copies into `.omp/rules/` when it wants them |
+| `rules/`, `rules-optional/`, `templates/.agents/rules/` | `hqk-ui-profile` loads in every session; judged rules ship per project; optional judged copy/UX rules on request |
 | `templates/` | What `init-project.ts` copies into a project |
 | `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts` |
 

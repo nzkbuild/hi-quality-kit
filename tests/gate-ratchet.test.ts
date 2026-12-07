@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   lockMismatches,
   loosenings,
+  agentApproved,
   ownerApproved,
   severity,
 } from "../templates/.omp/scripts/gate-ratchet";
@@ -142,6 +143,33 @@ describe("ownerApproved", () => {
         "knip.json",
       ),
     ).toBe(false);
+  });
+});
+
+describe("agentApproved", () => {
+  const base = "| # | Date | Decision | Options | Why | Who |\n|---|---|---|---|---|---|";
+  test("a new row naming the file approves, any Who", () => {
+    expect(
+      agentApproved(
+        base,
+        `${base}\n| D9 | 2026-12-07 | kit 1.9.0 | upgrade | agent |`,
+        "kit-lock.json",
+      ),
+    ).toBe(false);
+    expect(
+      agentApproved(
+        base,
+        `${base}\n| D9 | 2026-12-07 | kit 1.9.0 kit-lock.json | recorded upgrade | agent |`,
+        "kit-lock.json",
+      ),
+    ).toBe(true);
+    expect(
+      agentApproved(
+        base,
+        `${base}\n| D9 | 2026-12-07 | kit 1.9.0 kit-lock.json | recorded upgrade | owner |`,
+        "kit-lock.json",
+      ),
+    ).toBe(true);
   });
 });
 

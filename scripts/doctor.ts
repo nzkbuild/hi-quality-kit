@@ -177,6 +177,14 @@ for (const rule of kitRules) {
       : "installed copy differs or missing: bump the kit version and run install.ts",
   );
 }
+// Judged rules ship with each project (templates/.agents/rules/); the guard pins them via kit-lock.
+for (const rule of ["hqk-honest-done", "hqk-no-gaming-checks"]) {
+  check(
+    `project rule template ${rule}`,
+    existsSync(join(KIT_ROOT, "templates", ".agents", "rules", `${rule}.md`)),
+    "templates/.agents/rules",
+  );
+}
 // Task agents ship in the kit plugin's agents/; OMP finds them only in the registered install path.
 for (const agent of readdirSync(join(KIT_ROOT, "agents"))) {
   const installed = join(installedRules, "..", "agents", agent);

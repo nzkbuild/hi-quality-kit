@@ -84,7 +84,8 @@ export default {
     {
       name: "shared-is-a-leaf",
       severity: "error",
-      comment: "src/shared holds code every module may use, so it imports no module and no app code.",
+      comment:
+        "src/shared holds code every module may use, so it imports no module and no app code.",
       from: { path: "(^|/)src/shared/" },
       to: { path: "(^|/)src/(modules|app)/" },
     },

@@ -18,11 +18,14 @@ const SUPPRESSION =
 const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
 // Gate config: lint, format, types, boundaries, dead code, hooks, commits, secrets, the `check` script
-// (package.json), the guard itself (.omp/, except the project's own skills in .omp/skills/) and CI (.github/).
+// (package.json), the guard itself (.omp/, except the project's own skills in .omp/skills/), the project's
+// judged rules (.agents/rules/) and CI (.github/).
 const GUARDED_CONFIG =
-  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
+  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
 // Copied from the kit and pinned by .omp/kit-lock.json: changed only by re-running init-project.ts.
-const KIT_MANAGED = /(^|[\\/])\.omp([\\/](hooks|scripts)([\\/]|$)|[\\/]kit-lock\.json$|$)/u;
+// Rule files the project adopts from rules-optional/ may be created, never edited.
+const KIT_MANAGED =
+  /(^|[\\/])\.omp([\\/](hooks|scripts)([\\/]|$)|[\\/]kit-lock\.json$|$)|(^|[\\/])\.agents[\\/]rules[\\/][^\\/]+\.md$/u;
 // A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
 const BASH_WRITE =
   /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
@@ -299,6 +302,9 @@ export default function guard(pi: HookAPI): void {
 
   const configGate = async (file: string, cwd: string): Promise<Block | undefined> => {
     if (kitManaged(file)) {
+      if (/\.agents[\\/]rules[\\/]/u.test(file) && !existsSync(join(cwd, file))) {
+        return undefined;
+      }
       return block(
         `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`,
       );

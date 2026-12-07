@@ -226,6 +226,19 @@ export const ownerApproved = (base: string, now: string, file: string): boolean 
     );
 };
 
+/** New DECISIONS rows (absent at base) that name the file, any Who. Covers kit upgrades the agent records. */
+export const agentApproved = (base: string, now: string, file: string): boolean => {
+  const old = new Set(base.split("\n"));
+  return now
+    .split("\n")
+    .some(
+      (line) =>
+        !old.has(line) &&
+        /^\|\s*D?\d+\s*\|/u.test(line) &&
+        line.includes(file.split("/").at(-1) ?? file),
+    );
+};
+
 export type Gate = {
   file: string;
   base: string | undefined;
@@ -369,10 +382,15 @@ const main = (): void => {
   if (lockText === undefined) {
     findings.push(".omp/kit-lock.json deleted: kit-managed files are no longer pinned");
   } else {
-    findings.push(...lockMismatches(parse(lockText), read));
-    if (lockBase !== lockText && !ownerApproved(decisionsBase, decisionsNow, "kit-lock.json")) {
+    const mismatches = lockMismatches(parse(lockText), read);
+    findings.push(...mismatches);
+    if (
+      lockBase !== lockText &&
+      !ownerApproved(decisionsBase, decisionsNow, "kit-lock.json") &&
+      !(mismatches.length === 0 && agentApproved(decisionsBase, decisionsNow, "kit-lock.json"))
+    ) {
       findings.push(
-        ".omp/kit-lock.json changed: kit updates need a DECISIONS row naming kit-lock.json with Who = owner",
+        ".omp/kit-lock.json changed: kit upgrades need a DECISIONS row naming kit-lock.json with the kit version (Who = agent is fine when the locked files match; only gate weakening needs Who = owner)",
       );
     }
   }

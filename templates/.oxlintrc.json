@@ -51,20 +51,14 @@
         "skipComments": true
       }
     ],
-    "eslint/max-depth": [
-      "error",
-      4
-    ],
+    "eslint/max-depth": ["error", 4],
     "eslint/complexity": [
       "error",
       {
         "max": 15
       }
     ],
-    "eslint/max-nested-callbacks": [
-      "error",
-      3
-    ],
+    "eslint/max-nested-callbacks": ["error", 3],
     "import/max-dependencies": [
       "error",
       {
@@ -96,10 +90,7 @@
     "eslint/no-console": [
       "error",
       {
-        "allow": [
-          "warn",
-          "error"
-        ]
+        "allow": ["warn", "error"]
       }
     ],
     "eslint/no-alert": "error",
@@ -115,10 +106,7 @@
         "variables": true
       }
     ],
-    "eslint/eqeqeq": [
-      "error",
-      "always"
-    ],
+    "eslint/eqeqeq": ["error", "always"],
     "import/no-cycle": "error",
     "import/no-default-export": "error",
     "import/no-commonjs": "error",
@@ -151,10 +139,7 @@
     "unicorn/prefer-module": "error",
     "unicorn/prefer-node-protocol": "error",
     "unicorn/prefer-number-properties": "error",
-    "eslint/curly": [
-      "error",
-      "all"
-    ],
+    "eslint/curly": ["error", "all"],
     "eslint/prefer-const": "error",
     "eslint/object-shorthand": "error",
     "eslint/prefer-template": "error",
@@ -175,20 +160,11 @@
     "import/first": "error",
     "import/no-duplicates": "error",
     "import/no-mutable-exports": "error",
-    "import/consistent-type-specifier-style": [
-      "error",
-      "prefer-top-level"
-    ],
+    "import/consistent-type-specifier-style": ["error", "prefer-top-level"],
     "typescript/consistent-type-imports": "error",
     "typescript/consistent-type-exports": "error",
-    "typescript/consistent-type-definitions": [
-      "error",
-      "type"
-    ],
-    "typescript/consistent-indexed-object-style": [
-      "error",
-      "record"
-    ],
+    "typescript/consistent-type-definitions": ["error", "type"],
+    "typescript/consistent-indexed-object-style": ["error", "record"],
     "typescript/consistent-type-assertions": [
       "error",
       {
@@ -202,10 +178,7 @@
         "default": "array-simple"
       }
     ],
-    "typescript/method-signature-style": [
-      "error",
-      "property"
-    ],
+    "typescript/method-signature-style": ["error", "property"],
     "typescript/no-inferrable-types": "error",
     "typescript/prefer-for-of": "error",
     "typescript/prefer-function-type": "error",
@@ -279,11 +252,7 @@
       }
     },
     {
-      "files": [
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "**/e2e/**"
-      ],
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
       "rules": {
         "eslint/max-lines-per-function": "off",
         "eslint/max-lines": "off",
@@ -319,25 +288,19 @@
       }
     },
     {
-      "files": [
-        "**/.omp/hooks/**"
-      ],
+      "files": ["**/.omp/hooks/**"],
       "rules": {
         "import/no-default-export": "off"
       }
     },
     {
-      "files": [
-        ".dependency-cruiser.mjs"
-      ],
+      "files": [".dependency-cruiser.mjs"],
       "rules": {
         "import/no-default-export": "off"
       }
     },
     {
-      "files": [
-        "**/routes/**"
-      ],
+      "files": ["**/routes/**"],
       "rules": {
         "react/only-export-components": "off"
       }
