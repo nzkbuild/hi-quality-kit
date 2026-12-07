@@ -1,6 +1,6 @@
 {
 	"name": "hi-quality-kit",
-	"version": "1.10.1",
+	"version": "1.10.2",
 	"description": "The kit's own skills (skills/), task agents (agents/) and TTSR rules (rules/).",
 	"repository": "https://github.com/nzkbuild/hi-quality-kit",
 	"skills": "./skills/"

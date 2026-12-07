@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import {
+import skills, {
   cleanReviewSha,
   leadSkill,
   skillBody,
@@ -115,5 +116,42 @@ describe("cleanReviewSha (gh pr create needs a clean thermo verdict on HEAD)", (
   test("a job never spawned as thermo, or a verdict in bash output, does not count", () => {
     expect(cleanReviewSha([waited("R", output("Verdict: clean"))])).toBeUndefined();
     expect(cleanReviewSha([toolResult("bash", {}, output("Verdict: clean"))])).toBeUndefined();
+  });
+});
+
+const reason = (result: unknown): string => JSON.stringify(result ?? "");
+
+/** A fresh hook instance whose `git status` prints `status`; returns a thermo/other task spawner. */
+const setup = (status: { text: string }) => {
+  const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
+  const pi = {
+    on: (name: string, handler: (event: unknown, ctx: unknown) => Promise<unknown>) => {
+      handlers.set(name, handler);
+    },
+    exec: () => Promise.resolve({ code: 0, stdout: status.text, stderr: "" }),
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the hook reads only on() and exec(); a full HookAPI needs a live session
+  skills(pi as unknown as HookAPI);
+  const ctx = { cwd: "/tmp", sessionManager: { getSessionId: () => "s1", getBranch: () => [] } };
+  return async (agent: string): Promise<unknown> =>
+    handlers.get("tool_call")?.(
+      { toolName: "task", input: { tasks: [{ agent, task: "x" }] } },
+      ctx,
+    );
+};
+
+describe("thermo spawn gate (deslop first, then a committed tree)", () => {
+  test("other agents pass; the first thermo spawn hands over deslop", async () => {
+    const spawnTask = setup({ text: "" });
+    expect(await spawnTask("reviewer")).toBeUndefined();
+    expect(reason(await spawnTask(THERMO))).toContain("deslop");
+  });
+  test("after deslop, a spawn waits for a committed tree", async () => {
+    const status = { text: " M src/money.ts" };
+    const spawnTask = setup(status);
+    await spawnTask(THERMO);
+    expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
+    status.text = "";
+    expect(await spawnTask(THERMO)).toBeUndefined();
   });
 });

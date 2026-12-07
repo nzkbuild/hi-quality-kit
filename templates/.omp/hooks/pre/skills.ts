@@ -28,6 +28,7 @@ const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 
 const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
 const MERGE_REVIEW = `hi-quality-kit: \`gh pr create\` needs the ${THERMO} agent's \`Verdict: clean\` on the current HEAD with nothing uncommitted. Commit, run AGENTS.md §4 "Before merge" in full, then create the PR.`;
+const COMMIT_FIRST = `hi-quality-kit: commit your changes first, then spawn the ${THERMO} review; it reviews the committed HEAD.`;
 
 /** The lead skill (AGENTS.md §4) of the job a file edit belongs to. */
 export const leadSkill = (file: string): string | undefined => {
@@ -169,13 +170,22 @@ export default function skills(pi: HookAPI): void {
     return result.stdout.trim();
   };
 
+  /** True when no tracked file differs from HEAD; both gates judge only committed work. */
+  const committed = async (cwd: string): Promise<boolean> =>
+    (await git(cwd, ["status", "--porcelain", "--untracked-files=no"])) === "";
+
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
     const input = toolInput(event.input);
     const session = ctx.sessionManager.getSessionId();
     if (event.toolName === "task") {
-      return strings(input, ["agent"]).includes(THERMO) && firstHandOver(session, HOOK_SKILLS.merge)
-        ? { block: true, reason: `${DESLOP_FIRST}\n\n${skillBlock(HOOK_SKILLS.merge)}` }
-        : undefined;
+      if (!strings(input, ["agent"]).includes(THERMO)) {
+        return undefined;
+      }
+      if (firstHandOver(session, HOOK_SKILLS.merge)) {
+        return { block: true, reason: `${DESLOP_FIRST}\n\n${skillBlock(HOOK_SKILLS.merge)}` };
+      }
+      // The PR gate accepts a verdict only on a clean HEAD, so a review of a dirty tree is wasted spend.
+      return (await committed(ctx.cwd)) ? undefined : { block: true, reason: COMMIT_FIRST };
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
     if (typeof command !== "string" || !PR_CREATE.test(command)) {
@@ -185,13 +195,11 @@ export default function skills(pi: HookAPI): void {
     if (reviewed === undefined) {
       return { block: true, reason: MERGE_REVIEW };
     }
-    const [head, dirty] = await Promise.all([
+    const [head, clean] = await Promise.all([
       git(ctx.cwd, ["rev-parse", "HEAD"]),
-      git(ctx.cwd, ["status", "--porcelain", "--untracked-files=no"]),
+      committed(ctx.cwd),
     ]);
-    return head.startsWith(reviewed) && dirty === ""
-      ? undefined
-      : { block: true, reason: MERGE_REVIEW };
+    return head.startsWith(reviewed) && clean ? undefined : { block: true, reason: MERGE_REVIEW };
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
