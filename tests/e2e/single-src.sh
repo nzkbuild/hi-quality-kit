@@ -19,7 +19,7 @@ commit() { git -c user.email=t@t -c user.name=t commit -q "$@"; }
 
 git init -q -b staging
 printf '{\n  "name": "demo",\n  "private": true,\n  "type": "module"\n}\n' > package.json
-printf '{\n  "extends": "./tsconfig.base.json",\n  "compilerOptions": { "noEmit": true, "types": [] },\n  "include": ["src"]\n}\n' > tsconfig.json
+printf '{\n  "extends": "./tsconfig.base.json",\n  "compilerOptions": { "noEmit": true, "types": [], "paths": { "@/*": ["./src/*"] } },\n  "include": ["src"]\n}\n' > tsconfig.json
 printf 'import { add } from "./add";\n\nexport const twice = (a: number): number => add(a, a);\n' > src/index.ts
 printf 'export const add = (a: number, b: number): number => a + b;\n' > src/add.ts
 printf 'pre-commit:\n  jobs:\n    - run: echo scaffold-hook\n' > lefthook.yml
@@ -75,12 +75,64 @@ printf 'export const bad = (x: any): unknown => { if (x == 1) { return x!; } ret
 expect check-bad-code nonzero bun run check
 rm src/bad.ts
 
+# Brownfield: old violations recorded in the baseline pass, new ones fail, a fix shrinks the baseline.
+printf 'export const add = (a: number, b: number): number => {\n  var s = a + b;\n  return s;\n};\n' > src/add.ts
+bun x oxfmt --write src > /dev/null 2>&1
+expect_rule check-new-violation "baseline:"
+bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init > /dev/null
+git add -A && commit -m "chore: record baseline" --no-verify
+expect_rule check-baseline-added "raised to"
+export GATE_BASE=HEAD
+expect check-baseline-old-ok 0 bun run check
+printf 'export const add = (a: number, b: number): number => {\n  var s = a + b;\n  var t = s;\n  return t;\n};\n' > src/add.ts
+bun x oxfmt --write src > /dev/null 2>&1
+expect_rule check-baseline-new-fails "new violations"
+printf 'export const add = (a: number, b: number): number => a + b;\n' > src/add.ts
+expect_rule check-baseline-lowered "updated"
+grep -q '^{}$' .omp/baseline.json && echo "ok   baseline shrank to empty" || { echo "FAIL baseline not shrunk"; fail=1; }
+expect_rule check-baseline-unstaged "staged copy"
+git add .omp/baseline.json
+expect check-baseline-cleared 0 bun run check
+# A moved file keeps its baseline entries once git sees the move (HEAD holds the legacy add.ts and its baseline).
+git checkout -q HEAD -- .omp/baseline.json src/add.ts
+git mv src/add.ts src/sum.ts && sed -i 's#"./add"#"./sum"#' src/index.ts && git add -A
+expect_rule check-baseline-moved "updated"
+git add .omp/baseline.json
+expect check-baseline-moved-ok 0 bun run check
+unset GATE_BASE
+git reset -q --hard HEAD~1
+
 mkdir -p src/cyc
 printf 'import { b } from "./b";\n\nexport const a = (): number => b() + 1;\n' > src/cyc/a.ts
 printf 'import { a } from "./a";\n\nexport const b = (): number => (a.length > 9 ? 0 : 1);\n' > src/cyc/b.ts
 printf 'import { twice } from "./index";\nimport { a } from "./cyc/a";\n\nexport const z = (): number => a() + twice(1);\n' > src/z.ts
 expect depcruise-cycle nonzero bun .omp/scripts/depcruise.ts
 rm -rf src/cyc src/z.ts
+
+# Folder convention: another module, or src/app, only through the module's index.ts; `@/` aliases too.
+mkdir -p src/modules/a src/modules/b src/app
+printf 'export const secret = 1;\n' > src/modules/a/internal.ts
+printf 'export { secret } from "./internal";\n' > src/modules/a/index.ts
+deep() { # deep <name> <file> <import>
+  printf 'import { secret } from "%s";\n\nexport const v = (): number => secret;\n' "$3" > "$2"
+  bun .omp/scripts/depcruise.ts > "$P.$1.log" 2>&1
+  grep -q front-door "$P.$1.log" && echo "ok   $1 refused" || { echo "FAIL $1 allowed"; fail=1; }
+}
+deep deep-import src/modules/b/index.ts ../a/internal
+deep alias-deep-import src/modules/b/index.ts @/modules/a/internal
+deep app-deep-import src/app/main.ts ../modules/a/internal
+printf 'import { secret } from "../a";\n\nexport const v = (): number => secret;\n' > src/modules/b/index.ts
+rm src/app/main.ts
+bun .omp/scripts/depcruise.ts > "$P.front-door.log" 2>&1
+grep -q front-door "$P.front-door.log" && { echo "FAIL front-door import refused"; fail=1; } || echo "ok   front-door import allowed"
+# Brownfield: known edges are recorded once and ignored; a new one still fails.
+printf 'import { secret } from "../a/internal";\n\nexport const v = (): number => secret;\n' > src/modules/b/index.ts
+bun .omp/scripts/depcruise.ts --baseline > /dev/null 2>&1
+grep -q module-front-door .omp/depcruise-known.json && echo "ok   known edge recorded" || { echo "FAIL known edge not recorded"; fail=1; }
+bun .omp/scripts/depcruise.ts > "$P.known.log" 2>&1
+grep -q 'error module-front-door' "$P.known.log" && { echo "FAIL known edge not ignored"; fail=1; } || echo "ok   known edge ignored"
+deep new-edge-after-baseline src/app/main.ts ../modules/a/internal
+rm -rf src/modules src/app .omp/depcruise-known.json
 
 TOKEN="ghp_$(bun -e 'process.stdout.write([...crypto.getRandomValues(new Uint8Array(36))].map(b=>"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[b%62]).join(""))')"
 printf 'export const token = "%s";\n' "$TOKEN" > src/leak.ts

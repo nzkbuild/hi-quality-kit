@@ -4,8 +4,10 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } f
 import { createInterface } from "node:readline/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   KIT_ROOT,
+  SETTINGS,
   PluginList,
   MARKETPLACE,
   McpConfig,
@@ -135,15 +137,23 @@ console.log(await installFromRelease("gitleaks", "gitleaks"));
 step("MCP servers");
 const mcpFile = join(agentDir(), "mcp.json");
 const mcp = readJsonFile(mcpFile, McpConfig);
-mcp.mcpServers = { ...mcp.mcpServers, ...versions.mcp };
+// A server the owner disabled (`"enabled": false`) stays disabled.
+const Disabled = z.looseObject({ enabled: z.literal(false) });
+const disabled = (name: string): boolean => Disabled.safeParse(mcp.mcpServers?.[name]).success;
+mcp.mcpServers = {
+  ...mcp.mcpServers,
+  ...Object.fromEntries(
+    Object.entries(versions.mcp).map(([name, server]) => [
+      name,
+      disabled(name) ? { ...server, enabled: false } : server,
+    ]),
+  ),
+};
 writeJson(mcpFile, mcp);
 console.log(`${mcpFile}: ${Object.keys(versions.mcp).join(", ")}`);
 
 step("Settings");
-for (const [key, value] of [
-  ["advisor.enabled", "true"],
-  ["autolearn.enabled", "true"],
-] as const) {
+for (const [key, value] of Object.entries(SETTINGS)) {
   mustRun(["omp", "config", "set", key, value]);
   console.log(`${key} = ${value}`);
 }

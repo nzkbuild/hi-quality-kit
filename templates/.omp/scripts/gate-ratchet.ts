@@ -1,6 +1,7 @@
 // Gate ratchet: gate config may only get stricter. Compares each gate file with the base commit and fails when
 // a lint rule is removed or demoted, an ignore or allowlist grows, a `check` step or CI/hook command is
-// removed, a strict compiler option is turned off, or a kit-managed file no longer matches .omp/kit-lock.json.
+// removed, a strict compiler option is turned off, a .omp/baseline.json entry grows, or a kit-managed file no
+// longer matches .omp/kit-lock.json.
 // A loosening passes only with a new docs/DECISIONS.md row naming the file whose Who column is `owner`.
 // Base: GATE_BASE, else origin/$GITHUB_BASE_REF, else merge-base with origin/staging, else HEAD (HEAD^ when
 // the tree is clean and HEAD is the base, so a push to staging checks its last commit).
@@ -27,7 +28,7 @@ const STRICT_OPTIONS = [
   "isolatedModules",
 ];
 
-const isObj = (value: unknown): value is Obj =>
+export const isObj = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const parse = (text: string): Obj => {
@@ -163,6 +164,35 @@ export const lockMismatches = (lock: Obj, read: (path: string) => string | undef
     .map(([path]) => `kit-managed ${path} differs from .omp/kit-lock.json`);
 };
 
+/** Baseline entries (`{ file: { rule: count } }`) added or raised since the base; a deleted baseline is clean. */
+export const baselineGrown = (base: Obj | undefined, now: Obj): string[] =>
+  Object.entries(now).flatMap(([file, rules]) =>
+    Object.entries(isObj(rules) ? rules : {})
+      .filter(([rule, n]) => {
+        const before = base === undefined ? undefined : base[file];
+        const old = isObj(before) ? before[rule] : undefined;
+        return typeof n === "number" && n > (typeof old === "number" ? old : 0);
+      })
+      .map(([rule, n]) => `baseline ${file} ${rule} raised to ${JSON.stringify(n)}`),
+  );
+
+const knownEdges = (text: string | undefined): string[] => {
+  const list: unknown = JSON.parse(text ?? "[]");
+  return (Array.isArray(list) ? list : []).map((edge: unknown) => {
+    const { from, to, rule } = isObj(edge) ? edge : {};
+    const name = isObj(rule) ? rule["name"] : undefined;
+    return JSON.stringify([from, to, name]);
+  });
+};
+
+/** Known dependency-cruiser edges (`[{ from, to, rule: { name } }]`) absent at the base. */
+export const knownEdgesAdded = (base: string | undefined, now: string): string[] => {
+  const old = new Set(knownEdges(base));
+  return knownEdges(now)
+    .filter((edge) => !old.has(edge))
+    .map((edge) => `known dependency violation added: ${edge}`);
+};
+
 /** New DECISIONS rows (absent at base) whose last cell is `owner` and that name the file. */
 export const ownerApproved = (base: string, now: string, file: string): boolean => {
   const old = new Set(base.split("\n"));
@@ -177,9 +207,22 @@ export const ownerApproved = (base: string, now: string, file: string): boolean 
     );
 };
 
-export type Gate = { file: string; base: string | undefined; now: string | undefined };
+export type Gate = {
+  file: string;
+  base: string | undefined;
+  now: string | undefined;
+  renames?: Array<[string, string]>;
+};
 
-export const loosenings = (gate: Gate): string[] => {
+/** Counts keyed by file, with each renamed file under its new path. */
+export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
+  const to = new Map(renames);
+  return Object.fromEntries(
+    Object.entries(counts).map(([file, rules]) => [to.get(file) ?? file, rules]),
+  );
+};
+
+const configLoosenings = (gate: Gate): string[] => {
   const { file, base, now } = gate;
   if (base === undefined) {
     return [];
@@ -215,6 +258,18 @@ export const loosenings = (gate: Gate): string[] => {
   return [];
 };
 
+export const loosenings = (gate: Gate): string[] => {
+  if (gate.file === ".omp/baseline.json") {
+    return baselineGrown(
+      gate.base === undefined ? undefined : renamed(parse(gate.base), gate.renames ?? []),
+      parse(gate.now ?? "{}"),
+    );
+  }
+  return gate.file === ".omp/depcruise-known.json"
+    ? knownEdgesAdded(gate.base, gate.now ?? "[]")
+    : configLoosenings(gate);
+};
+
 const read = (path: string): string | undefined =>
   existsSync(path) ? readFileSync(path, "utf8") : undefined;
 
@@ -222,6 +277,15 @@ const git = (args: string[]): string | undefined => {
   const proc = Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe" });
   return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
 };
+
+/** `[old, new]` paths git sees as moved between `ref` and the working tree (staged moves included). */
+export const gitRenames = (ref: string): Array<[string, string]> =>
+  (git(["diff", "-M", "--name-status", "--diff-filter=R", ref]) ?? "")
+    .split("\n")
+    .flatMap((line): Array<[string, string]> => {
+      const [, from, to] = line.split("\t");
+      return from !== undefined && to !== undefined ? [[from, to]] : [];
+    });
 
 const baseRef = (): string | undefined => {
   const explicit = process.env["GATE_BASE"];
@@ -254,6 +318,8 @@ const gateFiles = (): string[] => {
     "lefthook.yml",
     ".dependency-cruiser.mjs",
     ".gitleaks.toml",
+    ".omp/baseline.json",
+    ".omp/depcruise-known.json",
     ...nested.flatMap((dir) => [`${dir}/package.json`, `${dir}/tsconfig.json`]),
     ...workflows,
   ];
@@ -274,8 +340,9 @@ const main = (): void => {
   }
   const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
   const decisionsNow = read("docs/DECISIONS.md") ?? "";
+  const renames = gitRenames(base);
   const findings = gateFiles().flatMap((file) =>
-    loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file) })
+    loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file), renames })
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),
   );

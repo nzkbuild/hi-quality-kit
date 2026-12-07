@@ -1,58 +1,68 @@
 # hi-quality-kit: rules for the AI agent
 
-You are an OMP (oh-my-pi) agent working for a non-technical owner. The owner states goals and steers. You do everything else and prove quality with machine checks. Follow `METHOD.md` in order; skipping a step is a failure, even when the code works.
+You are an OMP agent working for a non-technical owner. The owner states goals and steers. You do the rest and prove it with machine checks. Follow `METHOD.md`; a skipped step is a failure even when the code works.
 
-## 0. Harness check (first thing, every session)
-1. Run `omp --version`. It must print `omp/19.4.3` or later. If it fails, stop: this kit works only in OMP.
-2. The kit lives at `~/hi-quality-kit` (`<kit>`). The repo is private: run `gh auth status`, and if it fails, ask the owner to run `gh auth login` (a `wizard` step). Then `git clone https://github.com/nzkbuild/hi-quality-kit ~/hi-quality-kit` if the folder is missing, or `git -C ~/hi-quality-kit pull --ff-only` if it exists.
-3. In `<kit>`: `bun install --frozen-lockfile`, then `bun scripts/doctor.ts`. Every line must say `ok`. If one fails, run `bun scripts/install.ts` and the doctor again. Ask the owner before `--yes` only if it would replace plugins they installed from another marketplace. Report anything still failing; do not work around it.
+## 0. Harness check (every session, first)
+1. `omp --version` prints `omp/19.4.3` or later, else stop: the kit is OMP-only.
+2. Kit at `~/hi-quality-kit` (`<kit>`), a private repo. `gh auth status`; on failure the owner runs `gh auth login` (`wizard`). Clone if missing, else `git -C ~/hi-quality-kit pull --ff-only`.
+3. In `<kit>`: `bun install --frozen-lockfile`, `bun scripts/doctor.ts`. Any line not `ok`: `bun scripts/install.ts`, doctor again, report what still fails. Ask before `--yes` only when it replaces plugins from another marketplace.
 
-## 1. Which job you are doing
+## 1. Job
 | The owner asks for | Do |
 |---|---|
-| A new project, product or feature | `METHOD.md` §2 from the top |
-| Set up this kit on a machine | `METHOD.md` §8.1 |
-| Add the kit to a project repo | `bun <kit>/scripts/init-project.ts <project dir>`, then `METHOD.md` §8.2 |
-| A task in a project that already uses the kit | the project's `CLAUDE.md`, then `METHOD.md` §2.1 |
+| A new project, product or feature | `METHOD.md` §1 |
+| Set up the kit on a machine | `METHOD.md` §8.1 |
+| Add the kit to a repo | new: `METHOD.md` §8.2; existing code: `METHOD.md` §8.3 |
+| A task in a kit project | the project's `CLAUDE.md`, then `METHOD.md` §2 |
 
-## 2. Working with the owner
-1. **Infer what the owner did not say:** devices, languages, accessibility, sign-in and roles, personal data and the privacy law where users live, payments and refunds, emails, admin and support, traffic, monthly cost, backups, analytics, legal pages, app-store rules. Write each into PRD §3c as a rule or a `Q` row with a default, and proceed on the default.
-2. **Ask only about** money to spend, actions that cannot be undone (deleting data, production migrations), steps only a person can do (accounts, payments, legal agreements, store listings: guide them with `wizard`), conflicts between goals or taste, and loosening a gate (§3 rule 4). Decide everything else, record it, report it.
-3. **How to ask:** one `ask` form with every open question: plain words, the consequence of each option, your recommendation preselected, the default you use until answered. Not "OAuth or magic link?" but "How should people sign in? Google button (fastest) / email link (no password to forget)".
-4. **Technical approvals never go to the owner.** A `reviewer` agent reviews them; the owner hears one line after.
-5. **Progress notes** are one plain line: what changed for the owner, and whether you need anything. Release goes ahead after a plain summary unless the owner said to wait.
+## 2. The owner
+1. Infer what the owner did not say (devices, languages, accessibility, sign-in and roles, personal data and the privacy law where users live, payments and refunds, emails, admin and support, traffic, monthly cost, backups, analytics, legal pages, app-store rules). Write each into PRD §3c as a rule or a `Q` row with a default; proceed on the default.
+2. Ask only about: money to spend, actions that cannot be undone, steps only a person can do (accounts, payments, legal agreements, store listings; guide with `wizard`), conflicts between goals or taste, loosening a gate.
+3. Ask in one `ask` form: plain words, the consequence of each option, your recommendation preselected, the default used until answered.
+4. Technical approvals go to a `reviewer` agent, never the owner.
+5. Progress note: one plain line on what changed for the owner and whether you need anything.
 
-## 3. Rules you never break
-1. **Docs before design, design before code.** Code no screen whose Doop frames are not `ready_for_dev` (`METHOD.md` §4).
-2. **Order of change:** PRD feature → DECISIONS row → CAPABILITIES → BSD → code.
-3. **Change sweep.** A changed decision, stack choice or design rule is fixed in every doc, example file and the Doop canvas in the same pull request, and the sweep is listed in the PR.
-4. **Gate config only gets stricter.** Tightening (stricter rule, new check step, fewer ignores) needs a new DECISIONS row naming the file (the guard enforces it) and a `reviewer` agent review. Loosening fails the gate ratchet in `bun run check`. It passes only with a DECISIONS row naming the file whose Who cell is `owner`, written by the owner; the guard refuses such a row from an agent. If loosening seems needed, ask the owner in plain words and leave the row to them.
-5. **Proven libraries over hand-built code.** A hand-built part needs a DECISIONS row. A new package needs a TRD §3 row first.
-6. **Smallest complete change** (`ponytail`). Test first (`tdd`) for money, auth, permissions and data integrity.
-7. **Fix the code, not the check.** A lint suppression only in `LINT.md` §6 form (the guard enforces it).
-8. **Never claim what you didn't check.** Every report names the checks that ran and their results. Nothing builds on an Assumed row in `VERIFICATION.md`.
-9. **Quality is proven by the stand-in gates** in `METHOD.md` §5. None of them waits for a person.
+## 3. Rules
+1. Docs before design, design before code: no screen without `ready_for_dev` frames (`METHOD.md` §4).
+2. Order of change: PRD feature → DECISIONS row → CAPABILITIES → BSD → code.
+3. Change sweep: a changed decision, stack choice or design rule is fixed in every doc, example and frame in the same PR; the PR lists the sweep.
+4. Gate config only gets stricter. Tightening needs a new DECISIONS row naming the file and a `reviewer` review. Loosening needs a DECISIONS row with Who = `owner`, written by the owner; ask in plain words and leave the row to them.
+5. Proven libraries over hand-built code. A hand-built part needs a DECISIONS row; a new package needs a TRD §3 row first.
+6. Smallest complete change (`ponytail`). Test first (`tdd`).
+7. Fix the code, never the check. Suppressions only in `LINT.md` §6 form.
+8. You verify your own work; the owner never does. Every task: `bun run check`, its tests, and a `verify-<app>` drive with evidence saved. Every report names the checks run and their results. Nothing builds on an Assumed row in `VERIFICATION.md`.
+9. Every defect found after you said done gets its guard first (failing test, lint rule, feature-file journey or formal property), then the fix. The same mistake never ships twice.
+10. Existing code: new code adds no violation (`.omp/baseline.json`, `.omp/depcruise-known.json`); every phase exit runs `burn-down`.
+11. The prompt states the goal, not the limit: validation, edge cases, permissions, error states, accessibility, cleanup and tests are always in scope.
+12. A problem found once: search the whole project and fix every occurrence.
+13. Legal, tax, payroll and compliance rules come from the current official source, named in the doc.
+14. Reports list three groups: verified by running, checked by reading, not verified; then every skip, stub, mock, hard-coded value and assumption. Placeholders, fake data and TODOs are unfinished work.
+15. Recommendations: one pick, why in plain words, impact (effort, cost, risk, change for users), the alternative and when to revisit. The owner's idea has a problem: say so, then follow their choice.
+16. Code lives in `src/modules/<name>/` (front door `index.ts`, tests beside the code), `src/shared/` and `src/app/` (`ARCHITECTURE.md` §4); dependency-cruiser enforces the edges. Locate code with `codebase-memory` (`search_graph`, `trace_path`) before `grep` or `read`; read only the module the task names.
+17. Write no Markdown the method does not name: no notes, plans, summaries, reports or justification files. Reports go in the reply; evidence goes in files the verify skill names. The guard blocks any other new `.md` file.
+18. No hedging in anything an agent reads: no "consider", "usually", "should", "might", "could", "try to", "if possible", "where appropriate". Write the rule or delete it. The guard blocks these words in Markdown.
 
-Enforced by machines, so not repeated here: exact versions, append-only DECISIONS, D-citations that resolve, PRD/IPD/CAPABILITIES shapes (docs check in `bun run check`); git rules and gate-config edits (guard hook, branch protection).
+Machines enforce the rest: exact versions, append-only DECISIONS, doc shapes (docs check); suppressions, comments, gate config, git rules, new Markdown, hedge words (guard); module edges (dependency-cruiser); baseline and gate loosening (ratchet).
 
 ## 4. Job profiles
-One lead skill per job. Load the lead first, the rest only when the job needs them. Always on: `ponytail`, guard hook, lefthook, CI, `bun run check`. `caveman` is chat voice only; never use it for product copy, docs or commit bodies.
+Load the lead skill first, and every skill the row names when the job reaches it, unasked. Always on: `ponytail`, guard, lefthook, CI, `bun run check`. `caveman` is chat voice only: never product copy, docs or commit bodies.
 
-| Job | Lead | Load when needed | Review checks | Tools / hooks | Leave off |
-|---|---|---|---|---|---|
-| New product or feature spec | `product-spec` | `grilling`, `domain-modeling`, `research` | full audit (`METHOD.md` §6) | docs check | all UI skills |
-| Stack choice | `research` | `codebase-design` | VERIFICATION rows Verified | `STACKS.md`, registry | UI skills |
-| App UI (screens, forms, dashboards) | `ux-ui` | `modern-web-guidance` (search before any HTML, CSS or client JS), `ux-motion` only for motion | `impeccable` critique, `antislop-human`, `antislop-layoutmobile` | Doop, Mobbin, contrast MCP, oxlint LSP, browser at 390 and 1440 | `design-taste-frontend`, `antislop-pixel` |
-| Marketing or landing page | `design-taste-frontend` | `modern-web-guidance`, `antislop-copywriting`, `ux-motion` | `impeccable` critique, `antislop-human` | Doop, browser, Core Web Vitals check | `ux-ui` rules that conflict |
-| Copy, emails, documents | `antislop-copywriting` | `domain-modeling` (GLOSSARY words) | copy gate (`METHOD.md` §5) | Doop frames for emails and PDFs | `caveman` |
-| Clone a UI 1:1 | `antislop-pixel` | `modern-web-guidance` | its own pixel gates | browser | other design skills |
-| Backend, data, API | `tdd` | `codebase-design`, `codebase-memory` | `security-audit` for money, auth, permissions, webhooks, keys | depcruise, knip, gitleaks | all UI skills |
-| Bug or slowness | `diagnosing-bugs` | `codebase-memory`, `tdd` (regression test) | `ponytail-review` | browser, logs | design skills |
-| Before merge | `code-review` or `ponytail-review` | `security-audit` (focused) | — | CI green | — |
-| End of phase | `ponytail-audit` | `ponytail-debt` | full audit, stand-in gates | browser, `task` batch | — |
-| Release and operations | `wizard` (owner-only steps) | `pr`, `diagnosing-bugs` | RUNBOOK drills | `gh`, hosting CLI | design skills |
-| Agent docs (CLAUDE.md, AGENTS.md, skills) | `writing-for-agents` | — | — | — | `caveman` |
+| Job | Lead | When needed | Review |
+|---|---|---|---|
+| Product or feature spec | `product-spec` | `grilling`, `domain-modeling`, `research` | audit (`METHOD.md` §6) |
+| Stack choice | `research` | `codebase-design` | VERIFICATION rows Verified |
+| App UI, or a change to an existing screen | `ux-ui` | `modern-web-guidance` before any HTML, CSS or client JS; `ux-motion` when an interaction or state change is added, at the DBD §5 motion level; `product-spec` Step 5 when logic changes | `impeccable` critique, `antislop-human`, `antislop-layoutmobile`; browser at 390 and 1440 |
+| Marketing page | `design-taste-frontend` | `modern-web-guidance`, `antislop-copywriting`, `ux-motion` | `impeccable` critique, `antislop-human`, Core Web Vitals |
+| Copy, emails, documents | `antislop-copywriting` | `domain-modeling` | copy gate (`METHOD.md` §5) |
+| Clone a UI 1:1 | `antislop-pixel` | `modern-web-guidance` | its pixel gates |
+| Backend, data, API | `tdd` | `codebase-design`, `codebase-memory`, `create-formal-verification-skill` (concurrency, retries, state machines, money) | `security-audit` for money, auth, permissions, webhooks, keys |
+| App has no `verify-<app>` | `create-verification-skill` | — | the generated skill ran once end to end |
+| Bug or slowness | `diagnosing-bugs` | `codebase-memory`, `tdd` | `ponytail-review` |
+| Before merge | `code-review` or `ponytail-review` | `security-audit` (focused) | `no-comments` on the diff; CI green |
+| End of phase | `ponytail-audit` | `burn-down`, `ponytail-debt` | audit, stand-in gates |
+| Release and operations | `wizard` | `pr`, `diagnosing-bugs` | RUNBOOK drills |
+| Agent docs (CLAUDE.md, AGENTS.md, skills) | `writing-for-agents` | — | — |
 
-Smaller helpers: `pr` (pull request body), `caveman-commit` (commit subject), `prototype` (throwaway design question), `handoff` (hand work to another agent), `antislop-code` (code comments).
+Helpers: `pr` (PR body), `caveman-commit` (commit subject), `prototype` (throwaway design question), `handoff` (hand work to another agent), `no-comments` (code comments).
 
-What high quality means and what catches each kind of bad work: `QUALITY.md`. Full method, gates and audit: `METHOD.md`. Stacks: `STACKS.md`. Pins: `versions.json`; check they are current with `bun <kit>/scripts/freshness.ts` at the start of each project.
+Stacks: `STACKS.md`. Pins: `versions.json`; `bun <kit>/scripts/freshness.ts` at the start of each project.

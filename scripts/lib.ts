@@ -23,6 +23,43 @@ export const versions: Versions = pinned;
 export const MARKETPLACE = "hi-quality-kit";
 export const platformKey = `${process.platform}-${process.arch}`;
 
+/** Pinned-plugin skills the method never uses: hidden so their descriptions stop costing prompt tokens. */
+export const IGNORED_SKILLS = [
+  "ask-matt",
+  "chief-of-staff",
+  "claude-handoff",
+  "git-guardrails-claude-code",
+  "grill-me",
+  "grill-with-docs",
+  "implement",
+  "implement-spec",
+  "improve-codebase-architecture",
+  "loop-me",
+  "migrate-to-shoehorn",
+  "retro",
+  "scaffold-exercises",
+  "setup-matt-pocock-skills",
+  "setup-pre-commit",
+  "setup-ts-deep-modules",
+  "teach",
+  "to-questionnaire",
+  "to-spec",
+  "to-tickets",
+  "triage",
+  "wait-what",
+  "wayfinder",
+  "writing-beats",
+  "writing-fragments",
+  "writing-shape",
+];
+
+/** OMP settings the installer writes and the doctor checks, as `omp config set` values. */
+export const SETTINGS: Record<string, string> = {
+  "advisor.enabled": "true",
+  "autolearn.enabled": "true",
+  "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
+};
+
 export const binDir = join(homedir(), ".local", "bin");
 
 export type RunResult = { code: number; stdout: string; stderr: string };

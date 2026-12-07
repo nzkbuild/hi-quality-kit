@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
+import { hedgeViolation } from "../templates/.omp/hooks/pre/guard";
 
 // Every repo path the agent rules and README point at must exist.
 test.each(["AGENTS.md", "README.md", "METHOD.md"])("paths named in %s resolve", (doc) => {
@@ -24,4 +25,15 @@ test.each(["AGENTS.md", "README.md", "METHOD.md"])("paths named in %s resolve", 
     );
   });
   expect(missing).toEqual([]);
+});
+
+test("no Markdown the agent reads hedges", () => {
+  const files = [...new Bun.Glob("**/*.md").scanSync({ cwd: KIT_ROOT, dot: true })].filter(
+    (file) => !file.startsWith("node_modules/"),
+  );
+  const hedged = files.flatMap((file) => {
+    const line = hedgeViolation(readFileSync(join(KIT_ROOT, file), "utf8"));
+    return line === undefined ? [] : [`${file}: ${line}`];
+  });
+  expect(hedged).toEqual([]);
 });

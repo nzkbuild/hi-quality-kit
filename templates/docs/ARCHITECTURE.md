@@ -16,4 +16,9 @@
 Enforcement: dependency-cruiser rules in `bun run check` (LINT §8) plus the tests named per rule.
 
 ## 4. Folder layout
+Fixed by the kit and enforced by dependency-cruiser (`.dependency-cruiser.mjs`); in a monorepo, inside each workspace.
+- `src/app/`: entry points, routes and wiring. Imports modules through their `index.ts`.
+- `src/modules/<name>/`: one folder per module in §2. `index.ts` is the only file another module imports; tests sit beside the code they test.
+- `src/shared/`: code with no domain knowledge. Imports nothing from `src/modules/` or `src/app/`.
+The framework's own required folders (for example Next.js `src/app/` routes) take the `src/app/` role.
 ## 5. How events move

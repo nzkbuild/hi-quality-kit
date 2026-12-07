@@ -3,11 +3,12 @@
 //    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json) never.
 //    Applies to edit tools and to bash commands that write. Loosening is caught later by gate-ratchet.
 // 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
-// 3. Blocks pushes to main or from main, force pushes, history rewrites and hook bypasses.
-// 4. After a run that changed files, or while the last check failed, runs `bun run check` and hands any
+// 3. New comments in code only on the no-comments keep list (skill://no-comments).
+// 4. Blocks pushes to main or from main, force pushes, history rewrites and hook bypasses.
+// 5. After a run that changed files, or while the last check failed, runs `bun run check` and hands any
 //    failure back (max 3 rounds).
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
@@ -17,9 +18,9 @@ const SUPPRESSION =
 const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
 // Gate config: lint, format, types, boundaries, dead code, hooks, commits, secrets, the `check` script
-// (package.json), the guard itself (.omp/) and CI (.github/).
+// (package.json), the guard itself (.omp/, except the project's own skills in .omp/skills/) and CI (.github/).
 const GUARDED_CONFIG =
-  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.(omp|github)([\\/]|$)/u;
+  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
 // Copied from the kit and pinned by .omp/kit-lock.json: changed only by re-running init-project.ts.
 const KIT_MANAGED = /(^|[\\/])\.omp([\\/](hooks|scripts)([\\/]|$)|[\\/]kit-lock\.json$|$)/u;
 // A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
@@ -96,7 +97,7 @@ export const gitViolation = (command: string, branch = ""): string | undefined =
   return branch === "main" && PUSH.test(command) ? "push while on main" : undefined;
 };
 
-// Suppressions only matter in code; docs (LINT.md) quote them as examples.
+// Suppressions and comments only matter in code; docs (LINT.md) quote them as examples.
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 
 export const suppressionViolation = (text: string): string | undefined =>
@@ -104,6 +105,34 @@ export const suppressionViolation = (text: string): string | undefined =>
     .split("\n")
     .map((line) => line.trim())
     .find((line) => SUPPRESSION.test(line) && !ALLOWED_SUPPRESSION.test(line));
+
+// A comment on a line, after a space, `{` or the line start, once string literals are blanked.
+const STRING = /(["'`])(?:\\.|(?!\1).)*\1/gu;
+const JS_COMMENT = /(?:^|[\s{])(\/\/.*|\/\*.*)$/u;
+const PY_COMMENT = /(?:^|\s)(#.*)$/u;
+// The no-comments keep list in the forms a pattern can see: doc comments, license headers, tool
+// directives, suppressions (checked by suppressionViolation), and links to the issue, RFC or vendor doc.
+const KEPT_COMMENT = new RegExp(
+  String.raw`^(\/\*\*|\/\/\/|#!)|SPDX-License-Identifier|@license|Copyright|https?:\/\/|(prettier|oxfmt)-ignore|${SUPPRESSION.source}`,
+  "u",
+);
+
+/** First added comment line off the keep list; lines already in `existing` (the touched files) pass. */
+export const commentViolation = (
+  text: string,
+  python: boolean,
+  existing = "",
+): string | undefined => {
+  const old = new Set(existing.split("\n").map((line) => line.trim()));
+  const pattern = python ? PY_COMMENT : JS_COMMENT;
+  return text
+    .split("\n")
+    .map((line) => line.replace(/^\+/u, "").trim())
+    .find((line) => {
+      const comment = pattern.exec(line.replaceAll(STRING, '""'))?.[1];
+      return comment !== undefined && !KEPT_COMMENT.test(comment) && !old.has(line);
+    });
+};
 
 export const bashWrites = (command: string): boolean => BASH_WRITE.test(command);
 
@@ -146,6 +175,99 @@ export const forgesOwnerRow = (paths: string[], text: string): boolean =>
 const hasCheckScript = (cwd: string): boolean => {
   const file = join(cwd, "package.json");
   return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf8"));
+};
+
+// The Markdown the method names; any other new .md file is an unsolicited note.
+const NAMED_MARKDOWN =
+  /^(README|CLAUDE|AGENTS)\.md$|^docs\/(AFD|ARCHITECTURE|BSD|CAPABILITIES|DBD|DECISIONS|GLOSSARY|IPD|LINT|MIGRATION|PRD|RISKS|RUNBOOK|SECURITY|TRD|VERIFICATION)\.md$|^\.omp\/skills\//u;
+// Hedge words. Quoted examples ("…", `…`) are stripped first; capitalised MoSCoW `Should` and `Could` pass,
+// and so does the factual "could not".
+const HEDGE_MODAL = /\b(?:should|might|could(?! not\b|n't))\b/u;
+const HEDGE_PHRASE =
+  /\b(?:consider|usually|typically|generally|ideally|perhaps|maybe|probably|arguably|where appropriate|as appropriate|if possible|when possible|try to|feel free|it depends|in most cases|as needed|if needed)\b/iu;
+const QUOTED = /"[^"\n]*"|`[^`\n]*`|“[^”\n]*”/gu;
+
+/** First added line with a hedge word; lines already in `existing` (the touched files) pass. */
+export const hedgeViolation = (text: string, existing = ""): string | undefined => {
+  const old = new Set(existing.split("\n").map((line) => line.trim()));
+  return text
+    .split("\n")
+    .map((line) => line.replace(/^\+/u, "").trim())
+    .find((line) => {
+      const bare = line.replaceAll(QUOTED, "");
+      return (HEDGE_MODAL.test(bare) || HEDGE_PHRASE.test(bare)) && !old.has(line);
+    });
+};
+
+/** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
+export const repoPath = (file: string, cwd: string): string | undefined => {
+  const rel = relative(cwd, resolve(cwd, file)).split("\\").join("/");
+  return file.includes("://") || rel.startsWith("..") ? undefined : rel;
+};
+
+/** A repo-relative path to a Markdown file that does not exist yet and the method does not name. */
+export const unsolicitedMarkdown = (file: string, cwd: string): boolean =>
+  file.endsWith(".md") && !NAMED_MARKDOWN.test(file) && !existsSync(join(cwd, file));
+
+const markdownBlock = (file: string): Block =>
+  block(
+    `${file} is Markdown the method does not name. Put the content in your reply or in a named doc; never write notes, plans, summaries or justifications to files.`,
+  );
+
+/** New unnamed Markdown files and hedge words in Markdown an edit tool writes. */
+const markdownGate = (input: Record<string, unknown>, cwd: string): Block | undefined => {
+  const files = touchedPaths(input)
+    .map((file) => repoPath(file, cwd))
+    .filter((file): file is string => file?.endsWith(".md") === true);
+  const fresh = files.find((file) => unsolicitedMarkdown(file, cwd));
+  if (fresh !== undefined) {
+    return markdownBlock(fresh);
+  }
+  const existing = files
+    .map((file) => join(cwd, file))
+    .map((file) => (existsSync(file) ? readFileSync(file, "utf8") : ""))
+    .join("\n");
+  const hedge = files.length > 0 ? hedgeViolation(addedText(input), existing) : undefined;
+  return hedge === undefined
+    ? undefined
+    : block(`hedge word in "${hedge}". State the rule or delete the line (AGENTS.md rule 18).`);
+};
+
+/** First new unnamed Markdown file a writing bash command names. */
+export const bashMarkdownWrite = (command: string, cwd: string): string | undefined =>
+  command
+    .split(/[\s'"`;|&<>()=,]+/u)
+    .map((token) => repoPath(token, cwd))
+    .find((file) => file !== undefined && unsolicitedMarkdown(file, cwd));
+
+/** Suppression and comment rules for an edit that touches code files. */
+const codeGate = (input: Record<string, unknown>, cwd: string): Block | undefined => {
+  const code = touchedPaths(input).filter((file) => CODE_FILE.test(file));
+  if (code.length === 0) {
+    return undefined;
+  }
+  const text = addedText(input);
+  const bad = suppressionViolation(text);
+  if (bad !== undefined) {
+    return block(
+      `suppression not in LINT.md §6 form: "${bad}". Fix the code, or use \`// oxlint-disable-next-line <rule> -- <why>\` on that one line.`,
+    );
+  }
+  const existing = code
+    .map((file) => resolve(cwd, file))
+    .map((file) => (existsSync(file) ? readFileSync(file, "utf8") : ""))
+    .join("\n");
+  const comment = commentViolation(
+    text,
+    code.every((file) => file.endsWith(".py")),
+    existing,
+  );
+  return comment === undefined
+    ? undefined
+    : block(
+        `comment off the no-comments keep list: "${comment}". Delete it and make the code say it (name, type, test). ` +
+          "Kept only: doc comments on public API, license headers, tool directives, and a link to the issue, RFC or vendor doc forcing the behaviour. See skill://no-comments.",
+      );
 };
 
 export default function guard(pi: HookAPI): void {
@@ -192,6 +314,10 @@ export default function guard(pi: HookAPI): void {
     if (forgesOwnerRow(target, command.replaceAll("\\n", "\n"))) {
       return block("only the owner writes a DECISIONS row with Who = owner.");
     }
+    const markdown = bashMarkdownWrite(command, cwd);
+    if (markdown !== undefined) {
+      return markdownBlock(markdown);
+    }
     const config = bashConfigWrite(command);
     return config === undefined ? undefined : configGate(config, cwd);
   };
@@ -217,14 +343,7 @@ export default function guard(pi: HookAPI): void {
         return refused;
       }
     }
-    const bad = touchedPaths(input).some((file) => CODE_FILE.test(file))
-      ? suppressionViolation(addedText(input))
-      : undefined;
-    if (bad !== undefined) {
-      return block(
-        `suppression not in LINT.md §6 form: "${bad}". Fix the code, or use \`// oxlint-disable-next-line <rule> -- <why>\` on that one line.`,
-      );
-    }
+    return markdownGate(input, ctx.cwd) ?? codeGate(input, ctx.cwd);
   });
 
   pi.on("agent_end", async (_event, ctx) => {

@@ -1,17 +1,82 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   CODE_FILE,
   addedText,
+  bashMarkdownWrite,
+  commentViolation,
   bashConfigWrite,
   bashWrites,
   decisionCovers,
   forgesOwnerRow,
   guardedConfig,
+  hedgeViolation,
   kitManaged,
   gitViolation,
+  repoPath,
   suppressionViolation,
   touchedPaths,
+  unsolicitedMarkdown,
 } from "../templates/.omp/hooks/pre/guard";
+
+describe("unsolicited Markdown", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "hqk-md-"));
+  mkdirSync(join(cwd, "docs"));
+  writeFileSync(join(cwd, "docs", "NOTES.md"), "old\n");
+
+  test.each(["PLAN.md", "docs/SUMMARY.md", "src/modules/a/README.md", "CHANGELOG.md"])(
+    "blocks new %s",
+    (file) => {
+      expect(unsolicitedMarkdown(file, cwd)).toBe(true);
+    },
+  );
+  test.each(["docs/PRD.md", "README.md", ".omp/skills/verify-app/SKILL.md", "docs/NOTES.md"])(
+    "allows %s (named, or already there)",
+    (file) => {
+      expect(unsolicitedMarkdown(file, cwd)).toBe(false);
+    },
+  );
+  test("bash writes are caught; internal URLs and paths outside the repo are not the repo", () => {
+    expect(bashMarkdownWrite("cat > notes.md <<EOF", cwd)).toBe("notes.md");
+    expect(bashMarkdownWrite("echo x | tee docs/WHY.md", cwd)).toBe("docs/WHY.md");
+    expect(bashMarkdownWrite("grep x docs/NOTES.md > out.txt", cwd)).toBeUndefined();
+    expect(repoPath("local://plan.md", cwd)).toBeUndefined();
+    expect(repoPath("/tmp/elsewhere/plan.md", cwd)).toBeUndefined();
+  });
+});
+
+describe("hedgeViolation", () => {
+  test.each([
+    "+You should run the tests first.",
+    "Consider adding a cache.",
+    "Usually the API returns 200.",
+    "Try to keep it short.",
+    "Add retries if possible.",
+  ])("refuses %s", (line) => {
+    expect(hedgeViolation(line)).toBeDefined();
+  });
+  test.each([
+    "Run the tests first.",
+    "### Should (after MVP)",
+    'Ask "How might we help?" in the interview.',
+    "Ban `should` in rules.",
+    "Could not render: mark the audit code-only.",
+    "The job could not connect to the database.",
+  ])("allows %s", (line) => {
+    expect(hedgeViolation(line)).toBeUndefined();
+  });
+  test("lines already in a brownfield file pass", () => {
+    const existing = "You should back up nightly.\n";
+    expect(
+      hedgeViolation("+You should back up nightly.\n+Restore weekly.", existing),
+    ).toBeUndefined();
+    expect(hedgeViolation("+You should restore weekly.", existing)).toBe(
+      "You should restore weekly.",
+    );
+  });
+});
 
 describe("gitViolation", () => {
   test.each([
@@ -78,6 +143,49 @@ describe("suppressionViolation (LINT.md §6)", () => {
   });
 });
 
+describe("commentViolation (no-comments keep list)", () => {
+  test.each([
+    "// added helper for the bug",
+    "+// increment i by one",
+    "i += 1; // make test pass",
+    "/* const old = compute(); */",
+    "{/* old header */}",
+    "// TODO: handle errors",
+  ])("refuses %s", (line) => {
+    expect(commentViolation(line, false)).toBe(line.replace(/^\+/u, ""));
+  });
+
+  test.each([
+    "/** Parses `30m` into milliseconds. */",
+    "/// Rust-style doc line",
+    "// SPDX-License-Identifier: MIT",
+    "// Safari drops the event: https://bugs.webkit.org/show_bug.cgi?id=1",
+    "// oxlint-disable-next-line no-console -- CLI prints its report",
+    "// prettier-ignore",
+    'const url = "https://example.com/a";',
+    "#count = 0;",
+    "const glob = 'src/**';",
+    'const note = "see // docs";',
+    "const t = `a /* b */ c`;",
+  ])("allows %s", (line) => {
+    expect(commentViolation(line, false)).toBeUndefined();
+  });
+
+  test("python uses #, keeps shebangs", () => {
+    expect(commentViolation("x = 1  # bump x", true)).toBe("x = 1  # bump x");
+    expect(commentViolation("#!/usr/bin/env python3", true)).toBeUndefined();
+    expect(commentViolation('color = "#fff"', true)).toBeUndefined();
+    expect(commentViolation('print("Item #1")', true)).toBeUndefined();
+    expect(commentViolation('print("x")  # log it', true)).toBe('print("x")  # log it');
+  });
+
+  test("comments already in the file pass, so re-emitted lines do not block", () => {
+    const existing = "  // legacy note\nconst a = 1;";
+    expect(commentViolation("+// legacy note\n+const a = 2;", false, existing)).toBeUndefined();
+    expect(commentViolation("+// legacy note\n+// new note", false, existing)).toBe("// new note");
+  });
+});
+
 describe("CODE_FILE (suppressions checked only in code)", () => {
   test.each(["src/a.ts", "src/b.tsx", "x.mjs", "y.cjs", "z.js", "app/m.py"])(
     "checks %s",
@@ -104,12 +212,15 @@ describe("guardedConfig (owner approves gate config edits)", () => {
   ])("guards %s", (file) => {
     expect(guardedConfig(file)).toBe(true);
   });
-  test.each(["src/a.ts", "docs/LINT.md", "src/omp/x.ts", "package.json.bak"])(
-    "skips %s",
-    (file) => {
-      expect(guardedConfig(file)).toBe(false);
-    },
-  );
+  test.each([
+    "src/a.ts",
+    "docs/LINT.md",
+    "src/omp/x.ts",
+    "package.json.bak",
+    ".omp/skills/verify-app/SKILL.md",
+  ])("skips %s", (file) => {
+    expect(guardedConfig(file)).toBe(false);
+  });
 });
 
 describe("bashConfigWrite (bash cannot dodge the config guard)", () => {

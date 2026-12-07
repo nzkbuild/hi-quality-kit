@@ -28,7 +28,7 @@ What happens next (details in `METHOD.md`):
 
 You can look at the designs and the staging site at any time and say what looks wrong. Trying it with real users is welcome but never required.
 
-For an existing project: `bun ~/hi-quality-kit/scripts/init-project.ts <project dir>`, then ask the agent to clear the first `bun run check` before new features.
+For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. Add the kit to this project." The agent records today's lint and type problems as a baseline, so new code must be clean while old problems get cleared phase by phase (`METHOD.md` §8.3).
 
 ## What is in here
 | Path | What |
@@ -39,7 +39,9 @@ For an existing project: `bun ~/hi-quality-kit/scripts/init-project.ts <project 
 | `LINT-PLAYBOOK.md` | How the lint stack was built and how to build one for a new language |
 | `versions.json` | Every pinned version, commit and checksum |
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
-| `skills/` | `product-spec`, `ux-ui`, `ux-motion` |
+| `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
+| `agents/` | `comment-sicko`, the reviewer `no-comments` spawns |
+| `rules/`, `rules-optional/` | Rules every session loads; judged rules a project copies into `.omp/rules/` when it wants them |
 | `templates/` | What `init-project.ts` copies into a project |
 | `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts` |
 
@@ -48,3 +50,4 @@ Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails
 
 ## Credits
 Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [impeccable](https://github.com/pbakaus/impeccable), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [caveman](https://github.com/JuliusBrussee/caveman), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
+`skills/no-comments`, `agents/comment-sicko.md`, `skills/create-verification-skill` and `skills/create-formal-verification-skill` are adapted from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, Lauren Tan; `LICENSE` in each skill folder).

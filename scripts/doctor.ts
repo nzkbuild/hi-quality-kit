@@ -4,7 +4,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
+  IGNORED_SKILLS,
   MARKETPLACE,
+  SETTINGS,
   PluginList,
   McpConfig,
   agentDir,
@@ -111,9 +113,9 @@ for (const agent of ["codebase-memory", "codebase-memory-scout", "codebase-memor
   );
 }
 
-for (const key of ["advisor.enabled", "autolearn.enabled"]) {
-  const value = run(["omp", "config", "get", key]).stdout.trim().split("\n").at(-1);
-  check(key, value === "true", value ?? "unset");
+for (const [key, want] of Object.entries(SETTINGS)) {
+  const value = run(["omp", "config", "get", key]).stdout.replaceAll(/\s/gu, "");
+  check(key, value.endsWith(want), value === "" ? "unset" : value.slice(-80));
 }
 
 // Judged rules (rules/*.md with `question:`) need the judge role on a native TypeSafe jev model
@@ -226,10 +228,10 @@ for (const root of looseRoots) {
 // Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
 const probes = [
   ...new Set([
-    "product-spec",
-    "ux-ui",
-    "ux-motion",
-    ...pinnedDirs.map((root) => skillNames(root)[0]).filter((name) => name !== undefined),
+    ...readdirSync(join(import.meta.dir, "..", "skills")),
+    ...pinnedDirs
+      .map((root) => skillNames(root).find((name) => !IGNORED_SKILLS.includes(name)))
+      .filter((name) => name !== undefined),
   ]),
 ];
 const resolved = await Promise.all(

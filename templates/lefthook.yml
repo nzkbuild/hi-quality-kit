@@ -2,9 +2,9 @@
 pre-commit:
   parallel: true
   jobs:
-    - name: oxlint
+    - name: lint-baseline
       glob: "*.{ts,tsx,js,jsx,mjs,cjs}"
-      run: bun x oxlint --type-aware {staged_files}
+      run: bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts
     - name: oxfmt
       glob: "*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc,css,md,yml,yaml}"
       run: bun x oxfmt --check --no-error-on-unmatched-pattern {staged_files}

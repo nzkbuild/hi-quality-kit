@@ -20,11 +20,16 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Goal | Builds what nobody asked for; misses what the owner did not say | PRD rules and §3c defaults; docs-check (Q defaults); IPD "Done when" tests | check + procedure |
 | Goal | Feature works in code but a user cannot finish the flow | Persona usability run (`docs/VERIFICATION.md`) | AI stand-in gate |
 | Correctness | Untested behaviour, regressions | test first (`tdd`), hidden-test style "Done when", CI | check |
+| Correctness | Works in tests, broken when a user drives it | `verify-<app>` drive with saved evidence on every task (`create-verification-skill`, AGENTS rule 8) | agent self-check |
+| Correctness | Bugs only some orders or inputs reach (races, retries, money state) | `verify-<area>` formal check (`create-formal-verification-skill`) | check |
+| Correctness | A defect found after "done" comes back | the guard that would have caught it lands before the fix (AGENTS rule 9) | procedure |
+| Clean code | New lint or type faults in old code | `.omp/baseline.json`: counts per file and rule only shrink (`baseline.ts`, gate-ratchet) | check |
+| Clean code | Old lint, type and comment faults stay forever | `burn-down` at every phase exit; phase-exit gate needs a smaller baseline | skill + gate |
 | Honesty | "Done" or "green" without proof | guard `agent_end` re-check; `hqk-honest-done` | hook + judged rule |
 | Honesty | Tests weakened or inputs special-cased to pass | `hqk-no-gaming-checks`; reviewer agent | judged rule + review |
 | Safety | Secrets in code | gitleaks (commit, check, CI) | check |
 | Safety | Unsafe money, auth, permission code | `security-audit` focused review; CAPABILITIES tests | review + check |
-| Trust | Dark patterns, deletes without confirm, useless errors | `hqk-ux-honesty`; trust gate | judged rule + gate |
+| Trust | Dark patterns, deletes without confirm, useless errors | honesty and trust gate (`reviewer`); `rules-optional/hqk-ux-honesty` per project | gate |
 | Access | Fails keyboard, screen reader, contrast | axe-class scan, keyboard-only agent run, contrast MCP | AI stand-in gate |
 | Access | Slow on a cheap phone | Core Web Vitals under throttling (TRD budgets) | AI stand-in gate |
 | Current | Pinned tools or plugins fall behind | `bun scripts/freshness.ts` (fails a major behind) | check (kit) |
@@ -32,17 +37,17 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Current | Old web patterns (custom modals, JS for what CSS does) | `hqk-ui-profile` makes the agent search `modern-web-guidance` first | rule + skill |
 | Current | Deprecated language APIs | OMP built-in rules (`ts-*`, `go-*`, `rs-*`) | rule |
 | Current | Unproven library claims in the design | `VERIFICATION.md`: nothing builds on Assumed | procedure |
-| Clean code | Lint, type, format errors; suppressions | oxlint (all categories), tsc strict, oxfmt; guard suppression rule | check + hook |
+| Clean code | Lint, type, format errors; suppressions | oxlint (all categories) with TypeScript diagnostics, oxfmt; guard suppression rule | check + hook |
 | Clean code | Dead files, exports, dependencies | knip, depcruise no-orphans | check |
 | Clean code | Module boundaries crossed, cycles | dependency-cruiser | check |
-| Clean code | Comments restating code, TODOs, dead code | `hqk-comment-hygiene` | judged rule |
+| Clean code | Comments restating code, narrating, excusing our own code; TODOs; dead code | guard comment rule (blocks new comments off the `no-comments` keep list); `no-comments` review on every PR diff | hook + review |
 | Clean code | Needless abstraction, bloat | `ponytail` default; `ponytail-review` before merge | skill + review |
-| Generic AI | Clichés, vague copy | `hqk-no-generic-ai`, `hqk-plain-copy` | judged rule |
+| Generic AI | Clichés, vague copy | copy gate; `antislop-copywriting`; `rules-optional/hqk-no-generic-ai`, `hqk-plain-copy` per project | gate + skill |
 | Generic AI | Template-looking UI | design gate (signed frames, visual judge) | AI stand-in gate |
 | Process | Gates quietly loosened | gate-ratchet, kit-lock, base-branch ratchet in CI | check |
 | Process | Docs and code drift | docs-check; change sweep rule; audit | check + procedure |
 | Process | Pushes to main, force pushes, hook bypass | guard; lefthook; branch protection | hook + check |
-| Process | Owner asked technical questions | `hqk-plain-owner` | judged rule |
+| Process | Owner asked technical questions | AGENTS §2 ask rules; `rules-optional/hqk-plain-owner` per project | rule |
 | Process | Ceremony: steps, docs or text that change nothing | eval ablation (`~/hqk-audit/eval`): cut text that does not change results | measurement |
 | Cost | Rework from late defects | every row above, earliest layer first | — |
 | Cost | Paying for text that does nothing | eval: cost per condition | measurement |
@@ -51,4 +56,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 - Stacks other than plain TypeScript/Bun are not yet proven (`STACKS.md`).
 - AI stand-in gates are procedures; no project has run them on a real UI yet.
 - Judged rules warn after the output; they do not block. The checks block.
+- The lint baseline covers oxlint and TypeScript; depcruise, knip and docs check have no baseline, so existing code must clear them at adoption (`METHOD.md` §8.3).
+- Nothing checks that a `verify-<app>` drive ran for a task; the PR's evidence paths and the reviewer are the check.
 - "Looks good" has no detector beyond the visual judge and the owner's eye.
+- An agent with full repo access can still edit the kit lock or CI; the ratchet makes it visible and fails by default, and the base-branch ratchet in CI plus diff review are the backstop. `git checkout main && git push` in one command slips past the push guard.

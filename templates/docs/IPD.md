@@ -7,8 +7,9 @@ Version 0.1 · <date> · Depends on: PRD, DECISIONS, CAPABILITIES, AFD, BSD, DBD
 |---|---|---|---|---|---|
 | 0.1 | Scaffold with the TRD §2 command | — | dev server runs; `bun run check` clean | S | [ ] |
 | 0.2 | Pin TRD §3 exactly; run hi-quality-kit `init-project.ts`; lint, hooks and CI as `LINT.md` §8. Then clear every finding on the scaffold: fix the code, delete what knip and depcruise show is unused, list each real exception (CSS-only deps, framework-required exports) in `knip.json` with a DECISIONS row | 0.1 | `bun install --frozen-lockfile` and `bun run check` pass in CI | M | [ ] |
+| 0.3 | Run `create-verification-skill`: `.omp/skills/verify-<app>/` launches the app from empty data, drives one flow and keeps its evidence | 0.2 | the generated skill ran end to end once; run recorded in `VERIFICATION.md` | M | [ ] |
 
-## Estimate (agent effort, not calendar; METHOD §2.2)
+## Estimate (agent effort, not calendar; METHOD §2)
 Size: S = one file or a small change, low risk · M = a few files or one flow · L = many files, money, auth or data integrity.
 | Phase | Tasks (S / M / L) | Expected agent runs | Expected model spend | Owner-only steps |
 |---|---|---|---|---|

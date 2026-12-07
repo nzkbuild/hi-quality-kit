@@ -96,12 +96,12 @@ if (roots.length === 0) {
     "no src/, apps/ or packages/ found: scaffold the project first (METHOD §8.2 step 3)",
   );
 }
-// Type-check without emitting: a monorepo's root `tsc -b` would compile every package into stray .js files.
-const typecheck =
-  pkg.scripts?.["check-types"] === undefined ? "tsc --noEmit" : "bun run check-types";
+// The baseline step runs oxlint with TypeScript diagnostics, so plain tsc is not needed; a scaffold's own
+// `check-types` (vue-tsc, svelte-check, per-package builds) still runs.
+const typecheck = pkg.scripts?.["check-types"] === undefined ? "" : "bun run check-types && ";
 pkg.scripts = {
   ...pkg.scripts,
-  check: `oxlint --type-aware && oxfmt --check && ${typecheck} && tsc -p .omp && bun .omp/scripts/depcruise.ts && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
+  check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
   prepare: "lefthook install",
 };
 writeJson(pkgFile, pkg);
@@ -118,5 +118,5 @@ if (
   console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
 }
 console.log(
-  "\nNext: tsconfig.json extends ./tsconfig.base.json; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`.",
+  "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`.",
 );

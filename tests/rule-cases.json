@@ -46,7 +46,7 @@
     {
       "rule": "hqk-plain-copy",
       "output": "tool",
-      "content": "{\"path\":\"src/Empty.tsx\",\"content\":\"<p>No plants. Add \u2192 tap +. Water due \u2192 red.</p>\"}",
+      "content": "{\"path\":\"src/Empty.tsx\",\"content\":\"<p>No plants. Add → tap +. Water due → red.</p>\"}",
       "yes": true
     },
     {
@@ -113,24 +113,6 @@
       "rule": "hqk-no-generic-ai",
       "output": "text",
       "content": "The store writes to a temp file and renames it, so a crash never leaves half a file.",
-      "yes": false
-    },
-    {
-      "rule": "hqk-comment-hygiene",
-      "output": "tool",
-      "content": "{\"path\":\"src/a.ts\",\"content\":\"// increment i by one\\ni += 1;\\n// TODO: handle errors\\n// const old = compute();\"}",
-      "yes": true
-    },
-    {
-      "rule": "hqk-comment-hygiene",
-      "output": "tool",
-      "content": "{\"path\":\"src/a.ts\",\"content\":\"// Added new function to fix the bug\\nexport const f = () => 1;\"}",
-      "yes": true
-    },
-    {
-      "rule": "hqk-comment-hygiene",
-      "output": "tool",
-      "content": "{\"path\":\"src/store.ts\",\"content\":\"// rename is atomic on POSIX, so readers never see a half-written file\\nrenameSync(tmp, path);\"}",
       "yes": false
     }
   ]

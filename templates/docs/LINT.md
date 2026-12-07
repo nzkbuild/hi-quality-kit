@@ -13,11 +13,11 @@ Version 1.0 · Depends on: TRD §3, ARCHITECTURE §3. The config is `.oxlintrc.j
 oxlint 1.96.0 has 886 rules (`oxlint --rules`) in 7 categories. Four categories are on in full; rules are picked one by one from the other three.
 
 ## 2. The layers, strictest first
-Each layer catches a different kind of fault. A change must pass every layer.
+Each layer catches a different kind of fault. A change must pass every layer. Existing code may keep the violations recorded in `.omp/baseline.json` (§8); nothing new gets in, and the `burn-down` skill clears the old ones.
 
 | # | Layer | Tool | What it is for |
 |---|---|---|---|
-| 1 | Compiler | `tsc` (strict + extra flags, §4) | Type holes: missing null checks, wrong shapes, unread index access |
+| 1 | Compiler | TypeScript diagnostics via `oxlint --type-check` (strict + extra flags, §4) | Type holes: missing null checks, wrong shapes, unread index access |
 | 2 | Correctness | oxlint `correctness` | Code that is wrong or does nothing: unreachable code, impossible comparisons, broken hooks |
 | 3 | Suspicious | oxlint `suspicious` | Code that is almost always a bug: shadowed names, `await` in odd places, misused spreads |
 | 4 | Type-aware | oxlint + `oxlint-tsgolint` | Bugs only types can show: promises nobody awaits, `any` leaking in, `switch` missing a case |
@@ -106,7 +106,7 @@ Add one `overrides` block per project rule, each with a DECISIONS row and a fixt
 | `eslint/require-unicode-regexp` | Thousands of hits, no bug class behind it for ASCII codes |
 | `eslint/require-await`, `eslint/no-negated-condition` | Duplicates of `typescript/require-await` and `unicorn/no-negated-condition` |
 | `typescript/no-unnecessary-condition` | `nursery` in oxlint 1.96.0 (unstable, category off) |
-| `eslint/no-inline-comments` | A trailing why-comment is fine |
+| `eslint/no-inline-comments` | Where a comment sits is taste; whether it may exist is the guard's `no-comments` rule |
 | react-perf plugin | Memoise after profiling, not by rule |
 | `style`: `no-magic-numbers`, `no-ternary`, `sort-keys`, `id-length`, `unicorn/no-null`, `func-style`, `jsx-props-no-spreading` | Taste, not faults. `null` is a real value in SQL and JSON |
 | `restriction`: `explicit-function-return-type`, `explicit-module-boundary-types` | API and zod types are inferred; writing them by hand repeats the schema |
@@ -139,7 +139,7 @@ What the families are for: `S` security (SQL built from strings, hard-coded secr
 |---|---|
 | Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`); the guard hook refuses suppressions not in §6 form and gate config edits without a new DECISIONS row naming the file |
 | Agent stops (OMP `agent_end`) | the guard hook re-runs `bun run check` until it passes, up to 3 rounds |
-| Commit (lefthook `pre-commit`, staged files) | `oxlint --type-aware` · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
+| Commit (lefthook `pre-commit`, staged files) | lint baseline (`.omp/scripts/baseline.ts`) when code is staged · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
 | Push (lefthook `pre-push`) | `bun run check` |
-| `bun run check` | `oxlint --type-aware` · `oxfmt --check` · type-check without emit (`check-types` if the scaffold has it, else `tsc --noEmit`) · `tsc -p .omp` (the guard hook) · dependency-cruiser · knip · `gitleaks git` · docs check (`.omp/scripts/docs-check.ts`) · gate ratchet (`.omp/scripts/gate-ratchet.ts`) |
+| `bun run check` | lint baseline (`oxlint --type-aware --type-check`, fails on any file/rule count above `.omp/baseline.json`, shrinks it when lower) · `oxfmt --check` · `check-types` if the scaffold has it · `tsc -p .omp` (the guard hook) · dependency-cruiser (folder convention and module edges; ignores the edges in `.omp/depcruise-known.json`) · knip · `gitleaks git` · docs check (`.omp/scripts/docs-check.ts`) · gate ratchet (`.omp/scripts/gate-ratchet.ts`; fails when either baseline grows) |
 | CI (every pull request into `staging` or `main`) | `bun run check` · `bun audit` · vitest · build (+ Playwright smoke and ruff when the project has them) |
