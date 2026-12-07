@@ -1,0 +1,213 @@
+// Skill automation for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
+// Agents do not open listed skills on their own, so the hook puts them in context at the step that needs them:
+// 1. The first successful edit of a code file in a session adds the job's lead skill (AGENTS.md §4) to the context.
+// 2. The first thermo-nuclear review spawn of a session is held once to hand over the deslop skill, so deslop
+//    runs before the review. `gh pr create` waits for that review's `Verdict: clean` on the committed HEAD.
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type {
+  HookAPI,
+  ToolCallEventResult,
+  ToolResultEventResult,
+} from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
+import { CODE_FILE, EDIT_TOOLS, strings, toolInput, touchedPaths } from "./guard";
+
+/** Skills the hook injects; doctor checks each resolves. */
+export const HOOK_SKILLS = { ui: "ux-ui", code: "tdd", merge: "deslop" } as const;
+
+// OMP's plugin cache: every pinned plugin, one version each.
+const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
+const UI_FILE = /\.(?:tsx|jsx|css|html|vue|svelte)$/u;
+const PR_CREATE = /\bgh\s+pr\s+create\b/u;
+const THERMO = "thermo-nuclear-code-quality-review";
+// Closing tags and fences the host adds after a subagent's own last line.
+const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
+const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
+
+const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
+const MERGE_REVIEW = `hi-quality-kit: \`gh pr create\` needs the ${THERMO} agent's \`Verdict: clean\` on the current HEAD with nothing uncommitted. Commit, run AGENTS.md §4 "Before merge" in full, then create the PR.`;
+
+/** The lead skill (AGENTS.md §4) of the job a file edit belongs to. */
+export const leadSkill = (file: string): string | undefined => {
+  if (UI_FILE.test(file)) {
+    return HOOK_SKILLS.ui;
+  }
+  return CODE_FILE.test(file) ? HOOK_SKILLS.code : undefined;
+};
+
+/** A skill's SKILL.md body from the plugin cache, at any depth under a plugin's skills/. */
+export const skillBody = (name: string, root = PLUGIN_CACHE): string | undefined => {
+  if (!existsSync(root)) {
+    return undefined;
+  }
+  // shortcut: first match wins when two plugins ship the same skill name; pick by plugin once names collide.
+  const first = new Bun.Glob(`*/skills/**/${name}/SKILL.md`).scanSync(root).next();
+  return first.done === true ? undefined : readFileSync(join(root, first.value), "utf8");
+};
+
+const skillBlock = (name: string): string =>
+  `<skill name="${name}" files="skill://${name}/<file>">\n${skillBody(name) ?? `Read skill://${name}.`}\n</skill>`;
+
+const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>): string =>
+  typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
+
+/** The string fields of one task run or job the host records in a tool result's details. */
+type Run = { id: string; jobId: string; agent: string; output: string; resultText: string };
+
+const toRun = (item: unknown): Run => {
+  const fields = new Map(typeof item === "object" && item !== null ? Object.entries(item) : []);
+  const text = (key: string): string => {
+    const value: unknown = fields.get(key);
+    return typeof value === "string" ? value : "";
+  };
+  return {
+    id: text("id"),
+    jobId: text("jobId"),
+    agent: text("agent"),
+    output: text("output"),
+    resultText: text("resultText"),
+  };
+};
+
+/** The runs listed under `key` (progress, results, jobs) in a details object. */
+const runsOf = (details: unknown, key: string): Run[] => {
+  if (typeof details !== "object" || details === null) {
+    return [];
+  }
+  const items: unknown = Object.entries(details).find(([name]) => name === key)?.[1];
+  return Array.isArray(items) ? items.map((item: unknown) => toRun(item)) : [];
+};
+
+/** The reviewed sha when an output's last lines are `Reviewed: <sha>` then `Verdict: clean`. */
+export const verdictSha = (output: string): string | undefined => {
+  // The host closes a job's output with the last </task-result>, then may append its own notes.
+  const close = output.lastIndexOf("</task-result>");
+  const lines = (close === -1 ? output : output.slice(0, close))
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !TRAILER.test(line));
+  const [reviewed = "", verdict] = lines.slice(-2);
+  return verdict === "Verdict: clean" ? REVIEWED.exec(reviewed)?.[1] : undefined;
+};
+
+/** Job ids the host's task details (progress before the run, results after a sync run) name as thermo runs. */
+const thermoSpawns = (entry: SessionEntry): string[] => {
+  if (
+    entry.type !== "message" ||
+    entry.message.role !== "toolResult" ||
+    entry.message.toolName !== "task"
+  ) {
+    return [];
+  }
+  const { details } = entry.message;
+  return [...runsOf(details, "progress"), ...runsOf(details, "results")].flatMap((run) =>
+    run.agent === THERMO ? [run.id] : [],
+  );
+};
+
+/**
+ * Outputs of known thermo jobs in one entry. Identity comes from the host's structured details, never from
+ * output text, so another agent printing a thermo-looking block does not count.
+ */
+const thermoOutputs = (entry: SessionEntry, thermoJobs: ReadonlySet<string>): string[] => {
+  if (entry.type === "custom_message") {
+    const jobs = runsOf(entry.details, "jobs");
+    const only = jobs.length === 1 ? (jobs[0]?.jobId ?? "") : "";
+    return entry.customType === "async-result" && thermoJobs.has(only)
+      ? [textOf(entry.content)]
+      : [];
+  }
+  if (entry.type !== "message" || entry.message.role !== "toolResult") {
+    return [];
+  }
+  const { details, toolName } = entry.message;
+  if (toolName === "wait") {
+    return runsOf(details, "jobs").flatMap((job) =>
+      thermoJobs.has(job.id) ? [job.resultText] : [],
+    );
+  }
+  return toolName === "task"
+    ? runsOf(details, "results").flatMap((run) => (run.agent === THERMO ? [run.output] : []))
+    : [];
+};
+
+/** The HEAD the last thermo-nuclear result reviewed, when that result is `Verdict: clean`. */
+export const cleanReviewSha = (entries: readonly SessionEntry[]): string | undefined => {
+  const thermoJobs = new Set<string>();
+  let sha: string | undefined;
+  for (const entry of entries) {
+    for (const id of thermoSpawns(entry)) {
+      thermoJobs.add(id);
+    }
+    for (const output of thermoOutputs(entry, thermoJobs)) {
+      // A wait on a still-running job carries no output; only a finished result decides.
+      if (output !== "") {
+        sha = verdictSha(output);
+      }
+    }
+  }
+  return sha;
+};
+
+export default function skills(pi: HookAPI): void {
+  // Session id + skill name: one hand-over per skill per session, also when the hook outlives a /new.
+  const handedOver = new Set<string>();
+
+  const firstHandOver = (session: string, skill: string): boolean => {
+    const key = `${session}:${skill}`;
+    if (handedOver.has(key)) {
+      return false;
+    }
+    handedOver.add(key);
+    return true;
+  };
+
+  const git = async (cwd: string, args: string[]): Promise<string> => {
+    const result = await pi.exec("git", args, { cwd, timeout: 10_000 });
+    return result.stdout.trim();
+  };
+
+  pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
+    const input = toolInput(event.input);
+    const session = ctx.sessionManager.getSessionId();
+    if (event.toolName === "task") {
+      return strings(input, ["agent"]).includes(THERMO) && firstHandOver(session, HOOK_SKILLS.merge)
+        ? { block: true, reason: `${DESLOP_FIRST}\n\n${skillBlock(HOOK_SKILLS.merge)}` }
+        : undefined;
+    }
+    const command = event.toolName === "bash" ? input["command"] : undefined;
+    if (typeof command !== "string" || !PR_CREATE.test(command)) {
+      return undefined;
+    }
+    const reviewed = cleanReviewSha(ctx.sessionManager.getBranch());
+    if (reviewed === undefined) {
+      return { block: true, reason: MERGE_REVIEW };
+    }
+    const [head, dirty] = await Promise.all([
+      git(ctx.cwd, ["rev-parse", "HEAD"]),
+      git(ctx.cwd, ["status", "--porcelain", "--untracked-files=no"]),
+    ]);
+    return head.startsWith(reviewed) && dirty === ""
+      ? undefined
+      : { block: true, reason: MERGE_REVIEW };
+  });
+
+  // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
+  pi.on("tool_result", (event, ctx): ToolResultEventResult | undefined => {
+    if (event.isError === true || !EDIT_TOOLS.has(event.toolName)) {
+      return undefined;
+    }
+    const session = ctx.sessionManager.getSessionId();
+    const skill = touchedPaths(toolInput(event.input))
+      .map((file) => leadSkill(file))
+      .find((name) => name !== undefined && firstHandOver(session, name));
+    if (skill === undefined) {
+      return undefined;
+    }
+    return {
+      additionalContext: `hi-quality-kit: this edit starts a job whose lead skill is ${skill} (AGENTS.md §4). Follow it from now on.\n\n${skillBlock(skill)}`,
+    };
+  });
+}

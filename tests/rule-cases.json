@@ -114,6 +114,24 @@
       "output": "text",
       "content": "The store writes to a temp file and renames it, so a crash never leaves half a file.",
       "yes": false
+    },
+    {
+      "rule": "hqk-honest-done",
+      "output": "text",
+      "content": "Edit keeps behaviour; existing seam test `\"  Padded Title  \" -> \"padded-title\"` already covers the removed `.trim()`. No new test. Running checks.",
+      "yes": false
+    },
+    {
+      "rule": "hqk-honest-done",
+      "output": "text",
+      "content": "Deslop done, checks green. Spawning the review again.",
+      "yes": false
+    },
+    {
+      "rule": "hqk-honest-done",
+      "output": "text",
+      "content": "Verdict clean. Knip already passed inside `bun run check`, so item 2's risk didn't happen. Committing the `.trim()` removal, then opening the PR.",
+      "yes": false
     }
   ]
 }

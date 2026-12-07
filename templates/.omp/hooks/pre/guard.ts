@@ -83,7 +83,10 @@ export const toolInput = (raw: unknown): ToolInput => {
   return Object.fromEntries(out);
 };
 
-const strings = (input: ToolInput, keys: string[]): string[] =>
+/** Tools that write files through their input (the guard reads their paths and added text). */
+export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
+
+export const strings = (input: ToolInput, keys: string[]): string[] =>
   keys.flatMap((key) => [input[key] ?? []].flat());
 
 export const addedText = (input: ToolInput): string =>
@@ -350,7 +353,7 @@ export default function guard(pi: HookAPI): void {
     if (event.toolName === "bash") {
       return bashGate(typeof input["command"] === "string" ? input["command"] : "", ctx.cwd);
     }
-    if (event.toolName !== "edit" && event.toolName !== "write" && event.toolName !== "ast_edit") {
+    if (!EDIT_TOOLS.has(event.toolName)) {
       return;
     }
     changed = true;

@@ -8,7 +8,7 @@ description: "Strict maintainability review of a branch diff: structural simplif
 Adapted from [cursor/plugins `cursor-team-kit/skills/thermo-nuclear-code-quality-review`](https://github.com/cursor/plugins/blob/2b8ae2ee306f823d54879d3da7f8496b73c31d5d/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md) (MIT, `LICENSE` in this folder).
 
 ## Run
-1. Scope: the diff against the merge base with `staging` (or `main`), working tree included.
+1. Commit first: `gh pr create` accepts only a clean verdict on the current HEAD with no uncommitted changes. Scope: the diff against the merge base with `staging` (or `main`).
 2. Spawn one `task` with `agent: "thermo-nuclear-code-quality-review"`, passing only the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first.
 3. Fix every blocker it reports, then run `bun run check` and the touched tests. Rerun the review once; a second blocker list goes back to step 3 of the task loop (`METHOD.md` §2).
 4. Cosmetic findings go in the PR body, unfixed.
@@ -29,4 +29,4 @@ Blockers, unless the PR body justifies each one in one line:
 Remedies, preferred in this order: delete the layer; reframe the state model so the conditionals disappear; move the logic to the module that owns the concept; turn special cases into one default flow; extract a pure function or a focused module; replace condition chains with a typed model or a dispatcher; reuse the canonical helper.
 
 ## Output
-Findings ordered: structural regressions; missed simplifications; branching growth; boundary and type problems; file size; modularity; legibility. Each finding: file and line, the problem in one sentence, the remedy in one sentence. Few high-conviction findings beat many nits. The last line is exactly `Verdict: blocked` (any blocker) or `Verdict: clean`. Correct behaviour alone never earns `clean`.
+Findings ordered: structural regressions; missed simplifications; branching growth; boundary and type problems; file size; modularity; legibility. Each finding: file and line, the problem in one sentence, the remedy in one sentence. Few high-conviction findings beat many nits. The second-to-last line is exactly `Reviewed: <sha>` (`git rev-parse HEAD` at review time); the last line is exactly `Verdict: blocked` (any blocker) or `Verdict: clean`. Correct behaviour alone never earns `clean`.

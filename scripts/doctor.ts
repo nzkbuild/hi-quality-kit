@@ -19,6 +19,7 @@ import {
   KIT_ROOT,
 } from "./lib";
 import { z } from "zod";
+import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 
 const kitPlugin = z
   .object({ version: z.string() })
@@ -99,6 +100,10 @@ for (const name of [...Object.keys(versions.mcp), "codebase-memory-mcp"]) {
     mcp.mcpServers?.[name] !== undefined,
     mcp.mcpServers?.[name] === undefined ? "not in mcp.json" : "configured",
   );
+}
+// The skills hook injects these bodies; a skill it cannot find degrades to a bare "Read skill://…" line.
+for (const skill of Object.values(HOOK_SKILLS)) {
+  check(`hook skill ${skill}`, skillBody(skill) !== undefined, "resolved from the plugin cache");
 }
 check(
   "skill codebase-memory",

@@ -111,6 +111,8 @@ console.log(
 );
 
 mustRun(["bun", "install"], target);
+// oxfmt sorts package.json keys; formatting with the pinned oxfmt keeps `check` green after an init re-run.
+mustRun(["bun", "x", "oxfmt", "--write", "package.json"], target);
 const mwg = versions.projectSkills["modern-web-guidance"];
 if (
   mwg !== undefined &&

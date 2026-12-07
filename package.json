@@ -19,6 +19,7 @@
   },
   "scripts": {
     "check": "oxlint -c .oxlintrc.json --type-aware scripts tests templates/.omp templates/commitlint.config.ts && oxlint -c templates/.oxlintrc.json --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs && oxfmt --check scripts tests templates/.omp && tsc -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "prepare": "git config core.hooksPath .githooks"
   }
 }
