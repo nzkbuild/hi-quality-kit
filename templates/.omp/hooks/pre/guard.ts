@@ -22,10 +22,8 @@ const ALLOWED_SUPPRESSION =
 // judged rules (.agents/rules/) and CI (.github/).
 const GUARDED_CONFIG =
   /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
-// Copied from the kit and pinned by .omp/kit-lock.json: changed only by re-running init-project.ts.
-// Rule files the project adopts from rules-optional/ may be created, never edited.
 const KIT_MANAGED =
-  /(^|[\\/])\.omp([\\/](hooks|scripts)([\\/]|$)|[\\/]kit-lock\.json$|$)|(^|[\\/])\.agents[\\/]rules[\\/][^\\/]+\.md$/u;
+  /^\.omp(\/(hooks|scripts)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
 // A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
 const BASH_WRITE =
   /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
@@ -97,7 +95,14 @@ export const addedText = (input: ToolInput): string =>
     .filter((line) => !line.startsWith("-") && !line.startsWith("*** "))
     .join("\n");
 
-export const touchedPaths = (input: ToolInput): string[] => {
+/** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
+export const repoPath = (file: string, cwd: string): string | undefined => {
+  const rel = relative(cwd, resolve(cwd, file)).split("\\").join("/");
+  return file.includes("://") || rel.startsWith("..") ? undefined : rel;
+};
+
+/** Repo-relative paths an edit writes; internal URLs and paths outside the repo are another repo's gates. */
+export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
   for (const text of strings(input, ["input"])) {
     for (const match of text.matchAll(
@@ -107,7 +112,7 @@ export const touchedPaths = (input: ToolInput): string[] => {
     }
   }
   found.delete("");
-  return [...found];
+  return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
 };
 
 /** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` is blocked too). */
@@ -158,25 +163,15 @@ export const commentViolation = (
 
 export const bashWrites = (command: string): boolean => BASH_WRITE.test(command);
 
-/** First gate-config path a writing bash command names; `npm|bun pm pkg set|delete` writes package.json. */
-export const bashConfigWrite = (command: string): string | undefined => {
-  if (/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command)) {
-    return "package.json";
-  }
-  if (!bashWrites(command)) {
-    return undefined;
-  }
-  return command.split(/[\s'"`;|&<>()=,]+/u).find((token) => GUARDED_CONFIG.test(token));
-};
-
 export const guardedConfig = (file: string): boolean => GUARDED_CONFIG.test(file);
 
+/** True for a repo-relative path the kit installed at the repo root (`.omp/hooks`, `.omp/scripts`, the lock, `.agents/rules`). */
 export const kitManaged = (file: string): boolean => KIT_MANAGED.test(file);
 
 /** True when `current` DECISIONS.md has a table row, absent from `base`, that names `file`. */
 export const decisionCovers = (current: string, base: string, file: string): boolean => {
   const old = new Set(base.split("\n"));
-  const names = [file.replace(/^\.\//u, ""), basename(file)];
+  const names = [file, basename(file)];
   return current
     .split("\n")
     .some(
@@ -222,15 +217,16 @@ export const hedgeViolation = (text: string, existing = ""): string | undefined 
     });
 };
 
-/** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
-export const repoPath = (file: string, cwd: string): string | undefined => {
-  const rel = relative(cwd, resolve(cwd, file)).split("\\").join("/");
-  return file.includes("://") || rel.startsWith("..") ? undefined : rel;
-};
+const pluginContent = (file: string, cwd: string): boolean =>
+  /^(?:skills|agents|rules|rules-optional|templates\/(?:docs|\.agents\/rules))\//u.test(file) &&
+  existsSync(join(cwd, ".omp-plugin", "plugin.json"));
 
-/** A repo-relative path to a Markdown file that does not exist yet and the method does not name. */
+/** A repo-relative path to a new Markdown file that the method does not name and that is not content a plugin source repo ships. */
 export const unsolicitedMarkdown = (file: string, cwd: string): boolean =>
-  file.endsWith(".md") && !NAMED_MARKDOWN.test(file) && !existsSync(join(cwd, file));
+  file.endsWith(".md") &&
+  !NAMED_MARKDOWN.test(file) &&
+  !pluginContent(file, cwd) &&
+  !existsSync(join(cwd, file));
 
 const markdownBlock = (file: string): Block =>
   block(
@@ -238,10 +234,8 @@ const markdownBlock = (file: string): Block =>
   );
 
 /** New unnamed Markdown files and hedge words in Markdown an edit tool writes. */
-const markdownGate = (input: ToolInput, cwd: string): Block | undefined => {
-  const files = touchedPaths(input)
-    .map((file) => repoPath(file, cwd))
-    .filter((file): file is string => file?.endsWith(".md") === true);
+const markdownGate = (paths: string[], input: ToolInput, cwd: string): Block | undefined => {
+  const files = paths.filter((file) => file.endsWith(".md"));
   const fresh = files.find((file) => unsolicitedMarkdown(file, cwd));
   if (fresh !== undefined) {
     return markdownBlock(fresh);
@@ -256,16 +250,21 @@ const markdownGate = (input: ToolInput, cwd: string): Block | undefined => {
     : block(`hedge word in "${hedge}". State the rule or delete the line (AGENTS.md rule 18).`);
 };
 
-/** First new unnamed Markdown file a writing bash command names. */
-export const bashMarkdownWrite = (command: string, cwd: string): string | undefined =>
-  command
-    .split(/[\s'"`;|&<>()=,]+/u)
-    .map((token) => repoPath(token, cwd))
-    .find((file) => file !== undefined && unsolicitedMarkdown(file, cwd));
+/** The first new unnamed Markdown file and the first gate-config file among the repo paths a bash command names. */
+export const bashTargets = (command: string, cwd: string) => {
+  const paths = [
+    ...(/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command) ? ["package.json"] : []),
+    ...command.split(/[\s'"`;|&<>()=,]+/u).flatMap((token) => repoPath(token, cwd) ?? []),
+  ];
+  return {
+    markdown: paths.find((file) => unsolicitedMarkdown(file, cwd)),
+    config: paths.find((file) => GUARDED_CONFIG.test(file)),
+  };
+};
 
 /** Suppression and comment rules for an edit that touches code files. */
-const codeGate = (input: ToolInput, cwd: string): Block | undefined => {
-  const code = touchedPaths(input).filter((file) => CODE_FILE.test(file));
+const codeGate = (paths: string[], input: ToolInput, cwd: string): Block | undefined => {
+  const code = paths.filter((file) => CODE_FILE.test(file));
   if (code.length === 0) {
     return undefined;
   }
@@ -277,7 +276,7 @@ const codeGate = (input: ToolInput, cwd: string): Block | undefined => {
     );
   }
   const existing = code
-    .map((file) => resolve(cwd, file))
+    .map((file) => join(cwd, file))
     .map((file) => (existsSync(file) ? readFileSync(file, "utf8") : ""))
     .join("\n");
   const comment = commentViolation(
@@ -305,7 +304,7 @@ export default function guard(pi: HookAPI): void {
 
   const configGate = async (file: string, cwd: string): Promise<Block | undefined> => {
     if (kitManaged(file)) {
-      if (/\.agents[\\/]rules[\\/]/u.test(file) && !existsSync(join(cwd, file))) {
+      if (file.startsWith(".agents/rules/") && !existsSync(join(cwd, file))) {
         return undefined;
       }
       return block(
@@ -340,11 +339,10 @@ export default function guard(pi: HookAPI): void {
     if (forgesOwnerRow(target, command.replaceAll(String.raw`\n`, "\n"))) {
       return block("only the owner writes a DECISIONS row with Who = owner.");
     }
-    const markdown = bashMarkdownWrite(command, cwd);
+    const { markdown, config } = bashTargets(command, cwd);
     if (markdown !== undefined) {
       return markdownBlock(markdown);
     }
-    const config = bashConfigWrite(command);
     return config === undefined ? undefined : configGate(config, cwd);
   };
 
@@ -357,19 +355,20 @@ export default function guard(pi: HookAPI): void {
       return;
     }
     changed = true;
-    if (forgesOwnerRow(touchedPaths(input), addedText(input))) {
+    const paths = touchedPaths(input, ctx.cwd);
+    if (forgesOwnerRow(paths, addedText(input))) {
       return block(
         "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
       );
     }
-    const config = touchedPaths(input).find((file) => guardedConfig(file));
+    const config = paths.find((file) => guardedConfig(file));
     if (config !== undefined) {
       const refused = await configGate(config, ctx.cwd);
       if (refused !== undefined) {
         return refused;
       }
     }
-    return markdownGate(input, ctx.cwd) ?? codeGate(input, ctx.cwd);
+    return markdownGate(paths, input, ctx.cwd) ?? codeGate(paths, input, ctx.cwd);
   });
 
   pi.on("agent_end", async (_event, ctx) => {

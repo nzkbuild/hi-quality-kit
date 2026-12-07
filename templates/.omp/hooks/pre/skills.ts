@@ -296,7 +296,7 @@ export default function skills(pi: HookAPI): void {
       return undefined;
     }
     const session = ctx.sessionManager.getSessionId();
-    const skill = touchedPaths(toolInput(event.input))
+    const skill = touchedPaths(toolInput(event.input), ctx.cwd)
       .map((file) => leadSkill(file))
       .find((name) => name !== undefined && firstHandOver(session, name));
     if (skill === undefined) {

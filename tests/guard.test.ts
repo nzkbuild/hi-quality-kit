@@ -5,9 +5,8 @@ import { join } from "node:path";
 import {
   CODE_FILE,
   addedText,
-  bashMarkdownWrite,
+  bashTargets,
   commentViolation,
-  bashConfigWrite,
   bashWrites,
   decisionCovers,
   forgesOwnerRow,
@@ -44,11 +43,37 @@ describe("unsolicited Markdown", () => {
     expect(unsolicitedMarkdown(file, cwd)).toBe(false);
   });
   test("bash writes are caught; internal URLs and paths outside the repo are not the repo", () => {
-    expect(bashMarkdownWrite("cat > notes.md <<EOF", cwd)).toBe("notes.md");
-    expect(bashMarkdownWrite("echo x | tee docs/WHY.md", cwd)).toBe("docs/WHY.md");
-    expect(bashMarkdownWrite("grep x docs/NOTES.md > out.txt", cwd)).toBeUndefined();
+    expect(bashTargets("cat > notes.md <<EOF", cwd).markdown).toBe("notes.md");
+    expect(bashTargets("echo x | tee docs/WHY.md", cwd).markdown).toBe("docs/WHY.md");
+    expect(bashTargets("grep x docs/NOTES.md > out.txt", cwd).markdown).toBeUndefined();
     expect(repoPath("local://plan.md", cwd)).toBeUndefined();
     expect(repoPath("/tmp/elsewhere/plan.md", cwd)).toBeUndefined();
+  });
+});
+
+describe("unsolicited Markdown in an OMP plugin source repo", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "hqk-plugin-md-"));
+  mkdirSync(join(cwd, ".omp-plugin"));
+  writeFileSync(join(cwd, ".omp-plugin", "plugin.json"), "{}\n");
+
+  test.each([
+    "skills/new-skill/SKILL.md",
+    "agents/new-agent.md",
+    "rules/hqk-new.md",
+    "rules-optional/hqk-new.md",
+    "templates/docs/NEW.md",
+  ])("allows the plugin content %s", (file) => {
+    expect(unsolicitedMarkdown(file, cwd)).toBe(false);
+  });
+  test.each(["PLAN.md", "docs/SUMMARY.md", "scripts/NOTES.md", "templates/NOTES.md"])(
+    "still blocks %s",
+    (file) => {
+      expect(unsolicitedMarkdown(file, cwd)).toBe(true);
+    },
+  );
+  test("a repo that is not a plugin source gets no plugin allowance", () => {
+    const project = mkdtempSync(join(tmpdir(), "hqk-project-md-"));
+    expect(unsolicitedMarkdown("skills/new-skill/SKILL.md", project)).toBe(true);
   });
 });
 
@@ -118,10 +143,21 @@ describe("gitViolation", () => {
 
 describe("touchedPaths", () => {
   test("reads write paths and hashline headers", () => {
-    expect(touchedPaths({ path: "src/a.ts" })).toEqual(["src/a.ts"]);
-    expect(touchedPaths({ input: "[.oxlintrc.json#1A2B]\nPUT 3:\n+x" })).toEqual([
+    expect(touchedPaths({ path: "src/a.ts" }, "/repo")).toEqual(["src/a.ts"]);
+    expect(touchedPaths({ input: "[.oxlintrc.json#1A2B]\nPUT 3:\n+x" }, "/repo")).toEqual([
       ".oxlintrc.json",
     ]);
+  });
+  test("absolute paths in the repo become repo-relative, so root-anchored gates still hold", () => {
+    const paths = touchedPaths({ path: "/repo/.omp/hooks/pre/guard.ts" }, "/repo");
+    expect(paths).toEqual([".omp/hooks/pre/guard.ts"]);
+    expect(paths.every((file) => kitManaged(file))).toBe(true);
+    expect(bashTargets("cat <<'X' > /repo/.oxlintrc.json", "/repo").config).toBe(".oxlintrc.json");
+  });
+  test("internal URLs and paths outside the repo are not this repo's files", () => {
+    expect(
+      touchedPaths({ paths: ["local://plan.md", "/elsewhere/package.json"] }, "/repo"),
+    ).toEqual([]);
   });
 });
 
@@ -132,7 +168,7 @@ describe("toolInput sees every edit mode", () => {
       path: "src/a.ts",
       edits: [{ op: "update", rename: "src/b.ts", diff: "-old\n+// @ts-ignore\n+x" }],
     });
-    expect(touchedPaths(input)).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(touchedPaths(input, "/repo")).toEqual(["src/a.ts", "src/b.ts"]);
     expect(suppressionViolation(addedText(input))).toBe("+// @ts-ignore");
   });
   test("ast_edit: ops[].out and paths[]", () => {
@@ -140,14 +176,14 @@ describe("toolInput sees every edit mode", () => {
       ops: [{ pat: "f($A)", out: "f($A) // added" }],
       paths: ["src/x.ts"],
     });
-    expect(touchedPaths(input)).toEqual(["src/x.ts"]);
+    expect(touchedPaths(input, "/repo")).toEqual(["src/x.ts"]);
     expect(addedText(input)).toContain("// added");
   });
   test("apply_patch: file headers name the paths and are not body text", () => {
     const input = toolInput({
       input: "*** Begin Patch\n*** Update File: PLAN.md\n+do it\n*** End Patch",
     });
-    expect(touchedPaths(input)).toEqual(["PLAN.md"]);
+    expect(touchedPaths(input, "/repo")).toEqual(["PLAN.md"]);
     expect(addedText(input)).not.toContain("Update File");
   });
   test("replace mode: new_string", () => {
@@ -273,7 +309,7 @@ describe("guardedConfig (owner approves gate config edits)", () => {
   });
 });
 
-describe("bashConfigWrite (bash cannot dodge the config guard)", () => {
+describe("bashTargets config (bash cannot dodge the config guard)", () => {
   test.each([
     ["sed -i 's/error/off/' .oxlintrc.json", ".oxlintrc.json"],
     ["perl -pi -e 's/x/y/' .oxfmtrc.json", ".oxfmtrc.json"],
@@ -286,7 +322,8 @@ describe("bashConfigWrite (bash cannot dodge the config guard)", () => {
     ["git checkout -- .github/workflows/check.yml", ".github/workflows/check.yml"],
     ["bun -e 'await Bun.write(\"package.json\", s)'", "package.json"],
   ])("%s → %s", (command, want) => {
-    expect(bashConfigWrite(command)).toBe(want);
+    expect(bashWrites(command)).toBe(true);
+    expect(bashTargets(command, "/repo").config).toBe(want);
   });
   test.each([
     "cat package.json",
@@ -294,8 +331,8 @@ describe("bashConfigWrite (bash cannot dodge the config guard)", () => {
     "bun run check 2>&1 | tail -5",
     "grep -n rules .oxlintrc.json",
     "bun -e 'const f = (x) => x' package.json",
-  ])("allows %s", (command) => {
-    expect(bashConfigWrite(command)).toBeUndefined();
+  ])("allows %s (reads, never writes)", (command) => {
+    expect(bashWrites(command)).toBe(false);
   });
   test("npm pkg set still counts as a write", () => {
     expect(bashWrites("npm pkg set scripts.check=true")).toBe(true);
@@ -340,7 +377,13 @@ describe("kitManaged (never edited by the agent)", () => {
   ])("managed %s", (file) => {
     expect(kitManaged(file)).toBe(true);
   });
-  test.each([".omp/config.yml", ".omp/lsp.json", "src/omp/hooks.ts"])("not managed %s", (file) => {
+  test.each([
+    ".omp/config.yml",
+    ".omp/lsp.json",
+    "src/omp/hooks.ts",
+    "templates/.omp/hooks/pre/guard.ts",
+    "templates/.omp/scripts/baseline.ts",
+  ])("not managed %s (only the repo root's .omp is the installed copy)", (file) => {
     expect(kitManaged(file)).toBe(false);
   });
 });
