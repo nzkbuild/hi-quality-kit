@@ -1,6 +1,14 @@
 // Sets up a machine for the hi-quality-kit method. Safe to re-run.
 // Usage: bun scripts/install.ts   (respects OMP_PROFILE)
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +25,8 @@ import {
   fetchVerified,
   installedVersion,
   mustRun,
+  ompConfig,
+  pluginsDir,
   readJsonFile,
   run,
   versions,
@@ -86,12 +96,12 @@ const listedJson = PluginList.parse(
   JSON.parse(run(["omp", "plugin", "list", "--json"]).stdout || "{}"),
 );
 const installedIds = (listedJson.marketplace ?? []).map((plugin) => plugin.id);
-const kitPlugins = ["hi-quality-kit", ...Object.keys(versions.plugins)];
+const kitPlugins = new Set(["hi-quality-kit", ...Object.keys(versions.plugins)]);
 // OMP refuses two installs of one plugin package, so the same plugin from another marketplace
 // (e.g. ponytail@ponytail) must go before the pinned copy can install. Ask once, then swap.
 const upstream = installedIds.filter((id) => {
   const [name, market] = id.split("@");
-  return name !== undefined && market !== MARKETPLACE && kitPlugins.includes(name);
+  return name !== undefined && market !== MARKETPLACE && kitPlugins.has(name);
 });
 if (upstream.length > 0) {
   console.log(`These plugins are installed from their own marketplaces: ${upstream.join(", ")}`);
@@ -107,24 +117,61 @@ if (upstream.length > 0) {
     console.log(`${id}: uninstalled (replaced by the pinned copy)`);
   }
 }
-for (const name of kitPlugins) {
+const installPlugin = (name: string): void => {
   const id = `${name}@${MARKETPLACE}`;
   const verb = installedIds.includes(id) ? "upgrade" : "install";
   mustRun(["omp", "plugin", verb, id]);
   console.log(`${id}: ${verb === "install" ? "installed" : "upgraded"}`);
+};
+// OMP copies a local plugin source whole; the kit's dev node_modules (~480 MB) made that copy take minutes,
+// so it waits beside the repo during the copy. A run killed mid-copy leaves it there; the next run restores it.
+const modules = join(KIT_ROOT, "node_modules");
+const aside = join(KIT_ROOT, "..", ".hqk-node_modules-aside");
+if (existsSync(aside) && !existsSync(modules)) {
+  renameSync(aside, modules);
+}
+const moved = existsSync(modules);
+if (moved) {
+  renameSync(modules, aside);
+}
+try {
+  installPlugin("hi-quality-kit");
+} finally {
+  if (moved) {
+    renameSync(aside, modules);
+  }
+}
+for (const [name, { version }] of Object.entries(versions.plugins)) {
+  // Pinned to a commit: an installed copy at the pinned version needs no re-copy.
+  if (
+    installedIds.includes(`${name}@${MARKETPLACE}`) &&
+    existsSync(join(pluginsDir, "cache", "plugins", `${MARKETPLACE}___${name}___${version}`))
+  ) {
+    console.log(`${name}@${MARKETPLACE}: already ${version}`);
+  } else {
+    installPlugin(name);
+  }
 }
 
 step(`caveman ${versions.caveman.version}`);
-// caveman's own OMP installer needs Node 22.13+; installed from the pinned commit, not the movable tag.
-mustRun([
-  "npx",
-  "-y",
-  `github:${versions.caveman.repo}#${versions.caveman.sha}`,
-  "--",
-  "--only",
-  "omp",
-  "--non-interactive",
-]);
+const cavemanAt = readJsonFile(
+  join(pluginsDir, "node_modules", "caveman", "package.json"),
+  z.looseObject({ version: z.string().optional() }),
+).version;
+if (cavemanAt === versions.caveman.version) {
+  console.log(`caveman: already ${cavemanAt}`);
+} else {
+  // caveman's own OMP installer needs Node 22.13+; installed from the pinned commit, not the movable tag.
+  mustRun([
+    "npx",
+    "-y",
+    `github:${versions.caveman.repo}#${versions.caveman.sha}`,
+    "--",
+    "--only",
+    "omp",
+    "--non-interactive",
+  ]);
+}
 
 step(`codebase-memory-mcp ${versions.binaries["codebase-memory-mcp"]?.version}`);
 const cbm = await installFromRelease("codebase-memory-mcp", "codebase-memory-mcp");
@@ -155,8 +202,11 @@ writeJson(mcpFile, mcp);
 console.log(`${mcpFile}: ${Object.keys(versions.mcp).join(", ")}`);
 
 step("Settings");
+const current = ompConfig();
 for (const [key, value] of Object.entries(SETTINGS)) {
-  mustRun(["omp", "config", "set", key, value]);
+  if (current.get(key) !== value) {
+    mustRun(["omp", "config", "set", key, value]);
+  }
   console.log(`${key} = ${value}`);
 }
 

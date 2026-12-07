@@ -84,6 +84,8 @@ export const SETTINGS: Record<string, string> = {
 };
 
 export const binDir = join(homedir(), ".local", "bin");
+/** OMP's plugin root: the plugin cache and npm-installed plugins (caveman). */
+export const pluginsDir = join(homedir(), ".omp", "plugins");
 
 export type RunResult = { code: number; stdout: string; stderr: string };
 
@@ -106,6 +108,19 @@ export const mustRun = (cmd: string[], cwd?: string): string => {
   }
   return result.stdout;
 };
+
+const ConfigList = z.record(z.string(), z.looseObject({ value: z.unknown().optional() }));
+
+/**
+ * Every OMP setting's current value as `omp config set` text (strings as-is, others as JSON), read with one
+ * `omp config list` call; each OMP start costs about 3 s, so per-key `omp config get` calls add up.
+ */
+export const ompConfig = (): Map<string, string> =>
+  new Map(
+    Object.entries(ConfigList.parse(JSON.parse(mustRun(["omp", "config", "list", "--json"]))))
+      .filter(([, setting]) => setting.value !== undefined)
+      .map(([key, { value }]) => [key, typeof value === "string" ? value : JSON.stringify(value)]),
+  );
 
 /** Version text of a pinned binary: gitleaks answers `version`, codebase-memory-mcp `--version`. */
 export const installedVersion = (path: string): string =>

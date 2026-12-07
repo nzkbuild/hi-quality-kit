@@ -13,6 +13,8 @@ import {
   binDir,
   exe,
   installedVersion,
+  ompConfig,
+  pluginsDir,
   readJsonFile,
   run,
   versions,
@@ -131,20 +133,15 @@ check(
     : "off: projects stay unindexed",
 );
 
+const config = ompConfig();
 for (const [key, want] of Object.entries(SETTINGS)) {
-  const value = run(["omp", "config", "get", key]).stdout.replaceAll(/\s/gu, "");
-  check(key, value.endsWith(want), value === "" ? "unset" : value.slice(-80));
+  const value = config.get(key) ?? "";
+  check(key, value === want, value === "" ? "unset" : value.slice(-80));
 }
 
 // Judged rules (rules/*.md with `question:`) need the judge role on a native TypeSafe jev model
 // (ttsr.judge auto). Optional: without it they register but never fire; pattern rules and gates still apply.
-const roles = z
-  .record(z.string(), z.string())
-  .parse(
-    JSON.parse(
-      run(["omp", "config", "get", "modelRoles"]).stdout.trim().split("\n").at(-1) ?? "{}",
-    ),
-  );
+const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
 const judge = roles["judge"] ?? "";
 // Same model at another effort level costs about the same: compare without the `:effort` suffix.
 const advisor = roles["advisor"] ?? "";
@@ -166,17 +163,16 @@ check(
     : judge,
   true,
 );
-const ttsrOn = run(["omp", "config", "get", "ttsr.enabled"]).stdout.trim().split("\n").at(-1);
+const ttsrOn = config.get("ttsr.enabled");
 check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
-const ttsrMode = run(["omp", "config", "get", "ttsr.judge"]).stdout.trim().split("\n").at(-1);
+const ttsrMode = config.get("ttsr.judge");
 check("ttsr.judge", ttsrMode !== "off", ttsrMode ?? "unset");
-const pluginRoot = join(homedir(), ".omp", "plugins");
 const kitRules = readdirSync(join(KIT_ROOT, "rules"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => name.slice(0, -3));
 const registered = run(["omp", "ttsr", "list"]).stdout;
 const installedRules = join(
-  pluginRoot,
+  pluginsDir,
   "cache",
   "plugins",
   `${MARKETPLACE}___hi-quality-kit___${kitPlugin.version}`,
@@ -243,10 +239,10 @@ const skillNames = (root: string): string[] => {
     });
 };
 const pinnedDirs = [
-  ...readdirSync(join(pluginRoot, "cache", "plugins"))
+  ...readdirSync(join(pluginsDir, "cache", "plugins"))
     .filter((name) => name.startsWith(`${MARKETPLACE}___`))
-    .map((name) => join(pluginRoot, "cache", "plugins", name)),
-  join(pluginRoot, "node_modules", "caveman", "skills"),
+    .map((name) => join(pluginsDir, "cache", "plugins", name)),
+  join(pluginsDir, "node_modules", "caveman", "skills"),
 ];
 const pinnedSkills = new Set(pinnedDirs.flatMap((root) => skillNames(root)));
 const looseRoots = [
@@ -285,7 +281,7 @@ const resolved = await Promise.all(
 for (const { name, path } of resolved) {
   check(
     `skill ${name} loads pinned copy`,
-    path.startsWith(pluginRoot),
+    path.startsWith(pluginsDir),
     path.replace(homedir(), "~"),
   );
 }

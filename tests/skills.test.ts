@@ -4,9 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
+import type { Exec } from "../templates/.omp/hooks/pre/skills";
 import skills, {
+  PR_MAX_LINES,
+  changedLines,
+  checksArgs,
   cleanReviewSha,
   leadSkill,
+  mergeGate,
+  prBase,
+  sizeGate,
   skillBody,
   verdictSha,
 } from "../templates/.omp/hooks/pre/skills";
@@ -153,5 +160,93 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
     status.text = "";
     expect(await spawnTask(THERMO)).toBeUndefined();
+  });
+});
+
+describe("checksArgs (gh pr merge → gh pr checks)", () => {
+  test.each([
+    ["", ["pr", "checks"]],
+    [" 12 --squash --delete-branch", ["pr", "checks", "12"]],
+    [" -R o/r feat/x --squash", ["pr", "checks", "feat/x", "-R", "o/r"]],
+    [" --repo o/r --squash", ["pr", "checks", "-R", "o/r"]],
+  ])("%p", (args, want) => {
+    expect(checksArgs(args)).toEqual(want);
+  });
+});
+
+const execOf =
+  (answers: Record<string, { code: number; stdout: string }>): Exec =>
+  (cmd, args) =>
+    Promise.resolve(answers[`${cmd} ${args[0] ?? ""} ${args[1] ?? ""}`] ?? { code: 0, stdout: "" });
+
+describe("mergeGate (merge waits for green CI)", () => {
+  test("green checks merge; red or pending checks block; other commands pass", async () => {
+    const green = execOf({ "gh pr checks": { code: 0, stdout: "all pass" } });
+    expect(await mergeGate("gh pr merge 3 --squash", green)).toBeUndefined();
+    const pending = execOf({ "gh pr checks": { code: 8, stdout: "check  pending" } });
+    expect(await mergeGate("gh pr merge 3 --squash", pending)).toContain("exit 8");
+    const red = execOf({ "gh pr checks": { code: 1, stdout: "check  fail" } });
+    expect(await mergeGate("gh pr merge --squash", red)).toContain("not green");
+    expect(await mergeGate("gh pr view 3", red)).toBeUndefined();
+  });
+});
+
+describe("changedLines and prBase", () => {
+  test("numstat sums added and deleted; binary rows count 0", () => {
+    expect(changedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(18);
+    expect(changedLines("")).toBe(0);
+  });
+  test("base from --base, -B or staging", () => {
+    expect(prBase("gh pr create --fill --base main")).toBe("main");
+    expect(prBase("gh pr create -B release --fill")).toBe("release");
+    expect(prBase("gh pr create --fill")).toBe("staging");
+  });
+});
+
+describe("sizeGate (PRs stay reviewable)", () => {
+  const big = `${PR_MAX_LINES}\t1\tsrc/a.ts\n`;
+  test("a PR at the limit passes; one line over is blocked", async () => {
+    const atLimit = execOf({
+      "git diff --numstat": { code: 0, stdout: `${PR_MAX_LINES}\t0\tsrc/a.ts\n` },
+    });
+    expect(await sizeGate("gh pr create --fill", atLimit)).toBeUndefined();
+    const over = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+      "git rev-parse --abbrev-ref": { code: 0, stdout: "feat/big\n" },
+    });
+    expect(await sizeGate("gh pr create --fill", over)).toContain(`${PR_MAX_LINES + 1} lines`);
+  });
+  test("a DECISIONS row added on the branch naming it lets a big PR through", async () => {
+    const approved = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+      "git rev-parse --abbrev-ref": { code: 0, stdout: "feat/big\n" },
+      "git diff staging...HEAD": {
+        code: 0,
+        stdout: "+| D7 | 2026-12-07 | feat/big is one migration | x | agent |\n",
+      },
+    });
+    expect(await sizeGate("gh pr create --fill", approved)).toBeUndefined();
+  });
+  test("a missing base blocks with a hint", async () => {
+    const noBase = execOf({ "git diff --numstat": { code: 128, stdout: "" } });
+    expect(await sizeGate("gh pr create --base nope", noBase)).toContain("--base");
+  });
+});
+
+describe("checksArgs and sizeGate edge cases", () => {
+  test("checksArgs stops at a shell operator", () => {
+    expect(checksArgs(" --squash && git pull")).toEqual(["pr", "checks"]);
+    expect(checksArgs(" 7 --squash; echo done")).toEqual(["pr", "checks", "7"]);
+  });
+  test("a detached HEAD cannot be approved by a DECISIONS row", async () => {
+    const detached = execOf({
+      "git diff --numstat": { code: 0, stdout: `${PR_MAX_LINES}\t1\tsrc/a.ts\n` },
+      "git rev-parse --abbrev-ref": { code: 0, stdout: "HEAD\n" },
+      "git diff staging...HEAD": {
+        code: 0,
+        stdout: "+| D8 | 2026-12-07 | HEAD is fine | x | agent |\n",
+      },
+    });
+    expect(await sizeGate("gh pr create --fill", detached)).toContain("Split it");
   });
 });

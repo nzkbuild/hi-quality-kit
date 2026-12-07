@@ -167,6 +167,23 @@ git add src/leak.ts
 expect commit-with-secret nonzero commit -m "feat: leak"
 git reset -q src/leak.ts && rm src/leak.ts
 
+# Coverage floor: a gain raises the committed floor, a drop below it fails, a lowered floor fails the ratchet.
+COV=(bun run coverage)
+expect coverage-no-tests 0 "${COV[@]}"
+printf 'import { expect, test } from "vitest";\nimport { add } from "./add";\n\ntest("adds", () => {\n  expect(add(2, 3)).toBe(5);\n});\n' > src/add.test.ts
+expect coverage-raise-needs-commit nonzero "${COV[@]}"
+grep -q '"lines": 100' .omp/coverage.json && echo "ok   coverage floor raised to 100" || { echo "FAIL coverage floor not raised"; fail=1; }
+git add src/add.test.ts .omp/coverage.json && commit -m "test: add" --no-verify
+expect coverage-held 0 "${COV[@]}"
+printf 'export const sub = (a: number, b: number): number => {\n  const d = a - b;\n  return d;\n};\n' >> src/add.ts
+expect coverage-drop nonzero "${COV[@]}"
+git checkout -q src/add.ts
+printf '{\n  "lines": 50\n}\n' > .omp/coverage.json
+expect coverage-floor-lowered nonzero bun .omp/scripts/gate-ratchet.ts
+git checkout -q .omp/coverage.json
+# CI runs the base branch's ratchet as a lone copy, so it must import nothing local.
+expect ratchet-standalone 0 bash -c 'd="$(mktemp -d)" && cp .omp/scripts/gate-ratchet.ts "$d/" && bun "$d/gate-ratchet.ts"'
+
 expect bad-commit-message nonzero commit --allow-empty -m "bad message"
 expect good-commit-message 0 commit --allow-empty -m "chore: empty"
 

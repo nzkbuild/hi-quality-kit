@@ -103,6 +103,9 @@ const typecheck = pkg.scripts?.["check-types"] === undefined ? "" : "bun run che
 pkg.scripts = {
   ...pkg.scripts,
   check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
+  // Tests plus the line-coverage floor; pre-push and CI run it.
+  coverage:
+    "vitest run --passWithNoTests --coverage.enabled --coverage.reporter=json-summary --coverage.reporter=text-summary && bun .omp/scripts/coverage.ts",
   prepare: "lefthook install",
 };
 writeJson(pkgFile, pkg);

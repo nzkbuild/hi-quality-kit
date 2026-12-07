@@ -42,6 +42,18 @@ const parse = (text: string): Obj => {
   return isObj(value) ? value : {};
 };
 
+/** The committed coverage floor (`.omp/coverage.json` `lines`, percent); no file means 0. */
+export const floorOf = (text?: string): number => {
+  const lines = text === undefined ? undefined : parse(text)["lines"];
+  return typeof lines === "number" ? lines : 0;
+};
+
+/** A coverage floor lower than the base's floor. */
+export const floorLowered = (base: string | undefined, now: string | undefined): string[] =>
+  floorOf(now) < floorOf(base)
+    ? [`coverage floor lowered from ${floorOf(base)}% to ${floorOf(now)}%`]
+    : [];
+
 /** Numeric level of an oxlint/eslint severity (`"error"`, `2`, `["error", {...}]`). */
 export const severity = (value: Json | undefined): number => {
   const head = Array.isArray(value) ? value[0] : value;
@@ -291,6 +303,9 @@ const configLoosenings = (gate: Gate): string[] => {
 };
 
 export const loosenings = (gate: Gate): string[] => {
+  if (gate.file === ".omp/coverage.json") {
+    return floorLowered(gate.base, gate.now);
+  }
   if (gate.file === ".omp/baseline.json") {
     return baselineGrown(
       gate.base === undefined ? undefined : renamed(parse(gate.base), gate.renames ?? []),
@@ -352,6 +367,7 @@ const gateFiles = (): string[] => {
     ".gitleaks.toml",
     ".omp/baseline.json",
     ".omp/depcruise-known.json",
+    ".omp/coverage.json",
     ...nested.flatMap((dir) => [`${dir}/package.json`, `${dir}/tsconfig.json`]),
     ...workflows,
   ];

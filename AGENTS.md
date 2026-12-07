@@ -40,7 +40,7 @@ You are an OMP agent working for a non-technical owner. The owner states goals a
 Machines enforce the rest: exact versions, append-only DECISIONS, doc shapes (docs check); suppressions, comments, gate config, git rules, new Markdown, hedge words (guard); module edges (dependency-cruiser); baseline and gate loosening (ratchet).
 
 ## 4. Job profiles
-Load the lead skill first, and every skill the row names when the job reaches it, unasked. The skills hook loads `ux-ui` or `tdd` on your first code edit, hands you `deslop` before your first thermo-nuclear review, holds the review until your changes are committed, and holds `gh pr create` until that review ends `Verdict: clean` on the committed HEAD. Always on: `ponytail`, guard, lefthook, CI, `bun run check`. `caveman` is chat voice only: never product copy, docs or commit bodies.
+Load the lead skill first, and every skill the row names when the job reaches it, unasked. The skills hook loads `ux-ui` or `tdd` on your first code edit, hands you `deslop` before your first thermo-nuclear review, holds the review until your changes are committed, holds `gh pr create` until that review ends `Verdict: clean` on the committed HEAD and the PR is at most 400 changed lines, and holds `gh pr merge` until CI is green. Always on: `ponytail`, guard, lefthook, CI, `bun run check`. `caveman` is chat voice only: never product copy, docs or commit bodies.
 
 | Job | Lead | When needed | Review |
 |---|---|---|---|

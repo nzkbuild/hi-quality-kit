@@ -20,3 +20,5 @@ pre-push:
   jobs:
     - name: check
       run: bun run check
+    - name: tests and coverage floor
+      run: bun run coverage

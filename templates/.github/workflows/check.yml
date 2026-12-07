@@ -33,5 +33,6 @@ jobs:
             bun "$RUNNER_TEMP/gate-ratchet.ts"
           fi
       - run: bun audit
-      - run: bun x vitest run
+      - name: tests and coverage floor
+        run: bun run coverage
       - run: bun run build
