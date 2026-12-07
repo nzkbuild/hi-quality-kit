@@ -5,6 +5,7 @@ import type {
   InstalledPluginsRegistry,
   MarketplacesRegistry,
 } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
+import kit from "../.omp-plugin/plugin.json" with { type: "json" };
 import pinned from "../versions.json" with { type: "json" };
 
 const MARKETPLACE = "hi-quality-kit";
@@ -81,9 +82,19 @@ export default function kitHealth(pi: ExtensionAPI): void {
       return;
     }
     const { source, issues } = problems(join(import.meta.dir, ".."));
+    const { theme } = ctx.ui;
+    const label = theme.fg("muted", "hi-quality-kit");
     if (issues.length === 0) {
+      ctx.ui.setStatus(
+        MARKETPLACE,
+        `${theme.fg("success", "✔")} ${label} ${theme.fg("text", kit.version)}`,
+      );
       return;
     }
+    ctx.ui.setStatus(
+      MARKETPLACE,
+      `${theme.fg("warning", "⚠")} ${label} ${theme.fg("warning", `out of date (${issues.length})`)}`,
+    );
     const fix = `cd ${source ?? "<kit checkout>"} && bun scripts/install.ts && bun scripts/doctor.ts`;
     const content = `hi-quality-kit is out of date on this machine:\n- ${issues.join("\n- ")}\nBefore the owner's task, run \`${fix}\`, then tell the owner to start a new session so OMP loads the updated kit.`;
     pi.sendMessage(

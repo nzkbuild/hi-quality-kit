@@ -26,6 +26,7 @@ test("the extension loads from an installed copy that has no node_modules", () =
   const copy = tree({});
   cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
   cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
+  cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
   const loaded = Bun.spawnSync(
     [
       "bun",
