@@ -176,18 +176,29 @@ export const baselineGrown = (base: Obj | undefined, now: Obj): string[] =>
       .map(([rule, n]) => `baseline ${file} ${rule} raised to ${JSON.stringify(n)}`),
   );
 
-const knownEdges = (text: string | undefined): string[] => {
+/** `[from, to, rule]` keys of a dependency-cruiser known-violations list, with moved files renamed. */
+export const knownEdges = (
+  text: string | undefined,
+  renames: Array<[string, string]> = [],
+): string[] => {
+  const to = new Map(renames);
+  const path = (file: unknown): unknown =>
+    typeof file === "string" ? (to.get(file) ?? file) : file;
   const list: unknown = JSON.parse(text ?? "[]");
   return (Array.isArray(list) ? list : []).map((edge: unknown) => {
-    const { from, to, rule } = isObj(edge) ? edge : {};
+    const { from, to: target, rule } = isObj(edge) ? edge : {};
     const name = isObj(rule) ? rule["name"] : undefined;
-    return JSON.stringify([from, to, name]);
+    return JSON.stringify([path(from), path(target), name]);
   });
 };
 
-/** Known dependency-cruiser edges (`[{ from, to, rule: { name } }]`) absent at the base. */
-export const knownEdgesAdded = (base: string | undefined, now: string): string[] => {
-  const old = new Set(knownEdges(base));
+/** Known dependency-cruiser edges absent at the base (moved files followed). */
+export const knownEdgesAdded = (
+  base: string | undefined,
+  now: string,
+  renames: Array<[string, string]> = [],
+): string[] => {
+  const old = new Set(knownEdges(base, renames));
   return knownEdges(now)
     .filter((edge) => !old.has(edge))
     .map((edge) => `known dependency violation added: ${edge}`);
@@ -266,7 +277,7 @@ export const loosenings = (gate: Gate): string[] => {
     );
   }
   return gate.file === ".omp/depcruise-known.json"
-    ? knownEdgesAdded(gate.base, gate.now ?? "[]")
+    ? knownEdgesAdded(gate.base, gate.now ?? "[]", gate.renames ?? [])
     : configLoosenings(gate);
 };
 

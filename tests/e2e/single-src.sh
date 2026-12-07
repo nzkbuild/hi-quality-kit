@@ -130,8 +130,14 @@ printf 'import { secret } from "../a/internal";\n\nexport const v = (): number =
 bun .omp/scripts/depcruise.ts --baseline > /dev/null 2>&1
 grep -q module-front-door .omp/depcruise-known.json && echo "ok   known edge recorded" || { echo "FAIL known edge not recorded"; fail=1; }
 bun .omp/scripts/depcruise.ts > "$P.known.log" 2>&1
-grep -q 'error module-front-door' "$P.known.log" && { echo "FAIL known edge not ignored"; fail=1; } || echo "ok   known edge ignored"
+grep -q 'module-front-door' "$P.known.log" && { echo "FAIL known edge not ignored"; fail=1; } || echo "ok   known edge ignored"
 deep new-edge-after-baseline src/app/main.ts ../modules/a/internal
+rm src/app/main.ts
+# A fixed known edge is pruned from the file, and check fails until the pruned file is committed.
+printf 'import { secret } from "../a";\n\nexport const v = (): number => secret;\n' > src/modules/b/index.ts
+bun .omp/scripts/depcruise.ts > "$P.prune.log" 2>&1 && { echo "FAIL fixed edge not reported"; fail=1; } || { grep -q pruned "$P.prune.log" && echo "ok   fixed edge pruned" || { echo "FAIL prune message missing"; fail=1; }; }
+grep -q module-front-door .omp/depcruise-known.json && { echo "FAIL known file not pruned"; fail=1; } || echo "ok   known file shrank"
+expect depcruise-after-prune 0 bun .omp/scripts/depcruise.ts
 rm -rf src/modules src/app .omp/depcruise-known.json
 
 TOKEN="ghp_$(bun -e 'process.stdout.write([...crypto.getRandomValues(new Uint8Array(36))].map(b=>"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[b%62]).join(""))')"

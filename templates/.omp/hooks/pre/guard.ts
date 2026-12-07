@@ -177,9 +177,10 @@ const hasCheckScript = (cwd: string): boolean => {
   return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf8"));
 };
 
-// The Markdown the method names; any other new .md file is an unsolicited note.
+// The Markdown the method names; any other new .md file is an unsolicited note. Workspace READMEs and
+// changesets are tool conventions, not notes.
 const NAMED_MARKDOWN =
-  /^(README|CLAUDE|AGENTS)\.md$|^docs\/(AFD|ARCHITECTURE|BSD|CAPABILITIES|DBD|DECISIONS|GLOSSARY|IPD|LINT|MIGRATION|PRD|RISKS|RUNBOOK|SECURITY|TRD|VERIFICATION)\.md$|^\.omp\/skills\//u;
+  /^(?:(?:apps|packages)\/[^/]+\/)?(README|CLAUDE|AGENTS)\.md$|^docs\/(AFD|ARCHITECTURE|BSD|CAPABILITIES|DBD|DECISIONS|GLOSSARY|IPD|LINT|MIGRATION|PRD|RISKS|RUNBOOK|SECURITY|TRD|VERIFICATION)\.md$|^\.omp\/skills\/|^\.changeset\//u;
 // Hedge words. Quoted examples ("…", `…`) are stripped first; capitalised MoSCoW `Should` and `Could` pass,
 // and so does the factual "could not".
 const HEDGE_MODAL = /\b(?:should|might|could(?! not\b|n't))\b/u;

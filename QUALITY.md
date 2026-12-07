@@ -56,7 +56,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 - Stacks other than plain TypeScript/Bun are not yet proven (`STACKS.md`).
 - AI stand-in gates are procedures; no project has run them on a real UI yet.
 - Judged rules warn after the output; they do not block. The checks block.
-- The lint baseline covers oxlint and TypeScript; depcruise, knip and docs check have no baseline, so existing code must clear them at adoption (`METHOD.md` §8.3).
+- Baselines cover oxlint with TypeScript diagnostics (`.omp/baseline.json`) and dependency-cruiser edges (`.omp/depcruise-known.json`). knip, docs check and a scaffold's own `check-types` (vue-tsc, svelte-check) have none, so existing code clears them at adoption (`METHOD.md` §8.3).
 - Nothing checks that a `verify-<app>` drive ran for a task; the PR's evidence paths and the reviewer are the check.
 - "Looks good" has no detector beyond the visual judge and the owner's eye.
 - An agent with full repo access can still edit the kit lock or CI; the ratchet makes it visible and fails by default, and the base-branch ratchet in CI plus diff review are the backstop. `git checkout main && git push` in one command slips past the push guard.

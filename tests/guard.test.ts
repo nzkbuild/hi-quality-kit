@@ -32,12 +32,16 @@ describe("unsolicited Markdown", () => {
       expect(unsolicitedMarkdown(file, cwd)).toBe(true);
     },
   );
-  test.each(["docs/PRD.md", "README.md", ".omp/skills/verify-app/SKILL.md", "docs/NOTES.md"])(
-    "allows %s (named, or already there)",
-    (file) => {
-      expect(unsolicitedMarkdown(file, cwd)).toBe(false);
-    },
-  );
+  test.each([
+    "docs/PRD.md",
+    "README.md",
+    "packages/ui/README.md",
+    ".changeset/brave-cats.md",
+    ".omp/skills/verify-app/SKILL.md",
+    "docs/NOTES.md",
+  ])("allows %s (named, or already there)", (file) => {
+    expect(unsolicitedMarkdown(file, cwd)).toBe(false);
+  });
   test("bash writes are caught; internal URLs and paths outside the repo are not the repo", () => {
     expect(bashMarkdownWrite("cat > notes.md <<EOF", cwd)).toBe("notes.md");
     expect(bashMarkdownWrite("echo x | tee docs/WHY.md", cwd)).toBe("docs/WHY.md");
