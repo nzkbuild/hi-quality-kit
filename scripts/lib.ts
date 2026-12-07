@@ -23,7 +23,10 @@ export const versions: Versions = pinned;
 export const MARKETPLACE = "hi-quality-kit";
 export const platformKey = `${process.platform}-${process.arch}`;
 
-/** Pinned-plugin skills the method never uses: hidden so their descriptions stop costing prompt tokens. */
+/**
+ * Pinned-plugin skills the method never uses, or whose job another pinned skill owns: hidden so their
+ * descriptions stop costing prompt tokens and no rule loads twice.
+ */
 export const IGNORED_SKILLS = [
   "ask-matt",
   "chief-of-staff",
@@ -50,6 +53,21 @@ export const IGNORED_SKILLS = [
   "writing-beats",
   "writing-fragments",
   "writing-shape",
+  // interfaces (jakubkrehel): off-scope, or emil break-ui owns the job
+  "afk",
+  "upskill",
+  "explain-interface",
+  "break",
+  // emil: off-scope, or a better-* skill owns the job; prototype clashes with mattpocock's by name
+  "ask-emil",
+  "ask-sonner",
+  "learn-taste",
+  "animation-vocabulary",
+  "pick-ui-library",
+  "prototype",
+  "review-animations",
+  "animate",
+  "emil-design-eng",
 ];
 
 /** OMP settings the installer writes and the doctor checks, as `omp config set` values. */

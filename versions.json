@@ -45,6 +45,18 @@
       "ref": "main",
       "sha": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
       "version": "main.c1c8a8c"
+    },
+    "interfaces": {
+      "repo": "jakubkrehel/skills",
+      "ref": "main",
+      "sha": "0a657eaee0c43cbc6ec32ccb92abe9a946c972a6",
+      "version": "main.0a657ea"
+    },
+    "emil": {
+      "repo": "emilkowalski/skills",
+      "ref": "main",
+      "sha": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
+      "version": "main.f2a50de"
     }
   },
   "caveman": {

@@ -56,11 +56,11 @@ A fresh agent is a `task` subagent given only what the gate names. Every run goe
 | Task check | Every task | §2 step 5 green |
 | Review | Before merge | Nothing blocking; `security-audit` for money, auth, permissions, data integrity |
 | Persona usability | Phase end, on staging | Per PRD persona, a fresh agent completes every AFD main flow in a real browser at 390 and 1440; every stuck point is a defect fixed before the gate passes |
-| Accessibility | Phase end | Axe-class scan: zero serious or critical on every screen and state; every main flow keyboard-only; contrast pairs pass (contrast MCP) |
-| Performance | Phase end | Core Web Vitals under throttled mobile network and CPU meet TRD §6 on every main screen |
+| Accessibility | Phase end | `better-interface` on every main flow: no HIGH finding; axe-class scan: zero serious or critical on every screen and state; every main flow keyboard-only; contrast pairs pass (contrast MCP) |
+| Performance | Phase end | Core Web Vitals under throttled mobile network and CPU meet TRD §6 on every main screen; `fix-layout-shift` finds no shift; `animation-performance` finds no dropped frame |
 | Copy | Any user-facing text | Reading grade at or below DBD §6; a fresh agent shown one screen says what it is for and the next step, matching the AFD |
 | Visual judge | Design gate and phase end | A judge model that did not build it scores each screen at 390 and 1440 against its frame with the `VERIFICATION.md` rubric; every line 4 of 5 or more |
-| Honesty and trust | Before release | A `reviewer` finds no dark pattern; every destructive action confirmable; every error says what happened and what to do |
+| Honesty and trust | Before release | A `reviewer` finds no dark pattern; every destructive action has undo, or a confirmation where undo is impossible (`better-writing`); every error says what happened and what to do |
 | Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots and its top candidate is an IPD task; RISKS reviewed; IPD progress recorded |
 
 ## 6. Reviews and audits

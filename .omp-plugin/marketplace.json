@@ -3,12 +3,12 @@
 	"owner": { "name": "nzkbuild", "url": "https://github.com/nzkbuild" },
 	"metadata": {
 		"description": "Every OMP plugin the hi-quality-kit method uses, each pinned to an exact commit.",
-		"version": "1.7.1"
+		"version": "1.8.0"
 	},
 	"plugins": [
 		{
 			"name": "hi-quality-kit",
-			"version": "1.7.1",
+			"version": "1.8.0",
 			"description": "The kit's own skills (skills/), task agents (agents/) and TTSR rules (rules/).",
 			"source": "./"
 		},
@@ -47,6 +47,18 @@
 			"version": "main.c1c8a8c",
 			"homepage": "https://github.com/cloudflare/security-audit-skill",
 			"source": { "source": "github", "repo": "cloudflare/security-audit-skill", "ref": "main", "sha": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8" }
+		},
+		{
+			"name": "interfaces",
+			"version": "main.0a657ea",
+			"homepage": "https://github.com/jakubkrehel/skills",
+			"source": { "source": "github", "repo": "jakubkrehel/skills", "ref": "main", "sha": "0a657eaee0c43cbc6ec32ccb92abe9a946c972a6" }
+		},
+		{
+			"name": "emil",
+			"version": "main.f2a50de",
+			"homepage": "https://github.com/emilkowalski/skills",
+			"source": { "source": "github", "repo": "emilkowalski/skills", "ref": "main", "sha": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf" }
 		}
 	]
 }

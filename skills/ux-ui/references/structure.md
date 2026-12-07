@@ -66,8 +66,8 @@ Sketch layout, key elements, the primary action and screen connections only; no 
 
 ### Wireframe rules
 - One main goal per screen; remove what does not support it.
-- Primary action obvious.
-- Same spacing and patterns across screens.
+- Primary action and spacing: `better-layout`.
+- Same patterns across screens.
 - Build the main flow first (e-commerce: browse → product → checkout; productivity: create → manage → complete), then secondary paths.
 - Version 1 is a draft; iterate fast.
 

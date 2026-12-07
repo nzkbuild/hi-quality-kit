@@ -1,6 +1,6 @@
 # GSAP recipes
 
-Hard rules live in SKILL.md section 5. This file holds setup code, API shapes and patterns.
+Hard rules live in SKILL.md section 4. This file holds setup code, API shapes and patterns. Values come from `better-motion` and `choreograph`.
 
 ## Install and register
 ```bash
@@ -17,13 +17,19 @@ gsap.registerPlugin(ScrollTrigger, Flip);   // once, at app level
 
 ## Motion tokens
 ```js
+// motion.js: the one definition of the tokens
+import gsap from "gsap";
+import { CustomEase } from "gsap/CustomEase";
+gsap.registerPlugin(CustomEase);
+CustomEase.create("cssOut", "0,0,0.58,1");   // CSS ease-out: enters, exits, state changes
+CustomEase.create("settle", "0.2,0,0,1");    // better-motion stand-in for a bounce-0 spring
 export const motion = {
-  fast: 0.12, base: 0.25, slow: 0.5, hero: 0.9,
-  enter: "power2.out", exit: "power2.in", move: "power2.inOut",
+  press: 0.15, small: 0.15, menu: 0.25, panel: 0.4, exit: 0.15, swap: 0.3,
+  enter: "cssOut", settle: "settle", loop: "none",
 };
-gsap.defaults({ duration: motion.base, ease: motion.enter });
+gsap.defaults({ duration: motion.menu, ease: motion.enter });
 ```
-Set the values from the concept's feeling; every animation reads them.
+GSAP takes seconds: `better-motion` `250ms` is `0.25`. Its spring `{ duration: 0.3, bounce: 0 }` becomes `duration: 0.3, ease: "settle"`. Every animation reads these tokens. Every snippet below that reads `motion.*` imports this module: `import { motion } from "./motion";`.
 
 ## Core API
 - `gsap.to()` animates to values; `gsap.from()` from values to the current state; `gsap.fromTo()` sets both; `gsap.set()` applies instantly. Each returns an instance with `play()`, `pause()`, `reverse()`, `restart()`, `progress()`, `kill()`.
@@ -33,11 +39,11 @@ Set the values from the concept's feeling; every animation reads them.
 
 ## Timelines
 ```js
-const tl = gsap.timeline({ defaults: { duration: 0.8, ease: "power3.out" } });
-tl.from(".hero-img",   { scale: 1.1, autoAlpha: 0, duration: 1.2 })
-  .from(".hero-title", { autoAlpha: 0, y: 24 }, "-=0.8")   // overlap
-  .from(".hero-sub",   { autoAlpha: 0, y: 16 }, "<0.15")   // 0.15s after previous starts
-  .from(".hero-cta",   { autoAlpha: 0, y: 12 }, "<0.1");
+const tl = gsap.timeline({ defaults: { duration: 0.6, ease: motion.enter } });   // choreograph hero: 0.5-0.6s entrances
+tl.from(".hero-img",   { scale: 1.02, autoAlpha: 0 })
+  .from(".hero-title", { autoAlpha: 0, y: 12 }, "<")       // lead travels farthest
+  .from(".hero-sub",   { autoAlpha: 0, y: 8 }, "<0.12")    // 0.12s after previous starts
+  .from(".hero-cta",   { autoAlpha: 0, y: 6 }, "<0.08");   // shrinking gaps read as a wave
 ```
 Position parameter: number = absolute time; `"+=0.5"` / `"-=0.2"` relative to the end; `"<"` previous start, `">"` previous end; `"label+=0.3"` relative to an `addLabel()` label. Nest with `master.add(child)`.
 
@@ -45,11 +51,12 @@ Position parameter: number = absolute time; `"+=0.5"` / `"-=0.2"` relative to th
 ```js
 const mm = gsap.matchMedia();
 mm.add(
-  { reduce: "(prefers-reduced-motion: reduce)", desktop: "(min-width: 800px)", fine: "(pointer: fine)" },
+  { reduce: "(prefers-reduced-motion: reduce)", desktop: "(min-width: 800px)" },
   (ctx) => {
     const { reduce, desktop } = ctx.conditions;
-    if (reduce) { gsap.set(".reveal", { autoAlpha: 1, y: 0 }); return; }
-    gsap.from(".reveal", { autoAlpha: 0, y: desktop ? 24 : 16, stagger: 0.06 });
+    if (reduce) { gsap.from(".reveal", { autoAlpha: 0, duration: 0.15 }); return; }   // opacity only, no stagger
+    gsap.from(".reveal", { autoAlpha: 0, y: 12, stagger: 0.1, duration: 0.3 });
+    if (desktop) gsap.to(".depth", { yPercent: -10, ease: "none", scrollTrigger: { trigger: ".depth", scrub: true } });
   }
 );
 // mm.revert() on teardown.
@@ -66,13 +73,13 @@ gsap.registerPlugin(useGSAP);
 export function Panel() {
   const root = useRef(null);
   const { contextSafe } = useGSAP(() => {
-    gsap.from(".item", { autoAlpha: 0, y: 16, stagger: 0.05 });
+    gsap.from(".item", { autoAlpha: 0, y: 12, stagger: 0.05 });
   }, { scope: root });                       // scoped selectors, automatic cleanup
 
-  const onPress = contextSafe(() => {
-    gsap.to(".cta", { scale: 0.97, duration: 0.1, yoyo: true, repeat: 1 });
+  const onClose = contextSafe(() => {
+    gsap.to(".panel", { autoAlpha: 0, y: -12, duration: 0.15 });   // better-motion exit
   });
-  return <div ref={root}>{/* .item, .cta */}</div>;
+  return <div ref={root}>{/* .item, .panel */}</div>;
 }
 ```
 Config object: `{ scope, dependencies: [x], revertOnUpdate: true }`.
@@ -85,9 +92,9 @@ After mount: `const ctx = gsap.context(() => { ... }, rootEl)`. On unmount: `ctx
 
 ## Patterns
 
-Batch reveal for lists and grids:
+Batch reveal for a grid on an occasionally seen page:
 ```js
-gsap.set(".card", { autoAlpha: 0, y: 20 });
+gsap.set(".card", { autoAlpha: 0, y: 12 });
 ScrollTrigger.batch(".card", {
   start: "top 85%", once: true,
   onEnter: (els) => gsap.to(els, { autoAlpha: 1, y: 0, stagger: 0.06, overwrite: true }),
@@ -99,8 +106,8 @@ Pinned story with snapping steps:
 const tl = gsap.timeline({
   scrollTrigger: { trigger: ".story", start: "top top", end: "+=2400", pin: true, scrub: 1, snap: "labels" },
 });
-tl.addLabel("one").to(".step-1", { autoAlpha: 0 }).from(".step-2", { autoAlpha: 0, y: 40 }, "<")
-  .addLabel("two").to(".step-2", { autoAlpha: 0 }).from(".step-3", { autoAlpha: 0, y: 40 }, "<")
+tl.addLabel("one").to(".step-1", { autoAlpha: 0 }).from(".step-2", { autoAlpha: 0, y: 32 }, "<")
+  .addLabel("two").to(".step-2", { autoAlpha: 0 }).from(".step-3", { autoAlpha: 0, y: 32 }, "<")
   .addLabel("three");
 ```
 
@@ -119,24 +126,23 @@ Masked headline reveal:
 ```js
 SplitText.create(".headline", {
   type: "lines", mask: "lines", autoSplit: true,
-  onSplit: (self) => gsap.from(self.lines, { yPercent: 100, stagger: 0.08, duration: 0.9, ease: "power3.out" }),
+  onSplit: (self) => gsap.from(self.lines, { yPercent: 100, stagger: 0.08, duration: 0.6, ease: motion.enter }),
 });
 ```
 
-Layout change (filter, sort, expand, move):
+Layout change (filter, sort, expand, move); the group moves together, no stagger:
 ```js
 const state = Flip.getState(".item");
 // change the DOM or classes here
-Flip.from(state, { duration: 0.4, ease: "power2.inOut", stagger: 0.03, absolute: true });
+Flip.from(state, { duration: 0.4, ease: motion.settle, absolute: true });
 ```
 
-Count up:
+Value tick on a real change (never on mount or refresh):
 ```js
-const n = { v: 0 };
+const n = { v: previous };
 gsap.to(n, {
-  v: 1280, duration: 1.2, ease: "power1.out", snap: { v: 1 },
+  v: next, duration: 0.3, snap: { v: 1 },
   onUpdate: () => (el.textContent = n.v.toLocaleString()),
-  scrollTrigger: { trigger: el, start: "top 85%", once: true },
 });
 ```
 
@@ -180,5 +186,3 @@ Utilities (`gsap.utils`): `toArray`, `selector(scope)`, `clamp`, `mapRange`, `no
 - Demos and starter templates: https://demos.gsap.com/
 - Source: https://github.com/greensock/gsap
 - Official GSAP AI skills (MIT), every option of each plugin: https://github.com/greensock/gsap-skills
-- Animation duration (Nielsen Norman Group): https://www.nngroup.com/articles/animation-duration
-- Choosing easing (web.dev): https://web.dev/articles/choosing-the-right-easing

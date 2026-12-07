@@ -18,18 +18,14 @@ Enumerate from the router, navigation config and file tree, never from memory or
 Write `ux-audit.md` at the project root as a table: item | type | file | status | findings. State totals. Too large for one pass: split into named batches and say so. Never sample silently.
 
 ## Step 2: Baseline the system
-Search the codebase (never estimate) for every spacing value, color, font size and weight, radius, shadow, button variant and input style in use. List inconsistencies with counts ("14 spacing values off the scale, 5 button styles, 9 greys"). These are the highest-leverage findings.
+Search the codebase (never estimate) for every spacing value, color, font size and weight, radius, shadow, button variant and input style in use. Colors: `better-colors` "Auditing an existing palette" steps 1–5. List inconsistencies with counts ("14 spacing values off the scale, 5 button styles, 9 greys"). These are the highest-leverage findings.
 
 ## Step 3: Audit every item
-Open each ledger row's file and check it against Part 1 section by section: 1.1 goal and primary action, 1.2 principles, 1.3 layout and spacing, 1.4 color, 1.5 typography, 1.6 copy, 1.7 accessibility and states, 1.8 components, plus its flow (`structure.md` 3D: dead ends, extra steps, missing exits). Record pass, or each finding with rule broken and fix.
+Open each ledger row's file and run `better-interface` on it, then check the kit rules in Part 1 (1.1–1.6) and its flow (`structure.md` 3D: dead ends, extra steps, missing exits). Record pass, or each finding with its fix, in the ledger.
 - Render each screen in the browser at 390 and 1440 wide and judge the render. Could not render: mark the audit code-only.
-- Issue found once: search the whole project for the pattern and record every occurrence.
-- Each pass names what was checked; "looks fine" is not a result.
 
 ## Step 4: Judge against good, not against broken
 Per screen, answer:
-- Main action obvious at first glance?
-- Real hierarchy, not everything one size and weight?
 - Density right, neither cramped nor empty?
 - Same product as every other screen?
 - Empty, loading, error and disabled states designed, not defaults?
@@ -49,7 +45,7 @@ Any "no" is a finding; rework the screen, never patch it.
 Work layer by layer; set each ledger row to todo, done, or skipped with a reason. Continue through every layer without asking whether to continue; stop only for an ask-first item. Context running short: save the ledger and resume from it.
 
 ## Step 7: Verify and report
-- Run the final check (SKILL.md 1.9) on every changed screen.
+- Run the final check (SKILL.md 1.7) on every changed screen.
 - Search for values outside the system (raw hex colors, off-scale spacing, one-off font sizes) and fix them.
 - Run `bun run check` and the project's tests.
 - Confirm the ledger has zero todo rows.
