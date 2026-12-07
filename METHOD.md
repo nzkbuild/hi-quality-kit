@@ -18,7 +18,7 @@ The owner is asked only at the points `AGENTS.md` §2 lists.
 3. Write the test from "Done when" and watch it fail (`tdd`).
 4. Write the smallest code that passes (`ponytail`). UI parts from the registry; screens follow the frame.
 5. Prove it: `bun run check`, the task's tests, and a `verify-<app>` drive of every feature the task touched (feature file added or updated in the same PR), evidence saved. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check.
-6. Review (§6) and `no-comments` on the diff.
+6. On the diff, in order: `deslop`, `no-comments`, `thermo-nuclear-code-quality-review` (the per-PR review, §6).
 7. Every issue from steps 5–6: failing test, journey or property first, then the fix, then step 5 again.
 8. PR into `staging` (`pr`): task id, checks run, evidence paths, docs touched, sweep. CI green → merge → delete the branch → record actual runs, minutes and cost in the IPD progress table.
 9. Tell the owner in one plain line what changed for them.
@@ -61,16 +61,16 @@ A fresh agent is a `task` subagent given only what the gate names. Every run goe
 | Copy | Any user-facing text | Reading grade at or below DBD §6; a fresh agent shown one screen says what it is for and the next step, matching the AFD |
 | Visual judge | Design gate and phase end | A judge model that did not build it scores each screen at 390 and 1440 against its frame with the `VERIFICATION.md` rubric; every line 4 of 5 or more |
 | Honesty and trust | Before release | A `reviewer` finds no dark pattern; every destructive action confirmable; every error says what happened and what to do |
-| Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); RISKS reviewed; IPD progress recorded |
+| Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots and its top candidate is an IPD task; RISKS reviewed; IPD progress recorded |
 
 ## 6. Reviews and audits
 Reviews are the biggest cost. Size them to the PRD `Size`; never review the same diff twice; reviewers run on `smol` unless the change touches money, auth or permissions.
 
 | Size | Per PR | Audit before each phase | Re-verify after fixes |
 |---|---|---|---|
-| small | one `reviewer` | one `reviewer`, all four lenses | none |
-| medium | one `reviewer` | two: docs (decisions, scope) and flows (permissions, canvas) | one pass |
-| large | one `reviewer` + `security-audit` (focused) | four, one `task` batch | one pass |
+| small | `thermo-nuclear-code-quality-review` (plus `security-audit` for money, auth, permissions, data integrity) | one `reviewer`, all four lenses | none |
+| medium | `thermo-nuclear-code-quality-review` | two: docs (decisions, scope) and flows (permissions, canvas) | one pass |
+| large | `thermo-nuclear-code-quality-review` + `security-audit` (focused) | four, one `task` batch | one pass |
 
 Lenses: decisions sweep (superseded decisions still stated); permissions and flows (CAPABILITIES × AFD × BSD); scope, plan, stack (PRD ↔ IPD coverage, order, stranded references); canvas (guides, tokens, frames against the docs). Decide each technical finding with a DECISIONS row; only `AGENTS.md` §2 questions go to the owner. Fixers: one owner per file.
 

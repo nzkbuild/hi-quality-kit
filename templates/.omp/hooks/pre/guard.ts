@@ -49,7 +49,24 @@ const block = (reason: string): Block => ({
   reason: `hi-quality-kit: ${reason}`,
 });
 
-export const addedText = (input: Record<string, unknown>): string => {
+/** The string and string-list fields of a tool call; the guard reads nothing else. */
+export type ToolInput = Record<string, string | string[]>;
+
+export const toolInput = (raw: unknown): ToolInput =>
+  Object.fromEntries(
+    Object.entries(typeof raw === "object" && raw !== null ? raw : {}).flatMap(
+      ([key, value]: [string, unknown]): Array<[string, string | string[]]> => {
+        if (typeof value === "string") {
+          return [[key, value]];
+        }
+        return Array.isArray(value)
+          ? [[key, value.filter((item) => typeof item === "string")]]
+          : [];
+      },
+    ),
+  );
+
+export const addedText = (input: ToolInput): string => {
   const parts: string[] = [];
   for (const key of ["content", "input", "new_string", "newText", "patch"]) {
     const value = input[key];
@@ -65,18 +82,11 @@ export const addedText = (input: Record<string, unknown>): string => {
     .join("\n");
 };
 
-export const touchedPaths = (input: Record<string, unknown>): string[] => {
+export const touchedPaths = (input: ToolInput): string[] => {
   const found = new Set<string>();
   for (const key of ["path", "file_path", "paths"]) {
-    const value = input[key];
-    if (typeof value === "string") {
+    for (const value of [input[key] ?? []].flat()) {
       found.add(value);
-    } else if (Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item === "string") {
-          found.add(item);
-        }
-      }
     }
   }
   const text = typeof input["input"] === "string" ? input["input"] : "";
@@ -216,7 +226,7 @@ const markdownBlock = (file: string): Block =>
   );
 
 /** New unnamed Markdown files and hedge words in Markdown an edit tool writes. */
-const markdownGate = (input: Record<string, unknown>, cwd: string): Block | undefined => {
+const markdownGate = (input: ToolInput, cwd: string): Block | undefined => {
   const files = touchedPaths(input)
     .map((file) => repoPath(file, cwd))
     .filter((file): file is string => file?.endsWith(".md") === true);
@@ -242,7 +252,7 @@ export const bashMarkdownWrite = (command: string, cwd: string): string | undefi
     .find((file) => file !== undefined && unsolicitedMarkdown(file, cwd));
 
 /** Suppression and comment rules for an edit that touches code files. */
-const codeGate = (input: Record<string, unknown>, cwd: string): Block | undefined => {
+const codeGate = (input: ToolInput, cwd: string): Block | undefined => {
   const code = touchedPaths(input).filter((file) => CODE_FILE.test(file));
   if (code.length === 0) {
     return undefined;
@@ -312,7 +322,7 @@ export default function guard(pi: HookAPI): void {
     }
     changed = true;
     const target = command.includes("DECISIONS.md") ? ["DECISIONS.md"] : [];
-    if (forgesOwnerRow(target, command.replaceAll("\\n", "\n"))) {
+    if (forgesOwnerRow(target, command.replaceAll(String.raw`\n`, "\n"))) {
       return block("only the owner writes a DECISIONS row with Who = owner.");
     }
     const markdown = bashMarkdownWrite(command, cwd);
@@ -324,7 +334,7 @@ export default function guard(pi: HookAPI): void {
   };
 
   pi.on("tool_call", async (event, ctx): Promise<Block | void> => {
-    const input = event.input;
+    const input = toolInput(event.input);
     if (event.toolName === "bash") {
       return bashGate(typeof input["command"] === "string" ? input["command"] : "", ctx.cwd);
     }

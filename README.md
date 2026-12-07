@@ -39,8 +39,8 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | `LINT-PLAYBOOK.md` | How the lint stack was built and how to build one for a new language |
 | `versions.json` | Every pinned version, commit and checksum |
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
-| `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
-| `agents/` | `comment-sicko`, the reviewer `no-comments` spawns |
+| `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
+| `agents/` | `comment-sicko` (spawned by `no-comments`), `thermo-nuclear-code-quality-review` (the per-PR reviewer) |
 | `rules/`, `rules-optional/` | Rules every session loads; judged rules a project copies into `.omp/rules/` when it wants them |
 | `templates/` | What `init-project.ts` copies into a project |
 | `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts` |
@@ -51,3 +51,4 @@ Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails
 ## Credits
 Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [impeccable](https://github.com/pbakaus/impeccable), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [caveman](https://github.com/JuliusBrussee/caveman), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
 `skills/no-comments`, `agents/comment-sicko.md`, `skills/create-verification-skill` and `skills/create-formal-verification-skill` are adapted from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, Lauren Tan; `LICENSE` in each skill folder).
+`skills/deslop`, `skills/thermo-nuclear-code-quality-review` and `agents/thermo-nuclear-code-quality-review.md` are adapted from [cursor/plugins cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) (MIT, Cursor). The lint template's Cloudflare-parity rules follow [cloudflare/oxlint-config](https://github.com/cloudflare/oxlint-config) (Apache-2.0) and load [@nkzw/oxlint-config](https://github.com/nkzw-tech/oxlint-config) (MIT) plugins.

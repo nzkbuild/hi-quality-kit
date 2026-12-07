@@ -3,6 +3,8 @@
 // Run from the project root: bun .omp/scripts/docs-check.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isObj } from "./gate-ratchet";
+import type { Obj } from "./gate-ratchet";
 
 export type Violation = { file: string; line: number; rule: string; message: string };
 type Row = { cells: string[]; line: number };
@@ -19,9 +21,7 @@ const BLANK = /^(?:[-–—]?|`?<[^>]*>`?)$/u;
 
 const lines = (text: string): string[] => text.split(/\r?\n/u);
 const blank = (cell: string | undefined): boolean => cell === undefined || BLANK.test(cell);
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
+const record = (value: unknown): Obj => (isObj(value) ? value : {});
 
 /** Exact semver, a local or catalog reference, an npm alias to an exact version, or a git URL pinned to a commit. */
 export const exactSpec = (spec: string): boolean => {
@@ -115,14 +115,18 @@ export const decisionIds = (text: string): Set<string> =>
 
 export const checkDecisionRefs = (ids: Set<string>, file: string, text: string): Violation[] =>
   lines(text).flatMap((line, index) =>
-    [...line.matchAll(/\bD\d+\b/gu)]
-      .filter((match) => !ids.has(match[0]))
-      .map((match) => ({
-        file,
-        line: index + 1,
-        rule: "decision-ref",
-        message: `${match[0]} has no row in ${DECISIONS}`,
-      })),
+    [...line.matchAll(/\bD\d+\b/gu)].flatMap((match) =>
+      ids.has(match[0])
+        ? []
+        : [
+            {
+              file,
+              line: index + 1,
+              rule: "decision-ref",
+              message: `${match[0]} has no row in ${DECISIONS}`,
+            },
+          ],
+    ),
   );
 
 export const checkPrd = (text: string): Violation[] =>
@@ -213,7 +217,10 @@ const listDir = (root: string, dir: string): string[] =>
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
 // docs/*.md (LINT.md, copied from the kit, is not counted). A placeholder size is a fresh template: skipped.
-const BUDGET: Record<string, number> = { small: 4000, medium: 12_000 };
+const BUDGET = new Map([
+  ["small", 4000],
+  ["medium", 12_000],
+]);
 
 export const checkDocsSize = (prd: string, words: Record<string, number>): Violation[] => {
   const size = /^Size:\s*(\w+)/mu.exec(prd)?.[1]?.toLowerCase();
@@ -227,7 +234,7 @@ export const checkDocsSize = (prd: string, words: Record<string, number>): Viola
       },
     ];
   }
-  const budget = BUDGET[size];
+  const budget = BUDGET.get(size);
   const total = Object.entries(words)
     .filter(([file]) => file !== "docs/LINT.md")
     .reduce((sum, [, count]) => sum + count, 0);

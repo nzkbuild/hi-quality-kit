@@ -95,6 +95,12 @@ Add one `overrides` block per project rule, each with a DECISIONS row and a fixt
 - UI registry: in screen code, `react/forbid-elements` bans raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>`, `<table>` → screens use the registered parts only.
 - One icon set, dropped libraries: `eslint/no-restricted-imports` with a message naming the replacement.
 
+Cloudflare preset parity (`@cloudflare/oxlint-config` 0.2.0, Apache-2.0, built on `@nkzw/oxlint-config`): every rule it turns on that our categories and picks above did not already cover, as errors. Its JS plugins load through `jsPlugins` in `.oxlintrc.json`; the packages are pinned devDependencies.
+- `quality/*` (from `@nkzw/oxlint-config`): no `unknown` returns or `unknown` type aliases, no widen-then-assert or chained assertions, no dictionary types whose values are `unknown`, `any`, `object` or `{}`, no inline object-typed parameters (inputs use a named type parsed at the boundary), no adjacent `filter().map()` passes, no copying reduce accumulators, no `Reflect.apply`/`Reflect.get`, no widening a known value to a broad type, no `...(cond ? x : {})`.
+- `@nkzw/no-instanceof`, `@nkzw/require-use-effect-arguments`, `no-only-tests/no-only-tests` (a committed `.only` silently skips the suite).
+- Built-in: `import/export`, `import/no-namespace`, `eslint/no-regex-spaces`, `eslint/no-useless-assignment`, `eslint/prefer-arrow-callback` (named functions allowed), `oxc/bad-bitwise-operator`, `promise/no-return-in-finally`, `react/no-unknown-property`, `react/require-render-return`, `react/unsupported-syntax`, `unicorn/catch-error-name`, `unicorn/no-magic-array-flat-depth`, `unicorn/numeric-separators-style`, `unicorn/prefer-array-index-of`, `unicorn/prefer-string-raw`, `unicorn/text-encoding-identifier-case`; `eslint/no-undef` for JS files (TypeScript already checks TS files).
+The preset's looser test overrides (unsafe-any rules off in tests) are not taken: tests here stay typed.
+
 ## 4. Compiler flags (layer 1)
 `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noImplicitReturns`, `noPropertyAccessFromIndexSignature`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters`, `allowUnreachableCode: false`, `allowUnusedLabels: false`, `verbatimModuleSyntax`, `isolatedModules`. `exactOptionalPropertyTypes` is what makes "field missing" and "field set to undefined" different, which APIs and database rows depend on.
 

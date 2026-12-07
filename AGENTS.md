@@ -58,8 +58,8 @@ Load the lead skill first, and every skill the row names when the job reaches it
 | Backend, data, API | `tdd` | `codebase-design`, `codebase-memory`, `create-formal-verification-skill` (concurrency, retries, state machines, money) | `security-audit` for money, auth, permissions, webhooks, keys |
 | App has no `verify-<app>` | `create-verification-skill` | — | the generated skill ran once end to end |
 | Bug or slowness | `diagnosing-bugs` | `codebase-memory`, `tdd` | `ponytail-review` |
-| Before merge | `code-review` or `ponytail-review` | `security-audit` (focused) | `no-comments` on the diff; CI green |
-| End of phase | `ponytail-audit` | `burn-down`, `ponytail-debt` | audit, stand-in gates |
+| Before merge | `deslop`, then `no-comments`, then `thermo-nuclear-code-quality-review` | `security-audit` (focused) | verdict `clean`; CI green |
+| End of phase | `ponytail-audit` | `burn-down`, `ponytail-debt`, `improve-codebase-architecture` (you pick the candidate; DECISIONS rows are its ADRs, `docs/GLOSSARY.md` its glossary; no owner question) | audit, stand-in gates |
 | Release and operations | `wizard` | `pr`, `diagnosing-bugs` | RUNBOOK drills |
 | Agent docs (CLAUDE.md, AGENTS.md, skills) | `writing-for-agents` | — | — |
 

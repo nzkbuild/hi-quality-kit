@@ -12,6 +12,11 @@
     "vitest",
     "node"
   ],
+  "jsPlugins": [
+    "@nkzw/eslint-plugin",
+    { "name": "quality", "specifier": "@nkzw/oxlint-config/quality/index.js" },
+    "eslint-plugin-no-only-tests"
+  ],
   "options": {
     "typeAware": true,
     "denyWarnings": true,
@@ -233,9 +238,46 @@
     "promise/no-return-wrap": "error",
     "promise/no-nesting": "error",
     "promise/prefer-await-to-then": "error",
-    "promise/prefer-await-to-callbacks": "error"
+    "promise/prefer-await-to-callbacks": "error",
+    "@nkzw/no-instanceof": "error",
+    "@nkzw/require-use-effect-arguments": "error",
+    "import/export": "error",
+    "import/no-namespace": "error",
+    "no-only-tests/no-only-tests": "error",
+    "eslint/no-regex-spaces": "error",
+    "eslint/no-useless-assignment": "error",
+    "oxc/bad-bitwise-operator": "error",
+    "eslint/prefer-arrow-callback": ["error", { "allowNamedFunctions": true }],
+    "promise/no-return-in-finally": "error",
+    "quality/no-array-filter-map": "error",
+    "quality/no-chained-type-assertions": "error",
+    "quality/no-conditional-empty-object-spread": "error",
+    "quality/no-known-value-widening": "error",
+    "quality/no-object-parameters": "error",
+    "quality/no-reduce-accumulator-copy": "error",
+    "quality/no-reflect-apply": "error",
+    "quality/no-reflect-get": "error",
+    "quality/no-unknown-returns": "error",
+    "quality/no-unknown-type-aliases": "error",
+    "quality/no-unsafe-dictionary-type": "error",
+    "quality/no-widen-then-assert": "error",
+    "react/no-unknown-property": "error",
+    "react/require-render-return": "error",
+    "react/unsupported-syntax": "error",
+    "unicorn/catch-error-name": "error",
+    "unicorn/no-magic-array-flat-depth": "error",
+    "unicorn/numeric-separators-style": "error",
+    "unicorn/prefer-array-index-of": "error",
+    "unicorn/prefer-string-raw": "error",
+    "unicorn/text-encoding-identifier-case": "error"
   },
   "overrides": [
+    {
+      "files": ["**/*.{js,jsx,mjs,cjs}"],
+      "rules": {
+        "eslint/no-undef": "error"
+      }
+    },
     {
       "files": [
         "**/*.test.ts",

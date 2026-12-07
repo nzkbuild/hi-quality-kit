@@ -11,9 +11,15 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-type Obj = Record<string, Json>;
+export type Obj = Record<string, Json>;
 
-const SEVERITY: Record<string, number> = { off: 0, allow: 0, warn: 1, error: 2, deny: 2 };
+const SEVERITY = new Map([
+  ["off", 0],
+  ["allow", 0],
+  ["warn", 1],
+  ["error", 2],
+  ["deny", 2],
+]);
 const STRICT_OPTIONS = [
   "strict",
   "noUncheckedIndexedAccess",
@@ -42,7 +48,7 @@ export const severity = (value: Json | undefined): number => {
   if (typeof head === "number") {
     return head;
   }
-  return typeof head === "string" ? (SEVERITY[head] ?? 0) : 0;
+  return typeof head === "string" ? (SEVERITY.get(head) ?? 0) : 0;
 };
 
 const lowered = (base: Obj, now: Obj, what: string): string[] =>
@@ -105,9 +111,11 @@ export const strictOptionsOff = (base: Obj, now: Obj): string[] => {
     const value = obj["compilerOptions"];
     return isObj(value) ? value : {};
   };
-  return STRICT_OPTIONS.filter(
-    (key) => options(base)[key] === true && options(now)[key] !== true,
-  ).map((key) => `compilerOptions.${key} turned off`);
+  return STRICT_OPTIONS.flatMap((key) =>
+    options(base)[key] === true && options(now)[key] !== true
+      ? [`compilerOptions.${key} turned off`]
+      : [],
+  );
 };
 
 export const knipLoosened = (base: Obj, now: Obj): string[] => {
@@ -182,7 +190,7 @@ export const knownEdges = (
   renames: Array<[string, string]> = [],
 ): string[] => {
   const to = new Map(renames);
-  const path = (file: unknown): unknown =>
+  const path = (file: Json | undefined): Json | undefined =>
     typeof file === "string" ? (to.get(file) ?? file) : file;
   const list: unknown = JSON.parse(text ?? "[]");
   return (Array.isArray(list) ? list : []).map((edge: unknown) => {

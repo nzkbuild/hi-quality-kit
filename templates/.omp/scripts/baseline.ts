@@ -43,13 +43,13 @@ export const toCounts = (value: unknown): Counts =>
   );
 
 export const count = (diagnostics: Diagnostic[]): Counts => {
-  const counts: Counts = {};
+  const counts = new Map<string, Map<string, number>>();
   for (const { file, rule } of diagnostics) {
-    const rules = counts[file] ?? {};
-    rules[rule] = (rules[rule] ?? 0) + 1;
-    counts[file] = rules;
+    const rules = counts.get(file) ?? new Map<string, number>();
+    rules.set(rule, (rules.get(rule) ?? 0) + 1);
+    counts.set(file, rules);
   }
-  return counts;
+  return Object.fromEntries([...counts].map(([file, rules]) => [file, Object.fromEntries(rules)]));
 };
 
 /** `file rule` pairs whose count in `now` is above `allowed`. */
@@ -62,19 +62,24 @@ export const overBaseline = (now: Counts, allowed: Counts): Set<string> =>
     ),
   );
 
+const byKey = ([a]: [string, unknown], [b]: [string, unknown]): number =>
+  Number(a > b) - Number(a < b);
+
 /** `allowed` lowered to `now` where the code got cleaner, zeros dropped, keys sorted. */
-export const shrink = (now: Counts, allowed: Counts): Counts => {
-  const out: Counts = {};
-  for (const file of Object.keys(allowed).toSorted()) {
-    for (const rule of Object.keys(allowed[file] ?? {}).toSorted()) {
-      const n = Math.min(allowed[file]?.[rule] ?? 0, now[file]?.[rule] ?? 0);
-      if (n > 0) {
-        out[file] = { ...out[file], [rule]: n };
-      }
-    }
-  }
-  return out;
-};
+export const shrink = (now: Counts, allowed: Counts): Counts =>
+  Object.fromEntries(
+    Object.entries(allowed)
+      .toSorted(byKey)
+      .flatMap(([file, rules]) => {
+        const kept = Object.entries(rules)
+          .toSorted(byKey)
+          .flatMap(([rule, n]): Array<[string, number]> => {
+            const left = Math.min(n, now[file]?.[rule] ?? 0);
+            return left > 0 ? [[rule, left]] : [];
+          });
+        return kept.length > 0 ? [[file, Object.fromEntries(kept)]] : [];
+      }),
+  );
 
 export const total = (counts: Counts): number =>
   Object.values(counts).reduce(

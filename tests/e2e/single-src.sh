@@ -74,6 +74,10 @@ git checkout -q .oxlintrc.json
 printf 'export const bad = (x: any): unknown => { if (x == 1) { return x!; } return 0; };\n' > src/bad.ts
 expect check-bad-code nonzero bun run check
 rm src/bad.ts
+# Cloudflare-parity rules load through jsPlugins and fail check.
+printf 'export const parse = (text: string): unknown => JSON.parse(text);\n' > src/parse.ts
+expect_rule check-quality-plugin "no-unknown-returns"
+rm src/parse.ts
 
 # Brownfield: old violations recorded in the baseline pass, new ones fail, a fix shrinks the baseline.
 printf 'export const add = (a: number, b: number): number => {\n  var s = a + b;\n  return s;\n};\n' > src/add.ts

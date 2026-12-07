@@ -33,7 +33,6 @@ export const IGNORED_SKILLS = [
   "grill-with-docs",
   "implement",
   "implement-spec",
-  "improve-codebase-architecture",
   "loop-me",
   "migrate-to-shoehorn",
   "retro",
