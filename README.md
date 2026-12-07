@@ -33,7 +33,7 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 ## What is in here
 | Path | What |
 |---|---|
-| `AGENTS.md` | The rules the agent follows and which skill leads each job |
+| `AGENTS.md` | The rules the agent follows |
 | `METHOD.md` | Pipeline, docs set, Doop protocol, quality gates, audit, setup |
 | `STACKS.md` | Default stack per project type |
 | `LINT-PLAYBOOK.md` | How the lint stack was built and how to build one for a new language |
@@ -41,7 +41,8 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
 | `agents/` | `comment-sicko` (spawned by `no-comments`), `thermo-nuclear-code-quality-review` (the per-PR reviewer) |
-| `rules/`, `rules-optional/`, `templates/.agents/rules/` | `hqk-ui-profile` loads in every session; judged rules ship per project; optional judged copy/UX rules on request |
+| `rules/`, `rules-optional/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; judged rules ship per project; optional judged copy/UX rules on request |
+| `extensions/` | `kit-health`: at session start, warns when the installed kit differs from this checkout or a pinned plugin is missing |
 | `templates/` | What `init-project.ts` copies into a project |
 | `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts` |
 

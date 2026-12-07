@@ -180,14 +180,15 @@ const installedRules = join(
 );
 for (const rule of kitRules) {
   const installed = join(installedRules, `${rule}.md`);
-  const same =
-    existsSync(installed) &&
-    readFileSync(installed, "utf8") === readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8");
+  const text = readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8");
+  const same = existsSync(installed) && readFileSync(installed, "utf8") === text;
+  // An always-apply rule rides in every system prompt; only trigger rules show in `omp ttsr list`.
+  const alwaysOn = /^alwaysApply: true$/mu.test(text);
   check(
     `rule ${rule}`,
-    registered.includes(rule) && same,
+    (alwaysOn || registered.includes(rule)) && same,
     same
-      ? "registered, matches the kit"
+      ? `${alwaysOn ? "always on" : "registered"}, matches the kit`
       : "installed copy differs or missing: bump the kit version and run install.ts",
   );
 }

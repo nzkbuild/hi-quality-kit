@@ -1,0 +1,98 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import type {
+  InstalledPluginsRegistry,
+  MarketplacesRegistry,
+} from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
+import pinned from "../versions.json" with { type: "json" };
+
+const MARKETPLACE = "hi-quality-kit";
+
+const readJson = (path: string): unknown =>
+  existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as unknown) : undefined;
+
+const isMarketplaces = (value: unknown): value is MarketplacesRegistry =>
+  typeof value === "object" &&
+  value !== null &&
+  "marketplaces" in value &&
+  Array.isArray(value.marketplaces);
+
+const isInstalledPlugins = (value: unknown): value is InstalledPluginsRegistry =>
+  typeof value === "object" &&
+  value !== null &&
+  "plugins" in value &&
+  typeof value.plugins === "object" &&
+  value.plugins !== null;
+
+export const driftedFiles = (source: string, installed: string): string[] => {
+  const listed = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: source });
+  if (listed.exitCode !== 0) {
+    return ["(source is not a git checkout)"];
+  }
+  return listed.stdout
+    .toString()
+    .split("\0")
+    .filter((path) => path !== "" && existsSync(join(source, path)))
+    .filter((path) => {
+      const copy = join(installed, path);
+      return !existsSync(copy) || !readFileSync(copy).equals(readFileSync(join(source, path)));
+    });
+};
+
+export const pluginGaps = (
+  pins: Record<string, { version: string }>,
+  registry: InstalledPluginsRegistry | undefined,
+): string[] =>
+  Object.entries(pins).flatMap(([name, { version }]) => {
+    const have = registry?.plugins[`${name}@${MARKETPLACE}`]?.[0]?.version;
+    if (have === version) {
+      return [];
+    }
+    return [`${name}: ${have === undefined ? "missing" : `installed ${have}`}, pinned ${version}`];
+  });
+
+const problems = (installed: string): { source: string | undefined; issues: string[] } => {
+  const cacheDir = join(installed, "..", "..");
+  const pluginsDir = join(cacheDir, "..");
+  const ompDir = join(pluginsDir, "..");
+  const markets = readJson(join(ompDir, "marketplaces.json"));
+  const entry = isMarketplaces(markets)
+    ? markets.marketplaces.find((market) => market.name === MARKETPLACE)
+    : undefined;
+  const source = entry?.sourceType === "local" ? entry.sourceUri : undefined;
+  const plugins = readJson(join(pluginsDir, "installed_plugins.json"));
+  const issues = pluginGaps(pinned.plugins, isInstalledPlugins(plugins) ? plugins : undefined);
+  if (source !== undefined) {
+    const drift = existsSync(source)
+      ? driftedFiles(source, installed)
+      : ["(source checkout missing)"];
+    if (drift.length > 0) {
+      const more = drift.length > 5 ? ` and ${drift.length - 5} more` : "";
+      issues.push(`installed kit differs from ${source}: ${drift.slice(0, 5).join(", ")}${more}`);
+    }
+  }
+  return { source, issues };
+};
+
+export default function kitHealth(pi: ExtensionAPI): void {
+  pi.on("session_start", (_event, ctx) => {
+    if (ctx.agent.kind === "sub") {
+      return;
+    }
+    const { source, issues } = problems(join(import.meta.dir, ".."));
+    if (issues.length === 0) {
+      return;
+    }
+    const fix = `cd ${source ?? "<kit checkout>"} && bun scripts/install.ts && bun scripts/doctor.ts`;
+    const content = `hi-quality-kit is out of date on this machine:\n- ${issues.join("\n- ")}\nBefore the owner's task, run \`${fix}\`, then tell the owner to start a new session so OMP loads the updated kit.`;
+    pi.sendMessage(
+      { customType: "hqk-kit-health", content, display: true },
+      { deliverAs: "nextTurn" },
+    );
+    ctx.ui.notify(
+      `hi-quality-kit out of date: ${issues.length} problem(s). Fix: ${fix}`,
+      "warning",
+    );
+  });
+}

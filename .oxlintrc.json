@@ -278,7 +278,8 @@
     },
     {
       "files": [
-        "**/.omp/hooks/**"
+        "**/.omp/hooks/**",
+        "extensions/**"
       ],
       "rules": {
         "import/no-default-export": "off"
