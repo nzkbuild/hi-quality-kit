@@ -130,6 +130,8 @@ step(`codebase-memory-mcp ${versions.binaries["codebase-memory-mcp"]?.version}`)
 const cbm = await installFromRelease("codebase-memory-mcp", "codebase-memory-mcp");
 // Writes the MCP entry, the codebase-memory skill and its three agents into OMP's agent dir.
 mustRun([cbm, "install", "--clients=omp", "-y"]);
+// Upstream default is off, which leaves every project unindexed and every graph lookup empty.
+mustRun([cbm, "config", "set", "auto_index", "true"]);
 
 step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
 console.log(await installFromRelease("gitleaks", "gitleaks"));

@@ -112,6 +112,19 @@ for (const agent of ["codebase-memory", "codebase-memory-scout", "codebase-memor
     "written by the codebase-memory installer",
   );
 }
+const autoIndex = run([
+  join(binDir, exe("codebase-memory-mcp")),
+  "config",
+  "get",
+  "auto_index",
+]).stdout;
+check(
+  "codebase-memory auto_index",
+  /\btrue\b/u.test(autoIndex),
+  /\btrue\b/u.test(autoIndex)
+    ? "on: a session indexes its project"
+    : "off: projects stay unindexed",
+);
 
 for (const [key, want] of Object.entries(SETTINGS)) {
   const value = run(["omp", "config", "get", key]).stdout.replaceAll(/\s/gu, "");
