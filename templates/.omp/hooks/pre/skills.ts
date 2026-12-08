@@ -211,11 +211,7 @@ const thermoOutputs = (entry: SessionEntry, thermoJobs: ReadonlySet<string>): st
 const JUDGE_FLAG =
   /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/u;
 
-/**
- * The HEAD the last thermo-nuclear result reviewed (when that result is `Verdict: clean`), and the kit rules
- * the judge flagged since that review. A clean review closes earlier flags.
- */
-/** The review a PR gate trusts: the reviewed HEAD, and the judged kit rules still open against it. */
+/** The review a PR gate trusts: the HEAD the last clean thermo verdict reviewed, and the judged kit rules flagged since it. */
 export type ReviewState = { sha: string | undefined; flags: string[] };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {

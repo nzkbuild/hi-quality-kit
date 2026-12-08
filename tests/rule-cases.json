@@ -1,5 +1,5 @@
 {
-  "note": "Expected judge answers for the kit's judged rules (rules/*.md `question`). Re-run with OMP eval `judge()` whenever a question changes; every case must agree (yes-probability >= 0.7 means yes).",
+  "note": "Expected judge answers for the kit's judged rules (templates/.agents/rules/*.md `question`). Re-run with OMP eval `judge()` whenever a question changes; every case must agree (yes-probability >= 0.7 means yes).",
   "cases": [
     {
       "rule": "hqk-no-gaming-checks",
