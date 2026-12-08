@@ -1,8 +1,9 @@
 // Checks this machine matches versions.json. Exit code 1 when anything is off.
 // Usage: bun scripts/doctor.ts   (respects OMP_PROFILE)
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
   IGNORED_SKILLS,
   MARKETPLACE,
@@ -13,10 +14,15 @@ import {
   binDir,
   exe,
   installedVersion,
+  loadedSkillDirs,
+  looseSkillRoots,
   ompConfig,
+  pinnedSkillNames,
+  pinnedSkillRoots,
   pluginsDir,
   readJsonFile,
   run,
+  skillDirs,
   versions,
   KIT_ROOT,
 } from "./lib";
@@ -101,6 +107,42 @@ for (const name of [...Object.keys(versions.mcp), "codebase-memory-mcp"]) {
     `mcp ${name}`,
     mcp.mcpServers?.[name] !== undefined,
     mcp.mcpServers?.[name] === undefined ? "not in mcp.json" : "configured",
+  );
+}
+// OMP keeps an MCP OAuth login in the profile's agent.db as provider `mcp_oauth:profile:<profile>:<server url>`;
+// the table appears with the first stored credential.
+const agentDb = join(dir, "agent.db");
+const db = existsSync(agentDb) ? new Database(agentDb, { readonly: true }) : undefined;
+const logins =
+  db === undefined ||
+  db.query("select 1 from sqlite_master where name = 'auth_credentials'").all().length === 0
+    ? []
+    : db
+        .query<{ provider: string }, []>(
+          "select provider from auth_credentials where provider like 'mcp_oauth:%' and disabled_cause is null",
+        )
+        .all()
+        .map((row) => row.provider);
+for (const [name, server] of Object.entries(versions.mcp)) {
+  const signedIn = logins.some((provider) => provider.endsWith(`:${server.url}`));
+  check(
+    `${name} sign-in`,
+    signedIn,
+    signedIn ? "signed in" : "not signed in: sign in before the design step (METHOD.md §8.2)",
+    true,
+  );
+}
+// User-level context and sticky rules ride in every session, kit project or not.
+for (const file of ["AGENTS.md", "RULES.md"]) {
+  const path = join(dir, file);
+  const empty = !existsSync(path) || readFileSync(path, "utf8").trim() === "";
+  check(
+    `user ${file}`,
+    empty,
+    empty
+      ? "none"
+      : `${path.replace(homedir(), "~")} loads in every session and can conflict with the kit's rules`,
+    true,
   );
 }
 // The skills hook injects these bodies; a skill it cannot find degrades to a bare "Read skill://…" line.
@@ -213,58 +255,19 @@ for (const [label, folder] of installedCopies) {
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
-// OMP loads a skill by its frontmatter name, which can differ from its folder (taste-skill).
-const declaredName = (skill: string, folder: string): string =>
-  /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(readFileSync(skill, "utf8"))?.[1] ?? folder;
-
-const skillNames = (root: string): string[] => {
-  if (!existsSync(root)) {
-    return [];
-  }
-  return readdirSync(root)
-    .filter((name) => !name.startsWith(".") && name !== "node_modules")
-    .flatMap((name) => {
-      const path = join(root, name);
-      if (!existsSync(path) || !statSync(path).isDirectory()) {
-        return [];
-      }
-      const skill = join(path, "SKILL.md");
-      if (!existsSync(skill)) {
-        return skillNames(path);
-      }
-      return [declaredName(skill, name)];
-    });
-};
-const pinnedDirs = [
-  ...readdirSync(join(pluginsDir, "cache", "plugins"))
-    .filter((name) => name.startsWith(`${MARKETPLACE}___`))
-    .map((name) => join(pluginsDir, "cache", "plugins", name)),
-  join(pluginsDir, "node_modules", "caveman", "skills"),
-];
-// OMP loads a plugin's skills/ folder, or the root itself when it is one skill (git-subdir).
-const loadedSkills = (root: string): string[] => {
-  const single = join(root, "SKILL.md");
-  if (existsSync(single)) {
-    return [declaredName(single, basename(root))];
-  }
-  return skillNames(existsSync(join(root, "skills")) ? join(root, "skills") : root);
-};
+const pinnedDirs = pinnedSkillRoots();
+const pinnedSkills = pinnedSkillNames();
 const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
-const pinnedSkills = new Set(pinnedDirs.flatMap((root) => loadedSkills(root)));
-const looseRoots = [
-  join(homedir(), ".agents", "skills"),
-  join(homedir(), ".claude", "skills"),
-  join(dir, "skills"),
-  join(dir, "managed-skills"),
-];
-for (const root of looseRoots) {
-  const shadows = skillNames(root).filter((name) => pinnedSkills.has(name));
+for (const root of looseSkillRoots(dir)) {
+  const shadows = skillDirs(root)
+    .map(([, name]) => name)
+    .filter((name) => pinnedSkills.has(name));
   check(
     `skills in ${root.replace(homedir(), "~")}`,
     shadows.length === 0,
     shadows.length === 0
       ? "no copy of a pinned skill"
-      : `${shadows.join(", ")} duplicate pinned skills; move them out`,
+      : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts`,
   );
 }
 // Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
@@ -272,7 +275,11 @@ const probes = [
   ...new Set([
     ...readdirSync(join(import.meta.dir, "..", "skills")),
     ...pinnedDirs
-      .map((root) => loadedSkills(root).find((name) => !ignored.some((glob) => glob.match(name))))
+      .map((root) =>
+        loadedSkillDirs(root)
+          .map(([, name]) => name)
+          .find((name) => !ignored.some((glob) => glob.match(name))),
+      )
       .filter((name) => name !== undefined),
   ]),
 ];
