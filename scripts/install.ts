@@ -9,7 +9,6 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { createInterface } from "node:readline/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -34,15 +33,6 @@ import {
 } from "./lib";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
-
-const ask = async (question: string): Promise<string> => {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return await rl.question(question);
-  } finally {
-    rl.close();
-  }
-};
 
 const installFromRelease = async (name: string, binary: string): Promise<string> => {
   const pin = versions.binaries[name];
@@ -108,9 +98,10 @@ if (upstream.length > 0) {
   console.log(
     "The kit replaces each with its pinned copy (same plugin, fixed commit). Settings are kept by OMP.",
   );
-  const answer = process.argv.includes("--yes") ? "y" : await ask("Replace them? [y/N] ");
-  if (answer.trim().toLowerCase() !== "y") {
-    throw new Error("stopped: nothing changed. Re-run and answer y, or pass --yes.");
+  if (!process.argv.includes("--yes")) {
+    throw new Error(
+      "stopped: nothing changed. Ask the owner whether to replace them; on yes, re-run with --yes.",
+    );
   }
   for (const id of upstream) {
     mustRun(["omp", "plugin", "uninstall", id]);
@@ -210,6 +201,4 @@ for (const [key, value] of Object.entries(SETTINGS)) {
   console.log(`${key} = ${value}`);
 }
 
-console.log(
-  `\nDone. Make sure ${binDir} is on PATH, pick your models in OMP (/model, incl. an advisor model cheaper than default and a typesafe/jev judge), then run: bun scripts/doctor.ts`,
-);
+console.log(`\nDone. Next: README.md "Install" step 7.`);

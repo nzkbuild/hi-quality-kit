@@ -2,18 +2,23 @@
 
 A method, installer and project templates that make OMP (oh-my-pi) coding agents build high-quality software for owners who do not write code. You say what you want and steer. The agent does the rest and proves quality with machine checks. **OMP only.**
 
-## Set up a machine
-The kit repo is private, so sign in to GitHub first.
-```sh
-gh auth login
-bun install -g @oh-my-pi/pi-coding-agent@19.4.3   # needs Bun 1.4.5
-git clone https://github.com/nzkbuild/hi-quality-kit
-cd hi-quality-kit
-bun install --frozen-lockfile
-bun scripts/install.ts    # pinned plugins, MCP servers, tools, settings
-bun scripts/doctor.ts     # every line must say ok
-```
-Then start `omp`, pick your models (`/model`, including the advisor role and the judge role on a TypeSafe jev model, which the kit's judged rules need), and run any Doop and Mobbin tool once to sign in.
+## Install
+Start OMP (oh-my-pi), give your agent this repo's link and say "Install this." The agent does the steps below. It asks you only to sign in to GitHub when you are signed out, to type your password when Node needs installing, to decide whether the kit replaces plugins you installed from other marketplaces, to restart OMP once, to pick models, and to sign in to Doop and Mobbin. The commands are for macOS and Linux shells.
+
+### Agent: install steps
+The owner gave you this repository and asked you to install it. Do every step below, in order, on the owner's machine. A step is done only when its check passes. Never skip, reorder, merge or replace a step, and never report the install as done before step 10 passes. Steps marked **owner** need the person: ask in one plain sentence, wait for the answer, then run the check yourself.
+
+1. **OMP.** Run `omp --version`. Done when it prints `omp/19.4.3` or later. Older or missing: stop and tell the owner the kit runs on OMP only and needs 19.4.3 or later (`bun install -g @oh-my-pi/pi-coding-agent@19.4.3`).
+2. **Bun and Node.** Run `bun --version` and `node --version`. Done when Bun prints `1.4.5` and Node prints `v22.13.0` or later. Bun differs: `curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"`. Node missing or older: install Node 22.13 or later with the system's package manager; **owner** types the password it asks for.
+3. **GitHub CLI.** Run `gh auth status`. Done when it shows a signed-in account. Not signed in: **owner** runs `gh auth login`.
+4. **Clone.** Folder `~/hi-quality-kit` missing: `git clone https://github.com/nzkbuild/hi-quality-kit ~/hi-quality-kit`. Folder present: `git -C ~/hi-quality-kit pull --ff-only`. Done when `~/hi-quality-kit/.omp-plugin/plugin.json` exists.
+5. **Packages.** In `~/hi-quality-kit` run `bun install --frozen-lockfile`. Done when it exits 0.
+6. **Kit install.** In `~/hi-quality-kit` run `bun scripts/install.ts`. It installs the pinned plugins, caveman, codebase-memory-mcp, gitleaks, the MCP servers and the settings. Done when it prints `Done.` It stops with `stopped: nothing changed` when plugins from other marketplaces are installed: **owner** decides whether the kit replaces them with its pinned copies; on yes, run `bun scripts/install.ts --yes`; on no, stop and report that the kit cannot install beside them.
+7. **PATH.** Run `command -v gitleaks`. Done when it prints `$HOME/.local/bin/gitleaks` (the kit's pinned copy). Anything else, or nothing: add `export PATH="$HOME/.local/bin:$PATH"` to the end of the owner's shell profile; step 8 checks it.
+8. **Restart.** **owner** quits OMP (`/exit`), opens a new terminal, goes back to the same folder and runs `omp --continue`: plugins, rules, MCP servers, the kit's health check and the new `PATH` load only at start, and `--continue` keeps this conversation. Done when the owner reports the status line shows `✔ hi-quality-kit <version>` and `command -v gitleaks` prints `$HOME/.local/bin/gitleaks`.
+9. **Models and sign-ins.** **owner**, in OMP: `/model` sets the default model, an advisor model cheaper than the default, and the judge role on a TypeSafe `jev` model. Then you call one Doop tool and one Mobbin tool once each; each opens a sign-in page, and the **owner** signs in. Done when both tools answer.
+10. **Doctor.** In `~/hi-quality-kit` run `bun scripts/doctor.ts`. Done when it ends with `All checks ok.` and prints no `warn` line, or its only `warn` lines are ones the owner chose to keep. A `FAIL` line: run step 6 again, then this step again; still failing, report each failing line to the owner and stop. A `warn` line (advisor model, judge role): back to step 9; the owner keeps it or fixes it.
+11. **Report.** One message to the owner: the kit version, the doctor result, any warning left, and anything left for them. Then show them "Start a project" below.
 
 ## Start a project
 Make an empty folder, start `omp` in it, and say:
@@ -50,7 +55,7 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`. Every Monday the `freshness` workflow runs `scripts/freshness.ts` and keeps one open issue, "Freshness report", listing the pins behind their newest release; it closes the issue when none are.
 
 ## Releasing
-Every merged `feat`, `fix`, `perf`, `revert` or breaking PR is a release (`HARNESS.md` step 4). CI checks the PR title and the version it sets; merging tags `vX.Y.Z` and publishes the GitHub release with notes from the merged PRs.
+Every merged `feat`, `fix`, `perf`, `revert` or breaking PR is a release (`HARNESS.md`). CI checks the PR title and the version it sets; merging tags `vX.Y.Z` and publishes the GitHub release with notes from the merged PRs.
 
 ## Credits
 Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [impeccable](https://github.com/pbakaus/impeccable), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [interfaces](https://github.com/jakubkrehel/skills), [emil](https://github.com/emilkowalski/skills), [caveman](https://github.com/JuliusBrussee/caveman), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
