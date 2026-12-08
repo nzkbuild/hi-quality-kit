@@ -63,12 +63,17 @@ const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
 export const EVIDENCE_DIR = ".omp/evidence";
 // Gate rows cite files here: a report, scan output or screenshot the gate run saved.
 export const GATE_EVIDENCE_DIR = "evidence/";
-// What a review judges: everything but recorded evidence and the gate ledger, so recording them keeps verdicts fresh.
-const REVIEWED_PATHS = [
+// What a review judges: everything but recorded evidence, the gate ledger and the kit-managed files (gate-ratchet
+// pins those), so recording evidence or adding the kit keeps verdicts fresh and needs no review of kit code.
+export const REVIEWED_PATHS = [
   ".",
   `:!${EVIDENCE_DIR}`,
   `:!${GATE_EVIDENCE_DIR}`,
   ":!docs/VERIFICATION.md",
+  ":!.omp/hooks",
+  ":!.omp/scripts",
+  ":!.omp/kit-lock.json",
+  ":!.agents/rules",
 ];
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";

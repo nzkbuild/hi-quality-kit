@@ -27,8 +27,8 @@ Make an empty folder, start `omp` in it, and say:
 
 What happens next (details in `METHOD.md`):
 1. The agent interviews you in plain words and writes the docs. It fills in what you did not mention (devices, privacy, payments, backups and more) with sensible defaults and shows you a short summary.
-2. It picks the stack (`STACKS.md`), sets up the code with the kit's checks, and draws every screen in Doop.
-3. It checks the design, builds one task at a time, and tests the product with stand-in agents: a fresh agent tries each main task in a real browser, plus accessibility, speed, copy, honesty and visual checks.
+2. It draws every screen in Doop and checks the design, then picks the stack (`STACKS.md`) and sets up the code with the kit's checks.
+3. It builds one task at a time, and tests the product with stand-in agents: a fresh agent tries each main task in a real browser, plus accessibility, speed, copy, honesty and visual checks.
 4. You get one-line progress notes. You are asked only about money, things that cannot be undone, steps only you can do (accounts, payments, legal agreements, store listings), and real conflicts between goals. Each question comes with a recommendation already picked.
 
 You can look at the designs and the staging site at any time and say what looks wrong. Trying it with real users is welcome but never required.
@@ -42,8 +42,8 @@ Each step, its lead skill or agent, and the machine gate that holds it (`pipelin
 flowchart TD
   intake["1. Docs<br/>product-spec<br/>gate: editProblem"]
   stack["2. Stack<br/>research<br/>gate: checkVersions"]
-  setup["3. Scaffold and kit<br/>create-verification-skill<br/>gate: lockMismatches"]
-  design["4. Design gate<br/>ux-ui<br/>gate: editProblem"]
+  design["3. Design gate<br/>ux-ui<br/>gate: editProblem"]
+  setup["4. Scaffold and kit<br/>create-verification-skill<br/>gate: lockMismatches"]
   test["5. Test first<br/>tdd<br/>gate: judge"]
   verify["6. Drive it<br/>verify-driver<br/>gate: prProblems"]
   review["7. Code review<br/>deslop, thermo-nuclear-code-quality-review<br/>gate: prProblems"]
@@ -55,9 +55,9 @@ flowchart TD
   phase["13. Phase exit<br/>ponytail-audit, burn-down<br/>gate: prProblems"]
   release["14. Release<br/>wizard<br/>gate: versionError"]
   intake --> stack
-  stack --> setup
-  setup --> design
-  design --> test
+  stack --> design
+  design --> setup
+  setup --> test
   test --> verify
   verify --> review
   review --> ui

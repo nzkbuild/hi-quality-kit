@@ -171,6 +171,20 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qm", "evidence and ledger");
     expect(await prProblems(exec(root), feature)).toEqual([]);
   });
+  test("adding or upgrading the kit's own files needs no review of kit code", async () => {
+    const { root, git } = await repo();
+    await git("switch", "-qc", "chore/kit");
+    mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
+    writeFileSync(
+      join(root, ".omp", "scripts", "gates.ts"),
+      "// kit comment\nexport const a = 1;\n",
+    );
+    await git("add", ".");
+    await git("commit", "-qm", "kit");
+    expect(
+      await prProblems(exec(root), { ...feature, base: "feat/login", branch: "chore/kit" }),
+    ).toEqual([]);
+  });
   test("a base that does not exist fails loudly instead of passing", async () => {
     const { root } = await repo();
     const failure = await prProblems(exec(root), { ...feature, base: "nope" }).then(

@@ -18,20 +18,20 @@
       "evidence": "exact pins in package.json and TRD §3"
     },
     {
-      "id": "setup",
-      "step": "Scaffold and kit",
-      "lead": "create-verification-skill",
-      "gate": "templates/.omp/scripts/gate-ratchet.ts#lockMismatches",
-      "proof": "tests/gate-ratchet.test.ts: matching files pass; edited or missing files fail",
-      "evidence": ".omp/kit-lock.json, .omp/skills/verify-<app>/"
-    },
-    {
       "id": "design",
       "step": "Design gate",
       "lead": "ux-ui",
       "gate": "templates/.omp/scripts/gates.ts#editProblem",
       "proof": "tests/gates.test.ts: screen code waits for a passed Design gate; tests, config and design drafts do not",
       "evidence": "a pass Design gate row in docs/VERIFICATION.md before screen code"
+    },
+    {
+      "id": "setup",
+      "step": "Scaffold and kit",
+      "lead": "create-verification-skill",
+      "gate": "templates/.omp/scripts/gate-ratchet.ts#lockMismatches",
+      "proof": "tests/gate-ratchet.test.ts: matching files pass; edited or missing files fail",
+      "evidence": ".omp/kit-lock.json, .omp/skills/verify-<app>/"
     },
     {
       "id": "test",

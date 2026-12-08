@@ -5,8 +5,8 @@ The owner states goals and steers. The agent does everything else and proves qua
 ## 1. Pipeline
 1. Intake: `product-spec` writes the docs (§3) and a plain summary for the owner.
 2. Stack from `STACKS.md`, versions verified and pinned in TRD §3.
-3. Scaffold, `init-project.ts`, IPD 0.x until `bun run check` passes and `verify-<app>` exists.
-4. Design in Doop (§4), design gate (§5), audit (§6), frames `ready_for_dev`.
+3. Design in Doop (§4), design gate (§5), audit (§6), frames `ready_for_dev`. No code yet: the skills hook holds screen code until the design gate passed.
+4. Scaffold, `init-project.ts`, IPD 0.x until `bun run check` passes and `verify-<app>` exists.
 5. IPD task loop (§2) per task; phase exit (§5) per phase.
 6. Release: plain summary; owner-only steps as `wizard`. Operate per RUNBOOK. A new idea goes back to step 1.
 
@@ -88,8 +88,8 @@ Machine setup: `README.md` "Install", every step in order. Kit maintenance: `HAR
 ### 8.2 New project
 1. Repo with `staging` (default) and `main` (release PRs only, `vX.Y.Z` tags). Hotfix: `fix/…` from `main`, merged into both.
 2. Copy `templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`; run `product-spec`. No code yet.
-3. Stack from `STACKS.md`, pinned in TRD. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`.
-4. Doop (§4), design gate and audit until clean, then the task loop (§2).
+3. Doop (§4), design gate and audit until clean.
+4. Stack from `STACKS.md`, pinned in TRD. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`. Then the task loop (§2).
 
 ### 8.3 Existing project
 1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .`; extend `tsconfig.base.json`; `bun x oxfmt --write .`; once `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail.
