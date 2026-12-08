@@ -108,9 +108,17 @@ if (upstream.length > 0) {
   console.log(
     "The kit replaces each with its pinned copy (same plugin, fixed commit). Settings are kept by OMP.",
   );
-  const answer = process.argv.includes("--yes") ? "y" : await ask("Replace them? [y/N] ");
+  // An agent's shell has no terminal: waiting on the prompt would hang, so it stops and the agent asks the owner.
+  let answer = "";
+  if (process.argv.includes("--yes")) {
+    answer = "y";
+  } else if (process.stdin.isTTY) {
+    answer = await ask("Replace them? [y/N] ");
+  }
   if (answer.trim().toLowerCase() !== "y") {
-    throw new Error("stopped: nothing changed. Re-run and answer y, or pass --yes.");
+    throw new Error(
+      "stopped: nothing changed. Ask the owner whether to replace them; on yes, re-run with --yes.",
+    );
   }
   for (const id of upstream) {
     mustRun(["omp", "plugin", "uninstall", id]);
