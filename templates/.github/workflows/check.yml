@@ -32,6 +32,18 @@ jobs:
           if git show "origin/${GITHUB_BASE_REF}:.omp/scripts/gate-ratchet.ts" > "$RUNNER_TEMP/gate-ratchet.ts" 2>/dev/null; then
             bun "$RUNNER_TEMP/gate-ratchet.ts"
           fi
+      # The same gates the skills hook holds `gh pr create` on: the PR's review evidence, or on a release PR the
+      # phase gates since the last tag.
+      - name: pipeline gates
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$GITHUB_BASE_REF" = main ] && [ "$GITHUB_HEAD_REF" = staging ]; then
+            bun .omp/scripts/gates.ts release "$HEAD_SHA"
+          else
+            bun .omp/scripts/gates.ts evidence "origin/${GITHUB_BASE_REF}" "$HEAD_SHA"
+          fi
       - run: bun audit
       - name: tests and coverage floor
         run: bun run coverage

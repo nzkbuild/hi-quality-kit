@@ -1,6 +1,7 @@
 // Project guard for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
 // 1. Gate config (lint, format, types, package.json, CI, ...) may change only when docs/DECISIONS.md has a
-//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json) never.
+//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json) and the review
+//    evidence the skills hook records (.omp/evidence) never.
 //    Applies to edit tools and to bash commands that write. Loosening is caught later by gate-ratchet.
 // 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
 // 3. New comments in code only on the no-comments keep list (skill://no-comments).
@@ -10,6 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import { CODE_FILE } from "../../scripts/gates";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -23,7 +25,7 @@ const ALLOWED_SUPPRESSION =
 const GUARDED_CONFIG =
   /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
 const KIT_MANAGED =
-  /^\.omp(\/(hooks|scripts)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
+  /^\.omp(\/(hooks|scripts|evidence)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
 // A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
 const BASH_WRITE =
   /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
@@ -125,7 +127,6 @@ export const gitViolation = (command: string, branch = ""): string | undefined =
 };
 
 // Suppressions and comments only matter in code; docs (LINT.md) quote them as examples.
-export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 
 export const suppressionViolation = (text: string): string | undefined =>
   text

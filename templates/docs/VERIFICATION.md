@@ -15,5 +15,7 @@ Visual judge rubric (score 1–5 each, judged as the persona would see it, not a
 4. It matches its signed frame: layout, tokens, components, states.
 5. It looks trustworthy and finished; nothing feels broken or out of place.
 
+Date: `YYYY-MM-DD`. Result: `pass` or `fail`. Evidence: one path in the repo. A release PR needs a `pass` row for every gate dated on or after the last release tag (`.omp/scripts/gates.ts`); screen code needs a `pass` Design gate row.
+
 | # | Gate | Phase | Date | Result | Defects | Evidence |
 |---|---|---|---|---|---|---|

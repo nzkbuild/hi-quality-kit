@@ -35,6 +35,40 @@ You can look at the designs and the staging site at any time and say what looks 
 
 For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. Add the kit to this project." The agent records today's lint and type problems as a baseline, so new code must be clean while old problems get cleared phase by phase (`METHOD.md` §8.3).
 
+## Pipeline
+Each step, its lead skill or agent, and the machine gate that holds it (`pipeline.json`; the diagram is `bun scripts/pipeline.ts`).
+
+```mermaid
+flowchart TD
+  intake["1. Docs<br/>product-spec<br/>gate: specProblem"]
+  stack["2. Stack<br/>research<br/>gate: checkVersions"]
+  setup["3. Scaffold and kit<br/>create-verification-skill<br/>gate: lockMismatches"]
+  design["4. Design gate<br/>ux-ui<br/>gate: designProblem"]
+  test["5. Test first<br/>tdd<br/>gate: judge"]
+  verify["6. Drive it<br/>verify-driver<br/>gate: evidenceProblems"]
+  review["7. Code review<br/>deslop, thermo-nuclear-code-quality-review<br/>gate: reviewState"]
+  ui["8. Screen review<br/>interface-reviewer<br/>gate: requiredKinds"]
+  security["9. Security review<br/>security-auditor<br/>gate: requiredKinds"]
+  comments["10. Comment review<br/>no-comments<br/>gate: commentViolation"]
+  pr["11. PR<br/>pr<br/>gate: sizeGate"]
+  merge["12. Merge<br/>pr<br/>gate: mergeGate"]
+  phase["13. Phase exit<br/>ponytail-audit, burn-down<br/>gate: releaseProblems"]
+  release["14. Release<br/>wizard<br/>gate: versionError"]
+  intake --> stack
+  stack --> setup
+  setup --> design
+  design --> test
+  test --> verify
+  verify --> review
+  review --> ui
+  ui --> security
+  security --> comments
+  comments --> pr
+  pr --> merge
+  merge --> phase
+  phase --> release
+```
+
 ## What is in here
 | Path | What |
 |---|---|
@@ -45,11 +79,11 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | `versions.json` | Every pinned version, commit and checksum |
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
-| `agents/` | `comment-sicko` (spawned by `no-comments`), `thermo-nuclear-code-quality-review` (the per-PR reviewer) |
+| `agents/` | the review agents whose clean verdicts the skills hook records as PR evidence: `thermo-nuclear-code-quality-review` (every PR), `verify-driver` (code), `interface-reviewer` (screens), `security-auditor` (money, auth, secrets), `comment-sicko` (added comments, spawned by `no-comments`) |
 | `rules/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
 | `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout, the checkout is behind its remote branch (fetched at most once a day) or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
 | `templates/` | What `init-project.ts` copies into a project |
-| `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `freshness.ts` (pins against the newest releases), `lib.ts` (shared by the scripts) |
+| `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `freshness.ts` (pins against the newest releases), `pipeline.ts` (the diagram above), `lib.ts` (shared by the scripts) |
 
 ## Updating a pin
 Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`. Every Monday the `freshness` workflow runs `scripts/freshness.ts` and keeps one open issue, "Freshness report", listing the pins behind their newest release; it closes the issue when none are.

@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  CODE_FILE,
   addedText,
   bashTargets,
   commentViolation,
@@ -83,6 +82,9 @@ describe("project rules (.agents/rules)", () => {
     expect(kitManaged(".agents/rules/hqk-no-gaming-checks.md")).toBe(true);
     expect(kitManaged(".agents/rules/whatever.md")).toBe(true);
     expect(kitManaged("src/a.ts")).toBe(false);
+  });
+  test("recorded review evidence is kit-managed: only the skills hook writes it", () => {
+    expect(kitManaged(".omp/evidence/review.json")).toBe(true);
   });
 });
 
@@ -269,18 +271,6 @@ describe("commentViolation (no-comments keep list)", () => {
     const existing = "  // legacy note\nconst a = 1;";
     expect(commentViolation("+// legacy note\n+const a = 2;", false, existing)).toBeUndefined();
     expect(commentViolation("+// legacy note\n+// new note", false, existing)).toBe("// new note");
-  });
-});
-
-describe("CODE_FILE (suppressions checked only in code)", () => {
-  test.each(["src/a.ts", "src/b.tsx", "x.mjs", "y.cjs", "z.js", "app/m.py"])(
-    "checks %s",
-    (file) => {
-      expect(CODE_FILE.test(file)).toBe(true);
-    },
-  );
-  test.each(["docs/LINT.md", "README.md", "notes.txt", ".oxlintrc.json"])("skips %s", (file) => {
-    expect(CODE_FILE.test(file)).toBe(false);
   });
 });
 

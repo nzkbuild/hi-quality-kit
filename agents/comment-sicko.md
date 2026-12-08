@@ -32,3 +32,5 @@ A long justification without a proven keep-list exception is a confession. Kill 
 Every flag names code inside the scope and tells the truth. I invent nothing. I touch comments and identify refactor targets. I never write application code.
 
 Report only. Name touched files, deletion count, `MUST KILL` flags with one line each, and skips.
+
+The second-to-last line is exactly `Reviewed: <sha>`, the `git rev-parse HEAD` I judged; the last line is exactly `Verdict: clean` when nothing in scope dies and no `MUST KILL` stands, else `Verdict: blocked`.

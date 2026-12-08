@@ -1,0 +1,103 @@
+{
+  "note": "Every step of METHOD §1 and §2 in order: its lead skill or agent, the machine gate that holds it (file#export, exercised by a test), and the evidence it leaves. tests/pipeline.test.ts fails on a step without a machine gate; the README diagram is `bun scripts/pipeline.ts`.",
+  "steps": [
+    {
+      "id": "intake",
+      "step": "Docs",
+      "lead": "product-spec",
+      "gate": "templates/.omp/scripts/gates.ts#specProblem",
+      "evidence": "docs/PRD.md, docs/IPD.md filled before any code edit"
+    },
+    {
+      "id": "stack",
+      "step": "Stack",
+      "lead": "research",
+      "gate": "templates/.omp/scripts/docs-check.ts#checkVersions",
+      "evidence": "exact pins in package.json and TRD §3"
+    },
+    {
+      "id": "setup",
+      "step": "Scaffold and kit",
+      "lead": "create-verification-skill",
+      "gate": "templates/.omp/scripts/gate-ratchet.ts#lockMismatches",
+      "evidence": ".omp/kit-lock.json, .omp/skills/verify-<app>/"
+    },
+    {
+      "id": "design",
+      "step": "Design gate",
+      "lead": "ux-ui",
+      "gate": "templates/.omp/scripts/gates.ts#designProblem",
+      "evidence": "a pass Design gate row in docs/VERIFICATION.md before screen code"
+    },
+    {
+      "id": "test",
+      "step": "Test first",
+      "lead": "tdd",
+      "gate": "templates/.omp/scripts/coverage.ts#judge",
+      "evidence": "coverage floor in CI"
+    },
+    {
+      "id": "verify",
+      "step": "Drive it",
+      "lead": "verify-driver",
+      "gate": "templates/.omp/scripts/gates.ts#evidenceProblems",
+      "evidence": ".omp/evidence/verify.json"
+    },
+    {
+      "id": "review",
+      "step": "Code review",
+      "lead": "deslop, thermo-nuclear-code-quality-review",
+      "gate": "templates/.omp/hooks/pre/skills.ts#reviewState",
+      "evidence": ".omp/evidence/review.json, no open judge flag"
+    },
+    {
+      "id": "ui",
+      "step": "Screen review",
+      "lead": "interface-reviewer",
+      "gate": "templates/.omp/scripts/gates.ts#requiredKinds",
+      "evidence": ".omp/evidence/ui.json when UI code changed"
+    },
+    {
+      "id": "security",
+      "step": "Security review",
+      "lead": "security-auditor",
+      "gate": "templates/.omp/scripts/gates.ts#requiredKinds",
+      "evidence": ".omp/evidence/security.json when money, auth or secrets paths changed"
+    },
+    {
+      "id": "comments",
+      "step": "Comment review",
+      "lead": "no-comments",
+      "gate": "templates/.omp/hooks/pre/guard.ts#commentViolation",
+      "evidence": ".omp/evidence/comments.json when comment lines are added"
+    },
+    {
+      "id": "pr",
+      "step": "PR",
+      "lead": "pr",
+      "gate": "templates/.omp/hooks/pre/skills.ts#sizeGate",
+      "evidence": "at most 400 changed lines"
+    },
+    {
+      "id": "merge",
+      "step": "Merge",
+      "lead": "pr",
+      "gate": "templates/.omp/hooks/pre/skills.ts#mergeGate",
+      "evidence": "every CI check green"
+    },
+    {
+      "id": "phase",
+      "step": "Phase exit",
+      "lead": "ponytail-audit, burn-down",
+      "gate": "templates/.omp/scripts/gates.ts#releaseProblems",
+      "evidence": "pass rows for every phase gate in docs/VERIFICATION.md since the last tag"
+    },
+    {
+      "id": "release",
+      "step": "Release",
+      "lead": "wizard",
+      "gate": "templates/.omp/scripts/release.ts#versionError",
+      "evidence": "tag vX.Y.Z and its GitHub release"
+    }
+  ]
+}
