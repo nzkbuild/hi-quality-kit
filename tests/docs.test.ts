@@ -55,7 +55,6 @@ test("no Markdown the agent reads hedges", () => {
   expect(hedged).toEqual([]);
 });
 
-// The judge cannot run in CI, so every judged rule carries cases the judge confirmed (tests/rule-cases.json).
 test("every judged rule has a confirmed yes and no case, and every case names a shipped rule", () => {
   const rules = join(KIT_ROOT, "templates", ".agents", "rules");
   const judged = readdirSync(rules)

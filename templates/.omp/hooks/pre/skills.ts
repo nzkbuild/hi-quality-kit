@@ -35,6 +35,8 @@ const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
 const MERGE_REVIEW = `hi-quality-kit: \`gh pr create\` needs the ${THERMO} agent's \`Verdict: clean\` on the current HEAD with nothing uncommitted. Commit, run AGENTS.md §4 "Before merge" in full, then create the PR.`;
 const COMMIT_FIRST = `hi-quality-kit: commit your changes first, then spawn the ${THERMO} review; it reviews the committed HEAD.`;
+const judgeFlagsOpen = (flags: string[]): string =>
+  `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the ${THERMO} review again; its clean verdict closes the flags.`;
 
 /** Runs a command in the project; the hook passes OMP's `pi.exec`. */
 export type Exec = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string }>;
@@ -206,9 +208,19 @@ const thermoOutputs = (entry: SessionEntry, thermoJobs: ReadonlySet<string>): st
     : [];
 };
 
-/** The HEAD the last thermo-nuclear result reviewed, when that result is `Verdict: clean`. */
-export const cleanReviewSha = (entries: readonly SessionEntry[]): string | undefined => {
+const JUDGE_FLAG =
+  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/u;
+
+/**
+ * The HEAD the last thermo-nuclear result reviewed (when that result is `Verdict: clean`), and the kit rules
+ * the judge flagged since that review. A clean review closes earlier flags.
+ */
+/** The review a PR gate trusts: the reviewed HEAD, and the judged kit rules still open against it. */
+export type ReviewState = { sha: string | undefined; flags: string[] };
+
+export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const thermoJobs = new Set<string>();
+  const flags = new Set<string>();
   let sha: string | undefined;
   for (const entry of entries) {
     for (const id of thermoSpawns(entry)) {
@@ -218,34 +230,19 @@ export const cleanReviewSha = (entries: readonly SessionEntry[]): string | undef
       // A wait on a still-running job carries no output; only a finished result decides.
       if (output !== "") {
         sha = verdictSha(output);
+        if (sha !== undefined) {
+          flags.clear();
+        }
       }
-    }
-  }
-  return sha;
-};
-
-const JUDGE_FLAG =
-  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/u;
-
-/** Kit rules the judge flagged after the last clean thermo verdict; a new clean review closes them. */
-export const judgeFlagsSinceReview = (entries: readonly SessionEntry[]): string[] => {
-  const thermoJobs = new Set<string>();
-  const open = new Set<string>();
-  for (const entry of entries) {
-    for (const id of thermoSpawns(entry)) {
-      thermoJobs.add(id);
-    }
-    if (thermoOutputs(entry, thermoJobs).some((output) => verdictSha(output) !== undefined)) {
-      open.clear();
     }
     if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
       const rule = JUDGE_FLAG.exec(textOf(entry.content))?.[1];
       if (rule !== undefined) {
-        open.add(rule);
+        flags.add(rule);
       }
     }
   }
-  return [...open];
+  return { sha, flags: [...flags] };
 };
 
 const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
@@ -266,13 +263,12 @@ const createGate = async (
   if (!PR_CREATE.test(command)) {
     return undefined;
   }
-  const reviewed = cleanReviewSha(entries);
+  const { sha: reviewed, flags } = reviewState(entries);
   if (reviewed === undefined) {
     return MERGE_REVIEW;
   }
-  const flags = judgeFlagsSinceReview(entries);
   if (flags.length > 0) {
-    return `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the thermo-nuclear review again; its clean verdict closes the flags.`;
+    return judgeFlagsOpen(flags);
   }
   const [head, clean, oversize] = await Promise.all([
     gitOut(exec, ["rev-parse", "HEAD"]),

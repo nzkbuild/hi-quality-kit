@@ -139,8 +139,7 @@ for (const [key, want] of Object.entries(SETTINGS)) {
   check(key, value === want, value === "" ? "unset" : value.slice(-80));
 }
 
-// Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto);
-// without it every judged rule is silent, so a missing judge fails the install.
+// Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
 const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
 const judge = roles["judge"] ?? "";
 // Same model at another effort level costs about the same: compare without the `:effort` suffix.
@@ -170,13 +169,13 @@ const kitRules = readdirSync(join(KIT_ROOT, "rules"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => name.slice(0, -3));
 const registered = run(["omp", "ttsr", "list"]).stdout;
-const installedRules = join(
+const installedKit = join(
   pluginsDir,
   "cache",
   "plugins",
   `${MARKETPLACE}___hi-quality-kit___${kitPlugin.version}`,
-  "rules",
 );
+const installedRules = join(installedKit, "rules");
 for (const rule of kitRules) {
   const installed = join(installedRules, `${rule}.md`);
   const text = readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8");
@@ -191,30 +190,25 @@ for (const rule of kitRules) {
       : "installed copy differs or missing: bump the kit version and run install.ts",
   );
 }
-// Judged rules ship with each project (templates/.agents/rules/); init-project copies them from the installed kit.
-const projectRules = join(KIT_ROOT, "templates", ".agents", "rules");
-for (const rule of readdirSync(projectRules)) {
-  const installed = join(installedRules, "..", "templates", ".agents", "rules", rule);
-  check(
-    `project rule ${rule.replace(/\.md$/u, "")}`,
-    existsSync(installed) &&
-      readFileSync(installed, "utf8") === readFileSync(join(projectRules, rule), "utf8"),
-    "installed copy matches the kit; ships to every project",
-  );
-}
-// Task agents ship in the kit plugin's agents/; OMP finds them only in the registered install path.
-for (const agent of readdirSync(join(KIT_ROOT, "agents"))) {
-  const installed = join(installedRules, "..", "agents", agent);
-  const same =
-    existsSync(installed) &&
-    readFileSync(installed, "utf8") === readFileSync(join(KIT_ROOT, "agents", agent), "utf8");
-  check(
-    `agent ${agent.replace(/\.md$/u, "")}`,
-    same,
-    same
-      ? "installed, matches the kit"
-      : "missing or stale: bump the kit version and run install.ts",
-  );
+// OMP loads task agents only from the registered install path; init-project copies project rules from it.
+const installedCopies: Array<[label: string, folder: string]> = [
+  ["project rule", join("templates", ".agents", "rules")],
+  ["agent", "agents"],
+];
+for (const [label, folder] of installedCopies) {
+  for (const file of readdirSync(join(KIT_ROOT, folder))) {
+    const installed = join(installedKit, folder, file);
+    const same =
+      existsSync(installed) &&
+      readFileSync(installed, "utf8") === readFileSync(join(KIT_ROOT, folder, file), "utf8");
+    check(
+      `${label} ${file.replace(/\.md$/u, "")}`,
+      same,
+      same
+        ? "installed, matches the kit"
+        : "missing or stale: bump the kit version and run install.ts",
+    );
+  }
 }
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
