@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
-import { CODE_FILE } from "../../scripts/gates";
+import { CODE_FILE, lineComment } from "../../scripts/gates";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -136,10 +136,6 @@ export const suppressionViolation = (text: string): string | undefined =>
     .map((line) => line.trim())
     .find((line) => SUPPRESSION.test(line) && !ALLOWED_SUPPRESSION.test(line));
 
-// A comment on a line, after a space, `{` or the line start, once string literals are blanked.
-const STRING = /(["'`])(?:\\.|(?!\1).)*\1/gu;
-const JS_COMMENT = /(?:^|[\s{])(\/\/.*|\/\*.*)$/u;
-const PY_COMMENT = /(?:^|\s)(#.*)$/u;
 // The no-comments keep list in the forms a pattern can see: doc comments, license headers, tool
 // directives, suppressions (checked by suppressionViolation), and links to the issue, RFC or vendor doc.
 const KEPT_COMMENT = new RegExp(
@@ -154,12 +150,11 @@ export const commentViolation = (
   existing = "",
 ): string | undefined => {
   const old = new Set(existing.split("\n").map((line) => line.trim()));
-  const pattern = python ? PY_COMMENT : JS_COMMENT;
   return text
     .split("\n")
     .map((line) => line.replace(/^\+/u, "").trim())
     .find((line) => {
-      const comment = pattern.exec(line.replaceAll(STRING, '""'))?.[1];
+      const comment = lineComment(line, python);
       return comment !== undefined && !KEPT_COMMENT.test(comment) && !old.has(line);
     });
 };

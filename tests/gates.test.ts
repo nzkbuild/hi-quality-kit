@@ -9,6 +9,7 @@ import {
   editProblem,
   evidenceFile,
   gatePassed,
+  prKind,
   prProblems,
   requiredKinds,
 } from "../templates/.omp/scripts/gates";
@@ -140,7 +141,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     expect(uncommitted.problems).toHaveLength(5);
     await git("add", ".");
     await git("commit", "-qm", "evidence");
-    expect(await prProblems(exec(root), root, feature)).toEqual({ release: false, problems: [] });
+    expect(await prProblems(exec(root), root, feature)).toEqual({ kind: "feature", problems: [] });
   });
   test("code changed after a verdict, a verdict from another agent, a ref instead of a sha, or one not added on the branch is stale", async () => {
     const { root, git } = await repo();
@@ -197,16 +198,16 @@ const VERIFICATION = `| # | Claim | Status | Evidence |
 
 const sources = { exists: (path: string): boolean => path === "a.txt", decisions: new Set(["D7"]) };
 
-describe("phase gates (a pass row since the newest tag, or n/a backed by a DECISIONS row)", () => {
-  test("rows count by an ISO date, existing evidence, or a recorded decision", () => {
-    expect(gatePassed(VERIFICATION, "accessibility", "2026-12-01", sources)).toBe(true);
-    expect(gatePassed(VERIFICATION, "Copy", "2026-11-15", sources)).toBe(false);
-    expect(gatePassed(VERIFICATION, "Copy", undefined, sources)).toBe(true);
-    expect(gatePassed(VERIFICATION, "Performance", undefined, sources)).toBe(false);
-    expect(gatePassed(VERIFICATION, "Visual judge", undefined, sources)).toBe(false);
-    expect(gatePassed(VERIFICATION, "Persona usability", undefined, sources)).toBe(true);
-    expect(gatePassed(VERIFICATION, "Docs audit", undefined, sources)).toBe(false);
-    expect(gatePassed(VERIFICATION, "Honesty and trust", "2026-01-01", sources)).toBe(false);
+describe("phase gates (a pass row with file evidence, or n/a backed by a DECISIONS row)", () => {
+  test("rows count by an ISO date, existing evidence, a recorded decision, and the rows counted", () => {
+    expect(gatePassed(VERIFICATION, "accessibility", sources)).toBe(true);
+    expect(gatePassed(VERIFICATION, "Copy", sources)).toBe(true);
+    expect(gatePassed(VERIFICATION, "Copy", sources, (line) => line !== 9)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Performance", sources)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Visual judge", sources)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Persona usability", sources)).toBe(true);
+    expect(gatePassed(VERIFICATION, "Docs audit", sources)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Honesty and trust", sources)).toBe(false);
   });
   test("Assumed claims are listed", () => {
     expect(assumedClaims(VERIFICATION)).toEqual(["Stripe refunds settle in 5 days"]);
@@ -218,15 +219,50 @@ describe("phase gates (a pass row since the newest tag, or n/a backed by a DECIS
       "DECISIONS.md": "| D7 | 2026-12-01 | API only |\n",
     });
     writeFileSync(join(root, "a.txt"), "evidence");
+    await git("add", ".");
+    await git("commit", "-qm", "phase 1 gates");
+    const pr = { base: "origin/main", branch: "staging", head: "HEAD" };
+    const firstRelease = await prProblems(exec(root), root, pr);
+    expect(firstRelease.kind).toBe("release");
+    expect(firstRelease.problems).toContain("Assumed claim: Stripe refunds settle in 5 days");
+    expect(firstRelease.problems).toHaveLength(6);
     await git("tag", "v1.0.0");
-    const release = await prProblems(exec(root), root, {
-      base: "origin/main",
-      branch: "staging",
-      head: "HEAD",
-    });
-    expect(release.release).toBe(true);
-    expect(release.problems).toContain("Assumed claim: Stripe refunds settle in 5 days");
-    expect(release.problems.filter((line) => line.startsWith("Accessibility"))).toHaveLength(1);
-    expect(release.problems).toHaveLength(9);
+    writeFileSync(
+      join(root, "docs", "VERIFICATION.md"),
+      `${VERIFICATION}| 8 | Accessibility | 2 | 2026-12-09 | pass | none | \`a.txt\` |\n`,
+    );
+    await git("commit", "-qam", "phase 2 accessibility");
+    const next = await prProblems(exec(root), root, pr);
+    expect(next.problems.filter((line) => line.startsWith("Accessibility"))).toEqual([]);
+    expect(next.problems.filter((line) => line.startsWith("Copy"))).toHaveLength(1);
+    expect(next.problems).toHaveLength(8);
+  });
+});
+
+describe("prKind (what a PR into main is)", () => {
+  test("staging is a release, fix/ a hotfix; other branches go to staging once it exists", async () => {
+    const { root, git } = await repo();
+    await git("branch", "-m", "staging", "trunk");
+    expect(await prKind(exec(root), "origin/main", "feat/x")).toBe("feature");
+    await git("branch", "-f", "staging", "HEAD");
+    expect(await prKind(exec(root), "origin/main", "staging")).toBe("release");
+    expect(await prKind(exec(root), "main", "fix/login")).toBe("feature");
+    expect(await prKind(exec(root), "origin/main", "feat/x")).toBe("wrong-base");
+    expect(await prKind(exec(root), "origin/staging", "feat/x")).toBe("feature");
+  });
+});
+
+describe("branchDiff comment lines (the same per-line test as the guard)", () => {
+  test.each([
+    ["export const a = 1; // why", true],
+    ["return <div>{/* why */}</div>;", true],
+    ["/** Public contract. */", true],
+    ['const url = "http://x";', false],
+  ])("%s → %p", async (line, comment) => {
+    const { root, git } = await repo();
+    writeFileSync(join(root, "src", "auth", "Login.tsx"), `${line}\n`);
+    await git("commit", "-qam", "line");
+    const diff = await branchDiff(exec(root), "staging", "HEAD");
+    expect(diff.addsComment).toBe(comment);
   });
 });

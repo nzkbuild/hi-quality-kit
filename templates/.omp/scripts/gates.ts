@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { decisionIds, tables } from "./docs-check";
 import { isObj } from "./gate-ratchet";
@@ -52,9 +52,27 @@ const SENSITIVE_WORDS = new Set([
   "webhooks",
   "wallet",
 ]);
-const ADDED_COMMENT = /^\+(?!\+\+)\s*(?:\/\/|\/\*|# )/mu;
+// A comment on a line, after a space, `{` or the line start, once string literals are blanked.
+const STRING = /(["'`])(?:\\.|(?!\1).)*\1/gu;
+const JS_COMMENT = /(?:^|[\s{])(\/\/.*|\/\*.*)$/u;
+const PY_COMMENT = /(?:^|\s)(#.*)$/u;
+
+export const lineComment = (line: string, python: boolean): string | undefined =>
+  (python ? PY_COMMENT : JS_COMMENT).exec(line.replaceAll(STRING, '""'))?.[1];
+
+const patchAddsComment = (patch: string): boolean => {
+  let python = false;
+  return patch.split("\n").some((line) => {
+    if (line.startsWith("+++ ")) {
+      python = line.endsWith(".py");
+      return false;
+    }
+    return line.startsWith("+") && lineComment(line.slice(1).trim(), python) !== undefined;
+  });
+};
 
 export const EVIDENCE_DIR = ".omp/evidence";
+const VERIFICATION = "docs/VERIFICATION.md";
 export const KINDS = ["review", "verify", "ui", "security", "comments"] as const;
 export type Kind = (typeof KINDS)[number];
 export const REVIEW_AGENT: Record<Kind, string> = {
@@ -119,11 +137,20 @@ export const branchDiff = async (exec: Exec, base: string, head: string): Promis
   const files = names.split("\n").filter((file) => file !== "");
   const code = files.filter((file) => CODE_FILE.test(file));
   const patch = code.length === 0 ? "" : await git(exec, ["diff", "-U0", range, "--", ...code]);
-  return { files, addsComment: ADDED_COMMENT.test(patch) };
+  return { files, addsComment: patchAddsComment(patch) };
 };
 
 export const evidenceFile = (kind: Kind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}.json`;
+
+export const writeEvidence = (root: string, kind: Kind, reviewed: string): void => {
+  const file = join(root, evidenceFile(kind, reviewed));
+  if (!existsSync(file)) {
+    mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
+    const record = { agent: REVIEW_AGENT[kind], reviewed };
+    writeFileSync(file, `${JSON.stringify(record, undefined, 2)}\n`);
+  }
+};
 
 const freshVerdict = async (
   exec: Exec,
@@ -165,15 +192,11 @@ export const evidenceProblems = async (
   base: string,
   head: string,
 ): Promise<string[]> => {
-  const kinds = requiredKinds(await branchDiff(exec, base, head));
-  const listed = await git(exec, [
-    "diff",
-    "--name-only",
-    "--diff-filter=A",
-    `${base}...${head}`,
-    "--",
-    EVIDENCE_DIR,
+  const [diff, listed] = await Promise.all([
+    branchDiff(exec, base, head),
+    git(exec, ["diff", "--name-only", "--diff-filter=A", `${base}...${head}`, "--", EVIDENCE_DIR]),
   ]);
+  const kinds = requiredKinds(diff);
   const added = listed.split("\n").filter((file) => file !== "");
   const problems = await Promise.all(
     kinds.map(async (kind) => {
@@ -187,16 +210,17 @@ export const evidenceProblems = async (
   return problems.filter((problem) => problem !== undefined);
 };
 
-type GateRow = { gate: string; date: string; result: string; evidence: string };
+type GateRow = { line: number; gate: string; date: string; result: string; evidence: string };
 
 const gateRows = (verification: string): GateRow[] =>
   tables(verification)
     .filter(({ header }) => header.includes("Gate") && header.includes("Result"))
     .flatMap(({ header, rows }) =>
-      rows.map(({ cells }) => {
+      rows.map(({ cells, line }) => {
         const cell = (name: string): string =>
           (cells[header.indexOf(name)] ?? "").replaceAll("`", "").trim();
         return {
+          line,
           gate: cell("Gate").toLowerCase(),
           date: cell("Date"),
           result: cell("Result").toLowerCase(),
@@ -207,17 +231,21 @@ const gateRows = (verification: string): GateRow[] =>
 
 export type GateSources = { exists: (path: string) => boolean; decisions: Set<string> };
 
+/**
+ * True when `gate` has a `pass` row naming an evidence file, or an `n/a` row naming a DECISIONS row, among the
+ * rows `counts` accepts by line number (every row when undefined).
+ */
 export const gatePassed = (
   verification: string,
   gate: string,
-  since: string | undefined,
   sources: GateSources,
+  counts?: (line: number) => boolean,
 ): boolean =>
   gateRows(verification).some(
     (row) =>
       row.gate === gate.toLowerCase() &&
       ISO_DATE.test(row.date) &&
-      row.date >= (since ?? "") &&
+      (counts?.(row.line) ?? true) &&
       ((row.result === "pass" && row.evidence !== "" && sources.exists(row.evidence)) ||
         (row.result === "n/a" && sources.decisions.has(row.evidence))),
   );
@@ -258,7 +286,7 @@ export const specProblem = (root: string): string | undefined => {
 };
 
 export const designProblem = (root: string): string | undefined =>
-  gatePassed(read(root, "docs/VERIFICATION.md"), "Design gate", undefined, sourcesAt(root))
+  gatePassed(read(root, VERIFICATION), "Design gate", sourcesAt(root))
     ? undefined
     : "docs/VERIFICATION.md has no `pass` Design gate row with existing evidence: design and run the design gate before screen code (METHOD §4, §5).";
 
@@ -275,44 +303,94 @@ export const editProblem = (
   return design === undefined ? undefined : { reason: design, skill: "ux-ui" };
 };
 
-export const lastReleaseDate = async (exec: Exec): Promise<string | undefined> => {
+/** Line numbers, at `head`, of VERIFICATION.md lines added since the newest release tag; undefined before one. */
+const linesSinceRelease = async (
+  exec: Exec,
+  head: string,
+): Promise<ReadonlySet<number> | undefined> => {
   const newest = await git(exec, [
     "for-each-ref",
     "--sort=-creatordate",
     "--count=1",
-    "--format=%(creatordate:short)",
+    "--format=%(refname:short)",
     "refs/tags/v*",
   ]);
-  return newest.trim() || undefined;
+  const tag = newest.trim();
+  if (tag === "") {
+    return undefined;
+  }
+  const patch = await git(exec, ["diff", "-U0", tag, head, "--", VERIFICATION]);
+  const added = new Set<number>();
+  for (const [, start = "0", count = "1"] of patch.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gmu)) {
+    for (let offset = 0; offset < Number(count); offset += 1) {
+      added.add(Number(start) + offset);
+    }
+  }
+  return added;
 };
 
-export const releaseProblems = (root: string, since: string | undefined): string[] => {
-  const verification = read(root, "docs/VERIFICATION.md");
+/** Every phase gate recorded since the newest tag and no Assumed claim, in the docs committed at `head`. */
+export const releaseProblems = async (
+  exec: Exec,
+  root: string,
+  head: string,
+): Promise<string[]> => {
+  const [shown, fresh] = await Promise.all([
+    exec("git", ["show", `${head}:${VERIFICATION}`]),
+    linesSinceRelease(exec, head),
+  ]);
+  const verification = shown.code === 0 ? shown.stdout : "";
   const sources = sourcesAt(root);
+  const counts = fresh === undefined ? undefined : (line: number): boolean => fresh.has(line);
   return [
     ...PHASE_GATES.flatMap((gate) =>
-      gatePassed(verification, gate, since, sources)
+      gatePassed(verification, gate, sources, counts)
         ? []
-        : [
-            `${gate}: no \`pass\` (or DECISIONS-backed \`n/a\`) row dated ${since ?? "any day"} or later`,
-          ],
+        : [`${gate}: no \`pass\` (or DECISIONS-backed \`n/a\`) row added since the last release`],
     ),
     ...assumedClaims(verification).map((claim) => `Assumed claim: ${claim}`),
   ];
+};
+
+export type PrKind = "release" | "feature" | "wrong-base";
+
+/** Into main: staging is a release and fix/ a hotfix; any other branch goes to staging first, when it exists. */
+export const prKind = async (exec: Exec, base: string, branch: string): Promise<PrKind> => {
+  if (!/(?:^|\/)main$/u.test(base)) {
+    return "feature";
+  }
+  if (branch === "staging") {
+    return "release";
+  }
+  if (branch.startsWith("fix/")) {
+    return "feature";
+  }
+  const [remote, local] = await Promise.all([
+    exec("git", ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/staging"]),
+    exec("git", ["rev-parse", "--verify", "--quiet", "refs/heads/staging"]),
+  ]);
+  return remote.code === 0 || local.code === 0 ? "wrong-base" : "feature";
 };
 
 export const prProblems = async (
   exec: Exec,
   root: string,
   pr: { base: string; branch: string; head: string },
-): Promise<{ release: boolean; problems: string[] }> => {
-  const release = /(?:^|\/)main$/u.test(pr.base) && pr.branch === "staging";
-  return {
-    release,
-    problems: release
-      ? releaseProblems(root, await lastReleaseDate(exec))
-      : await evidenceProblems(exec, pr.base, pr.head),
-  };
+): Promise<{ kind: PrKind; problems: string[] }> => {
+  const kind = await prKind(exec, pr.base, pr.branch);
+  if (kind === "wrong-base") {
+    return {
+      kind,
+      problems: [
+        `${pr.branch}: PRs into main come from staging (a release) or fix/ (a hotfix); open this one into staging`,
+      ],
+    };
+  }
+  const problems =
+    kind === "release"
+      ? await releaseProblems(exec, root, pr.head)
+      : await evidenceProblems(exec, pr.base, pr.head);
+  return { kind, problems };
 };
 
 const spawnExec: Exec = async (cmd, args) => {

@@ -248,43 +248,16 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
   });
 });
 
-const project = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
-  mkdirSync(join(root, ".omp"), { recursive: true });
-  mkdirSync(join(root, "docs"));
-  writeFileSync(join(root, ".omp", "kit-lock.json"), "{}");
-  return root;
-};
 const edit = (root: string, path: string): Promise<unknown> =>
   hookAt({ text: "" }, root)("write", { path, content: "x" });
 
-describe("edit gates in a kit project (docs before code, design before screens)", () => {
-  test("code waits for a filled PRD and IPD and hands over product-spec", async () => {
-    const root = project();
+describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", () => {
+  test("a held edit hands over the skill that clears it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
     expect(reason(await edit(root, "src/a.ts"))).toContain("product-spec");
-    writeFileSync(join(root, "docs", "PRD.md"), "# PRD — <product>\n");
-    writeFileSync(join(root, "docs", "IPD.md"), "# IPD — Shop\n");
-    expect(reason(await edit(root, "src/a.ts"))).toContain("docs/PRD.md");
-    writeFileSync(join(root, "docs", "PRD.md"), "# PRD — Shop\n");
-    expect(await edit(root, "src/a.ts")).toBeUndefined();
-    expect(await edit(root, "README.txt")).toBeUndefined();
-  });
-  test("screen code waits for a passed Design gate; design drafts do not", async () => {
-    const root = project();
-    writeFileSync(join(root, "docs", "PRD.md"), "# PRD — Shop\n");
-    writeFileSync(join(root, "docs", "IPD.md"), "# IPD — Shop\n");
-    expect(reason(await edit(root, "src/Home.tsx"))).toContain("Design gate");
-    expect(await edit(root, "design/home.html")).toBeUndefined();
-    mkdirSync(join(root, "design", "frames"), { recursive: true });
-    writeFileSync(join(root, "design", "frames", "gate.md"), "ok");
-    writeFileSync(
-      join(root, "docs", "VERIFICATION.md"),
-      "| # | Gate | Phase | Date | Result | Defects | Evidence |\n|---|---|---|---|---|---|---|\n| 1 | Design gate | 0 | 2026-12-08 | pass | none | `design/frames/gate.md` |\n",
-    );
-    expect(await edit(root, "src/Home.tsx")).toBeUndefined();
   });
   test("a bash write into product code is held like an edit", async () => {
-    const root = project();
+    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
     const write = await hookAt({ text: "" }, root)("bash", {
       command: "cat > src/a.ts <<'EOF'\nx\nEOF",
     });

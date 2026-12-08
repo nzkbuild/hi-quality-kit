@@ -1,6 +1,6 @@
 // Skill automation for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
 // Agents do not open listed skills on their own, so the hook puts them in context at the step that needs them.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -16,8 +16,9 @@ import {
   REVIEW_AGENT,
   UI_FILE,
   editProblem,
-  evidenceFile,
+  prKind,
   prProblems,
+  writeEvidence,
 } from "../../scripts/gates";
 import type { Exec } from "../../scripts/gates";
 import { EDIT_TOOLS, bashPaths, bashWrites, strings, toolInput, touchedPaths } from "./guard";
@@ -257,22 +258,13 @@ export const recordEvidence = async (
 ): Promise<void> => {
   await Promise.all(
     KINDS.map(async (kind) => {
-      const agent = REVIEW_AGENT[kind];
-      const verdict = verdicts.get(agent);
-      if (
-        typeof verdict !== "object" ||
-        existsSync(join(root, evidenceFile(kind, verdict.reviewed)))
-      ) {
+      const verdict = verdicts.get(REVIEW_AGENT[kind]);
+      if (typeof verdict !== "object") {
         return;
       }
       const onBranch = await exec("git", ["merge-base", "--is-ancestor", verdict.reviewed, "HEAD"]);
       if (onBranch.code === 0) {
-        mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
-        const record = { agent, reviewed: verdict.reviewed };
-        writeFileSync(
-          join(root, evidenceFile(kind, verdict.reviewed)),
-          `${JSON.stringify(record, undefined, 2)}\n`,
-        );
+        writeEvidence(root, kind, verdict.reviewed);
       }
     }),
   );
@@ -296,20 +288,19 @@ const committed = async (exec: Exec): Promise<boolean> =>
   (await gitOut(exec, ["status", "--porcelain", "--untracked-files=no"])) === "";
 
 const pipelineGate = async (
-  command: string,
   exec: Exec,
   root: string,
+  pr: { base: string; branch: string },
 ): Promise<string | undefined> => {
-  const base = prBase(command);
-  const branch = await gitOut(exec, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const { release, problems } = await prProblems(exec, root, { base, branch, head: "HEAD" });
+  const { kind, problems } = await prProblems(exec, root, { ...pr, head: "HEAD" });
   if (problems.length === 0) {
     return undefined;
   }
-  const fix = release
-    ? `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock("ponytail-audit")}\n\n${skillBlock("burn-down")}`
-    : `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
-  return `hi-quality-kit: \`gh pr create\` into \`${base}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
+  const fix =
+    kind === "release"
+      ? `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock("ponytail-audit")}\n\n${skillBlock("burn-down")}`
+      : `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
+  return `hi-quality-kit: \`gh pr create\` into \`${pr.base}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
 };
 
 const createGate = async (
@@ -325,14 +316,22 @@ const createGate = async (
   if (flags.length > 0) {
     return judgeFlagsOpen(flags);
   }
-  const [clean, oversize] = await Promise.all([committed(exec), sizeGate(command, exec)]);
-  if (oversize !== undefined) {
-    return oversize;
+  const base = prBase(command);
+  const [branch, clean] = await Promise.all([
+    gitOut(exec, ["rev-parse", "--abbrev-ref", "HEAD"]),
+    committed(exec),
+  ]);
+  const head = /(?:--head|-H)[\s=]+(\S+)/u.exec(command)?.[1];
+  if (head !== undefined && head !== branch) {
+    return `hi-quality-kit: run \`gh pr create\` from \`${head}\` itself; the gates judge the checked-out branch.`;
   }
   if (!clean) {
     return COMMIT_ALL;
   }
-  return pipelineGate(command, exec, root);
+  // A release PR carries a whole phase; its gate is the phase gates, not the size cap.
+  const kind = await prKind(exec, base, branch);
+  const oversize = kind === "release" ? undefined : await sizeGate(command, exec);
+  return oversize ?? pipelineGate(exec, root, { base, branch });
 };
 
 export default function skills(pi: HookAPI): void {
