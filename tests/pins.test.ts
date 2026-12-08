@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, versions } from "../scripts/lib";
 
-const Source = z.looseObject({ ref: z.string(), sha: z.string() });
+const Source = z.looseObject({
+  ref: z.string(),
+  sha: z.string(),
+  repo: z.string().optional(),
+  url: z.string().optional(),
+  path: z.string().optional(),
+});
 const Catalog = z.object({
   metadata: z.object({ version: z.string() }),
   plugins: z.array(
@@ -30,6 +36,8 @@ test("every marketplace plugin matches versions.json and is pinned to a full com
     const source = Source.parse(entry?.source);
     expect(source.sha).toBe(pin.sha);
     expect(source.ref).toBe(pin.ref);
+    expect(source.repo ?? source.url).toBe(pin.repo);
+    expect(source.path).toBe(pin.path);
     expect(source.sha).toMatch(/^[0-9a-f]{40}$/u);
   }
 });

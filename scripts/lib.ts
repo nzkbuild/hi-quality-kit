@@ -11,7 +11,10 @@ export type Binary = { version: string; url: string; assets: Record<string, Asse
 export type Versions = {
   omp: { package: string; version: string };
   runtime: { bun: string; node: string };
-  plugins: Record<string, { repo: string; ref: string; sha: string; version: string }>;
+  plugins: Record<
+    string,
+    { repo: string; path?: string; ref: string; sha: string; version: string }
+  >;
   caveman: { repo: string; ref: string; sha: string; version: string };
   binaries: Record<string, Binary>;
   mcp: Record<string, { type: string; url: string }>;
@@ -28,17 +31,21 @@ export const platformKey = `${process.platform}-${process.arch}`;
  * descriptions stop costing prompt tokens and no rule loads twice.
  */
 export const IGNORED_SKILLS = [
+  // database-skills: MySQL, Vitess and Neki are outside the PostgreSQL default.
   "mysql",
   "neki",
   "vitess",
+  // hono: server-side JSX and Void are outside the stack.
   "hono-jsx",
   "hono-void",
+  // vercel-agent-skills: modern-web-guidance, better-* and antislop own these; Vercel deploy is per project.
   "vercel-react-view-transitions",
   "web-design-guidelines",
   "writing-guidelines",
   "deploy-to-vercel",
   "vercel-cli-with-tokens",
   "vercel-optimize",
+  // expo: animate-expo owns animation; the rest serve app types the kit does not build by default.
   "expo-animation",
   "expo-app-clip",
   "expo-brownfield",
@@ -49,6 +56,7 @@ export const IGNORED_SKILLS = [
   "eas-hosting",
   "eas-observe",
   "eas-update-insights",
+  // stripe: Connect, Metronome and dashboard skills are per project.
   "connect-recommend",
   "connect-required-verification-information",
   "metronome",
@@ -57,8 +65,10 @@ export const IGNORED_SKILLS = [
   "stripe-directory",
   "stripe-pay",
   "stripe-projects",
+  // docker: Docker agent and sandbox tooling is not part of shipping an app.
   "docker-agent-*",
   "docker-sandboxes-*",
+  // antfu-skills: only vite and vitest are in the stack.
   "antfu",
   "antfu-*",
   "nitro",
@@ -68,6 +78,7 @@ export const IGNORED_SKILLS = [
   "unocss",
   "vitepress",
   "vue",
+  // opentelemetry: only otel-js, otel-python and otel-semantic-conventions are in the stack.
   "otel-browser",
   "otel-cicd",
   "otel-collector-builder",
@@ -85,6 +96,7 @@ export const IGNORED_SKILLS = [
   "otel-telemetrygen",
   "otel-upgrade",
   "otel-weaver",
+  // web-quality: better-accessibility, seo and audits live elsewhere in the kit.
   "accessibility",
   "best-practices",
   "seo",
@@ -142,6 +154,8 @@ export const SETTINGS: Record<string, string> = {
   "advisor.enabled": "true",
   "autolearn.enabled": "true",
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
+  // The pinned Expo plugin ships Expo's MCP server, which needs a per-account sign-in.
+  disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
 };
 
 export const binDir = join(homedir(), ".local", "bin");

@@ -241,7 +241,16 @@ const pinnedDirs = [
     .map((name) => join(pluginsDir, "cache", "plugins", name)),
   join(pluginsDir, "node_modules", "caveman", "skills"),
 ];
-const pinnedSkills = new Set(pinnedDirs.flatMap((root) => skillNames(root)));
+// OMP loads a plugin's skills/ folder, or the root itself when it is one skill (git-subdir).
+const loadedSkills = (root: string): string[] => {
+  const single = join(root, "SKILL.md");
+  if (existsSync(single)) {
+    return [declaredName(single, basename(root))];
+  }
+  return skillNames(existsSync(join(root, "skills")) ? join(root, "skills") : root);
+};
+const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
+const pinnedSkills = new Set(pinnedDirs.flatMap((root) => loadedSkills(root)));
 const looseRoots = [
   join(homedir(), ".agents", "skills"),
   join(homedir(), ".claude", "skills"),
@@ -263,16 +272,7 @@ const probes = [
   ...new Set([
     ...readdirSync(join(import.meta.dir, "..", "skills")),
     ...pinnedDirs
-      .map((root) => {
-        // OMP loads a plugin's skills/ folder, or the root itself when it is one skill (git-subdir).
-        const loaded = existsSync(join(root, "skills")) ? join(root, "skills") : root;
-        const names = existsSync(join(root, "SKILL.md"))
-          ? [declaredName(join(root, "SKILL.md"), basename(root))]
-          : skillNames(loaded);
-        return names.find(
-          (name) => !IGNORED_SKILLS.some((pattern) => new Bun.Glob(pattern).match(name)),
-        );
-      })
+      .map((root) => loadedSkills(root).find((name) => !ignored.some((glob) => glob.match(name))))
       .filter((name) => name !== undefined),
   ]),
 ];
