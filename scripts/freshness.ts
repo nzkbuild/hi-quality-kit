@@ -1,5 +1,5 @@
 // Checks every pin in versions.json against the newest stable release, so the kit never builds on parts that
-// fell behind. Exit 1 when any pin is a major version behind or its lookup failed; minor and patch gaps are reported.
+
 // Usage: bun scripts/freshness.ts [issue]   (needs network, `npm` and an authenticated `gh`;
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
 import { mustRun, versions } from "./lib";

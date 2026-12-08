@@ -124,7 +124,6 @@ export const skillDirs = (root: string): SkillDir[] => {
     });
 };
 
-/** Skill dirs a plugin manifest declares, relative to the plugin root. */
 const manifestSkillDirs = (root: string): string[] | undefined => {
   for (const file of [join(root, ".claude-plugin", "plugin.json"), join(root, "plugin.json")]) {
     if (!existsSync(file)) {
@@ -176,10 +175,13 @@ export const pinnedSkillRoots = (): string[] => {
     ),
     `${MARKETPLACE}___hi-quality-kit___${kitVersion ?? ""}`,
   ]);
+  const cache = join(pluginsDir, "cache", "plugins");
   return [
-    ...readdirSync(join(pluginsDir, "cache", "plugins"))
-      .filter((name) => expected.has(name))
-      .map((name) => join(pluginsDir, "cache", "plugins", name)),
+    ...(existsSync(cache)
+      ? readdirSync(cache)
+          .filter((name) => expected.has(name))
+          .map((name) => join(cache, name))
+      : []),
     join(pluginsDir, "node_modules", "caveman", "skills"),
   ];
 };

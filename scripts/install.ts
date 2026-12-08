@@ -1,6 +1,5 @@
 // Sets up a machine for the hi-quality-kit method. Safe to re-run.
-// Usage: bun scripts/install.ts [--yes]   (respects OMP_PROFILE; --yes replaces other-marketplace installs of
-// pinned plugins and moves loose copies of pinned skills out)
+
 import {
   chmodSync,
   copyFileSync,
