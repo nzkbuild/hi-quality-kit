@@ -85,31 +85,43 @@ export const changedLines = (numstat: string): number =>
       0,
     );
 
+/** The value of a `gh pr create` flag (`--base x`, `--base=x`, `-B x`), unquoted, without an `owner:` prefix. */
+export const prFlag = (command: string, names: string[]): string | undefined => {
+  const own = command.slice(command.search(PR_CREATE)).split(/&&|\|\||;|\|/u)[0] ?? "";
+  const tokens = own.match(/"[^"]*"|'[^']*'|\S+/gu) ?? [];
+  const at = tokens.findIndex((token) => names.includes(token.split("=")[0] ?? ""));
+  const token = tokens[at] ?? "";
+  const raw = token.includes("=") ? token.slice(token.indexOf("=") + 1) : tokens[at + 1];
+  return at === -1 || raw === undefined
+    ? undefined
+    : raw.replaceAll(/^["']|["']$/gu, "").replace(/^[^:]*:/u, "");
+};
+
 /** The PR base: `--base`/`-B` of the `gh pr create` command, else staging. */
-export const prBase = (command: string): string =>
-  /(?:--base|-B)[\s=]+(\S+)/u.exec(command)?.[1] ?? "staging";
+export const prBase = (command: string): string => prFlag(command, ["--base", "-B"]) ?? "staging";
 
 /** Blocks a PR above PR_MAX_LINES changed lines unless a DECISIONS row added on the branch names the branch. */
-export const sizeGate = async (command: string, exec: Exec): Promise<string | undefined> => {
-  const base = prBase(command);
-  const [numstat, branch, decisions] = await Promise.all([
+export const sizeGate = async (
+  exec: Exec,
+  base: string,
+  branch: string,
+): Promise<string | undefined> => {
+  const [numstat, decisions] = await Promise.all([
     exec("git", ["diff", "--numstat", `${base}...HEAD`, "--", ".", ...SIZE_EXEMPT]),
-    exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]),
     exec("git", ["diff", `${base}...HEAD`, "--", "docs/DECISIONS.md"]),
   ]);
   if (numstat.code !== 0) {
     return `hi-quality-kit: cannot diff against base \`${base}\`; pass the PR base with --base.`;
   }
   const lines = changedLines(numstat.stdout);
-  const name = branch.stdout.trim();
   // A detached HEAD has no branch to name, so no row can approve it.
   const approved =
-    name !== "" &&
-    name !== "HEAD" &&
-    decisions.stdout.split("\n").some((line) => line.startsWith("+|") && line.includes(name));
+    branch !== "" &&
+    branch !== "HEAD" &&
+    decisions.stdout.split("\n").some((line) => line.startsWith("+|") && line.includes(branch));
   return lines <= PR_MAX_LINES || approved
     ? undefined
-    : `hi-quality-kit: this PR changes ${lines} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${name}\` and why it cannot be split.`;
+    : `hi-quality-kit: this PR changes ${lines} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
 };
 
 /** The lead skill (AGENTS.md §4) of the job a file edit belongs to. */
@@ -221,12 +233,12 @@ const reviewOutputs = (
 const JUDGE_FLAG =
   /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
 
-export type Verdict = { reviewed: string } | "blocked";
-export type ReviewState = { verdicts: ReadonlyMap<string, Verdict>; flags: string[] };
+/** Each review agent's last finished verdict when clean (the HEAD it reviewed); a blocked one removes it. */
+export type ReviewState = { verdicts: ReadonlyMap<string, string>; flags: string[] };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const jobs = new Map<string, string>();
-  const verdicts = new Map<string, Verdict>();
+  const verdicts = new Map<string, string>();
   const flags = new Set<string>();
   for (const entry of entries) {
     for (const [id, agent] of reviewSpawns(entry)) {
@@ -234,12 +246,15 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
     }
     for (const [agent, output] of reviewOutputs(entry, jobs)) {
       // A wait on a still-running job carries no output; only a finished result decides.
-      if (output !== "") {
-        const reviewed = verdictSha(output);
-        verdicts.set(agent, reviewed === undefined ? "blocked" : { reviewed });
-        if (agent === THERMO && reviewed !== undefined) {
-          flags.clear();
-        }
+      const reviewed = output === "" ? undefined : verdictSha(output);
+      if (output !== "" && reviewed === undefined) {
+        verdicts.delete(agent);
+      }
+      if (reviewed !== undefined) {
+        verdicts.set(agent, reviewed);
+      }
+      if (reviewed !== undefined && agent === THERMO) {
+        flags.clear();
       }
     }
     if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
@@ -254,17 +269,17 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
 export const recordEvidence = async (
   exec: Exec,
   root: string,
-  verdicts: ReadonlyMap<string, Verdict>,
+  verdicts: ReadonlyMap<string, string>,
 ): Promise<void> => {
   await Promise.all(
     KINDS.map(async (kind) => {
-      const verdict = verdicts.get(REVIEW_AGENT[kind]);
-      if (typeof verdict !== "object") {
+      const reviewed = verdicts.get(REVIEW_AGENT[kind]);
+      if (reviewed === undefined) {
         return;
       }
-      const onBranch = await exec("git", ["merge-base", "--is-ancestor", verdict.reviewed, "HEAD"]);
+      const onBranch = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
       if (onBranch.code === 0) {
-        writeEvidence(root, kind, verdict.reviewed);
+        writeEvidence(root, kind, reviewed);
       }
     }),
   );
@@ -287,27 +302,11 @@ const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
 const committed = async (exec: Exec): Promise<boolean> =>
   (await gitOut(exec, ["status", "--porcelain", "--untracked-files=no"])) === "";
 
-const pipelineGate = async (
-  exec: Exec,
-  root: string,
-  pr: { base: string; branch: string },
-): Promise<string | undefined> => {
-  const { kind, problems } = await prProblems(exec, root, { ...pr, head: "HEAD" });
-  if (problems.length === 0) {
-    return undefined;
-  }
-  const fix =
-    kind === "release"
-      ? `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock("ponytail-audit")}\n\n${skillBlock("burn-down")}`
-      : `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
-  return `hi-quality-kit: \`gh pr create\` into \`${pr.base}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
-};
-
-const createGate = async (
+/** Blocks `gh pr create` on an open judge flag, uncommitted work, an oversized feature PR, or the pipeline gates. */
+export const createGate = async (
   command: string,
   exec: Exec,
   entries: readonly SessionEntry[],
-  root: string,
 ): Promise<string | undefined> => {
   if (!PR_CREATE.test(command)) {
     return undefined;
@@ -321,17 +320,28 @@ const createGate = async (
     gitOut(exec, ["rev-parse", "--abbrev-ref", "HEAD"]),
     committed(exec),
   ]);
-  const head = /(?:--head|-H)[\s=]+(\S+)/u.exec(command)?.[1];
+  const head = prFlag(command, ["--head", "-H"]);
   if (head !== undefined && head !== branch) {
     return `hi-quality-kit: run \`gh pr create\` from \`${head}\` itself; the gates judge the checked-out branch.`;
   }
   if (!clean) {
     return COMMIT_ALL;
   }
-  // A release PR carries a whole phase; its gate is the phase gates, not the size cap.
   const kind = await prKind(exec, base, branch);
-  const oversize = kind === "release" ? undefined : await sizeGate(command, exec);
-  return oversize ?? pipelineGate(exec, root, { base, branch });
+  // A release PR carries a whole phase; its gate is the phase gates, not the size cap.
+  const oversize = kind === "feature" ? await sizeGate(exec, base, branch) : undefined;
+  if (oversize !== undefined) {
+    return oversize;
+  }
+  const problems = await prProblems(exec, { kind, base, branch, head: "HEAD" });
+  if (problems.length === 0) {
+    return undefined;
+  }
+  const fix =
+    kind === "release"
+      ? `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock("ponytail-audit")}\n\n${skillBlock("burn-down")}`
+      : `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
+  return `hi-quality-kit: \`gh pr create\` into \`${base}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
 };
 
 export default function skills(pi: HookAPI): void {
@@ -376,7 +386,7 @@ export default function skills(pi: HookAPI): void {
     }
     const reason =
       (await mergeGate(command, exec)) ??
-      (await createGate(command, exec, ctx.sessionManager.getBranch(), ctx.cwd));
+      (await createGate(command, exec, ctx.sessionManager.getBranch()));
     return reason === undefined ? undefined : { block: true, reason };
   });
 
