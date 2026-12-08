@@ -1,6 +1,6 @@
 // Project guard for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
 // 1. Gate config (lint, format, types, package.json, CI, ...) may change only when docs/DECISIONS.md has a
-//    new row naming the file; kit-managed files never.
+//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json) never.
 //    Applies to edit tools and to bash commands that write. Loosening is caught later by gate-ratchet.
 // 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
 // 3. New comments in code only on the no-comments keep list (skill://no-comments).

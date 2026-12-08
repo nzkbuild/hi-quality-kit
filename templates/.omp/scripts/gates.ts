@@ -50,31 +50,23 @@ const SENSITIVE_WORDS = new Set([
   "webhooks",
   "wallet",
 ]);
-// A comment on a line, after a space, `{` or the line start, once string literals are blanked.
 const STRING = /(["'`])(?:\\.|(?!\1).)*\1/gu;
 const JS_COMMENT = /(?:^|[\s{])(\/\/.*|\/\*.*)$/u;
 const PY_COMMENT = /(?:^|\s)(#.*)$/u;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
-// A PR above this many changed lines is split, or a DECISIONS row on the branch names the branch and says why.
 export const PR_MAX_LINES = 400;
-// Generated and kit-managed files do not count toward the PR size.
 const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
 export const EVIDENCE_DIR = ".omp/evidence";
-// Gate rows cite files here: a report, scan output or screenshot the gate run saved.
 export const GATE_EVIDENCE_DIR = "evidence/";
-// What a review judges: everything but recorded evidence, the gate ledger and the kit-managed files (gate-ratchet
-// pins those), so recording evidence or adding the kit keeps verdicts fresh and needs no review of kit code.
-export const REVIEWED_PATHS = [
-  ".",
-  `:!${EVIDENCE_DIR}`,
-  `:!${GATE_EVIDENCE_DIR}`,
-  ":!docs/VERIFICATION.md",
+const RECORDED_EVIDENCE = [`:!${EVIDENCE_DIR}`, `:!${GATE_EVIDENCE_DIR}`, ":!docs/VERIFICATION.md"];
+const LOCKED_KIT_FILES = [
   ":!.omp/hooks",
   ":!.omp/scripts",
   ":!.omp/kit-lock.json",
   ":!.agents/rules",
 ];
+export const REVIEWED_PATHS = [".", ...RECORDED_EVIDENCE, ...LOCKED_KIT_FILES];
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";
 export const KINDS = ["review", "verify", "ui", "security", "comments"] as const;

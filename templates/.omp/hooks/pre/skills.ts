@@ -1,5 +1,4 @@
 // Skill automation for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
-// Agents do not open listed skills on their own, so the hook puts them in context at the step that needs them.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
