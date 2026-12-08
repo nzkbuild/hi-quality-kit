@@ -2,7 +2,7 @@
 // Usage: bun scripts/doctor.ts   (respects OMP_PROFILE)
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   IGNORED_SKILLS,
   MARKETPLACE,
@@ -213,6 +213,10 @@ for (const [label, folder] of installedCopies) {
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
+// OMP loads a skill by its frontmatter name, which can differ from its folder (taste-skill).
+const declaredName = (skill: string, folder: string): string =>
+  /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(readFileSync(skill, "utf8"))?.[1] ?? folder;
+
 const skillNames = (root: string): string[] => {
   if (!existsSync(root)) {
     return [];
@@ -228,11 +232,7 @@ const skillNames = (root: string): string[] => {
       if (!existsSync(skill)) {
         return skillNames(path);
       }
-      // OMP loads a skill by its frontmatter name, which can differ from its folder (taste-skill).
-      const declared = /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(
-        readFileSync(skill, "utf8"),
-      )?.[1];
-      return [declared ?? name];
+      return [declaredName(skill, name)];
     });
 };
 const pinnedDirs = [
@@ -241,7 +241,16 @@ const pinnedDirs = [
     .map((name) => join(pluginsDir, "cache", "plugins", name)),
   join(pluginsDir, "node_modules", "caveman", "skills"),
 ];
-const pinnedSkills = new Set(pinnedDirs.flatMap((root) => skillNames(root)));
+// OMP loads a plugin's skills/ folder, or the root itself when it is one skill (git-subdir).
+const loadedSkills = (root: string): string[] => {
+  const single = join(root, "SKILL.md");
+  if (existsSync(single)) {
+    return [declaredName(single, basename(root))];
+  }
+  return skillNames(existsSync(join(root, "skills")) ? join(root, "skills") : root);
+};
+const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
+const pinnedSkills = new Set(pinnedDirs.flatMap((root) => loadedSkills(root)));
 const looseRoots = [
   join(homedir(), ".agents", "skills"),
   join(homedir(), ".claude", "skills"),
@@ -263,7 +272,7 @@ const probes = [
   ...new Set([
     ...readdirSync(join(import.meta.dir, "..", "skills")),
     ...pinnedDirs
-      .map((root) => skillNames(root).find((name) => !IGNORED_SKILLS.includes(name)))
+      .map((root) => loadedSkills(root).find((name) => !ignored.some((glob) => glob.match(name))))
       .filter((name) => name !== undefined),
   ]),
 ];

@@ -46,8 +46,16 @@ const ghLatestLike = (repo: string, ref: string): string => {
     .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
   return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
 };
-const ghHead = (repo: string): string =>
-  run(["gh", "api", `repos/${repo}/commits/HEAD`, "-q", ".sha[0:7]"]).stdout.trim();
+const ghHead = (repo: string, path?: string): string =>
+  run([
+    "gh",
+    "api",
+    path === undefined
+      ? `repos/${repo}/commits/HEAD`
+      : `repos/${repo}/commits?path=${path}&per_page=1`,
+    "-q",
+    path === undefined ? ".sha[0:7]" : ".[0].sha[0:7]",
+  ]).stdout.trim();
 
 const collect = (): Row[] => {
   const rows: Row[] = [];
@@ -71,7 +79,7 @@ const collect = (): Row[] => {
     add(
       `plugin ${name}`,
       stable ? pin.version : pin.sha.slice(0, 7),
-      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo),
+      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
   }
   add(
