@@ -46,7 +46,6 @@ const ghLatestLike = (repo: string, ref: string): string => {
     .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
   return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
 };
-/** The newest commit of a repo, or of one folder in it for a plugin installed from that folder. */
 const ghHead = (repo: string, path?: string): string =>
   run([
     "gh",
