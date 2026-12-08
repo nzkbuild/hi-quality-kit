@@ -3,12 +3,12 @@
 	"owner": { "name": "nzkbuild", "url": "https://github.com/nzkbuild" },
 	"metadata": {
 		"description": "Every OMP plugin the hi-quality-kit method uses, each pinned to an exact commit.",
-		"version": "1.16.0"
+		"version": "1.18.0"
 	},
 	"plugins": [
 		{
 			"name": "hi-quality-kit",
-			"version": "1.16.0",
+			"version": "1.18.0",
 			"description": "The kit's own skills (skills/), task agents (agents/), rules (rules/) and session health check (extensions/).",
 			"source": "./"
 		},
@@ -59,6 +59,84 @@
 			"version": "main.f2a50de",
 			"homepage": "https://github.com/emilkowalski/skills",
 			"source": { "source": "github", "repo": "emilkowalski/skills", "ref": "main", "sha": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf" }
+		},
+		{
+			"name": "database-skills",
+			"version": "main.f6ed002",
+			"homepage": "https://github.com/planetscale/database-skills",
+			"source": { "source": "github", "repo": "planetscale/database-skills", "ref": "main", "sha": "f6ed002d03084cb39c01d1d58904d47a36f5322a" }
+		},
+		{
+			"name": "hono",
+			"version": "main.e54ce51",
+			"homepage": "https://github.com/honojs/skills",
+			"source": { "source": "github", "repo": "honojs/skills", "ref": "main", "sha": "e54ce51f6effaeb574ebd2629e89e086e14a2db3" }
+		},
+		{
+			"name": "vercel-agent-skills",
+			"version": "main.5a37a63",
+			"homepage": "https://github.com/vercel-labs/agent-skills",
+			"source": { "source": "github", "repo": "vercel-labs/agent-skills", "ref": "main", "sha": "5a37a6329fbad3666c3207392a6a7c0110e92efb" }
+		},
+		{
+			"name": "expo",
+			"version": "main.7305212",
+			"homepage": "https://github.com/expo/skills",
+			"source": { "source": "git-subdir", "url": "expo/skills", "path": "plugins/expo", "ref": "main", "sha": "73052129b6d06f19b5687235cda582ab8d085cf3" }
+		},
+		{
+			"name": "stripe",
+			"version": "main.2946882",
+			"homepage": "https://github.com/stripe/ai",
+			"source": { "source": "github", "repo": "stripe/ai", "ref": "main", "sha": "2946882adfee307ac5f3ab9954595df375d630a7" }
+		},
+		{
+			"name": "docker",
+			"version": "main.bf9c0dc",
+			"homepage": "https://github.com/docker/skills",
+			"source": { "source": "github", "repo": "docker/skills", "ref": "main", "sha": "bf9c0dc190bfe4bcca366e6efa53c3f6fa9deb23" }
+		},
+		{
+			"name": "antfu-skills",
+			"version": "main.891e327",
+			"homepage": "https://github.com/antfu/skills",
+			"source": { "source": "github", "repo": "antfu/skills", "ref": "main", "sha": "891e3274dce6202665d6ad8bf5c5e629c102f31f" }
+		},
+		{
+			"name": "playwright-best-practices",
+			"version": "main.0b75b58",
+			"homepage": "https://github.com/currents-dev/playwright-best-practices-skill",
+			"source": { "source": "git-subdir", "url": "currents-dev/playwright-best-practices-skill", "path": "playwright-best-practices", "ref": "main", "sha": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf" }
+		},
+		{
+			"name": "supabase-postgres",
+			"version": "main.c9be0e9",
+			"homepage": "https://github.com/supabase/agent-skills",
+			"source": { "source": "git-subdir", "url": "supabase/agent-skills", "path": "skills/supabase-postgres-best-practices", "ref": "main", "sha": "c9be0e931b7930f7d02126d04774d904c381e7d7" }
+		},
+		{
+			"name": "opentelemetry",
+			"version": "main.1d1d154",
+			"homepage": "https://github.com/ollygarden/opentelemetry-agent-skills",
+			"source": { "source": "github", "repo": "ollygarden/opentelemetry-agent-skills", "ref": "main", "sha": "1d1d154e5e27ef43fb5d1027e330aa2d699c162a" }
+		},
+		{
+			"name": "web-quality",
+			"version": "main.afa8da9",
+			"homepage": "https://github.com/addyosmani/web-quality-skills",
+			"source": { "source": "github", "repo": "addyosmani/web-quality-skills", "ref": "main", "sha": "afa8da942115f2961fdbfa80807ea0b232ff6c00" }
+		},
+		{
+			"name": "email-best-practices",
+			"version": "main.7135798",
+			"homepage": "https://github.com/resend/resend-skills",
+			"source": { "source": "git-subdir", "url": "resend/resend-skills", "path": "skills/email-best-practices", "ref": "main", "sha": "7135798c12daeed1ac05b0f3be6377188b2f24bd" }
+		},
+		{
+			"name": "modern-python",
+			"version": "main.149d7b2",
+			"homepage": "https://github.com/trailofbits/skills",
+			"source": { "source": "git-subdir", "url": "trailofbits/skills", "path": "plugins/modern-python/skills/modern-python", "ref": "main", "sha": "149d7b21f4067765b82e67029730b42d228ef4b4" }
 		}
 	]
 }
