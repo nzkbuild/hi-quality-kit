@@ -1,5 +1,6 @@
 // Sets up a machine for the hi-quality-kit method. Safe to re-run.
-// Usage: bun scripts/install.ts   (respects OMP_PROFILE)
+// Usage: bun scripts/install.ts [--yes]   (respects OMP_PROFILE; --yes replaces other-marketplace installs of
+// pinned plugins and moves loose copies of pinned skills out)
 import {
   chmodSync,
   copyFileSync,
@@ -9,8 +10,8 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
   KIT_ROOT,
@@ -20,19 +21,24 @@ import {
   McpConfig,
   agentDir,
   binDir,
+  duplicateMoves,
   exe,
   fetchVerified,
   installedVersion,
+  looseSkillRoots,
   mustRun,
   ompConfig,
+  pinnedSkillNames,
   pluginsDir,
   readJsonFile,
   run,
+  skillDirs,
   versions,
   writeJson,
 } from "./lib";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
+const yes = process.argv.includes("--yes");
 
 const installFromRelease = async (name: string, binary: string): Promise<string> => {
   const pin = versions.binaries[name];
@@ -98,7 +104,7 @@ if (upstream.length > 0) {
   console.log(
     "The kit replaces each with its pinned copy (same plugin, fixed commit). Settings are kept by OMP.",
   );
-  if (!process.argv.includes("--yes")) {
+  if (!yes) {
     throw new Error(
       "stopped: nothing changed. Ask the owner whether to replace them; on yes, re-run with --yes.",
     );
@@ -164,6 +170,28 @@ if (cavemanAt === versions.caveman.version) {
   ]);
 }
 
+step("Loose copies of pinned skills");
+const agent = agentDir();
+const moves = duplicateMoves(
+  looseSkillRoots(agent).flatMap((root) => skillDirs(root)),
+  pinnedSkillNames(),
+  homedir(),
+  join(agent, "skills-moved-by-hqk", new Date().toISOString().replaceAll(":", "-")),
+);
+if (moves.length > 0 && !yes) {
+  throw new Error(
+    `stopped: ${moves.map(([from]) => from).join(", ")} duplicate pinned skills, so which copy loads is not stable. Ask the owner whether to move them out of OMP's reach; on yes, re-run with --yes.`,
+  );
+}
+for (const [from, to] of moves) {
+  mkdirSync(dirname(to), { recursive: true });
+  renameSync(from, to);
+  console.log(`${from}: moved to ${to}`);
+}
+if (moves.length === 0) {
+  console.log("none");
+}
+
 step(`codebase-memory-mcp ${versions.binaries["codebase-memory-mcp"]?.version}`);
 const cbm = await installFromRelease("codebase-memory-mcp", "codebase-memory-mcp");
 // Writes the MCP entry, the codebase-memory skill and its three agents into OMP's agent dir.
@@ -175,7 +203,7 @@ step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
 console.log(await installFromRelease("gitleaks", "gitleaks"));
 
 step("MCP servers");
-const mcpFile = join(agentDir(), "mcp.json");
+const mcpFile = join(agent, "mcp.json");
 const mcp = readJsonFile(mcpFile, McpConfig);
 // A server the owner disabled (`"enabled": false`) stays disabled.
 const Disabled = z.looseObject({ enabled: z.literal(false) });
@@ -201,4 +229,4 @@ for (const [key, value] of Object.entries(SETTINGS)) {
   console.log(`${key} = ${value}`);
 }
 
-console.log(`\nDone. Next: README.md "Install" step 7.`);
+console.log(`\nDone. Next: README.md "Install" step 6.`);
