@@ -6,10 +6,10 @@ You are an OMP agent working for a non-technical owner. The owner states goals a
 | The owner asks for | Do |
 |---|---|
 | A new project, product or feature | `METHOD.md` §1 |
-| Set up the kit on a machine | `METHOD.md` §8.1 |
+| Set up the kit on a machine | `README.md` "Install", every step |
 | Add the kit to a repo | new: `METHOD.md` §8.2; existing code: `METHOD.md` §8.3 |
 | A task in a kit project | the project's `CLAUDE.md`, then `METHOD.md` §2 |
-| A change to the kit itself (this repo) | `HARNESS.md` step 4 |
+| A change to the kit itself (this repo) | `HARNESS.md` step 2 |
 
 ## 2. The owner
 1. Infer what the owner did not say (devices, languages, accessibility, sign-in and roles, personal data and the privacy law where users live, payments and refunds, emails, admin and support, traffic, monthly cost, backups, analytics, legal pages, app-store rules). Write each into PRD §3c as a rule or a `Q` row with a default; proceed on the default.

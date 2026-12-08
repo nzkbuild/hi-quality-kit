@@ -83,7 +83,7 @@ Pins: `versions.json` and `.omp-plugin/marketplace.json`; `scripts/install.ts` i
 
 ## 8. Starting
 ### 8.1 New machine
-Machine setup and kit maintenance live in `HARNESS.md`: OMP and Bun versions, sign-in and model picks, `gh auth`, clone, install, doctor, Doop and Mobbin sign-in.
+Machine setup: `README.md` "Install", every step in order. Kit maintenance: `HARNESS.md`.
 
 ### 8.2 New project
 1. Repo with `staging` (default) and `main` (release PRs only, `vX.Y.Z` tags). Hotfix: `fix/…` from `main`, merged into both.
