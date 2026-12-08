@@ -87,6 +87,65 @@ export const binDir = join(homedir(), ".local", "bin");
 /** OMP's plugin root: the plugin cache and npm-installed plugins (caveman). */
 export const pluginsDir = join(homedir(), ".omp", "plugins");
 
+export type SkillDir = [dir: string, name: string];
+
+/** Skills under `root`; a folder without SKILL.md is searched for nested skills. */
+export const skillDirs = (root: string): SkillDir[] => {
+  if (!existsSync(root)) {
+    return [];
+  }
+  return readdirSync(root)
+    .filter((name) => !name.startsWith(".") && name !== "node_modules")
+    .flatMap((name): SkillDir[] => {
+      const path = join(root, name);
+      if (!existsSync(path) || !statSync(path).isDirectory()) {
+        return [];
+      }
+      const skill = join(path, "SKILL.md");
+      if (!existsSync(skill)) {
+        return skillDirs(path);
+      }
+      // OMP loads a skill by its frontmatter name, which can differ from its folder (taste-skill).
+      const declared = /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(
+        readFileSync(skill, "utf8"),
+      )?.[1];
+      return [[path, declared ?? name]];
+    });
+};
+
+/** Folders holding the pinned skills: every installed plugin from the kit's marketplace, and caveman. */
+export const pinnedSkillRoots = (): string[] => [
+  ...readdirSync(join(pluginsDir, "cache", "plugins"))
+    .filter((name) => name.startsWith(`${MARKETPLACE}___`))
+    .map((name) => join(pluginsDir, "cache", "plugins", name)),
+  join(pluginsDir, "node_modules", "caveman", "skills"),
+];
+
+export const pinnedSkillNames = (): Set<string> =>
+  new Set(pinnedSkillRoots().flatMap((root) => skillDirs(root).map(([, name]) => name)));
+
+/** Folders OMP also loads skills from, outside the pinned plugins. */
+export const looseSkillRoots = (agent: string): string[] => [
+  join(homedir(), ".agents", "skills"),
+  join(homedir(), ".claude", "skills"),
+  join(agent, "skills"),
+  join(agent, "managed-skills"),
+];
+
+/**
+ * Where each loose copy of a pinned skill moves: `dest` plus its path under `home`, so same-named folders from
+ * two roots never collide and each shows where it came from.
+ */
+export const duplicateMoves = (
+  loose: SkillDir[],
+  pinnedNames: ReadonlySet<string>,
+  home: string,
+  dest: string,
+): Array<[from: string, to: string]> =>
+  loose
+    .filter(([, name]) => pinnedNames.has(name))
+    .map(([dir]) => [dir, join(dest, relative(home, dir))]);
+
 export type RunResult = { code: number; stdout: string; stderr: string };
 
 export const run = (cmd: string[], cwd?: string): RunResult => {

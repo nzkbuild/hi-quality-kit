@@ -85,7 +85,9 @@ const collect = (): Row[] => {
     add(
       `plugin ${name}`,
       stable ? pin.version : pin.sha.slice(0, 7),
-      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo),
+      stable
+        ? ghLatestLike(`plugin ${name}`, pin.repo, pin.ref)
+        : ghHead(`plugin ${name}`, pin.repo),
     );
   }
   add(

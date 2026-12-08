@@ -275,7 +275,11 @@ const probes = [
   ...new Set([
     ...readdirSync(join(import.meta.dir, "..", "skills")),
     ...pinnedDirs
-      .map((root) => skillNames(root).find((name) => !IGNORED_SKILLS.includes(name)))
+      .map((root) =>
+        skillDirs(root)
+          .map(([, name]) => name)
+          .find((name) => !IGNORED_SKILLS.includes(name)),
+      )
       .filter((name) => name !== undefined),
   ]),
 ];
