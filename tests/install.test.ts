@@ -70,7 +70,10 @@ test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL
   ).toEqual(["kept", "single"]);
   file("plain/skills/a/SKILL.md", "---\nname: a\n---\n");
   file("plain/tools/b/SKILL.md", "---\nname: b\n---\n");
+
   expect(loadedSkillDirs(join(home, "plain")).map(([, name]) => name)).toEqual(["a"]);
+  file("bare/caveman-compress/SKILL.md", "---\nname: caveman-compress\n---\n");
+  expect(loadedSkillDirs(join(home, "bare")).map(([, name]) => name)).toEqual(["caveman-compress"]);
   file("one/SKILL.md", "---\nname: lone\n---\n");
   expect(loadedSkillDirs(join(home, "one")).map(([, name]) => name)).toEqual(["lone"]);
 });

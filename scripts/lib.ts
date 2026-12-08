@@ -208,9 +208,9 @@ const manifestSkillDirs = (root: string): string[] | undefined => {
 };
 
 /**
- * The skills OMP loads from an installed plugin: the manifest's `skills` entries when it declares them
- * (mattpocock lists each skill, so its `in-progress/` drafts never count), else its `skills/` folder, else
- * the root itself when it is one skill (a git-subdir pin).
+ * The skills OMP loads from an installed plugin: the root itself when it is one skill (a git-subdir pin),
+ * else the manifest's `skills` entries when it declares them (mattpocock lists each skill, so its
+ * `in-progress/` drafts never count), else its `skills/` folder, else the root itself (a bare skills container).
  */
 export const loadedSkillDirs = (root: string): SkillDir[] => {
   const single = join(root, "SKILL.md");
@@ -225,7 +225,7 @@ export const loadedSkillDirs = (root: string): SkillDir[] => {
         : skillDirs(dir),
     );
   }
-  return skillDirs(join(root, "skills"));
+  return skillDirs(existsSync(join(root, "skills")) ? join(root, "skills") : root);
 };
 
 /** Folders holding the pinned skills: the installed copy of each pinned plugin, and caveman. */
