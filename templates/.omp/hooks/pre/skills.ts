@@ -1,12 +1,15 @@
 // Skill automation for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
 // Agents do not open listed skills on their own, so the hook puts them in context at the step that needs them:
 // 1. The first successful edit of a code file in a session adds the job's lead skill (AGENTS.md §4) to the context.
-// 2. The first thermo-nuclear review spawn of a session is held once to hand over the deslop skill, so deslop
-//    runs before the review. `gh pr create` waits for that review's `Verdict: clean` on the committed HEAD.
-// 3. `gh pr create` refuses a PR above PR_MAX_LINES changed lines; `gh pr merge` waits until CI is green.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// 2. The first thermo-nuclear review spawn of a session is held once to hand over deslop; every review agent
+//    spawn waits for a committed tree.
+// 3. Kit projects: product code waits for the PRD and IPD (hands over product-spec), screen code for a passed
+//    design gate (hands over ux-ui); each review agent's clean verdict is added to .omp/evidence/.
+// 4. `gh pr create` waits for the review verdicts the diff needs (kit projects: .omp/scripts/gates.ts, as CI),
+//    no open judge flag and at most PR_MAX_LINES changed lines; `gh pr merge` waits until CI is green.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type {
   HookAPI,
   ToolCallEventResult,
@@ -15,16 +18,17 @@ import type {
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import {
   CODE_FILE,
-  EVIDENCE,
   EVIDENCE_DIR,
+  KINDS,
+  REVIEW_AGENT,
   UI_FILE,
   editProblem,
-  evidenceProblems,
-  lastReleaseDate,
-  releaseProblems,
+  evidenceFile,
+  prProblems,
 } from "../../scripts/gates";
 import type { Exec } from "../../scripts/gates";
-import { EDIT_TOOLS, strings, toolInput, touchedPaths } from "./guard";
+import { EDIT_TOOLS, bashPaths, bashWrites, strings, toolInput, touchedPaths } from "./guard";
+import type { ToolInput } from "./guard";
 
 /** Skills the hook injects; doctor checks each resolves. */
 export const HOOK_SKILLS = { ui: "ux-ui", code: "tdd", merge: "deslop" } as const;
@@ -37,16 +41,14 @@ const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
 export const PR_MAX_LINES = 400;
 // Generated and kit-managed files do not count toward the PR size.
 const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
-const THERMO = EVIDENCE.review;
-const REVIEW_AGENTS: ReadonlySet<string> = new Set(Object.values(EVIDENCE));
-// Written by init-project.ts: the pipeline gates hold only in kit projects, not in the kit repo itself.
-const KIT_LOCK = join(".omp", "kit-lock.json");
+const THERMO = REVIEW_AGENT.review;
+const REVIEW_AGENTS: ReadonlySet<string> = new Set(Object.values(REVIEW_AGENT));
 // Closing tags and fences the host adds after a subagent's own last line.
 const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 
 const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
-const MERGE_REVIEW = `hi-quality-kit: \`gh pr create\` needs the ${THERMO} agent's \`Verdict: clean\` on the current HEAD with nothing uncommitted. Commit, run AGENTS.md §4 "Before merge" in full, then create the PR.`;
+const MERGE_REVIEW = `hi-quality-kit: \`gh pr create\` needs the ${THERMO} agent's \`Verdict: clean\` on the current code with nothing uncommitted. Commit, run AGENTS.md §4 "Before merge" in full, then create the PR.`;
 const COMMIT_FIRST =
   "hi-quality-kit: commit your changes first, then spawn the review again; reviews judge the committed HEAD.";
 const judgeFlagsOpen = (flags: string[]): string =>
@@ -193,10 +195,6 @@ const reviewSpawns = (entry: SessionEntry): Array<[string, string]> => {
   );
 };
 
-/**
- * Outputs (agent, text) of known review jobs in one entry. Identity comes from the host's structured details,
- * never from output text, so an agent printing another agent's verdict block does not count as that agent.
- */
 const reviewOutputs = (
   entry: SessionEntry,
   jobs: ReadonlyMap<string, string>,
@@ -228,15 +226,12 @@ const reviewOutputs = (
 const JUDGE_FLAG =
   /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
 
-/**
- * Each review agent's last finished verdict (the HEAD a clean verdict reviewed, undefined when blocked), and the
- * judged kit rules flagged since the last clean thermo verdict.
- */
-export type ReviewState = { verdicts: ReadonlyMap<string, string | undefined>; flags: string[] };
+export type Verdict = { reviewed: string } | "blocked";
+export type ReviewState = { verdicts: ReadonlyMap<string, Verdict>; flags: string[] };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const jobs = new Map<string, string>();
-  const verdicts = new Map<string, string | undefined>();
+  const verdicts = new Map<string, Verdict>();
   const flags = new Set<string>();
   for (const entry of entries) {
     for (const [id, agent] of reviewSpawns(entry)) {
@@ -245,9 +240,9 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
     for (const [agent, output] of reviewOutputs(entry, jobs)) {
       // A wait on a still-running job carries no output; only a finished result decides.
       if (output !== "") {
-        const sha = verdictSha(output);
-        verdicts.set(agent, sha);
-        if (agent === THERMO && sha !== undefined) {
+        const reviewed = verdictSha(output);
+        verdicts.set(agent, reviewed === undefined ? "blocked" : { reviewed });
+        if (agent === THERMO && reviewed !== undefined) {
           flags.clear();
         }
       }
@@ -261,28 +256,43 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   return { verdicts, flags: [...flags] };
 };
 
-/** Writes each review agent's last clean verdict to .omp/evidence/<kind>.json; a later blocked one deletes it. */
-export const recordEvidence = (
+export const recordEvidence = async (
+  exec: Exec,
   root: string,
-  verdicts: ReadonlyMap<string, string | undefined>,
-): void => {
-  for (const [kind, agent] of Object.entries(EVIDENCE)) {
-    if (!verdicts.has(agent)) {
-      continue;
-    }
-    const file = join(root, EVIDENCE_DIR, `${kind}.json`);
-    const reviewed = verdicts.get(agent);
-    if (reviewed === undefined) {
-      rmSync(file, { force: true });
-      continue;
-    }
-    const text = `${JSON.stringify({ agent, reviewed }, undefined, 2)}\n`;
-    if (!existsSync(file) || readFileSync(file, "utf8") !== text) {
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, text);
-    }
-  }
+  verdicts: ReadonlyMap<string, Verdict>,
+): Promise<void> => {
+  await Promise.all(
+    KINDS.map(async (kind) => {
+      const agent = REVIEW_AGENT[kind];
+      const verdict = verdicts.get(agent);
+      if (
+        typeof verdict !== "object" ||
+        existsSync(join(root, evidenceFile(kind, verdict.reviewed)))
+      ) {
+        return;
+      }
+      const onBranch = await exec("git", ["merge-base", "--is-ancestor", verdict.reviewed, "HEAD"]);
+      if (onBranch.code === 0) {
+        mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
+        const record = { agent, reviewed: verdict.reviewed };
+        writeFileSync(
+          join(root, evidenceFile(kind, verdict.reviewed)),
+          `${JSON.stringify(record, undefined, 2)}\n`,
+        );
+      }
+    }),
+  );
 };
+
+const editedPaths = (toolName: string, input: ToolInput, cwd: string): string[] => {
+  if (EDIT_TOOLS.has(toolName)) {
+    return touchedPaths(input, cwd);
+  }
+  const command = toolName === "bash" ? input["command"] : undefined;
+  return typeof command === "string" && bashWrites(command) ? bashPaths(command, cwd) : [];
+};
+
+const isKitProject = (root: string): boolean => existsSync(join(root, ".omp", "kit-lock.json"));
 
 const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
   const result = await exec("git", args);
@@ -293,28 +303,35 @@ const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
 const committed = async (exec: Exec): Promise<boolean> =>
   (await gitOut(exec, ["status", "--porcelain", "--untracked-files=no"])) === "";
 
-/** Kit projects: a release PR (staging into main) needs the phase gates; any other PR its review evidence. */
 const pipelineGate = async (
   command: string,
   exec: Exec,
   root: string,
 ): Promise<string | undefined> => {
   const base = prBase(command);
-  const release =
-    base === "main" && (await gitOut(exec, ["rev-parse", "--abbrev-ref", "HEAD"])) === "staging";
-  const problems = release
-    ? releaseProblems(root, await lastReleaseDate(exec, "HEAD"))
-    : await evidenceProblems(exec, root, base, "HEAD");
+  const branch = await gitOut(exec, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const { release, problems } = await prProblems(exec, root, { base, branch, head: "HEAD" });
   if (problems.length === 0) {
     return undefined;
   }
   const fix = release
     ? `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock("ponytail-audit")}\n\n${skillBlock("burn-down")}`
-    : `Spawn each named agent on the committed HEAD; the hook records its clean verdict in ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
+    : `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
   return `hi-quality-kit: \`gh pr create\` into \`${base}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
 };
 
-/** Blocks `gh pr create` without a clean thermo verdict on the committed code, above the size cap, or (kit projects) without the pipeline gates. */
+const sessionReviewGate = async (
+  exec: Exec,
+  verdicts: ReadonlyMap<string, Verdict>,
+): Promise<string | undefined> => {
+  const thermo = verdicts.get(THERMO);
+  if (typeof thermo !== "object") {
+    return MERGE_REVIEW;
+  }
+  const unchanged = await exec("git", ["diff", "--quiet", thermo.reviewed, "HEAD"]);
+  return unchanged.code === 0 ? undefined : MERGE_REVIEW;
+};
+
 const createGate = async (
   command: string,
   exec: Exec,
@@ -325,26 +342,17 @@ const createGate = async (
     return undefined;
   }
   const { verdicts, flags } = reviewState(entries);
-  const reviewed = verdicts.get(THERMO);
-  if (reviewed === undefined) {
-    return MERGE_REVIEW;
-  }
   if (flags.length > 0) {
     return judgeFlagsOpen(flags);
   }
-  // Commits after the review that touch only the recorded evidence keep the review valid.
-  const [unchanged, clean, oversize] = await Promise.all([
-    exec("git", ["diff", "--quiet", reviewed, "HEAD", "--", ".", `:!${EVIDENCE_DIR}`]),
-    committed(exec),
-    sizeGate(command, exec),
-  ]);
+  const [clean, oversize] = await Promise.all([committed(exec), sizeGate(command, exec)]);
   if (oversize !== undefined) {
     return oversize;
   }
-  if (unchanged.code !== 0 || !clean) {
+  if (!clean) {
     return MERGE_REVIEW;
   }
-  return existsSync(join(root, KIT_LOCK)) ? pipelineGate(command, exec, root) : undefined;
+  return isKitProject(root) ? pipelineGate(command, exec, root) : sessionReviewGate(exec, verdicts);
 };
 
 export default function skills(pi: HookAPI): void {
@@ -363,18 +371,16 @@ export default function skills(pi: HookAPI): void {
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
     const input = toolInput(event.input);
     const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    if (EDIT_TOOLS.has(event.toolName)) {
-      const held = existsSync(join(ctx.cwd, KIT_LOCK))
-        ? editProblem(ctx.cwd, touchedPaths(input, ctx.cwd))
-        : undefined;
-      if (held === undefined) {
-        return undefined;
-      }
+    const held = isKitProject(ctx.cwd)
+      ? editProblem(ctx.cwd, editedPaths(event.toolName, input, ctx.cwd))
+      : undefined;
+    if (held !== undefined) {
       const handOver = firstHandOver(ctx.sessionManager.getSessionId(), held.skill)
         ? `\n\n${skillBlock(held.skill)}`
         : "";
       return { block: true, reason: `hi-quality-kit: ${held.reason}${handOver}` };
     }
+    const command = event.toolName === "bash" ? input["command"] : undefined;
     if (event.toolName === "task") {
       const agents = strings(input, ["agent"]);
       if (!agents.some((agent) => REVIEW_AGENTS.has(agent))) {
@@ -386,10 +392,8 @@ export default function skills(pi: HookAPI): void {
       ) {
         return { block: true, reason: `${DESLOP_FIRST}\n\n${skillBlock(HOOK_SKILLS.merge)}` };
       }
-      // The PR gate accepts a verdict only on committed code, so a review of a dirty tree is wasted spend.
       return (await committed(exec)) ? undefined : { block: true, reason: COMMIT_FIRST };
     }
-    const command = event.toolName === "bash" ? input["command"] : undefined;
     if (typeof command !== "string") {
       return undefined;
     }
@@ -400,9 +404,10 @@ export default function skills(pi: HookAPI): void {
   });
 
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
-  pi.on("turn_end", (_event, ctx) => {
-    if (existsSync(join(ctx.cwd, KIT_LOCK))) {
-      recordEvidence(ctx.cwd, reviewState(ctx.sessionManager.getBranch()).verdicts);
+  pi.on("turn_end", async (_event, ctx) => {
+    if (isKitProject(ctx.cwd)) {
+      const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
+      await recordEvidence(exec, ctx.cwd, reviewState(ctx.sessionManager.getBranch()).verdicts);
     }
   });
 

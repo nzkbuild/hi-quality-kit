@@ -1,7 +1,7 @@
 // Project guard for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
 // 1. Gate config (lint, format, types, package.json, CI, ...) may change only when docs/DECISIONS.md has a
-//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json) and the review
-//    evidence the skills hook records (.omp/evidence) never.
+//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json, .omp/evidence,
+//    .omp/agents) never.
 //    Applies to edit tools and to bash commands that write. Loosening is caught later by gate-ratchet.
 // 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
 // 3. New comments in code only on the no-comments keep list (skill://no-comments).
@@ -25,7 +25,7 @@ const ALLOWED_SUPPRESSION =
 const GUARDED_CONFIG =
   /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
 const KIT_MANAGED =
-  /^\.omp(\/(hooks|scripts|evidence)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
+  /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
 // A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
 const BASH_WRITE =
   /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
@@ -125,8 +125,6 @@ export const gitViolation = (command: string, branch = ""): string | undefined =
   }
   return branch === "main" && PUSH.test(command) ? "push while on main" : undefined;
 };
-
-// Suppressions and comments only matter in code; docs (LINT.md) quote them as examples.
 
 export const suppressionViolation = (text: string): string | undefined =>
   text
@@ -252,11 +250,14 @@ const markdownGate = (paths: string[], input: ToolInput, cwd: string): Block | u
 };
 
 /** The first new unnamed Markdown file and the first gate-config file among the repo paths a bash command names. */
+/** Repo-relative paths a bash command names. */
+export const bashPaths = (command: string, cwd: string): string[] => [
+  ...(/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command) ? ["package.json"] : []),
+  ...command.split(/[\s'"`;|&<>()=,]+/u).flatMap((token) => repoPath(token, cwd) ?? []),
+];
+
 export const bashTargets = (command: string, cwd: string) => {
-  const paths = [
-    ...(/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command) ? ["package.json"] : []),
-    ...command.split(/[\s'"`;|&<>()=,]+/u).flatMap((token) => repoPath(token, cwd) ?? []),
-  ];
+  const paths = bashPaths(command, cwd);
   return {
     markdown: paths.find((file) => unsolicitedMarkdown(file, cwd)),
     config: paths.find((file) => GUARDED_CONFIG.test(file)),

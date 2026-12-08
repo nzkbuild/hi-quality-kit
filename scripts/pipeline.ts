@@ -11,6 +11,7 @@ export const Pipeline = z.object({
       step: z.string(),
       lead: z.string(),
       gate: z.string().regex(/^[\w./-]+\.ts#\w+$/u),
+      proof: z.string().regex(/^tests\/[\w.-]+\.test\.ts: .+$/u),
       evidence: z.string(),
     }),
   ),

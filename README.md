@@ -40,19 +40,19 @@ Each step, its lead skill or agent, and the machine gate that holds it (`pipelin
 
 ```mermaid
 flowchart TD
-  intake["1. Docs<br/>product-spec<br/>gate: specProblem"]
+  intake["1. Docs<br/>product-spec<br/>gate: editProblem"]
   stack["2. Stack<br/>research<br/>gate: checkVersions"]
   setup["3. Scaffold and kit<br/>create-verification-skill<br/>gate: lockMismatches"]
-  design["4. Design gate<br/>ux-ui<br/>gate: designProblem"]
+  design["4. Design gate<br/>ux-ui<br/>gate: editProblem"]
   test["5. Test first<br/>tdd<br/>gate: judge"]
-  verify["6. Drive it<br/>verify-driver<br/>gate: evidenceProblems"]
-  review["7. Code review<br/>deslop, thermo-nuclear-code-quality-review<br/>gate: reviewState"]
-  ui["8. Screen review<br/>interface-reviewer<br/>gate: requiredKinds"]
-  security["9. Security review<br/>security-auditor<br/>gate: requiredKinds"]
-  comments["10. Comment review<br/>no-comments<br/>gate: commentViolation"]
+  verify["6. Drive it<br/>verify-driver<br/>gate: prProblems"]
+  review["7. Code review<br/>deslop, thermo-nuclear-code-quality-review<br/>gate: prProblems"]
+  ui["8. Screen review<br/>interface-reviewer<br/>gate: prProblems"]
+  security["9. Security review<br/>security-auditor<br/>gate: prProblems"]
+  comments["10. Comment review<br/>no-comments<br/>gate: prProblems"]
   pr["11. PR<br/>pr<br/>gate: sizeGate"]
   merge["12. Merge<br/>pr<br/>gate: mergeGate"]
-  phase["13. Phase exit<br/>ponytail-audit, burn-down<br/>gate: releaseProblems"]
+  phase["13. Phase exit<br/>ponytail-audit, burn-down<br/>gate: prProblems"]
   release["14. Release<br/>wizard<br/>gate: versionError"]
   intake --> stack
   stack --> setup

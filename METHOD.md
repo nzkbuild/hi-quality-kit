@@ -18,7 +18,7 @@ Every step, its lead skill or agent and the machine gate that holds it: `pipelin
 3. Write the test from "Done when" and watch it fail (`tdd`).
 4. Write the smallest code that passes (`ponytail`). UI parts from the registry; screens follow the frame.
 5. Prove it: `bun run check`, the task's tests, and a `verify-driver` agent drive of every feature the task touched with `verify-<app>` (feature file added or updated in the same PR), evidence saved. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check.
-6. Review the committed diff: `deslop`, then `thermo-nuclear-code-quality-review` (verdict clean, §6). Screens changed: the `interface-reviewer` agent (`interface-review`, then `better-interface` `Approve` with every HIGH fixed, `break-ui` on each changed component). Money, auth, permissions or secrets: the `security-auditor` agent. Comment lines added: `no-comments`. The skills hook records each agent's clean verdict in `.omp/evidence/<kind>.json`; commit that folder. Any code change after a verdict needs that agent again.
+6. Review the committed diff: `deslop`, then `thermo-nuclear-code-quality-review` (verdict clean, §6). Screens changed: the `interface-reviewer` agent (`interface-review`, then `better-interface` `Approve` with every HIGH fixed, `break-ui` on each changed component). Money, auth, permissions or secrets: the `security-auditor` agent. Comment lines added: `no-comments`. The skills hook adds each agent's clean verdict as `.omp/evidence/<kind>-<sha>.json`; commit that folder. Any code change after a verdict needs that agent again.
 7. Every issue from steps 5–6: failing test, journey or property first, then the fix, then step 5 again.
 8. PR into `staging` (`pr`): task id, checks run, evidence paths, docs touched, sweep. CI green → merge → delete the branch → record actual runs, minutes and cost in the IPD progress table.
 9. Tell the owner in one plain line what changed for them.
@@ -93,6 +93,6 @@ Machine setup: `README.md` "Install", every step in order. Kit maintenance: `HAR
 
 ### 8.3 Existing project
 1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .`; extend `tsconfig.base.json`; `bun x oxfmt --write .`; once `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail.
-2. Clear what no baseline covers (knip, docs check) until `bun run check` passes; each kept exception gets a DECISIONS row.
-3. `create-verification-skill` before changing anything; `create-formal-verification-skill` on the riskiest promise where code holds money, permissions, retries or concurrency.
-4. Write the missing docs from the code (`product-spec`: what exists, then what the owner wants), then the task loop (§2). Every phase exit runs `burn-down`.
+2. `create-verification-skill` before changing anything; `create-formal-verification-skill` on the riskiest promise where code holds money, permissions, retries or concurrency.
+3. Write the missing docs from the code (`product-spec`: what exists, then what the owner wants); the skills hook holds product code until the PRD and IPD exist. Screens: run the design gate (§5) on screenshots of the existing screens and record it, which opens screen code.
+4. Clear what no baseline covers (knip, docs check) until `bun run check` passes; each kept exception gets a DECISIONS row. Then the task loop (§2). Every phase exit runs `burn-down`.

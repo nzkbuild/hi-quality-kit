@@ -17,7 +17,7 @@ Use the caller's files or diff. Otherwise use the current diff against the merge
 
 ## Steps
 
-1. Run `task` with one task, `agent: "comment-sicko"`, and the scope. Do not restate its rules.
+1. Commit, then run `task` with one task, `agent: "comment-sicko"`, and the scope; the skills hook holds a review of uncommitted work. Do not restate its rules.
 2. Inspect its report and diff. Reject application-code edits, scope escapes, exception-protected deletions, misstated `MUST KILL` reasons, and flags that treat kept intentional code as guilty. Reshape flags on our-code surprises stay actionable; do not restore those comments. A keep survives only with proof it is about something we cannot change. Audit missed scoped lint and TypeScript suppressions; correctness or safety suppressions stay actionable `MUST KILL`s. Restore deletions only with exact exceptions and scoped proof. Before accepting a thin `IMPORTANT` or `do not remove` kill or keep, trace its symbol (`lsp` references, `codebase-memory` trace, `git log -L`). If a kill is ambiguous, do not restore. If a keep is refuted or still ambiguous, delete it. Revert and rerun one rejected report with the failure named. Reject a second, report it open, and fail the skill.
 3. Fix trivial accepted flags directly: delete a dead path, drop a parameter, use the real API. If any fix needs a shape, run `codebase-design` once for the accepted set and surrounding code. Stop at the sketch; step 4 implements.
 4. Implement the smallest root-cause fix in scope (`ponytail`). Remove every named workaround. If the root cause is out of scope, land the smallest in-scope fix and report the rest open. Never widen the scope, and never bolt on symptom guards.

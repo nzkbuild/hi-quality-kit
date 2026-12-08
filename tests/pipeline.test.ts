@@ -1,20 +1,19 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import { pipeline, pipelineDiagram } from "../scripts/pipeline";
 
-const testSources = readdirSync(join(KIT_ROOT, "tests"))
-  .filter((file) => file.endsWith(".test.ts") && file !== "pipeline.test.ts")
-  .map((file) => readFileSync(join(KIT_ROOT, "tests", file), "utf8"));
-
 test.each(pipeline().steps)(
-  "step $id is held by a machine gate a test exercises",
-  async ({ gate }) => {
+  "step $id is blocked by a machine gate a named test proves",
+  async ({ gate, proof }) => {
     const [file = "", name = ""] = gate.split("#");
     const module: Record<string, unknown> = await import(join(KIT_ROOT, file));
     expect(typeof module[name]).toBe("function");
-    expect(testSources.some((source) => source.includes(name))).toBe(true);
+    const [testFile = "", title = ""] = proof.split(": ");
+    const source = readFileSync(join(KIT_ROOT, testFile), "utf8");
+    expect(source).toContain(name);
+    expect(source).toContain(JSON.stringify(title));
   },
 );
 

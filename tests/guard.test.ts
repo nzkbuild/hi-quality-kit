@@ -83,8 +83,9 @@ describe("project rules (.agents/rules)", () => {
     expect(kitManaged(".agents/rules/whatever.md")).toBe(true);
     expect(kitManaged("src/a.ts")).toBe(false);
   });
-  test("recorded review evidence is kit-managed: only the skills hook writes it", () => {
-    expect(kitManaged(".omp/evidence/review.json")).toBe(true);
+  test("review evidence and project agents are kit-managed: an agent cannot forge a verdict", () => {
+    expect(kitManaged(".omp/evidence/review-3dfcc0c.json")).toBe(true);
+    expect(kitManaged(".omp/agents/verify-driver.md")).toBe(true);
   });
 });
 
