@@ -19,7 +19,10 @@ export type Binary = { version: string; url: string; assets: Record<string, Asse
 export type Versions = {
   omp: { package: string; version: string };
   runtime: { bun: string; node: string };
-  plugins: Record<string, { repo: string; ref: string; sha: string; version: string }>;
+  plugins: Record<
+    string,
+    { repo: string; path?: string; ref: string; sha: string; version: string }
+  >;
   caveman: { repo: string; ref: string; sha: string; version: string };
   binaries: Record<string, Binary>;
   mcp: Record<string, { type: string; url: string }>;
@@ -36,6 +39,67 @@ export const platformKey = `${process.platform}-${process.arch}`;
  * descriptions stop costing prompt tokens and no rule loads twice.
  */
 export const IGNORED_SKILLS = [
+  "mysql",
+  "neki",
+  "vitess",
+  "hono-jsx",
+  "hono-void",
+  "vercel-react-view-transitions",
+  "web-design-guidelines",
+  "writing-guidelines",
+  "deploy-to-vercel",
+  "vercel-cli-with-tokens",
+  "vercel-optimize",
+  "expo-animation",
+  "expo-app-clip",
+  "expo-brownfield",
+  "expo-dom",
+  "expo-web-to-native",
+  "expo-module",
+  "eas-simulator",
+  "eas-hosting",
+  "eas-observe",
+  "eas-update-insights",
+  "connect-recommend",
+  "connect-required-verification-information",
+  "metronome",
+  "stripe-apps",
+  "stripe-bfcm-dashboard",
+  "stripe-directory",
+  "stripe-pay",
+  "stripe-projects",
+  "docker-agent-*",
+  "docker-sandboxes-*",
+  "antfu",
+  "antfu-*",
+  "nitro",
+  "nuxt",
+  "pinia",
+  "pnpm",
+  "unocss",
+  "vitepress",
+  "vue",
+  "otel-browser",
+  "otel-cicd",
+  "otel-collector-builder",
+  "otel-collector",
+  "otel-declarative-config",
+  "otel-dotnet",
+  "otel-go",
+  "otel-java",
+  "otel-ottl",
+  "otel-profiles",
+  "otel-ruby",
+  "otel-sdk-versions",
+  "otel-span-events-to-logs-migration",
+  "otel-telemetry-emissions",
+  "otel-telemetrygen",
+  "otel-upgrade",
+  "otel-weaver",
+  "accessibility",
+  "best-practices",
+  "seo",
+  "web-quality-audit",
   "ask-matt",
   "chief-of-staff",
   "claude-handoff",
@@ -89,6 +153,7 @@ export const SETTINGS: Record<string, string> = {
   "advisor.enabled": "true",
   "autolearn.enabled": "true",
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
+  disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
 };
 
 export const binDir = join(homedir(), ".local", "bin");

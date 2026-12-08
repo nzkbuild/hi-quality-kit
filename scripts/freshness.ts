@@ -46,8 +46,16 @@ const ghLatestLike = (repo: string, ref: string): string => {
     .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
   return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
 };
-const ghHead = (repo: string): string =>
-  mustRun(["gh", "api", `repos/${repo}/commits/HEAD`, "-q", ".sha[0:7]"]).trim();
+const ghHead = (repo: string, path?: string): string =>
+  mustRun([
+    "gh",
+    "api",
+    path === undefined
+      ? `repos/${repo}/commits/HEAD`
+      : `repos/${repo}/commits?path=${path}&per_page=1`,
+    "-q",
+    path === undefined ? ".sha[0:7]" : ".[0].sha[0:7]",
+  ]).trim();
 
 /** One pin's row; a lookup that throws gives a `failed` row with the error, so one outage skips no other pin. */
 export const pinRow = (name: string, pinned: string, lookup: () => string): Row => {
@@ -80,7 +88,7 @@ const collect = (): Row[] => [
     // A plugin without releases is pinned to a commit: compare with the head of its default branch.
     const stable = STABLE.test(pin.version);
     return pinRow(`plugin ${name}`, stable ? pin.version : pin.sha.slice(0, 7), () =>
-      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo),
+      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
   }),
   pinRow("caveman", versions.caveman.version, () =>

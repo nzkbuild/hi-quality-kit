@@ -49,7 +49,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Process | Pushes to main, force pushes, hook bypass | guard (agent pushes to `main`, force pushes, history rewrites, `--no-verify`); local pre-push hook (lefthook in projects runs the checks; `.githooks/pre-push` in the kit also refuses `main`); GitHub branch protection only where the repo's plan allows it | hook |
 | Access | Controls without names, images without alt, clickable divs, unlabeled fields | judged rule `hqk-a11y-markup`; axe-class scan at phase end | judged rule + AI stand-in gate |
 | Safety | Untrusted input reaches SQL, shell, HTML, paths, eval or redirects unchecked | judged rule `hqk-untrusted-input`; `security-audit` | judged rule + review |
-| Process | Steps skipped, deferred or stubbed without the owner's approval | judged rule `hqk-no-skipped-steps` | judged rule |
+| Process | Steps skipped, deferred or stubbed without the owner's approval | judged rule `hqk-no-skipped-steps`; every step held by a machine gate (`pipeline.json`) | judged rule + hook + CI |
 | Process | Owner asked technical questions | AGENTS §2 ask rules; judged rule `hqk-plain-owner` | rule |
 | Process | Ceremony: steps, docs or text that change nothing | Gap | — |
 | Cost | Rework from late defects | every row above, earliest layer first | — |
