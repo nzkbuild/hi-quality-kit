@@ -1,8 +1,14 @@
-// Kit benchmark: each task runs headless with the kit on (default profile) and off (`hqkbare` profile),
-// then a hidden check the agent never sees decides pass or fail.
 // Usage: bun scripts/bench.ts [--model <omp model>] [--tasks a,b] [--timeout <seconds>]
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -13,7 +19,8 @@ const MODES = [
   { name: "kit-off", args: ["--profile", "hqkbare"] },
 ];
 
-type Row = { task: string; mode: string; pass: boolean; seconds: number };
+type Outcome = "pass" | "fail" | "error";
+type Row = { task: string; mode: string; outcome: Outcome; seconds: number };
 
 const flag = (name: string, fallback: string): string => {
   const at = process.argv.indexOf(`--${name}`);
@@ -25,7 +32,18 @@ const timeoutMs = Number(flag("timeout", "600")) * 1000;
 const wanted = flag("tasks", "")
   .split(",")
   .filter((name) => name !== "");
-const tasks = readdirSync(ROOT).filter((name) => wanted.length === 0 || wanted.includes(name));
+const allTasks = readdirSync(ROOT);
+const unknown = wanted.filter((name) => !allTasks.includes(name));
+if (unknown.length > 0 || !Number.isFinite(timeoutMs)) {
+  throw new Error(`bad arguments: unknown tasks [${unknown.join(", ")}] or timeout`);
+}
+if (!existsSync(join(homedir(), ".omp", "profiles", "hqkbare"))) {
+  throw new Error(
+    "kit-off needs the OMP profile hqkbare: run `omp --profile hqkbare` once, log in, and leave the kit plugins out of it",
+  );
+}
+const tasks = allTasks.filter((name) => wanted.length === 0 || wanted.includes(name));
+const fullSet = tasks.length === allTasks.length;
 
 const runOne = async (task: string, mode: (typeof MODES)[number]): Promise<Row> => {
   const dir = mkdtempSync(join(tmpdir(), `bench-${task}-`));
@@ -41,7 +59,8 @@ const runOne = async (task: string, mode: (typeof MODES)[number]): Promise<Row> 
     stderr: "ignore",
     timeout: timeoutMs,
   });
-  await agent.exited;
+  const exitCode = await agent.exited;
+  const crashed = exitCode !== 0 && agent.signalCode === null;
   const seconds = Math.round((Date.now() - started) / 1000);
   writeFileSync(join(dir, "check.test.ts"), readFileSync(join(ROOT, task, "check.test.ts")));
   const check = Bun.spawnSync(["bun", "test", "check.test.ts"], {
@@ -49,20 +68,23 @@ const runOne = async (task: string, mode: (typeof MODES)[number]): Promise<Row> 
     stdout: "ignore",
     stderr: "ignore",
   });
-  return { task, mode: mode.name, pass: check.exitCode === 0, seconds };
+  const checked: Outcome = check.exitCode === 0 ? "pass" : "fail";
+  const outcome: Outcome = crashed ? "error" : checked;
+  return { task, mode: mode.name, outcome, seconds };
 };
 
 const rows = await Promise.all(
   tasks.flatMap((task) =>
     MODES.map(async (mode) => {
       const row = await runOne(task, mode);
-      console.log(`${row.task}\t${row.mode}\t${row.pass ? "pass" : "FAIL"}\t${row.seconds}s`);
+      console.log(`${row.task}\t${row.mode}\t${row.outcome}\t${row.seconds}s`);
       return row;
     }),
   ),
 );
 
-const passed = (mode: string): number => rows.filter((row) => row.mode === mode && row.pass).length;
+const passed = (mode: string): number =>
+  rows.filter((row) => row.mode === mode && row.outcome === "pass").length;
 const summary = {
   model,
   date: new Date().toISOString().slice(0, 10),
@@ -74,9 +96,12 @@ const summary = {
 const out = join(import.meta.dir, "..", "bench", "results");
 mkdirSync(out, { recursive: true });
 writeFileSync(
-  join(out, `${summary.date}-${model.replaceAll(/[^\w.-]/gu, "_")}.json`),
+  join(
+    out,
+    `${summary.date}-${model.replaceAll(/[^\w.-]/gu, "_")}${fullSet ? "" : "-partial"}.json`,
+  ),
   `${JSON.stringify(summary, null, 2)}\n`,
 );
 console.log(
-  `kit-on ${summary["kit-on"]}/${tasks.length}  kit-off ${summary["kit-off"]}/${tasks.length}`,
+  `kit-on ${summary["kit-on"]}/${tasks.length}  kit-off ${summary["kit-off"]}/${tasks.length}  errors ${rows.filter((row) => row.outcome === "error").length}`,
 );

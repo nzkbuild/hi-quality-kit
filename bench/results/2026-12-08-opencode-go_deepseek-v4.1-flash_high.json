@@ -8,62 +8,62 @@
     {
       "task": "cron-next",
       "mode": "kit-on",
-      "pass": true,
-      "seconds": 140
+      "seconds": 140,
+      "outcome": "pass"
     },
     {
       "task": "cron-next",
       "mode": "kit-off",
-      "pass": true,
-      "seconds": 157
+      "seconds": 157,
+      "outcome": "pass"
     },
     {
       "task": "lru-ttl",
       "mode": "kit-on",
-      "pass": true,
-      "seconds": 158
+      "seconds": 158,
+      "outcome": "pass"
     },
     {
       "task": "lru-ttl",
       "mode": "kit-off",
-      "pass": true,
-      "seconds": 159
+      "seconds": 159,
+      "outcome": "pass"
     },
     {
       "task": "duration",
       "mode": "kit-on",
-      "pass": true,
-      "seconds": 88
+      "seconds": 88,
+      "outcome": "pass"
     },
     {
       "task": "duration",
       "mode": "kit-off",
-      "pass": true,
-      "seconds": 99
+      "seconds": 99,
+      "outcome": "pass"
     },
     {
       "task": "debounce",
       "mode": "kit-on",
-      "pass": true,
-      "seconds": 102
+      "seconds": 102,
+      "outcome": "pass"
     },
     {
       "task": "debounce",
       "mode": "kit-off",
-      "pass": true,
-      "seconds": 162
+      "seconds": 162,
+      "outcome": "pass"
     },
     {
       "task": "money-split",
       "mode": "kit-on",
-      "pass": true,
-      "seconds": 159
+      "seconds": 159,
+      "outcome": "pass"
     },
     {
       "task": "money-split",
       "mode": "kit-off",
-      "pass": true,
-      "seconds": 131
+      "seconds": 131,
+      "outcome": "pass"
     }
   ]
 }
