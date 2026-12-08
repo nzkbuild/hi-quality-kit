@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -27,6 +28,16 @@ const flag = (name: string, fallback: string): string => {
   return at === -1 ? fallback : (process.argv[at + 1] ?? fallback);
 };
 
+const FLAGS = new Set(["--model", "--tasks", "--timeout"]);
+const stray = process.argv
+  .slice(2)
+  .filter((arg, at, args) =>
+    arg.startsWith("--") ? !FLAGS.has(arg) : !FLAGS.has(args[at - 1] ?? ""),
+  );
+if (stray.length > 0) {
+  throw new Error(`bad arguments: ${stray.join(" ")}`);
+}
+
 const model = flag("model", "opencode-go/deepseek-v4.1-flash:high");
 const timeoutMs = Number(flag("timeout", "600")) * 1000;
 const wanted = flag("tasks", "")
@@ -44,6 +55,14 @@ if (!existsSync(join(homedir(), ".omp", "profiles", "hqkbare"))) {
 }
 const tasks = allTasks.filter((name) => wanted.length === 0 || wanted.includes(name));
 const fullSet = tasks.length === allTasks.length;
+const out = join(import.meta.dir, "..", "bench", "results");
+const resultFile = join(
+  out,
+  `${new Date().toISOString().slice(0, 10)}-${model.replaceAll(/[^\w.-]/gu, "_")}${fullSet ? "" : "-partial"}.json`,
+);
+if (existsSync(resultFile)) {
+  throw new Error(`${resultFile} exists: move it aside before rerunning`);
+}
 
 const runOne = async (task: string, mode: (typeof MODES)[number]): Promise<Row> => {
   const dir = mkdtempSync(join(tmpdir(), `bench-${task}-`));
@@ -60,14 +79,17 @@ const runOne = async (task: string, mode: (typeof MODES)[number]): Promise<Row> 
     timeout: timeoutMs,
   });
   const exitCode = await agent.exited;
-  const crashed = exitCode !== 0 && agent.signalCode === null;
-  const seconds = Math.round((Date.now() - started) / 1000);
+  const elapsed = Date.now() - started;
+  const timedOut = agent.signalCode !== null && elapsed >= timeoutMs;
+  const crashed = exitCode !== 0 && !timedOut;
+  const seconds = Math.round(elapsed / 1000);
   writeFileSync(join(dir, "check.test.ts"), readFileSync(join(ROOT, task, "check.test.ts")));
   const check = Bun.spawnSync(["bun", "test", "check.test.ts"], {
     cwd: dir,
     stdout: "ignore",
     stderr: "ignore",
   });
+  rmSync(dir, { recursive: true, force: true });
   const checked: Outcome = check.exitCode === 0 ? "pass" : "fail";
   const outcome: Outcome = crashed ? "error" : checked;
   return { task, mode: mode.name, outcome, seconds };
@@ -93,15 +115,8 @@ const summary = {
   "kit-off": passed("kit-off"),
   rows,
 };
-const out = join(import.meta.dir, "..", "bench", "results");
 mkdirSync(out, { recursive: true });
-writeFileSync(
-  join(
-    out,
-    `${summary.date}-${model.replaceAll(/[^\w.-]/gu, "_")}${fullSet ? "" : "-partial"}.json`,
-  ),
-  `${JSON.stringify(summary, null, 2)}\n`,
-);
+writeFileSync(resultFile, `${JSON.stringify(summary, null, 2)}\n`);
 console.log(
   `kit-on ${summary["kit-on"]}/${tasks.length}  kit-off ${summary["kit-off"]}/${tasks.length}  errors ${rows.filter((row) => row.outcome === "error").length}`,
 );
