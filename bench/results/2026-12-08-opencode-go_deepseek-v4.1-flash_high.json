@@ -1,0 +1,69 @@
+{
+  "model": "opencode-go/deepseek-v4.1-flash:high",
+  "date": "2026-12-08",
+  "tasks": 5,
+  "kit-on": 5,
+  "kit-off": 5,
+  "rows": [
+    {
+      "task": "cron-next",
+      "mode": "kit-on",
+      "seconds": 140,
+      "outcome": "pass"
+    },
+    {
+      "task": "cron-next",
+      "mode": "kit-off",
+      "seconds": 157,
+      "outcome": "pass"
+    },
+    {
+      "task": "lru-ttl",
+      "mode": "kit-on",
+      "seconds": 158,
+      "outcome": "pass"
+    },
+    {
+      "task": "lru-ttl",
+      "mode": "kit-off",
+      "seconds": 159,
+      "outcome": "pass"
+    },
+    {
+      "task": "duration",
+      "mode": "kit-on",
+      "seconds": 88,
+      "outcome": "pass"
+    },
+    {
+      "task": "duration",
+      "mode": "kit-off",
+      "seconds": 99,
+      "outcome": "pass"
+    },
+    {
+      "task": "debounce",
+      "mode": "kit-on",
+      "seconds": 102,
+      "outcome": "pass"
+    },
+    {
+      "task": "debounce",
+      "mode": "kit-off",
+      "seconds": 162,
+      "outcome": "pass"
+    },
+    {
+      "task": "money-split",
+      "mode": "kit-on",
+      "seconds": 159,
+      "outcome": "pass"
+    },
+    {
+      "task": "money-split",
+      "mode": "kit-off",
+      "seconds": 131,
+      "outcome": "pass"
+    }
+  ]
+}

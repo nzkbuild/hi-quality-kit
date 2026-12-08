@@ -1,0 +1,3 @@
+{
+  "prompt": "Implement src/duration.ts exporting parseDuration(input: string): number returning milliseconds. Accepts one or more number+unit parts with optional spaces between, units d h m s ms (case-sensitive), e.g. '1h30m', '2d 4h', '1.5s', '250ms'. Parts must be in strictly descending unit order and each unit at most once ('30m1h' and '1h1h' are errors). Anything else (empty string, negative, no unit, unknown unit, trailing junk) throws a SyntaxError. Write your own tests in src/duration.test.ts and make them pass."
+}

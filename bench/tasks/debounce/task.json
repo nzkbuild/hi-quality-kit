@@ -1,0 +1,3 @@
+{
+  "prompt": "src/debounce.ts has a buggy debounce(fn, ms) and src/debounce.test.ts fails. Fix the implementation, not the test. Requirements beyond the existing test: the returned function has cancel() (drops a pending call) and flush() (runs the pending call now and returns its result, or undefined if none); the call uses the latest arguments and the latest this; if fn throws (from flush() or the timer) the error must not leave the debouncer stuck: later calls and flushes still work."
+}

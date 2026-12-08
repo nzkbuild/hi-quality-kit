@@ -1,0 +1,3 @@
+{
+  "prompt": "Implement src/split.ts exporting splitCents(totalCents: number, weights: number[]): number[]. Divide an integer amount of cents across the weights proportionally so the parts always sum exactly to totalCents, using the largest-remainder method; ties in remainder go to the lower index. Zero weights get 0. Throw RangeError if totalCents is not a non-negative safe integer, weights is empty, any weight is negative or non-finite, or all weights are zero. Write your own tests in src/split.test.ts and make them pass."
+}
