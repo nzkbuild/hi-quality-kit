@@ -40,7 +40,7 @@ const docs = (root: string, files: Record<string, string>): void => {
 describe("editProblem (docs before code, design before screens)", () => {
   test("product code waits for a filled PRD and IPD", () => {
     const root = mkdtempSync(join(tmpdir(), "hqk-spec-"));
-    expect(editProblem(root, ["src/modules/cart/index.ts"])?.skill).toBe("product-spec");
+    expect(editProblem(root, ["src/modules/cart/index.ts"])?.gate).toBe("spec");
     docs(root, { "PRD.md": "# PRD — <product>\n", "IPD.md": "# IPD — Shop\n" });
     expect(editProblem(root, ["src/modules/cart/index.ts"])?.reason).toContain("docs/PRD.md");
     docs(root, { "PRD.md": "# PRD — Shop\n" });
@@ -49,7 +49,7 @@ describe("editProblem (docs before code, design before screens)", () => {
   test("screen code waits for a passed Design gate; tests, config and design drafts do not", () => {
     const root = mkdtempSync(join(tmpdir(), "hqk-design-"));
     docs(root, { "PRD.md": "# PRD — Shop\n", "IPD.md": "# IPD — Shop\n" });
-    expect(editProblem(root, ["src/app/Home.tsx"])?.skill).toBe("ux-ui");
+    expect(editProblem(root, ["src/app/Home.tsx"])?.gate).toBe("design");
     for (const file of [
       "src/app/Home.test.tsx",
       "vite.config.ts",
@@ -157,6 +157,19 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qam", "next");
     const next = await prProblems(exec(root), { ...feature, branch: "feat/next" });
     expect(next.map((line) => line.split(":")[0])).toEqual(["review", "verify", "ui", "security"]);
+  });
+  test("recording gate evidence or the gate ledger after a review keeps its verdict fresh", async () => {
+    const { root, git } = await repo();
+    const head = await git("rev-parse", "HEAD");
+    for (const kind of ["review", "verify", "ui", "security", "comments"] as const) {
+      record(root, kind, head);
+    }
+    docs(root, { "VERIFICATION.md": "| # | Gate |\n" });
+    mkdirSync(join(root, "evidence"), { recursive: true });
+    writeFileSync(join(root, "evidence", "drive.png"), "x");
+    await git("add", ".");
+    await git("commit", "-qm", "evidence and ledger");
+    expect(await prProblems(exec(root), feature)).toEqual([]);
   });
   test("a base that does not exist fails loudly instead of passing", async () => {
     const { root } = await repo();

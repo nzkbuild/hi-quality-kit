@@ -317,7 +317,9 @@ describe("createGate (what gh pr create runs)", () => {
   test("a feature branch into main is sent to staging once staging exists", async () => {
     const { run, git } = await gitRepo();
     await git("switch", "-qc", "feat/x");
-    expect(await createGate("gh pr create --base main --fill", run, [])).toContain("into staging");
+    const held = await createGate("gh pr create --base main --fill", run, []);
+    expect(held).toContain("--base staging");
+    expect(held).not.toContain("Spawn each named agent");
   });
   test("a base that exists only on origin is used as origin/<base>; a missing base gets a hint", async () => {
     const { run } = await gitRepo();

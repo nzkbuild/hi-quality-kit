@@ -23,12 +23,20 @@ import {
   resolveRef,
   writeEvidence,
 } from "../../scripts/gates";
-import type { Exec } from "../../scripts/gates";
+import type { Exec, PrKind } from "../../scripts/gates";
 import { EDIT_TOOLS, bashPaths, bashWrites, strings, toolInput, touchedPaths } from "./guard";
 import type { ToolInput } from "./guard";
 
 /** Skills the hook injects; doctor checks each resolves. */
-export const HOOK_SKILLS = { ui: "ux-ui", code: "tdd", merge: "deslop" } as const;
+export const HOOK_SKILLS = {
+  ui: "ux-ui",
+  code: "tdd",
+  merge: "deslop",
+  spec: "product-spec",
+  design: "ux-ui",
+  audit: "ponytail-audit",
+  burnDown: "burn-down",
+} as const;
 
 // OMP's plugin cache: every pinned plugin, one version each.
 const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
@@ -299,11 +307,12 @@ export const createGate = async (
   if (problems.length === 0) {
     return undefined;
   }
-  const fix =
-    kind === "release"
-      ? `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock("ponytail-audit")}\n\n${skillBlock("burn-down")}`
-      : `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
-  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
+  const fix: Record<PrKind, string> = {
+    release: `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock(HOOK_SKILLS.audit)}\n\n${skillBlock(HOOK_SKILLS.burnDown)}`,
+    feature: `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`,
+    "wrong-base": "Retarget the PR with `--base staging`.",
+  };
+  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}`;
 };
 
 export default function skills(pi: HookAPI): void {
@@ -324,8 +333,9 @@ export default function skills(pi: HookAPI): void {
     const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
     const held = editProblem(ctx.cwd, editedPaths(event.toolName, input, ctx.cwd));
     if (held !== undefined) {
-      const handOver = firstHandOver(ctx.sessionManager.getSessionId(), held.skill)
-        ? `\n\n${skillBlock(held.skill)}`
+      const skill = HOOK_SKILLS[held.gate];
+      const handOver = firstHandOver(ctx.sessionManager.getSessionId(), skill)
+        ? `\n\n${skillBlock(skill)}`
         : "";
       return { block: true, reason: `hi-quality-kit: ${held.reason}${handOver}` };
     }

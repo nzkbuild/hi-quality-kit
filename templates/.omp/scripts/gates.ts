@@ -63,6 +63,13 @@ const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
 export const EVIDENCE_DIR = ".omp/evidence";
 // Gate rows cite files here: a report, scan output or screenshot the gate run saved.
 export const GATE_EVIDENCE_DIR = "evidence/";
+// What a review judges: everything but recorded evidence and the gate ledger, so recording them keeps verdicts fresh.
+const REVIEWED_PATHS = [
+  ".",
+  `:!${EVIDENCE_DIR}`,
+  `:!${GATE_EVIDENCE_DIR}`,
+  ":!docs/VERIFICATION.md",
+];
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";
 export const KINDS = ["review", "verify", "ui", "security", "comments"] as const;
@@ -157,9 +164,7 @@ const lines = (text: string): string[] => text.split("\n").filter((line) => line
 
 export const branchDiff = async (exec: Exec, base: string, head: string): Promise<Diff> => {
   const range = `${base}...${head}`;
-  const files = lines(
-    await git(exec, ["diff", "--name-only", range, "--", ".", `:!${EVIDENCE_DIR}`]),
-  );
+  const files = lines(await git(exec, ["diff", "--name-only", range, "--", ...REVIEWED_PATHS]));
   const code = files.filter((file) => CODE_FILE.test(file));
   const patch = code.length === 0 ? "" : await git(exec, ["diff", "-U0", range, "--", ...code]);
   return { files, addsComment: patchAddsComment(patch) };
@@ -215,7 +220,7 @@ export const evidenceProblems = async (
         verdicts
           .filter((verdict) => verdict.kind === kind)
           .map(({ reviewed }) =>
-            exec("git", ["diff", "--quiet", reviewed, head, "--", ".", `:!${EVIDENCE_DIR}`]),
+            exec("git", ["diff", "--quiet", reviewed, head, "--", ...REVIEWED_PATHS]),
           ),
       );
       return unchanged.some((result) => result.code === 0)
@@ -302,18 +307,18 @@ export const designProblem = (root: string): string | undefined => {
     : "docs/VERIFICATION.md has no `pass` Design gate row with existing evidence: design and run the design gate before screen code (METHOD §4, §5).";
 };
 
-/** Why the docs or design gate holds an edit of these files, and the skill that clears it. */
+/** Why the docs or design gate holds an edit of these files, and which gate. */
 export const editProblem = (
   root: string,
   files: string[],
-): { reason: string; skill: "product-spec" | "ux-ui" } | undefined => {
+): { reason: string; gate: "spec" | "design" } | undefined => {
   const code = files.filter((file) => productCode(file));
   const spec = code.length === 0 ? undefined : specProblem(root);
   if (spec !== undefined) {
-    return { reason: spec, skill: "product-spec" };
+    return { reason: spec, gate: "spec" };
   }
   const design = code.some((file) => UI_FILE.test(file)) ? designProblem(root) : undefined;
-  return design === undefined ? undefined : { reason: design, skill: "ux-ui" };
+  return design === undefined ? undefined : { reason: design, gate: "design" };
 };
 
 const showAt = async (exec: Exec, head: string, file: string): Promise<string> => {
