@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import { hedgeViolation } from "../templates/.omp/hooks/pre/guard";
@@ -24,6 +24,22 @@ test.each(["AGENTS.md", "README.md", "METHOD.md"])("paths named in %s resolve", 
       !existsSync(join(KIT_ROOT, "templates", path))
     );
   });
+  expect(missing).toEqual([]);
+});
+
+test.each([
+  ["skills", ""],
+  ["agents", ".md"],
+  ["extensions", ".ts"],
+  ["scripts", ""],
+])("README row `%s/` names every entry", (dir, strip) => {
+  const row = readFileSync(join(KIT_ROOT, "README.md"), "utf8")
+    .split("\n")
+    .find((line) => line.startsWith(`| \`${dir}/\``));
+  expect(row).toBeDefined();
+  const missing = readdirSync(join(KIT_ROOT, dir))
+    .map((name) => name.replace(strip, ""))
+    .filter((name) => !(row ?? "").includes(`\`${name}\``));
   expect(missing).toEqual([]);
 });
 
