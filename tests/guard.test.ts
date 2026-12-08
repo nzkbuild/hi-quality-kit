@@ -60,7 +60,7 @@ describe("unsolicited Markdown in an OMP plugin source repo", () => {
     "skills/new-skill/SKILL.md",
     "agents/new-agent.md",
     "rules/hqk-new.md",
-    "rules-optional/hqk-new.md",
+    "templates/.agents/rules/hqk-new.md",
     "templates/docs/NEW.md",
   ])("allows the plugin content %s", (file) => {
     expect(unsolicitedMarkdown(file, cwd)).toBe(false);

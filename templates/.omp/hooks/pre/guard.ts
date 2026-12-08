@@ -218,7 +218,7 @@ export const hedgeViolation = (text: string, existing = ""): string | undefined 
 };
 
 const pluginContent = (file: string, cwd: string): boolean =>
-  /^(?:skills|agents|rules|rules-optional|templates\/(?:docs|\.agents\/rules))\//u.test(file) &&
+  /^(?:skills|agents|rules|templates\/(?:docs|\.agents\/rules))\//u.test(file) &&
   existsSync(join(cwd, ".omp-plugin", "plugin.json"));
 
 /** A repo-relative path to a new Markdown file that the method does not name and that is not content a plugin source repo ships. */

@@ -29,7 +29,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Honesty | Tests weakened or inputs special-cased to pass | `hqk-no-gaming-checks`; reviewer agent | judged rule + review |
 | Safety | Secrets in code | gitleaks (commit, check, CI) | check |
 | Safety | Unsafe money, auth, permission code | `security-audit` focused review; CAPABILITIES tests | review + check |
-| Trust | Dark patterns, deletes without confirm, useless errors | honesty and trust gate (`reviewer`); `rules-optional/hqk-ux-honesty` per project | gate |
+| Trust | Dark patterns, deletes without confirm, useless errors | honesty and trust gate (`reviewer`); judged rule `hqk-ux-honesty` | gate |
 | Access | Fails keyboard, screen reader, contrast | axe-class scan, keyboard-only agent run, contrast MCP | AI stand-in gate |
 | Access | Slow on a cheap phone | Core Web Vitals under throttling (TRD budgets) | AI stand-in gate |
 | Current | Pinned tools or plugins fall behind | `bun scripts/freshness.ts` (fails a major behind) | check (kit) |
@@ -42,12 +42,15 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Clean code | Module boundaries crossed, cycles | dependency-cruiser | check |
 | Clean code | Comments restating code, narrating, excusing our own code; TODOs; dead code | guard comment rule (blocks new comments off the `no-comments` keep list); `no-comments` review on every PR diff | hook + review |
 | Clean code | Needless abstraction, bloat | `ponytail` default; `ponytail-review` before merge | skill + review |
-| Generic AI | Clichés, vague copy | copy gate; `antislop-copywriting`; `rules-optional/hqk-no-generic-ai`, `hqk-plain-copy` per project | gate + skill |
+| Generic AI | Clichés, vague copy | copy gate; `antislop-copywriting`; judged rules `hqk-no-generic-ai`, `hqk-plain-copy` | gate + skill |
 | Generic AI | Template-looking UI | design gate (signed frames, visual judge) | AI stand-in gate |
 | Process | Gates quietly loosened | gate-ratchet, kit-lock, base-branch ratchet in CI | check |
 | Process | Docs and code drift | docs-check; change sweep rule; audit | check + procedure |
 | Process | Pushes to main, force pushes, hook bypass | guard; lefthook; branch protection | hook + check |
-| Process | Owner asked technical questions | AGENTS §2 ask rules; `rules-optional/hqk-plain-owner` per project | rule |
+| Access | Controls without names, images without alt, clickable divs, unlabeled fields | judged rule `hqk-a11y-markup`; axe-class scan at phase end | judged rule + AI stand-in gate |
+| Safety | Untrusted input reaches SQL, shell, HTML, paths, eval or redirects unchecked | judged rule `hqk-untrusted-input`; `security-audit` | judged rule + review |
+| Process | Steps skipped, deferred or stubbed without the owner's approval | judged rule `hqk-no-skipped-steps` | judged rule |
+| Process | Owner asked technical questions | AGENTS §2 ask rules; judged rule `hqk-plain-owner` | rule |
 | Process | Ceremony: steps, docs or text that change nothing | eval ablation (`~/hqk-audit/eval`): cut text that does not change results | measurement |
 | Cost | Rework from late defects | every row above, earliest layer first | — |
 | Cost | Paying for text that does nothing | eval: cost per condition | measurement |
@@ -55,7 +58,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 ## Gaps (named, not hidden)
 - Stacks other than plain TypeScript/Bun are not yet proven (`STACKS.md`).
 - AI stand-in gates are procedures; no project has run them on a real UI yet.
-- Judged rules warn after the output; they do not block. The checks block.
+- A judged rule fires after the output it judges, so the output already ran; its flag then blocks `gh pr create` until the fix and a new clean review. Judged rules fire only when the judge role is a TypeSafe jev model, which `doctor` requires.
 - Baselines cover oxlint with TypeScript diagnostics (`.omp/baseline.json`) and dependency-cruiser edges (`.omp/depcruise-known.json`). knip, docs check and a scaffold's own `check-types` (vue-tsc, svelte-check) have none, so existing code clears them at adoption (`METHOD.md` §8.3).
 - Nothing checks that a `verify-<app>` drive ran for a task; the PR's evidence paths and the reviewer are the check.
 - "Looks good" has no detector beyond the visual judge and the owner's eye.

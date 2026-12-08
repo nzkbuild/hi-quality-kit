@@ -35,6 +35,8 @@ const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
 const MERGE_REVIEW = `hi-quality-kit: \`gh pr create\` needs the ${THERMO} agent's \`Verdict: clean\` on the current HEAD with nothing uncommitted. Commit, run AGENTS.md §4 "Before merge" in full, then create the PR.`;
 const COMMIT_FIRST = `hi-quality-kit: commit your changes first, then spawn the ${THERMO} review; it reviews the committed HEAD.`;
+const judgeFlagsOpen = (flags: string[]): string =>
+  `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the ${THERMO} review again; its clean verdict closes the flags.`;
 
 /** Runs a command in the project; the hook passes OMP's `pi.exec`. */
 export type Exec = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string }>;
@@ -206,9 +208,15 @@ const thermoOutputs = (entry: SessionEntry, thermoJobs: ReadonlySet<string>): st
     : [];
 };
 
-/** The HEAD the last thermo-nuclear result reviewed, when that result is `Verdict: clean`. */
-export const cleanReviewSha = (entries: readonly SessionEntry[]): string | undefined => {
+const JUDGE_FLAG =
+  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
+
+/** The review a PR gate trusts: the HEAD the last clean thermo verdict reviewed, and the judged kit rules flagged since it. */
+export type ReviewState = { sha: string | undefined; flags: string[] };
+
+export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const thermoJobs = new Set<string>();
+  const flags = new Set<string>();
   let sha: string | undefined;
   for (const entry of entries) {
     for (const id of thermoSpawns(entry)) {
@@ -218,10 +226,18 @@ export const cleanReviewSha = (entries: readonly SessionEntry[]): string | undef
       // A wait on a still-running job carries no output; only a finished result decides.
       if (output !== "") {
         sha = verdictSha(output);
+        if (sha !== undefined) {
+          flags.clear();
+        }
+      }
+    }
+    if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
+      for (const [, rule = ""] of textOf(entry.content).matchAll(JUDGE_FLAG)) {
+        flags.add(rule);
       }
     }
   }
-  return sha;
+  return { sha, flags: [...flags] };
 };
 
 const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
@@ -242,9 +258,12 @@ const createGate = async (
   if (!PR_CREATE.test(command)) {
     return undefined;
   }
-  const reviewed = cleanReviewSha(entries);
+  const { sha: reviewed, flags } = reviewState(entries);
   if (reviewed === undefined) {
     return MERGE_REVIEW;
+  }
+  if (flags.length > 0) {
+    return judgeFlagsOpen(flags);
   }
   const [head, clean, oversize] = await Promise.all([
     gitOut(exec, ["rev-parse", "HEAD"]),
