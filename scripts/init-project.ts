@@ -38,7 +38,7 @@ const GATE_FILES: Record<string, true> = {
   ".gitleaks.toml": true,
 };
 // The guard and the check scripts belong to the kit: always the kit's copy, pinned in .omp/kit-lock.json so
-// gate-ratchet fails when anything edits them.
+// gate-ratchet fails when anything edits them, and the judged rules in .agents/rules/ too.
 const KIT_MANAGED = /^\.omp[\\/](hooks|scripts)[\\/]|^\.agents[\\/]rules[\\/]/u;
 const locked: Record<string, string> = {};
 

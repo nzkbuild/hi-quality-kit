@@ -209,7 +209,7 @@ const thermoOutputs = (entry: SessionEntry, thermoJobs: ReadonlySet<string>): st
 };
 
 const JUDGE_FLAG =
-  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/u;
+  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
 
 /** The review a PR gate trusts: the HEAD the last clean thermo verdict reviewed, and the judged kit rules flagged since it. */
 export type ReviewState = { sha: string | undefined; flags: string[] };
@@ -232,8 +232,7 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       }
     }
     if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
-      const rule = JUDGE_FLAG.exec(textOf(entry.content))?.[1];
-      if (rule !== undefined) {
+      for (const [, rule = ""] of textOf(entry.content).matchAll(JUDGE_FLAG)) {
         flags.add(rule);
       }
     }

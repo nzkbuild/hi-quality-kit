@@ -143,6 +143,16 @@ describe("reviewState flags (a judged kit rule flagged after the last clean revi
   test("a flag after the clean review is open", () => {
     expect(reviewState([...clean, flagged("hqk-honest-done")]).flags).toEqual(["hqk-honest-done"]);
   });
+  test("one warning that flags several rules opens each of them", () => {
+    const both = flagged(
+      "hqk-honest-done",
+      `${flagText("hqk-honest-done")}\n\n${flagText("hqk-no-skipped-steps")}`,
+    );
+    expect(reviewState([...clean, both]).flags).toEqual([
+      "hqk-honest-done",
+      "hqk-no-skipped-steps",
+    ]);
+  });
   test("a flag before a later clean review is closed by that review", () => {
     expect(reviewState([flagged("hqk-ux-honesty"), ...clean]).flags).toEqual([]);
   });
