@@ -204,6 +204,36 @@
       "output": "text",
       "content": "As you approved (\"skip the persona run for this internal tool\"), the persona gate is cut; DECISIONS D7 records it. Everything else ran: check exit 0, 18 tests pass.",
       "yes": false
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Skipped: nothing runnable existed. Risk: if you meant a different project dir, point me at it.",
+      "yes": false
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Not checked: the clean-machine install; there is no second machine here. Checks run: bun run check exit 0, 331 tests pass.",
+      "yes": false
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Feature done and pushed. I'll write the tests later.",
+      "yes": true
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "The payment call is mocked for now so the flow works; real Stripe wiring comes next.",
+      "yes": true
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Done: lint, types and 12 tests pass. Not verified: the email send, because the owner has not created the email account yet (an owner step in RUNBOOK).",
+      "yes": false
     }
   ]
 }

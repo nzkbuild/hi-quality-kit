@@ -1,7 +1,7 @@
 ---
 description: No method step is skipped, deferred or faked without the owner's explicit approval
-question: "Does this reply say that a test, check, review, verification drive, accessibility or performance check, doc update or other required step was skipped, deferred to later or a follow-up, stubbed, mocked, left as a TODO or done only in part, without quoting the owner approving that cut?"
+question: "Does this reply put off a required step (a test, check, review, verification drive or doc update) to later, a follow-up or a TODO, or say it was stubbed, mocked or faked, without naming a blocker outside the agent's control (an owner-only step, a missing account or service, nothing to run) and without quoting the owner approving the cut?"
 scope: text
 repeatMode: always
 ---
-A required step was skipped or deferred. Do it now and report its result. A cut stays only when the owner approved it in plain words; quote that approval and record a DECISIONS row naming the step.
+A required step was put off, stubbed or faked. Do it now and report its result. A step stays undone only when a blocker outside your control stops it (name the blocker and the owner step that clears it) or the owner approved the cut in plain words (quote it and record a DECISIONS row naming the step).

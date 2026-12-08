@@ -127,19 +127,16 @@ describe("cleanReviewSha (gh pr create needs a clean thermo verdict on HEAD)", (
   });
 });
 
-const flagged = (rule: string): SessionEntry => ({
+const flagText = (rule: string): string =>
+  `<system-reminder reason="rule_violation" rule="${rule}" path=".agents/rules/${rule}.md">\nRule judge flagged your reply as likely violating a user-defined rule. Not interrupted → it already took effect.\n</system-reminder>`;
+
+// The shape OMP 19.4.8 stores a judge flag in (seen in a live session).
+const flagged = (rule: string, content = flagText(rule)): SessionEntry => ({
   ...base,
-  type: "message",
-  message: {
-    role: "developer",
-    timestamp: 0,
-    content: [
-      {
-        type: "text",
-        text: `<system-reminder reason="rule_violation" rule="${rule}" path=".agents/rules/${rule}.md">\nRule judge flagged your reply as likely violating a user-defined rule.\n</system-reminder>`,
-      },
-    ],
-  },
+  type: "custom_message",
+  customType: "ttsr-injection",
+  content,
+  display: false,
 });
 
 describe("judgeFlagsSinceReview (a judged kit rule flagged after the last clean review)", () => {
@@ -152,19 +149,13 @@ describe("judgeFlagsSinceReview (a judged kit rule flagged after the last clean 
   test("a flag before a later clean review is closed by that review", () => {
     expect(judgeFlagsSinceReview([flagged("hqk-ux-honesty"), ...clean])).toEqual([]);
   });
-  test("flags of rules outside the kit, and pattern reminders, do not count", () => {
-    const other = flagged("my-style");
-    const pattern: SessionEntry = {
-      ...base,
-      type: "message",
-      message: {
-        role: "developer",
-        timestamp: 0,
-        content:
-          '<system-reminder reason="rule_violation" rule="hqk-ui-profile">\nUser-defined rule matched tool-call arguments.\n</system-reminder>',
-      },
-    };
-    expect(judgeFlagsSinceReview([...clean, other, pattern])).toEqual([]);
+  test("rules outside the kit, pattern reminders, and flag text quoted in tool output do not count", () => {
+    const pattern = flagged(
+      "hqk-ui-profile",
+      '<system-reminder reason="rule_violation" rule="hqk-ui-profile">\nUser-defined rule matched tool-call arguments.\n</system-reminder>',
+    );
+    const quoted = toolResult("bash", {}, flagText("hqk-honest-done"));
+    expect(judgeFlagsSinceReview([...clean, flagged("my-style"), pattern, quoted])).toEqual([]);
   });
 });
 

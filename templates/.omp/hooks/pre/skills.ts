@@ -238,8 +238,8 @@ export const judgeFlagsSinceReview = (entries: readonly SessionEntry[]): string[
     if (thermoOutputs(entry, thermoJobs).some((output) => verdictSha(output) !== undefined)) {
       open.clear();
     }
-    if (entry.type === "message" && entry.message.role === "developer") {
-      const rule = JUDGE_FLAG.exec(textOf(entry.message.content))?.[1];
+    if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
+      const rule = JUDGE_FLAG.exec(textOf(entry.content))?.[1];
       if (rule !== undefined) {
         open.add(rule);
       }
