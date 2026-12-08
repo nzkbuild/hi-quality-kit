@@ -1,6 +1,5 @@
 // Checks this machine matches versions.json. Exit code 1 when anything is off.
-// Usage: bun scripts/doctor.ts [--ci]   (respects OMP_PROFILE; --ci: no model credentials exist, so the judge
-// role warns instead of failing)
+// Usage: bun scripts/doctor.ts   (respects OMP_PROFILE)
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,6 +14,7 @@ import {
   binDir,
   exe,
   installedVersion,
+  loadedSkillDirs,
   looseSkillRoots,
   ompConfig,
   pinnedSkillNames,
@@ -202,7 +202,6 @@ check(
   judge === ""
     ? "unset: every judged rule stays silent; set modelRoles.judge to a typesafe/jev model (/model)"
     : `${judge}: judged rules need a typesafe/jev model`,
-  process.argv.includes("--ci"),
 );
 const ttsrOn = config.get("ttsr.enabled");
 check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
@@ -258,6 +257,7 @@ for (const [label, folder] of installedCopies) {
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
 const pinnedDirs = pinnedSkillRoots();
 const pinnedSkills = pinnedSkillNames();
+const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
 for (const root of looseSkillRoots(dir)) {
   const shadows = skillDirs(root)
     .map(([, name]) => name)
@@ -267,7 +267,7 @@ for (const root of looseSkillRoots(dir)) {
     shadows.length === 0,
     shadows.length === 0
       ? "no copy of a pinned skill"
-      : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts --yes`,
+      : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts`,
   );
 }
 // Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
@@ -276,9 +276,9 @@ const probes = [
     ...readdirSync(join(import.meta.dir, "..", "skills")),
     ...pinnedDirs
       .map((root) =>
-        skillDirs(root)
+        loadedSkillDirs(root)
           .map(([, name]) => name)
-          .find((name) => !IGNORED_SKILLS.includes(name)),
+          .find((name) => !ignored.some((glob) => glob.match(name))),
       )
       .filter((name) => name !== undefined),
   ]),

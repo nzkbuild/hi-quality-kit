@@ -1,28 +1,78 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KIT_ROOT, duplicateMoves } from "../scripts/lib";
+import { KIT_ROOT, duplicateMoves, loadedSkillDirs, skillDirs } from "../scripts/lib";
 
 test("only loose copies of pinned skills move, each under its path from home", () => {
-  const moves = duplicateMoves(
-    [
-      ["/h/.claude/skills/tdd", "tdd"],
-      ["/h/.agents/skills/tdd", "tdd"],
-      ["/h/.agents/skills/mine", "mine"],
-      ["/h/.omp/agent/skills/vendor/taste", "design-taste-frontend"],
-    ],
-    new Set(["tdd", "design-taste-frontend"]),
-    "/h",
-    "/h/.omp/agent/skills-moved-by-hqk/t",
-  );
-  expect(moves).toEqual([
-    ["/h/.claude/skills/tdd", "/h/.omp/agent/skills-moved-by-hqk/t/.claude/skills/tdd"],
-    ["/h/.agents/skills/tdd", "/h/.omp/agent/skills-moved-by-hqk/t/.agents/skills/tdd"],
-    [
-      "/h/.omp/agent/skills/vendor/taste",
-      "/h/.omp/agent/skills-moved-by-hqk/t/.omp/agent/skills/vendor/taste",
-    ],
+  const home = mkdtempSync(join(tmpdir(), "hqk-mv-"));
+  const dir = (rel: string): string => {
+    const full = join(home, rel);
+    mkdirSync(full, { recursive: true });
+    return full;
+  };
+  const dest = join(home, ".omp", "agent", "skills-moved-by-hqk", "t");
+  expect(
+    duplicateMoves(
+      [
+        [dir(".claude/skills/tdd"), "tdd"],
+        [dir(".agents/skills/tdd"), "tdd"],
+        [dir(".agents/skills/mine"), "mine"],
+        [dir(".omp/agent/skills/vendor/taste"), "design-taste-frontend"],
+      ],
+      new Set(["tdd", "design-taste-frontend"]),
+      home,
+      dest,
+    ),
+  ).toEqual([
+    [join(home, ".claude/skills/tdd"), join(dest, ".claude/skills/tdd")],
+    [join(home, ".agents/skills/tdd"), join(dest, ".agents/skills/tdd")],
+    [join(home, ".omp/agent/skills/vendor/taste"), join(dest, ".omp/agent/skills/vendor/taste")],
   ]);
+});
+
+test("a symlinked loose root lists the same folder twice but moves it once", () => {
+  const home = mkdtempSync(join(tmpdir(), "hqk-mvlink-"));
+  mkdirSync(join(home, "a", "tdd"), { recursive: true });
+  writeFileSync(join(home, "a", "tdd", "SKILL.md"), "---\nname: tdd\n---\n");
+  symlinkSync(join(home, "a"), join(home, "b"));
+  const dest = join(home, "dest");
+  expect(
+    duplicateMoves(
+      [...skillDirs(join(home, "a")), ...skillDirs(join(home, "b"))],
+      new Set(["tdd"]),
+      home,
+      dest,
+    ),
+  ).toEqual([[join(home, "a", "tdd"), join(dest, "a", "tdd")]]);
+});
+
+test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL.md", () => {
+  const home = mkdtempSync(join(tmpdir(), "hqk-loaded-"));
+  const file = (rel: string, text: string): void => {
+    const full = join(home, rel);
+    mkdirSync(join(full, ".."), { recursive: true });
+    writeFileSync(full, text);
+  };
+  const root = join(home, "plugin");
+  mkdirSync(join(root, ".claude-plugin"), { recursive: true });
+  writeFileSync(
+    join(root, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ skills: ["./skills/kept", "./single"] }),
+  );
+  file("plugin/skills/kept/SKILL.md", "---\nname: kept\n---\n");
+  file("plugin/single/SKILL.md", "---\nname: single\n---\n");
+  file("plugin/skills/in-progress/draft/SKILL.md", "---\nname: draft\n---\n");
+  expect(
+    loadedSkillDirs(root)
+      .map(([, name]) => name)
+      .toSorted(),
+  ).toEqual(["kept", "single"]);
+  file("plain/skills/a/SKILL.md", "---\nname: a\n---\n");
+  file("plain/tools/b/SKILL.md", "---\nname: b\n---\n");
+  expect(loadedSkillDirs(join(home, "plain")).map(([, name]) => name)).toEqual(["a"]);
+  file("one/SKILL.md", "---\nname: lone\n---\n");
+  expect(loadedSkillDirs(join(home, "one")).map(([, name]) => name)).toEqual(["lone"]);
 });
 
 test("install.ts hands off to the README step after Kit install", () => {

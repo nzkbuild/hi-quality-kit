@@ -170,27 +170,7 @@ if (cavemanAt === versions.caveman.version) {
   ]);
 }
 
-step("Loose copies of pinned skills");
 const agent = agentDir();
-const moves = duplicateMoves(
-  looseSkillRoots(agent).flatMap((root) => skillDirs(root)),
-  pinnedSkillNames(),
-  homedir(),
-  join(agent, "skills-moved-by-hqk", new Date().toISOString().replaceAll(":", "-")),
-);
-if (moves.length > 0 && !yes) {
-  throw new Error(
-    `stopped: ${moves.map(([from]) => from).join(", ")} duplicate pinned skills, so which copy loads is not stable. Ask the owner whether to move them out of OMP's reach; on yes, re-run with --yes.`,
-  );
-}
-for (const [from, to] of moves) {
-  mkdirSync(dirname(to), { recursive: true });
-  renameSync(from, to);
-  console.log(`${from}: moved to ${to}`);
-}
-if (moves.length === 0) {
-  console.log("none");
-}
 
 step(`codebase-memory-mcp ${versions.binaries["codebase-memory-mcp"]?.version}`);
 const cbm = await installFromRelease("codebase-memory-mcp", "codebase-memory-mcp");
@@ -227,6 +207,27 @@ for (const [key, value] of Object.entries(SETTINGS)) {
     mustRun(["omp", "config", "set", key, value]);
   }
   console.log(`${key} = ${value}`);
+}
+step("Loose copies of pinned skills");
+
+const moves = duplicateMoves(
+  looseSkillRoots(agent).flatMap((root) => skillDirs(root)),
+  pinnedSkillNames(),
+  homedir(),
+  join(agent, "skills-moved-by-hqk", new Date().toISOString().replaceAll(":", "-")),
+);
+if (moves.length > 0 && !yes) {
+  throw new Error(
+    `stopped: ${moves.map(([from]) => from).join(", ")} duplicate pinned skills, so which copy loads is not stable. Ask the owner whether to move them out of OMP's reach; on yes, re-run with --yes.`,
+  );
+}
+for (const [from, to] of moves) {
+  mkdirSync(dirname(to), { recursive: true });
+  renameSync(from, to);
+  console.log(`${from}: moved to ${to}`);
+}
+if (moves.length === 0) {
+  console.log("none");
 }
 
 console.log(`\nDone. Next: README.md "Install" step 6.`);

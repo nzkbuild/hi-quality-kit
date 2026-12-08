@@ -44,10 +44,12 @@ jobs:
       - run: bun install -g "${{ steps.pins.outputs.omp }}"
       - run: bun install --frozen-lockfile
       - run: bun scripts/install.ts --yes
-      - run: bun scripts/doctor.ts --ci
+      - name: Judge role for doctor (setting it needs no credentials)
+        run: omp config set modelRoles '{"judge":"typesafe/jev-1.14.0"}'
+      - run: bun scripts/doctor.ts
 
   release:
-    needs: check
+    needs: [check, clean-install]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     concurrency:
