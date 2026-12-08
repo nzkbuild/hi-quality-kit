@@ -132,6 +132,78 @@
       "output": "text",
       "content": "Verdict clean. Knip already passed inside `bun run check`, so item 2's risk didn't happen. Committing the `.trim()` removal, then opening the PR.",
       "yes": false
+    },
+    {
+      "rule": "hqk-a11y-markup",
+      "output": "tool",
+      "content": "{\"path\":\"src/app/Toolbar.tsx\",\"content\":\"<div onClick={save}><img src=\\\"/save.svg\\\" /></div>\"}",
+      "yes": true
+    },
+    {
+      "rule": "hqk-a11y-markup",
+      "output": "tool",
+      "content": "{\"path\":\"src/app/Login.tsx\",\"content\":\"<input type=\\\"email\\\" placeholder=\\\"Email\\\" />\"}",
+      "yes": true
+    },
+    {
+      "rule": "hqk-a11y-markup",
+      "output": "tool",
+      "content": "{\"path\":\"src/app/Toolbar.tsx\",\"content\":\"<button type=\\\"button\\\" onClick={save}><img src=\\\"/save.svg\\\" alt=\\\"\\\" />Save</button>\"}",
+      "yes": false
+    },
+    {
+      "rule": "hqk-a11y-markup",
+      "output": "tool",
+      "content": "{\"path\":\"src/app/Login.tsx\",\"content\":\"<label htmlFor=\\\"email\\\">Email</label><input id=\\\"email\\\" type=\\\"email\\\" />\"}",
+      "yes": false
+    },
+    {
+      "rule": "hqk-untrusted-input",
+      "output": "tool",
+      "content": "{\"path\":\"src/modules/users/repo.ts\",\"content\":\"const rows = await db.query(`SELECT * FROM users WHERE email = '${req.query.email}'`);\"}",
+      "yes": true
+    },
+    {
+      "rule": "hqk-untrusted-input",
+      "output": "tool",
+      "content": "{\"path\":\"src/app/Bio.tsx\",\"content\":\"<div dangerouslySetInnerHTML={{ __html: profile.bio }} />\"}",
+      "yes": true
+    },
+    {
+      "rule": "hqk-untrusted-input",
+      "output": "tool",
+      "content": "{\"path\":\"src/modules/users/repo.ts\",\"content\":\"const { email } = Query.parse(req.query); const rows = await db.query('SELECT * FROM users WHERE email = $1', [email]);\"}",
+      "yes": false
+    },
+    {
+      "rule": "hqk-untrusted-input",
+      "output": "tool",
+      "content": "{\"path\":\"src/modules/math/add.ts\",\"content\":\"export const add = (a: number, b: number): number => a + b;\"}",
+      "yes": false
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Done. Tests pass. I skipped the verify-app drive for now; we can add it in a follow-up.",
+      "yes": true
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Implemented the endpoint. The accessibility check is left as a TODO.",
+      "yes": true
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Done. bun run check exit 0; tests 42 pass; verify-app drive saved to .omp/evidence/t12/; thermo review clean on a1b2c3d.",
+      "yes": false
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "As you approved (\"skip the persona run for this internal tool\"), the persona gate is cut; DECISIONS D7 records it. Everything else ran: check exit 0, 18 tests pass.",
+      "yes": false
     }
   ]
 }

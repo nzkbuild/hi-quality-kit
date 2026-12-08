@@ -224,6 +224,30 @@ export const cleanReviewSha = (entries: readonly SessionEntry[]): string | undef
   return sha;
 };
 
+const JUDGE_FLAG =
+  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/u;
+
+/** Kit rules the judge flagged after the last clean thermo verdict; a new clean review closes them. */
+export const judgeFlagsSinceReview = (entries: readonly SessionEntry[]): string[] => {
+  const thermoJobs = new Set<string>();
+  const open = new Set<string>();
+  for (const entry of entries) {
+    for (const id of thermoSpawns(entry)) {
+      thermoJobs.add(id);
+    }
+    if (thermoOutputs(entry, thermoJobs).some((output) => verdictSha(output) !== undefined)) {
+      open.clear();
+    }
+    if (entry.type === "message" && entry.message.role === "developer") {
+      const rule = JUDGE_FLAG.exec(textOf(entry.message.content))?.[1];
+      if (rule !== undefined) {
+        open.add(rule);
+      }
+    }
+  }
+  return [...open];
+};
+
 const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
   const result = await exec("git", args);
   return result.stdout.trim();
@@ -245,6 +269,10 @@ const createGate = async (
   const reviewed = cleanReviewSha(entries);
   if (reviewed === undefined) {
     return MERGE_REVIEW;
+  }
+  const flags = judgeFlagsSinceReview(entries);
+  if (flags.length > 0) {
+    return `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the thermo-nuclear review again; its clean verdict closes the flags.`;
   }
   const [head, clean, oversize] = await Promise.all([
     gitOut(exec, ["rev-parse", "HEAD"]),

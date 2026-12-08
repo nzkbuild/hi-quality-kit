@@ -139,8 +139,8 @@ for (const [key, want] of Object.entries(SETTINGS)) {
   check(key, value === want, value === "" ? "unset" : value.slice(-80));
 }
 
-// Judged rules (rules/*.md with `question:`) need the judge role on a native TypeSafe jev model
-// (ttsr.judge auto). Optional: without it they register but never fire; pattern rules and gates still apply.
+// Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto);
+// without it every judged rule is silent, so a missing judge fails the install.
 const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
 const judge = roles["judge"] ?? "";
 // Same model at another effort level costs about the same: compare without the `:effort` suffix.
@@ -159,9 +159,8 @@ check(
   "judge role",
   judge.startsWith("typesafe/jev"),
   judge === ""
-    ? "unset: judged rules stay silent; set modelRoles.judge to a typesafe/jev model to turn them on"
-    : judge,
-  true,
+    ? "unset: every judged rule stays silent; set modelRoles.judge to a typesafe/jev model (/model)"
+    : `${judge}: judged rules need a typesafe/jev model`,
 );
 const ttsrOn = config.get("ttsr.enabled");
 check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
@@ -192,12 +191,15 @@ for (const rule of kitRules) {
       : "installed copy differs or missing: bump the kit version and run install.ts",
   );
 }
-// Judged rules ship with each project (templates/.agents/rules/); the guard pins them via kit-lock.
-for (const rule of ["hqk-honest-done", "hqk-no-gaming-checks"]) {
+// Judged rules ship with each project (templates/.agents/rules/); init-project copies them from the installed kit.
+const projectRules = join(KIT_ROOT, "templates", ".agents", "rules");
+for (const rule of readdirSync(projectRules)) {
+  const installed = join(installedRules, "..", "templates", ".agents", "rules", rule);
   check(
-    `project rule template ${rule}`,
-    existsSync(join(KIT_ROOT, "templates", ".agents", "rules", `${rule}.md`)),
-    "templates/.agents/rules",
+    `project rule ${rule.replace(/\.md$/u, "")}`,
+    existsSync(installed) &&
+      readFileSync(installed, "utf8") === readFileSync(join(projectRules, rule), "utf8"),
+    "installed copy matches the kit; ships to every project",
   );
 }
 // Task agents ship in the kit plugin's agents/; OMP finds them only in the registered install path.

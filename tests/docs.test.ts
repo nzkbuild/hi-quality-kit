@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { KIT_ROOT } from "../scripts/lib";
 import { hedgeViolation } from "../templates/.omp/hooks/pre/guard";
 
@@ -52,4 +53,21 @@ test("no Markdown the agent reads hedges", () => {
     return line === undefined ? [] : [`${file}: ${line}`];
   });
   expect(hedged).toEqual([]);
+});
+
+// The judge cannot run in CI, so every judged rule carries cases the judge confirmed (tests/rule-cases.json).
+test("every judged rule has a confirmed yes and no case, and every case names a shipped rule", () => {
+  const rules = join(KIT_ROOT, "templates", ".agents", "rules");
+  const judged = readdirSync(rules)
+    .filter((file) => /^question: /mu.test(readFileSync(join(rules, file), "utf8")))
+    .map((file) => file.replace(/\.md$/u, ""));
+  const { cases } = z
+    .object({ cases: z.array(z.object({ rule: z.string(), yes: z.boolean() })) })
+    .parse(JSON.parse(readFileSync(join(KIT_ROOT, "tests", "rule-cases.json"), "utf8")));
+  const missing = judged.filter(
+    (rule) =>
+      !cases.some((c) => c.rule === rule && c.yes) || !cases.some((c) => c.rule === rule && !c.yes),
+  );
+  expect(missing).toEqual([]);
+  expect(cases.filter((c) => !judged.includes(c.rule)).map((c) => c.rule)).toEqual([]);
 });

@@ -10,6 +10,7 @@ import skills, {
   changedLines,
   checksArgs,
   cleanReviewSha,
+  judgeFlagsSinceReview,
   leadSkill,
   mergeGate,
   prBase,
@@ -123,6 +124,47 @@ describe("cleanReviewSha (gh pr create needs a clean thermo verdict on HEAD)", (
   test("a job never spawned as thermo, or a verdict in bash output, does not count", () => {
     expect(cleanReviewSha([waited("R", output("Verdict: clean"))])).toBeUndefined();
     expect(cleanReviewSha([toolResult("bash", {}, output("Verdict: clean"))])).toBeUndefined();
+  });
+});
+
+const flagged = (rule: string): SessionEntry => ({
+  ...base,
+  type: "message",
+  message: {
+    role: "developer",
+    timestamp: 0,
+    content: [
+      {
+        type: "text",
+        text: `<system-reminder reason="rule_violation" rule="${rule}" path=".agents/rules/${rule}.md">\nRule judge flagged your reply as likely violating a user-defined rule.\n</system-reminder>`,
+      },
+    ],
+  },
+});
+
+describe("judgeFlagsSinceReview (a judged kit rule flagged after the last clean review)", () => {
+  const clean = [spawn("R", THERMO), waited("R", output("Verdict: clean"))];
+  test("a flag after the clean review is open", () => {
+    expect(judgeFlagsSinceReview([...clean, flagged("hqk-honest-done")])).toEqual([
+      "hqk-honest-done",
+    ]);
+  });
+  test("a flag before a later clean review is closed by that review", () => {
+    expect(judgeFlagsSinceReview([flagged("hqk-ux-honesty"), ...clean])).toEqual([]);
+  });
+  test("flags of rules outside the kit, and pattern reminders, do not count", () => {
+    const other = flagged("my-style");
+    const pattern: SessionEntry = {
+      ...base,
+      type: "message",
+      message: {
+        role: "developer",
+        timestamp: 0,
+        content:
+          '<system-reminder reason="rule_violation" rule="hqk-ui-profile">\nUser-defined rule matched tool-call arguments.\n</system-reminder>',
+      },
+    };
+    expect(judgeFlagsSinceReview([...clean, other, pattern])).toEqual([]);
   });
 });
 
