@@ -74,6 +74,9 @@ export const REVIEW_AGENT: Record<Kind, string> = {
   security: "security-auditor",
   comments: "comment-sicko",
 };
+export const KIND_OF_AGENT: ReadonlyMap<string, Kind> = new Map(
+  KINDS.map((kind) => [REVIEW_AGENT[kind], kind]),
+);
 const EVIDENCE_NAME = new RegExp(
   String.raw`^${EVIDENCE_DIR}/(${KINDS.join("|")})-([0-9a-f]{7,40})$`,
   "u",
@@ -142,7 +145,7 @@ export const changedLines = (numstat: string): number =>
       0,
     );
 
-const git = async (exec: Exec, args: string[]): Promise<string> => {
+export const git = async (exec: Exec, args: string[]): Promise<string> => {
   const result = await exec("git", args);
   if (result.code !== 0) {
     throw new Error(`git ${args.join(" ")} exited ${result.code}`);
@@ -177,7 +180,7 @@ export const sizeGate = async (
   const approved =
     branch !== "" &&
     branch !== "HEAD" &&
-    decisions.split("\n").some((line) => line.startsWith("+|") && line.includes(branch));
+    decisions.split("\n").some((line) => line.startsWith("+|") && line.includes(`\`${branch}\``));
   return changed <= PR_MAX_LINES || approved
     ? undefined
     : `size: this PR changes ${changed} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
@@ -356,6 +359,18 @@ export const releaseProblems = async (exec: Exec, head: string): Promise<string[
   ];
 };
 
+/** `origin/<name>` when the remote branch exists (what a PR merges into), else a local `<name>`, else undefined. */
+export const resolveRef = async (exec: Exec, name: string): Promise<string | undefined> => {
+  const [remote, local] = await Promise.all([
+    exec("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`]),
+    exec("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`]),
+  ]);
+  if (remote.code === 0) {
+    return `origin/${name}`;
+  }
+  return local.code === 0 ? name : undefined;
+};
+
 /** Into main: staging is a release and fix/ a hotfix; any other branch goes to staging first, when it exists. */
 export const prKind = async (exec: Exec, base: string, branch: string): Promise<PrKind> => {
   if (!/(?:^|\/)main$/u.test(base)) {
@@ -367,11 +382,7 @@ export const prKind = async (exec: Exec, base: string, branch: string): Promise<
   if (branch.startsWith("fix/")) {
     return "feature";
   }
-  const [remote, local] = await Promise.all([
-    exec("git", ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/staging"]),
-    exec("git", ["rev-parse", "--verify", "--quiet", "refs/heads/staging"]),
-  ]);
-  return remote.code === 0 || local.code === 0 ? "wrong-base" : "feature";
+  return (await resolveRef(exec, "staging")) === undefined ? "feature" : "wrong-base";
 };
 
 export const prProblems = async (exec: Exec, pr: Pr): Promise<string[]> => {

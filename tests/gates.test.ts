@@ -298,7 +298,7 @@ describe("sizeGate (PRs stay reviewable)", () => {
       "git diff --numstat": { code: 0, stdout: big },
       "git diff staging...HEAD": {
         code: 0,
-        stdout: "+| D7 | 2026-12-07 | feat/big is one migration | x | agent |\n",
+        stdout: "+| D7 | 2026-12-07 | `feat/big` is one migration | x | agent |\n",
       },
     });
     expect(

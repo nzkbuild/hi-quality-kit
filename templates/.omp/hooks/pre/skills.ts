@@ -12,13 +12,15 @@ import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-ent
 import {
   CODE_FILE,
   EVIDENCE_DIR,
-  KINDS,
+  KIND_OF_AGENT,
   REVIEW_AGENT,
   UI_FILE,
   editProblem,
   evidenceFile,
+  git,
   prKind,
   prProblems,
+  resolveRef,
   writeEvidence,
 } from "../../scripts/gates";
 import type { Exec } from "../../scripts/gates";
@@ -33,7 +35,6 @@ const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
 const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
 const THERMO = REVIEW_AGENT.review;
-const REVIEW_AGENTS: ReadonlySet<string> = new Set(Object.values(REVIEW_AGENT));
 // Closing tags and fences the host adds after a subagent's own last line.
 const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
@@ -161,7 +162,7 @@ const reviewSpawns = (entry: SessionEntry): Run[] => {
   }
   const { details } = entry.message;
   return [...runsOf(details, "progress"), ...runsOf(details, "results")].filter((run) =>
-    REVIEW_AGENTS.has(run.agent),
+    KIND_OF_AGENT.has(run.agent),
   );
 };
 
@@ -186,7 +187,7 @@ const reviewOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>): 
     });
   }
   return toolName === "task"
-    ? runsOf(details, "results").filter((run) => REVIEW_AGENTS.has(run.agent))
+    ? runsOf(details, "results").filter((run) => KIND_OF_AGENT.has(run.agent))
     : [];
 };
 
@@ -230,7 +231,7 @@ export const recordEvidence = async (
 ): Promise<void> => {
   const records = new Map(
     clean.flatMap(({ agent, reviewed }) => {
-      const kind = KINDS.find((each) => REVIEW_AGENT[each] === agent);
+      const kind = KIND_OF_AGENT.get(agent);
       return kind === undefined
         ? []
         : [[evidenceFile(kind, reviewed), { kind, reviewed }] as const];
@@ -257,14 +258,11 @@ const editedPaths = (toolName: string, input: ToolInput, cwd: string): string[] 
   return typeof command === "string" && bashWrites(command) ? bashPaths(command, cwd) : [];
 };
 
-const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
-  const result = await exec("git", args);
-  return result.stdout.trim();
-};
-
 /** True when no tracked file differs from HEAD; the review and PR gates judge only committed work. */
-const committed = async (exec: Exec): Promise<boolean> =>
-  (await gitOut(exec, ["status", "--porcelain", "--untracked-files=no"])) === "";
+const committed = async (exec: Exec): Promise<boolean> => {
+  const status = await git(exec, ["status", "--porcelain", "--untracked-files=no"]);
+  return status.trim() === "";
+};
 
 /** Blocks `gh pr create` on an open judge flag, uncommitted work, an oversized feature PR, or the pipeline gates. */
 export const createGate = async (
@@ -280,17 +278,15 @@ export const createGate = async (
     return judgeFlagsOpen(flags);
   }
   const named = prBase(command);
-  const [branch, clean, remote, local] = await Promise.all([
-    gitOut(exec, ["rev-parse", "--abbrev-ref", "HEAD"]),
+  const [current, clean, base] = await Promise.all([
+    git(exec, ["rev-parse", "--abbrev-ref", "HEAD"]),
     committed(exec),
-    exec("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named}`]),
-    exec("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${named}`]),
+    resolveRef(exec, named),
   ]);
-  if (remote.code !== 0 && local.code !== 0) {
+  const branch = current.trim();
+  if (base === undefined) {
     return `hi-quality-kit: base \`${named}\` not found locally or on origin; fetch it, or pass the PR base with --base.`;
   }
-  // The remote base is what the PR merges into, as CI sees it; a local copy can be stale.
-  const base = remote.code === 0 ? `origin/${named}` : named;
   const head = prFlag(command, ["--head", "-H"]);
   if (head !== undefined && head !== branch) {
     return `hi-quality-kit: run \`gh pr create\` from \`${head}\` itself; the gates judge the checked-out branch.`;
@@ -336,7 +332,7 @@ export default function skills(pi: HookAPI): void {
     const command = event.toolName === "bash" ? input["command"] : undefined;
     if (event.toolName === "task") {
       const agents = strings(input, ["agent"]);
-      if (!agents.some((agent) => REVIEW_AGENTS.has(agent))) {
+      if (!agents.some((agent) => KIND_OF_AGENT.has(agent))) {
         return undefined;
       }
       if (
