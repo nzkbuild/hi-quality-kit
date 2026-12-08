@@ -1,6 +1,5 @@
-// Pipeline gates the skills hook and CI share. CI: bun .omp/scripts/gates.ts <base> <head branch> <head sha>
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
 import { decisionIds, tables } from "./docs-check";
 import { isObj } from "./gate-ratchet";
 
@@ -80,8 +79,11 @@ export const PHASE_GATES = [
 export type Exec = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string }>;
 export type Diff = { files: string[]; addsComment: boolean };
 
+const SHA = /^[0-9a-f]{7,40}$/u;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
+
 const productCode = (file: string): boolean =>
-  CODE_FILE.test(file) &&
+  (CODE_FILE.test(file) || UI_FILE.test(file)) &&
   PRODUCT_CODE.test(file) &&
   !TEST_FILE.test(file) &&
   !DESIGN_DRAFT.test(file);
@@ -123,7 +125,6 @@ export const branchDiff = async (exec: Exec, base: string, head: string): Promis
 export const evidenceFile = (kind: Kind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}.json`;
 
-// shortcut: evidence is unsigned JSON, so a bash write that slips past the guard forges a verdict; sign verdicts with a key outside the repo once that bypass shows up.
 const freshVerdict = async (
   exec: Exec,
   kind: Kind,
@@ -142,6 +143,7 @@ const freshVerdict = async (
     !isObj(record) ||
     record["agent"] !== REVIEW_AGENT[kind] ||
     typeof reviewed !== "string" ||
+    !SHA.test(reviewed) ||
     file !== evidenceFile(kind, reviewed)
   ) {
     return false;
@@ -214,6 +216,7 @@ export const gatePassed = (
   gateRows(verification).some(
     (row) =>
       row.gate === gate.toLowerCase() &&
+      ISO_DATE.test(row.date) &&
       row.date >= (since ?? "") &&
       ((row.result === "pass" && row.evidence !== "" && sources.exists(row.evidence)) ||
         (row.result === "n/a" && sources.decisions.has(row.evidence))),
@@ -236,7 +239,11 @@ const read = (root: string, file: string): string => {
 };
 
 const sourcesAt = (root: string): GateSources => ({
-  exists: (path) => existsSync(join(root, path)),
+  exists: (path) =>
+    !isAbsolute(path) &&
+    !path.split("/").includes("..") &&
+    existsSync(join(root, path)) &&
+    statSync(join(root, path)).isFile(),
   decisions: decisionIds(read(root, "docs/DECISIONS.md")),
 });
 

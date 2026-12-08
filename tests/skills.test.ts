@@ -290,10 +290,6 @@ describe("edit gates in a kit project (docs before code, design before screens)"
     });
     expect(reason(write)).toContain("product-spec");
   });
-  test("outside a kit project nothing is held", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-plain-"));
-    expect(await edit(root, "src/a.ts")).toBeUndefined();
-  });
 });
 
 describe("checksArgs (gh pr merge → gh pr checks)", () => {

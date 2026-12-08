@@ -1,7 +1,6 @@
 // Project guard for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
 // 1. Gate config (lint, format, types, package.json, CI, ...) may change only when docs/DECISIONS.md has a
-//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json, .omp/evidence,
-//    .omp/agents) never.
+//    new row naming the file; kit-managed files never.
 //    Applies to edit tools and to bash commands that write. Loosening is caught later by gate-ratchet.
 // 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
 // 3. New comments in code only on the no-comments keep list (skill://no-comments).
@@ -37,7 +36,10 @@ const BLOCKED_GIT = [
     "u",
   ),
   new RegExp(String.raw`${GIT}push\b[^\n]*\s\+\S`, "u"),
-  new RegExp(String.raw`${GIT}push\b[^\n]*([\s:]main(\s|$)|refs/heads/main\b)`, "u"),
+  new RegExp(
+    String.raw`${GIT}push\b[^\n]*([\s:](main|staging)(\s|$)|refs/heads/(main|staging)\b)`,
+    "u",
+  ),
   new RegExp(String.raw`${GIT}(reset\s+--hard|rebase|filter-branch|filter-repo)\b`, "u"),
   new RegExp(String.raw`${GIT}(commit|push|merge)\b[^\n]*(--no-verify\b|\s-n(\s|$))`, "u"),
   /\bcore\.hooksPath\b|\bLEFTHOOK(_\w+)?=/u,
@@ -117,13 +119,15 @@ export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
 };
 
-/** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` is blocked too). */
+/** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` or `staging` too). */
 export const gitViolation = (command: string, branch = ""): string | undefined => {
   const rule = BLOCKED_GIT.find((pattern) => pattern.test(command));
   if (rule !== undefined) {
     return rule.source;
   }
-  return branch === "main" && PUSH.test(command) ? "push while on main" : undefined;
+  return (branch === "main" || branch === "staging") && PUSH.test(command)
+    ? `push while on ${branch}`
+    : undefined;
 };
 
 export const suppressionViolation = (text: string): string | undefined =>
@@ -249,13 +253,13 @@ const markdownGate = (paths: string[], input: ToolInput, cwd: string): Block | u
     : block(`hedge word in "${hedge}". State the rule or delete the line (AGENTS.md rule 18).`);
 };
 
-/** The first new unnamed Markdown file and the first gate-config file among the repo paths a bash command names. */
 /** Repo-relative paths a bash command names. */
 export const bashPaths = (command: string, cwd: string): string[] => [
   ...(/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command) ? ["package.json"] : []),
   ...command.split(/[\s'"`;|&<>()=,]+/u).flatMap((token) => repoPath(token, cwd) ?? []),
 ];
 
+/** The first new unnamed Markdown file and the first gate-config file among the repo paths a bash command names. */
 export const bashTargets = (command: string, cwd: string) => {
   const paths = bashPaths(command, cwd);
   return {

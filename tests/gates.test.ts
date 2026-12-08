@@ -68,6 +68,7 @@ describe("requiredKinds (the reviews a diff needs)", () => {
     [["docs/PRD.md"], false, ["review"]],
     [["src/modules/cart/index.ts"], false, ["review", "verify"]],
     [["src/modules/cart/index.test.ts"], false, ["review"]],
+    [["src/app/globals.css", "src/app/Page.vue"], false, ["review", "verify", "ui"]],
     [["src/app/Home.tsx"], true, ["review", "verify", "ui", "comments"]],
     [["src/modules/billing/charge.ts"], false, ["review", "verify", "security"]],
     [["src/app/signIn.tsx"], false, ["review", "verify", "ui", "security"]],
@@ -141,14 +142,14 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qm", "evidence");
     expect(await prProblems(exec(root), root, feature)).toEqual({ release: false, problems: [] });
   });
-  test("code changed after a verdict, a verdict from another agent, or one not added on the branch is stale", async () => {
+  test("code changed after a verdict, a verdict from another agent, a ref instead of a sha, or one not added on the branch is stale", async () => {
     const { root, git } = await repo();
     const reviewed = await git("rev-parse", "HEAD");
     for (const kind of ["review", "verify", "ui"] as const) {
       record(root, kind, reviewed);
     }
     record(root, "security", reviewed, AGENT.review);
-    record(root, "comments", reviewed);
+    record(root, "comments", "HEAD");
     await git("add", ".");
     await git("commit", "-qm", "evidence");
     writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 2;\n");
@@ -191,12 +192,13 @@ const VERIFICATION = `| # | Claim | Status | Evidence |
 | 4 | Visual judge | 1 | 2026-12-02 | pass | none | \`missing.png\` |
 | 5 | Persona usability | 1 | 2026-12-02 | n/a | no screens | D7 |
 | 6 | Docs audit | 1 | 2026-12-02 | n/a | none | D8 |
+| 7 | Honesty and trust | 1 | TBD | pass | none | \`a.txt\` |
 `;
 
 const sources = { exists: (path: string): boolean => path === "a.txt", decisions: new Set(["D7"]) };
 
 describe("phase gates (a pass row since the newest tag, or n/a backed by a DECISIONS row)", () => {
-  test("rows count by date, existing evidence, or a recorded decision", () => {
+  test("rows count by an ISO date, existing evidence, or a recorded decision", () => {
     expect(gatePassed(VERIFICATION, "accessibility", "2026-12-01", sources)).toBe(true);
     expect(gatePassed(VERIFICATION, "Copy", "2026-11-15", sources)).toBe(false);
     expect(gatePassed(VERIFICATION, "Copy", undefined, sources)).toBe(true);
@@ -204,6 +206,7 @@ describe("phase gates (a pass row since the newest tag, or n/a backed by a DECIS
     expect(gatePassed(VERIFICATION, "Visual judge", undefined, sources)).toBe(false);
     expect(gatePassed(VERIFICATION, "Persona usability", undefined, sources)).toBe(true);
     expect(gatePassed(VERIFICATION, "Docs audit", undefined, sources)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Honesty and trust", "2026-01-01", sources)).toBe(false);
   });
   test("Assumed claims are listed", () => {
     expect(assumedClaims(VERIFICATION)).toEqual(["Stripe refunds settle in 5 days"]);

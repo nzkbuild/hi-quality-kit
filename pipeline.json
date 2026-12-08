@@ -54,7 +54,7 @@
       "step": "Code review",
       "lead": "deslop, thermo-nuclear-code-quality-review",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: code changed after a verdict, a verdict from another agent, or one not added on the branch is stale",
+      "proof": "tests/gates.test.ts: code changed after a verdict, a verdict from another agent, a ref instead of a sha, or one not added on the branch is stale",
       "evidence": ".omp/evidence/review-<sha>.json, no open judge flag"
     },
     {

@@ -36,7 +36,11 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bun .omp/scripts/gates.ts "origin/${GITHUB_BASE_REF}" "$GITHUB_HEAD_REF" "$HEAD_SHA"
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          branch="$GITHUB_HEAD_REF"
+          [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] || branch="fork/$branch"
+          bun .omp/scripts/gates.ts "origin/${GITHUB_BASE_REF}" "$branch" "$HEAD_SHA"
       - run: bun audit
       - name: tests and coverage floor
         run: bun run coverage

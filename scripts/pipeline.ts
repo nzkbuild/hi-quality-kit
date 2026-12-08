@@ -1,4 +1,3 @@
-// The method's steps from pipeline.json as the README's mermaid diagram. Usage: bun scripts/pipeline.ts
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";

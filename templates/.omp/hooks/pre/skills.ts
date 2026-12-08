@@ -1,12 +1,5 @@
 // Skill automation for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
-// Agents do not open listed skills on their own, so the hook puts them in context at the step that needs them:
-// 1. The first successful edit of a code file in a session adds the job's lead skill (AGENTS.md §4) to the context.
-// 2. The first thermo-nuclear review spawn of a session is held once to hand over deslop; every review agent
-//    spawn waits for a committed tree.
-// 3. Kit projects: product code waits for the PRD and IPD (hands over product-spec), screen code for a passed
-//    design gate (hands over ux-ui); each review agent's clean verdict is added to .omp/evidence/.
-// 4. `gh pr create` waits for the review verdicts the diff needs (kit projects: .omp/scripts/gates.ts, as CI),
-//    no open judge flag and at most PR_MAX_LINES changed lines; `gh pr merge` waits until CI is green.
+// Agents do not open listed skills on their own, so the hook puts them in context at the step that needs them.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -48,7 +41,8 @@ const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 
 const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
-const MERGE_REVIEW = `hi-quality-kit: \`gh pr create\` needs the ${THERMO} agent's \`Verdict: clean\` on the current code with nothing uncommitted. Commit, run AGENTS.md §4 "Before merge" in full, then create the PR.`;
+const COMMIT_ALL =
+  "hi-quality-kit: `gh pr create` needs every change committed; the gates judge the committed code. Commit, then create the PR.";
 const COMMIT_FIRST =
   "hi-quality-kit: commit your changes first, then spawn the review again; reviews judge the committed HEAD.";
 const judgeFlagsOpen = (flags: string[]): string =>
@@ -292,8 +286,6 @@ const editedPaths = (toolName: string, input: ToolInput, cwd: string): string[] 
   return typeof command === "string" && bashWrites(command) ? bashPaths(command, cwd) : [];
 };
 
-const isKitProject = (root: string): boolean => existsSync(join(root, ".omp", "kit-lock.json"));
-
 const gitOut = async (exec: Exec, args: string[]): Promise<string> => {
   const result = await exec("git", args);
   return result.stdout.trim();
@@ -320,18 +312,6 @@ const pipelineGate = async (
   return `hi-quality-kit: \`gh pr create\` into \`${base}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
 };
 
-const sessionReviewGate = async (
-  exec: Exec,
-  verdicts: ReadonlyMap<string, Verdict>,
-): Promise<string | undefined> => {
-  const thermo = verdicts.get(THERMO);
-  if (typeof thermo !== "object") {
-    return MERGE_REVIEW;
-  }
-  const unchanged = await exec("git", ["diff", "--quiet", thermo.reviewed, "HEAD"]);
-  return unchanged.code === 0 ? undefined : MERGE_REVIEW;
-};
-
 const createGate = async (
   command: string,
   exec: Exec,
@@ -341,7 +321,7 @@ const createGate = async (
   if (!PR_CREATE.test(command)) {
     return undefined;
   }
-  const { verdicts, flags } = reviewState(entries);
+  const { flags } = reviewState(entries);
   if (flags.length > 0) {
     return judgeFlagsOpen(flags);
   }
@@ -350,9 +330,9 @@ const createGate = async (
     return oversize;
   }
   if (!clean) {
-    return MERGE_REVIEW;
+    return COMMIT_ALL;
   }
-  return isKitProject(root) ? pipelineGate(command, exec, root) : sessionReviewGate(exec, verdicts);
+  return pipelineGate(command, exec, root);
 };
 
 export default function skills(pi: HookAPI): void {
@@ -371,9 +351,7 @@ export default function skills(pi: HookAPI): void {
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
     const input = toolInput(event.input);
     const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const held = isKitProject(ctx.cwd)
-      ? editProblem(ctx.cwd, editedPaths(event.toolName, input, ctx.cwd))
-      : undefined;
+    const held = editProblem(ctx.cwd, editedPaths(event.toolName, input, ctx.cwd));
     if (held !== undefined) {
       const handOver = firstHandOver(ctx.sessionManager.getSessionId(), held.skill)
         ? `\n\n${skillBlock(held.skill)}`
@@ -405,10 +383,8 @@ export default function skills(pi: HookAPI): void {
 
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
   pi.on("turn_end", async (_event, ctx) => {
-    if (isKitProject(ctx.cwd)) {
-      const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-      await recordEvidence(exec, ctx.cwd, reviewState(ctx.sessionManager.getBranch()).verdicts);
-    }
+    const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
+    await recordEvidence(exec, ctx.cwd, reviewState(ctx.sessionManager.getBranch()).verdicts);
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
