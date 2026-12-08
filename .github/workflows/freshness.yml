@@ -1,0 +1,47 @@
+name: freshness
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  freshness:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUES: repos/${{ github.repository }}/issues
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: keep one "Freshness report" issue
+        run: |
+          bun scripts/freshness.ts > report.txt 2>&1 || true
+          grep -E '^(OLD|note) ' report.txt > gaps.txt || true
+          open=$(gh api "$ISSUES?state=open&per_page=100" -q '[.[] | select(.title == "Freshness report" and (.pull_request | not))][0].number // empty')
+          if [ ! -s gaps.txt ]; then
+            if [ -n "$open" ]; then
+              gh api "$ISSUES/$open/comments" -f body="All pins current on $(date -u +%F)." > /dev/null
+              gh api -X PATCH "$ISSUES/$open" -f state=closed > /dev/null
+            fi
+            exit 0
+          fi
+          {
+            echo "Pins behind their newest release on $(date -u +%F). Bump them in a PR (README \"Updating a pin\"); \`OLD\` is a major version behind."
+            echo
+            echo '```'
+            cat gaps.txt
+            echo '```'
+          } > body.md
+          if [ -n "$open" ]; then
+            gh api -X PATCH "$ISSUES/$open" -F body=@body.md > /dev/null
+          else
+            gh api "$ISSUES" -f title="Freshness report" -F body=@body.md > /dev/null
+          fi
+          ! grep -q '^OLD ' gaps.txt

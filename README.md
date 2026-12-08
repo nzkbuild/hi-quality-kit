@@ -42,12 +42,12 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
 | `agents/` | `comment-sicko` (spawned by `no-comments`), `thermo-nuclear-code-quality-review` (the per-PR reviewer) |
 | `rules/`, `rules-optional/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; judged rules ship per project; optional judged copy/UX rules on request |
-| `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
+| `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout, the checkout is behind its remote branch (fetched at most once a day) or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
 | `templates/` | What `init-project.ts` copies into a project |
 | `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `freshness.ts` (pins against the newest releases), `lib.ts` (shared by the scripts) |
 
 ## Updating a pin
-Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`.
+Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`. Every Monday the `freshness` workflow runs `scripts/freshness.ts` and keeps one open issue, "Freshness report", listing the pins behind their newest release; it closes the issue when none are.
 
 ## Releasing
 Every merged `feat`, `fix`, `perf`, `revert` or breaking PR is a release (`HARNESS.md` step 4). CI checks the PR title and the version it sets; merging tags `vX.Y.Z` and publishes the GitHub release with notes from the merged PRs.

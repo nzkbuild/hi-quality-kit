@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import type {
   InstalledPluginsRegistry,
@@ -41,6 +41,24 @@ export const driftedFiles = (source: string, installed: string): string[] => {
     });
 };
 
+export const commitsBehind = (source: string, fetch: boolean): number => {
+  if (fetch) {
+    Bun.spawnSync(["git", "fetch", "--quiet"], { cwd: source, timeout: 5000 });
+  }
+  const count = Bun.spawnSync(["git", "rev-list", "--count", "HEAD..@{upstream}"], {
+    cwd: source,
+  });
+  return count.exitCode === 0 ? Number(count.stdout.toString().trim()) : 0;
+};
+
+const DAY_MS = 86_400_000;
+
+const fetchDue = (source: string): boolean => {
+  const path = Bun.spawnSync(["git", "rev-parse", "--git-path", "FETCH_HEAD"], { cwd: source });
+  const file = resolve(source, path.stdout.toString().trim());
+  return !existsSync(file) || Date.now() - statSync(file).mtimeMs > DAY_MS;
+};
+
 export const pluginGaps = (
   pins: Record<string, { version: string }>,
   registry: InstalledPluginsRegistry | undefined,
@@ -64,14 +82,20 @@ const problems = (installed: string): { source: string | undefined; issues: stri
   const source = entry?.sourceType === "local" ? entry.sourceUri : undefined;
   const plugins = readJson(join(pluginsDir, "installed_plugins.json"));
   const issues = pluginGaps(pinned.plugins, isInstalledPlugins(plugins) ? plugins : undefined);
-  if (source !== undefined) {
-    const drift = existsSync(source)
-      ? driftedFiles(source, installed)
-      : ["(source checkout missing)"];
-    if (drift.length > 0) {
-      const more = drift.length > 5 ? ` and ${drift.length - 5} more` : "";
-      issues.push(`installed kit differs from ${source}: ${drift.slice(0, 5).join(", ")}${more}`);
-    }
+  if (source === undefined) {
+    return { source, issues };
+  }
+  if (!existsSync(source)) {
+    return { source, issues: [...issues, `kit checkout ${source} is missing`] };
+  }
+  const drift = driftedFiles(source, installed);
+  if (drift.length > 0) {
+    const more = drift.length > 5 ? ` and ${drift.length - 5} more` : "";
+    issues.push(`installed kit differs from ${source}: ${drift.slice(0, 5).join(", ")}${more}`);
+  }
+  const behind = commitsBehind(source, fetchDue(source));
+  if (behind > 0) {
+    issues.push(`${source} is ${behind} commit(s) behind its remote branch`);
   }
   return { source, issues };
 };
@@ -95,7 +119,7 @@ export default function kitHealth(pi: ExtensionAPI): void {
       MARKETPLACE,
       `${theme.fg("warning", "⚠")} ${label} ${theme.fg("warning", `out of date (${issues.length})`)}`,
     );
-    const fix = `cd ${source ?? "<kit checkout>"} && bun scripts/install.ts && bun scripts/doctor.ts`;
+    const fix = `cd ${source ?? "<kit checkout>"} && git pull --ff-only && bun scripts/install.ts && bun scripts/doctor.ts`;
     const content = `hi-quality-kit is out of date on this machine:\n- ${issues.join("\n- ")}\nBefore the owner's task, run \`${fix}\`, then tell the owner to start a new session so OMP loads the updated kit.`;
     pi.sendMessage(
       { customType: "hqk-kit-health", content, display: true },

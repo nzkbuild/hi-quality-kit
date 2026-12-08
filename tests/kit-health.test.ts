@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import type { InstalledPluginsRegistry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
-import { driftedFiles, pluginGaps } from "../extensions/kit-health";
+import { commitsBehind, driftedFiles, pluginGaps } from "../extensions/kit-health";
 
 const tree = (files: Record<string, string>): string => {
   const root = mkdtempSync(join(tmpdir(), "hqk-health-"));
@@ -86,5 +86,39 @@ describe("pluginGaps (pinned plugins against installed_plugins.json)", () => {
       "ponytail: installed 5.3.2, pinned 5.3.3",
       "emil: missing, pinned main.f2a50de",
     ]);
+  });
+});
+
+const git = (cwd: string, ...args: string[]): void => {
+  const run = Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", ...args], {
+    cwd,
+  });
+  expect(run.exitCode).toBe(0);
+};
+
+const clones = (): { mine: string; theirs: string } => {
+  const root = tree({});
+  git(root, "init", "-q", "--bare", "-b", "main", "origin.git");
+  git(root, "clone", "-q", "origin.git", "mine");
+  const mine = join(root, "mine");
+  git(mine, "commit", "-q", "--allow-empty", "-m", "one");
+  git(mine, "push", "-q", "-u", "origin", "HEAD:main");
+  git(root, "clone", "-q", "origin.git", "theirs");
+  return { mine, theirs: join(root, "theirs") };
+};
+
+describe("commitsBehind (checkout against its upstream branch)", () => {
+  test("a merge pushed elsewhere shows as behind after a fetch", () => {
+    const { mine, theirs } = clones();
+    git(theirs, "commit", "-q", "--allow-empty", "-m", "two");
+    git(theirs, "push", "-q", "origin", "HEAD:main");
+    expect(commitsBehind(mine, false)).toBe(0);
+    expect(commitsBehind(mine, true)).toBe(1);
+  });
+  test("an up-to-date checkout, or one with no upstream, is not behind", () => {
+    const { mine } = clones();
+    expect(commitsBehind(mine, true)).toBe(0);
+    git(mine, "switch", "-q", "-c", "local-only");
+    expect(commitsBehind(mine, true)).toBe(0);
   });
 });
