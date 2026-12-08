@@ -49,7 +49,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Process | Pushes to main, force pushes, hook bypass | guard; lefthook; branch protection | hook + check |
 | Access | Controls without names, images without alt, clickable divs, unlabeled fields | judged rule `hqk-a11y-markup`; axe-class scan at phase end | judged rule + AI stand-in gate |
 | Safety | Untrusted input reaches SQL, shell, HTML, paths, eval or redirects unchecked | judged rule `hqk-untrusted-input`; `security-audit` | judged rule + review |
-| Process | Steps skipped, deferred or stubbed without the owner's approval | judged rule `hqk-no-skipped-steps` | judged rule |
+| Process | Steps skipped, deferred or stubbed without the owner's approval | judged rule `hqk-no-skipped-steps`; every step held by a machine gate (`pipeline.json`) | judged rule + hook + CI |
 | Process | Owner asked technical questions | AGENTS §2 ask rules; judged rule `hqk-plain-owner` | rule |
 | Process | Ceremony: steps, docs or text that change nothing | eval ablation (`~/hqk-audit/eval`): cut text that does not change results | measurement |
 | Cost | Rework from late defects | every row above, earliest layer first | — |
