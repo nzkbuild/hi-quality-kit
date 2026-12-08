@@ -1,10 +1,10 @@
 // Checks every pin in versions.json against the newest stable release, so the kit never builds on parts that
-// fell behind. Exit 1 when any pin is a major version behind; minor and patch gaps are reported.
+
 // Usage: bun scripts/freshness.ts [issue]   (needs network, `npm` and an authenticated `gh`;
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
-import { mustRun, run, versions } from "./lib";
+import { mustRun, versions } from "./lib";
 
-export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown";
+export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown" | "failed";
 export type Row = { name: string; pinned: string; latest: string; gap: Gap };
 
 const STABLE = /^v?\d+\.\d+\.\d+$/u;
@@ -26,74 +26,84 @@ export const gap = (pinned: string, latest: string): Gap => {
   return (a[index] ?? 0) > (b[index] ?? 0) ? "ahead" : level;
 };
 
-const npmLatest = (name: string): string => run(["npm", "view", name, "version"]).stdout.trim();
+const npmLatest = (pkg: string): string => mustRun(["npm", "view", pkg, "version"]).trim();
 const ghLatest = (repo: string): string =>
-  run(["gh", "api", `repos/${repo}/releases/latest`, "-q", ".tag_name"])
-    .stdout.trim()
+  mustRun(["gh", "api", `repos/${repo}/releases/latest`, "-q", ".tag_name"])
+    .trim()
     .replace(/^v/u, "");
 /** Newest stable release whose tag starts like the pinned ref (`skill-v4.13.2` -> `skill-v*`). */
 const ghLatestLike = (repo: string, ref: string): string => {
   const prefix = /^(.*?)\d/u.exec(ref)?.[1] ?? "";
-  const tags = run([
+  const tags = mustRun([
     "gh",
     "api",
     `repos/${repo}/releases?per_page=50`,
     "-q",
     ".[] | select(.prerelease | not) | .tag_name",
-  ]).stdout;
+  ]);
   const match = tags
     .split("\n")
     .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
   return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
 };
-const ghHead = (repo: string): string =>
-  run(["gh", "api", `repos/${repo}/commits/HEAD`, "-q", ".sha[0:7]"]).stdout.trim();
+const ghHead = (repo: string, path?: string): string =>
+  mustRun([
+    "gh",
+    "api",
+    path === undefined
+      ? `repos/${repo}/commits/HEAD`
+      : `repos/${repo}/commits?path=${path}&per_page=1`,
+    "-q",
+    path === undefined ? ".sha[0:7]" : ".[0].sha[0:7]",
+  ]).trim();
 
-const collect = (): Row[] => {
-  const rows: Row[] = [];
-  const add = (name: string, pinned: string, latest: string): void => {
-    rows.push({
+/** One pin's row; a lookup that throws gives a `failed` row with the error, so one outage skips no other pin. */
+export const pinRow = (name: string, pinned: string, lookup: () => string): Row => {
+  try {
+    const latest = lookup();
+    return {
       name,
       pinned,
       latest: latest === "" ? "?" : latest,
       gap: latest === "" ? "unknown" : gap(pinned, latest),
-    });
-  };
-
-  add("omp", versions.omp.version, npmLatest(versions.omp.package));
-  add("bun", versions.runtime.bun, ghLatest("oven-sh/bun").replace(/^bun-v/u, ""));
-  for (const [name, version] of Object.entries(versions.devDependencies)) {
-    add(name, version, npmLatest(name));
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      name,
+      pinned,
+      latest: `lookup failed: ${reason.replaceAll(/\s+/gu, " ").trim()}`,
+      gap: "failed",
+    };
   }
-  for (const [name, pin] of Object.entries(versions.plugins)) {
+};
+
+const collect = (): Row[] => [
+  pinRow("omp", versions.omp.version, () => npmLatest(versions.omp.package)),
+  pinRow("bun", versions.runtime.bun, () => ghLatest("oven-sh/bun").replace(/^bun-v/u, "")),
+  ...Object.entries(versions.devDependencies).map(([name, version]) =>
+    pinRow(name, version, () => npmLatest(name)),
+  ),
+  ...Object.entries(versions.plugins).map(([name, pin]) => {
     // A plugin without releases is pinned to a commit: compare with the head of its default branch.
     const stable = STABLE.test(pin.version);
-    add(
-      `plugin ${name}`,
-      stable ? pin.version : pin.sha.slice(0, 7),
-      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo),
+    return pinRow(`plugin ${name}`, stable ? pin.version : pin.sha.slice(0, 7), () =>
+      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
-  }
-  add(
-    "caveman",
-    versions.caveman.version,
+  }),
+  pinRow("caveman", versions.caveman.version, () =>
     ghLatestLike(versions.caveman.repo, versions.caveman.ref),
-  );
-  for (const [name, pin] of Object.entries(versions.binaries)) {
+  ),
+  ...Object.entries(versions.binaries).map(([name, pin]) => {
     const repo = /github\.com\/([^/]+\/[^/]+)\//u.exec(pin.url)?.[1] ?? "";
-    add(name, pin.version, repo === "" ? "" : ghLatest(repo));
-  }
-  return rows;
-};
+    return pinRow(name, pin.version, () => (repo === "" ? "" : ghLatest(repo)));
+  }),
+];
 
 const isBehind = (row: Row): boolean => row.gap !== "none" && row.gap !== "ahead";
 
-const markOf = (row: Row): string => {
-  if (!isBehind(row)) {
-    return "ok  ";
-  }
-  return row.gap === "major" ? "OLD " : "note";
-};
+const MARKS: Partial<Record<Gap, string>> = { major: "OLD ", failed: "FAIL" };
+const markOf = (row: Row): string => (isBehind(row) ? (MARKS[row.gap] ?? "note") : "ok  ");
 
 const line = (row: Row): string =>
   `${markOf(row)} ${row.name}: pinned ${row.pinned}, latest ${row.latest} (${row.gap})`;
@@ -104,7 +114,7 @@ export const reportBody = (rows: Row[], date: string): string | undefined => {
   if (behind.length === 0) {
     return undefined;
   }
-  return `Pins behind their newest release on ${date}. Bump them in a PR (README "Updating a pin"); \`OLD\` is a major version behind.\n\n\`\`\`\n${behind.map((row) => line(row)).join("\n")}\n\`\`\``;
+  return `Pins behind their newest release on ${date}. Bump them in a PR (README "Updating a pin"); \`OLD\` is a major version behind, \`FAIL\` a lookup that failed.\n\n\`\`\`\n${behind.map((row) => line(row)).join("\n")}\n\`\`\``;
 };
 
 const TITLE = "Freshness report";
@@ -147,15 +157,16 @@ const main = (mode: string | undefined): void => {
   for (const row of rows) {
     console.log(line(row));
   }
-  const behind = rows.filter((row) => isBehind(row));
-  const old = behind.filter((row) => row.gap === "major").length;
+  const old = rows.filter((row) => row.gap === "major").length;
+  const failed = rows.filter((row) => row.gap === "failed").length;
+  const behind = rows.filter((row) => isBehind(row)).length;
   console.log(
-    `\n${old} a major version behind, ${behind.length - old} minor/patch behind or unknown, ${rows.length} pins checked.`,
+    `\n${old} a major version behind, ${failed} lookup(s) failed, ${behind - old - failed} minor/patch behind or unknown, ${rows.length} pins checked.`,
   );
   if (mode === "issue") {
     upsertIssue(rows);
   }
-  process.exitCode = old === 0 ? 0 : 1;
+  process.exitCode = old + failed === 0 ? 0 : 1;
 };
 
 if (import.meta.main) {

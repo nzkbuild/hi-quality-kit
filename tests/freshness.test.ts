@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Gap, Row } from "../scripts/freshness";
-import { gap, reportBody } from "../scripts/freshness";
+import { gap, pinRow, reportBody } from "../scripts/freshness";
 
 const row = (name: string, gapKind: Gap): Row => ({
   name,
@@ -31,4 +31,18 @@ test.each<[string, string, Gap]>([
   ["4.13.2", "engine-v0.1.38", "unknown"],
 ])("%s vs %s -> %s", (pinned, latest, want) => {
   expect(gap(pinned, latest)).toBe(want);
+});
+
+test("a failed lookup gives a FAIL row in the report instead of stopping the run or reading as unknown", () => {
+  const failed = pinRow("plugin ponytail", "5.3.3", () => {
+    throw new Error("gh api repos/x/releases failed (1):\n\nHTTP 404: Not Found\n");
+  });
+  expect(failed).toEqual({
+    name: "plugin ponytail",
+    pinned: "5.3.3",
+    latest: "lookup failed: gh api repos/x/releases failed (1): HTTP 404: Not Found",
+    gap: "failed",
+  });
+  expect(reportBody([failed], "2026-12-08")).toContain("FAIL plugin ponytail: pinned 5.3.3");
+  expect(pinRow("omp", "19.4.3", () => "19.4.8").gap).toBe("patch");
 });

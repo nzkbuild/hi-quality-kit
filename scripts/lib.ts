@@ -1,7 +1,15 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import pinned from "../versions.json" with { type: "json" };
 import { z } from "zod";
 
@@ -11,7 +19,10 @@ export type Binary = { version: string; url: string; assets: Record<string, Asse
 export type Versions = {
   omp: { package: string; version: string };
   runtime: { bun: string; node: string };
-  plugins: Record<string, { repo: string; ref: string; sha: string; version: string }>;
+  plugins: Record<
+    string,
+    { repo: string; path?: string; ref: string; sha: string; version: string }
+  >;
   caveman: { repo: string; ref: string; sha: string; version: string };
   binaries: Record<string, Binary>;
   mcp: Record<string, { type: string; url: string }>;
@@ -28,6 +39,67 @@ export const platformKey = `${process.platform}-${process.arch}`;
  * descriptions stop costing prompt tokens and no rule loads twice.
  */
 export const IGNORED_SKILLS = [
+  "mysql",
+  "neki",
+  "vitess",
+  "hono-jsx",
+  "hono-void",
+  "vercel-react-view-transitions",
+  "web-design-guidelines",
+  "writing-guidelines",
+  "deploy-to-vercel",
+  "vercel-cli-with-tokens",
+  "vercel-optimize",
+  "expo-animation",
+  "expo-app-clip",
+  "expo-brownfield",
+  "expo-dom",
+  "expo-web-to-native",
+  "expo-module",
+  "eas-simulator",
+  "eas-hosting",
+  "eas-observe",
+  "eas-update-insights",
+  "connect-recommend",
+  "connect-required-verification-information",
+  "metronome",
+  "stripe-apps",
+  "stripe-bfcm-dashboard",
+  "stripe-directory",
+  "stripe-pay",
+  "stripe-projects",
+  "docker-agent-*",
+  "docker-sandboxes-*",
+  "antfu",
+  "antfu-*",
+  "nitro",
+  "nuxt",
+  "pinia",
+  "pnpm",
+  "unocss",
+  "vitepress",
+  "vue",
+  "otel-browser",
+  "otel-cicd",
+  "otel-collector-builder",
+  "otel-collector",
+  "otel-declarative-config",
+  "otel-dotnet",
+  "otel-go",
+  "otel-java",
+  "otel-ottl",
+  "otel-profiles",
+  "otel-ruby",
+  "otel-sdk-versions",
+  "otel-span-events-to-logs-migration",
+  "otel-telemetry-emissions",
+  "otel-telemetrygen",
+  "otel-upgrade",
+  "otel-weaver",
+  "accessibility",
+  "best-practices",
+  "seo",
+  "web-quality-audit",
   "ask-matt",
   "chief-of-staff",
   "claude-handoff",
@@ -81,11 +153,137 @@ export const SETTINGS: Record<string, string> = {
   "advisor.enabled": "true",
   "autolearn.enabled": "true",
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
+  disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
 };
 
 export const binDir = join(homedir(), ".local", "bin");
 /** OMP's plugin root: the plugin cache and npm-installed plugins (caveman). */
 export const pluginsDir = join(homedir(), ".omp", "plugins");
+
+/** Read a JSON file through its schema; a missing file reads as `{}`. */
+export const readJsonFile = <T>(file: string, schema: z.ZodType<T>): T =>
+  schema.parse(JSON.parse(existsSync(file) ? readFileSync(file, "utf8") : "{}"));
+export type SkillDir = [dir: string, name: string];
+
+/** A skill's frontmatter name, which can differ from its folder (taste-skill). */
+export const declaredName = (skill: string, folder: string): string =>
+  /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(readFileSync(skill, "utf8"))?.[1] ?? folder;
+
+/** Skills under `root`; a folder without SKILL.md is searched for nested skills. */
+export const skillDirs = (root: string): SkillDir[] => {
+  if (!existsSync(root)) {
+    return [];
+  }
+  return readdirSync(root)
+    .filter((name) => !name.startsWith(".") && name !== "node_modules")
+    .flatMap((name): SkillDir[] => {
+      const path = join(root, name);
+      if (!existsSync(path) || !statSync(path).isDirectory()) {
+        return [];
+      }
+      const skill = join(path, "SKILL.md");
+      if (!existsSync(skill)) {
+        return skillDirs(path);
+      }
+      return [[path, declaredName(skill, name)]];
+    });
+};
+
+const manifestSkillDirs = (root: string): string[] | undefined => {
+  for (const file of [join(root, ".claude-plugin", "plugin.json"), join(root, "plugin.json")]) {
+    if (!existsSync(file)) {
+      continue;
+    }
+    const declared = readJsonFile(
+      file,
+      z.looseObject({ skills: z.union([z.string(), z.array(z.string())]).optional() }),
+    ).skills;
+    const entries = declared === undefined ? [] : [declared].flat();
+    if (entries.length > 0) {
+      return entries.map((entry) => join(root, entry));
+    }
+    return undefined;
+  }
+  return undefined;
+};
+
+/**
+ * The skills OMP loads from an installed plugin: the root itself when it is one skill (a git-subdir pin),
+ * else the manifest's `skills` entries when it declares them (mattpocock lists each skill, so its
+ * `in-progress/` drafts never count), else its `skills/` folder, else the root itself (a bare skills container).
+ */
+export const loadedSkillDirs = (root: string): SkillDir[] => {
+  const single = join(root, "SKILL.md");
+  if (existsSync(single)) {
+    return [[root, declaredName(single, root.split("/").at(-1) ?? root)]];
+  }
+  const fromManifest = manifestSkillDirs(root);
+  if (fromManifest !== undefined) {
+    return fromManifest.flatMap((dir) =>
+      existsSync(join(dir, "SKILL.md"))
+        ? [[dir, declaredName(join(dir, "SKILL.md"), dir.split("/").at(-1) ?? dir)]]
+        : skillDirs(dir),
+    );
+  }
+  return skillDirs(existsSync(join(root, "skills")) ? join(root, "skills") : root);
+};
+
+/** Folders holding the pinned skills: the installed copy of each pinned plugin, and caveman. */
+export const pinnedSkillRoots = (): string[] => {
+  const kitVersion = readJsonFile(
+    join(KIT_ROOT, ".omp-plugin", "plugin.json"),
+    z.looseObject({ version: z.string().optional() }),
+  ).version;
+  const expected = new Set([
+    ...Object.entries(versions.plugins).map(
+      ([name, pin]) => `${MARKETPLACE}___${name}___${pin.version}`,
+    ),
+    `${MARKETPLACE}___hi-quality-kit___${kitVersion ?? ""}`,
+  ]);
+  const cache = join(pluginsDir, "cache", "plugins");
+  return [
+    ...(existsSync(cache)
+      ? readdirSync(cache)
+          .filter((name) => expected.has(name))
+          .map((name) => join(cache, name))
+      : []),
+    join(pluginsDir, "node_modules", "caveman", "skills"),
+  ];
+};
+
+export const pinnedSkillNames = (): Set<string> =>
+  new Set(pinnedSkillRoots().flatMap((root) => loadedSkillDirs(root).map(([, name]) => name)));
+
+/** Folders OMP also loads skills from, outside the pinned plugins. */
+export const looseSkillRoots = (agent: string): string[] => [
+  join(homedir(), ".agents", "skills"),
+  join(homedir(), ".claude", "skills"),
+  join(agent, "skills"),
+  join(agent, "managed-skills"),
+];
+
+/**
+ * Where each loose copy of a pinned skill moves: `dest` plus its path under `home`, so same-named folders from
+ * two roots never collide and each shows where it came from.
+ */
+export const duplicateMoves = (
+  loose: SkillDir[],
+  pinnedNames: ReadonlySet<string>,
+  home: string,
+  dest: string,
+): Array<[from: string, to: string]> => {
+  const seen = new Set<string>();
+  return loose
+    .filter(([, name]) => pinnedNames.has(name))
+    .flatMap(([dir]): Array<[from: string, to: string]> => {
+      const real = realpathSync(dir);
+      if (seen.has(real)) {
+        return [];
+      }
+      seen.add(real);
+      return [[dir, join(dest, relative(home, dir))]];
+    });
+};
 
 export type RunResult = { code: number; stdout: string; stderr: string };
 
@@ -154,10 +352,6 @@ export const agentDir = (): string => {
   const out = run(["omp", "config", "path"]).stdout.trim().split("\n").at(-1);
   return out !== undefined && out.length > 0 ? out : join(homedir(), ".omp", "agent");
 };
-
-/** Read a JSON file through its schema; a missing file reads as `{}`. */
-export const readJsonFile = <T>(file: string, schema: z.ZodType<T>): T =>
-  schema.parse(JSON.parse(existsSync(file) ? readFileSync(file, "utf8") : "{}"));
 
 export const McpConfig = z.looseObject({
   mcpServers: z.record(z.string(), z.unknown()).optional(),
