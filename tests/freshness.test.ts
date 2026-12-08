@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { Row } from "../scripts/freshness";
+import type { Gap, Row } from "../scripts/freshness";
 import { gap, reportBody } from "../scripts/freshness";
 
-const row = (name: string, gapKind: string): Row => ({
+const row = (name: string, gapKind: Gap): Row => ({
   name,
   pinned: "1.0.0",
   latest: "2.0.0",
@@ -20,7 +20,7 @@ test("the freshness report lists only pins behind, and is empty when none are", 
   expect(body).not.toContain(" a: ");
 });
 
-test.each([
+test.each<[string, string, Gap]>([
   ["1.2.3", "1.2.3", "none"],
   ["1.2.3", "1.2.4", "patch"],
   ["1.2.3", "1.3.0", "minor"],

@@ -4,23 +4,25 @@
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
 import { mustRun, run, versions } from "./lib";
 
-export type Row = { name: string; pinned: string; latest: string; gap: string };
+export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown";
+export type Row = { name: string; pinned: string; latest: string; gap: Gap };
 
 const STABLE = /^v?\d+\.\d+\.\d+$/u;
+const LEVELS = ["major", "minor", "patch"] as const;
 
 const parseVersion = (text: string): number[] => text.replace(/^v/u, "").split(".").map(Number);
 
 /** How far `pinned` trails `latest`: none, patch, minor, major (or unknown when either is not semver). */
-export const gap = (pinned: string, latest: string): string => {
+export const gap = (pinned: string, latest: string): Gap => {
   if (!STABLE.test(pinned) || !STABLE.test(latest)) {
     return pinned === latest ? "none" : "unknown";
   }
   const [a, b] = [parseVersion(pinned), parseVersion(latest)];
-  const level = ["major", "minor", "patch"].find((_, index) => (a[index] ?? 0) !== (b[index] ?? 0));
+  const index = LEVELS.findIndex((_, at) => (a[at] ?? 0) !== (b[at] ?? 0));
+  const level = LEVELS[index];
   if (level === undefined) {
     return "none";
   }
-  const index = ["major", "minor", "patch"].indexOf(level);
   return (a[index] ?? 0) > (b[index] ?? 0) ? "ahead" : level;
 };
 
