@@ -119,11 +119,35 @@ export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
 };
 
+/** A segment that moves HEAD onto `main` or `staging` (`-` counts: the previous branch may be either). */
+const switchesToProtected = (segment: string): boolean => {
+  const sub = new RegExp(String.raw`^\s*${GIT}(checkout|switch)\s+(.*?)\s*$`, "u").exec(segment);
+  if (sub === null) {
+    return false;
+  }
+  const tokens = (sub[2] ?? "").split(/\s+/u).filter((token) => token !== "");
+  if (tokens.includes("--")) {
+    return false;
+  }
+  const [first = ""] = tokens;
+  if (first === "-") {
+    return true;
+  }
+  const target = tokens.find((token) => !token.startsWith("-")) ?? "";
+  return target === "main" || target === "staging";
+};
+
 /** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` or `staging` too). */
 export const gitViolation = (command: string, branch = ""): string | undefined => {
   const rule = BLOCKED_GIT.find((pattern) => pattern.test(command));
   if (rule !== undefined) {
     return rule.source;
+  }
+  if (
+    PUSH.test(command) &&
+    command.split(/&&|\|\||[;|\n]/u).some((segment) => switchesToProtected(segment))
+  ) {
+    return "switch to main|staging and push in one command";
   }
   return (branch === "main" || branch === "staging") && PUSH.test(command)
     ? `push while on ${branch}`
