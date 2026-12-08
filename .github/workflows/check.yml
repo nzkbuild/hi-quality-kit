@@ -19,6 +19,33 @@ jobs:
       - run: bun run check
       - run: bun test
 
+  clean-install:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - id: pins
+        run: |
+          echo "node=$(jq -r .runtime.node versions.json)" >> "$GITHUB_OUTPUT"
+          echo "omp=$(jq -r '.omp.package + "@" + .omp.version' versions.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.pins.outputs.node }}
+      - name: Clean home
+        run: |
+          home="$RUNNER_TEMP/home"
+          mkdir "$home"
+          echo "HOME=$home" >> "$GITHUB_ENV"
+          echo "BUN_INSTALL=$home/.bun" >> "$GITHUB_ENV"
+          echo "$home/.bun/bin" >> "$GITHUB_PATH"
+          echo "$home/.local/bin" >> "$GITHUB_PATH"
+      - run: bun install -g "${{ steps.pins.outputs.omp }}"
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/install.ts --yes
+      - run: bun scripts/doctor.ts --ci
+
   release:
     needs: check
     if: github.event_name == 'push'
