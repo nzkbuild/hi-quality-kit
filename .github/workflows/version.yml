@@ -1,0 +1,23 @@
+name: version
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    env:
+      TITLE: ${{ github.event.pull_request.title }}
+      BASE: origin/${{ github.base_ref }}
+      VERSION_FILE: .omp-plugin/plugin.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: printf '%s\n' "$TITLE" | bun templates/.omp/scripts/release.ts check "$BASE"

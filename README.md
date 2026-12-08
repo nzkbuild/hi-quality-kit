@@ -44,10 +44,13 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | `rules/`, `rules-optional/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; judged rules ship per project; optional judged copy/UX rules on request |
 | `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
 | `templates/` | What `init-project.ts` copies into a project |
-| `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts` |
+| `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `freshness.ts` (pins against the newest releases), `lib.ts` (shared by the scripts) |
 
 ## Updating a pin
 Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`.
+
+## Releasing
+Every merged `feat`, `fix`, `perf`, `revert` or breaking PR is a release (`HARNESS.md` step 4). CI checks the PR title and the version it sets; merging tags `vX.Y.Z` and publishes the GitHub release with notes from the merged PRs.
 
 ## Credits
 Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [impeccable](https://github.com/pbakaus/impeccable), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [interfaces](https://github.com/jakubkrehel/skills), [emil](https://github.com/emilkowalski/skills), [caveman](https://github.com/JuliusBrussee/caveman), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.

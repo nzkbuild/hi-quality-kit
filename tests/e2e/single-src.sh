@@ -47,6 +47,10 @@ for s in docs-check gate-ratchet; do
   [ -f ".omp/scripts/$s.ts" ] && grep -q "$s.ts" package.json && echo "ok   $s in check" || { echo "FAIL $s missing from check"; fail=1; }
 done
 expect docs-check-clean 0 bun .omp/scripts/docs-check.ts
+# Releases: init sets a version and ships the release script and workflow.
+[ -f .omp/scripts/release.ts ] && [ -f .github/workflows/version.yml ] && [ "$(jq -r .version package.json)" = 0.1.0 ] && echo "ok   release ready" || { echo "FAIL release not set up"; fail=1; }
+expect release-headers-bad 1 sh -c 'printf "added stuff\n" | bun .omp/scripts/release.ts headers'
+expect release-headers-ok 0 sh -c 'printf "feat(app): add login\n" | bun .omp/scripts/release.ts headers'
 # Judged rules ship with the project: they register here, not outside it.
 omp ttsr list 2>/dev/null | grep -q hqk-no-gaming-checks && echo "ok   project rule loads" || { echo "FAIL project rule missing"; fail=1; }
 (cd /tmp && omp ttsr list 2>/dev/null | grep -q hqk-no-gaming-checks && { echo "FAIL judge rule leaks globally"; fail=1; } || echo "ok   no global judge rule")

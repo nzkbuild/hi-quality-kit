@@ -6,6 +6,7 @@ import { KIT_ROOT, versions } from "../scripts/lib";
 
 const Source = z.looseObject({ ref: z.string(), sha: z.string() });
 const Catalog = z.object({
+  metadata: z.object({ version: z.string() }),
   plugins: z.array(
     z.looseObject({ name: z.string(), version: z.string(), source: z.union([z.string(), Source]) }),
   ),
@@ -13,6 +14,14 @@ const Catalog = z.object({
 const catalog = Catalog.parse(
   JSON.parse(readFileSync(join(KIT_ROOT, ".omp-plugin", "marketplace.json"), "utf8")),
 );
+
+test("the kit version agrees in plugin.json and both marketplace.json places", () => {
+  const { version } = z
+    .object({ version: z.string() })
+    .parse(JSON.parse(readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")));
+  expect(catalog.metadata.version).toBe(version);
+  expect(catalog.plugins.find((plugin) => plugin.name === "hi-quality-kit")?.version).toBe(version);
+});
 
 test("every marketplace plugin matches versions.json and is pinned to a full commit", () => {
   for (const [name, pin] of Object.entries(versions.plugins)) {

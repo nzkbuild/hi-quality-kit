@@ -82,12 +82,15 @@ writeFileSync(
 console.log(`lock .omp/kit-lock.json (${Object.keys(locked).length} kit-managed files)`);
 
 const Pkg = z.looseObject({
+  version: z.string().optional(),
   packageManager: z.string().optional(),
   scripts: z.record(z.string(), z.string()).optional(),
   devDependencies: z.record(z.string(), z.string()).optional(),
 });
 const pkgFile = join(target, "package.json");
 const pkg = readJsonFile(pkgFile, Pkg);
+// .omp/scripts/release.ts checks and tags this version.
+pkg.version ??= "0.1.0";
 pkg.packageManager = `bun@${versions.runtime.bun}`;
 pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
 // Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
