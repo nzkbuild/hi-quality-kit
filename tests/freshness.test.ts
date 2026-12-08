@@ -1,5 +1,24 @@
 import { expect, test } from "bun:test";
-import { gap } from "../scripts/freshness";
+import type { Row } from "../scripts/freshness";
+import { gap, reportBody } from "../scripts/freshness";
+
+const row = (name: string, gapKind: string): Row => ({
+  name,
+  pinned: "1.0.0",
+  latest: "2.0.0",
+  gap: gapKind,
+});
+
+test("the freshness report lists only pins behind, and is empty when none are", () => {
+  expect(reportBody([row("a", "none"), row("b", "ahead")], "2026-12-08")).toBeUndefined();
+  const body = reportBody(
+    [row("a", "none"), row("oxlint", "minor"), row("omp", "major")],
+    "2026-12-08",
+  );
+  expect(body).toContain("note oxlint: pinned 1.0.0, latest 2.0.0 (minor)");
+  expect(body).toContain("OLD  omp: pinned 1.0.0, latest 2.0.0 (major)");
+  expect(body).not.toContain(" a: ");
+});
 
 test.each([
   ["1.2.3", "1.2.3", "none"],

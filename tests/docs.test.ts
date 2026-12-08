@@ -27,7 +27,6 @@ test.each(["AGENTS.md", "README.md", "METHOD.md"])("paths named in %s resolve", 
   expect(missing).toEqual([]);
 });
 
-// The README's "What is in here" rows list every skill, agent, extension and script, so a new file cannot hide.
 test.each([
   ["skills", ""],
   ["agents", ".md"],
@@ -37,8 +36,9 @@ test.each([
   const row = readFileSync(join(KIT_ROOT, "README.md"), "utf8")
     .split("\n")
     .find((line) => line.startsWith(`| \`${dir}/\``));
+  expect(row).toBeDefined();
   const missing = readdirSync(join(KIT_ROOT, dir))
-    .map((name) => (strip === "" ? name : name.replace(strip, "")))
+    .map((name) => name.replace(strip, ""))
     .filter((name) => !(row ?? "").includes(`\`${name}\``));
   expect(missing).toEqual([]);
 });

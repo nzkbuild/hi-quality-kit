@@ -112,13 +112,15 @@ describe("commitsBehind (checkout against its upstream branch)", () => {
     const { mine, theirs } = clones();
     git(theirs, "commit", "-q", "--allow-empty", "-m", "two");
     git(theirs, "push", "-q", "origin", "HEAD:main");
-    expect(commitsBehind(mine, false)).toBe(0);
-    expect(commitsBehind(mine, true)).toBe(1);
+    expect(commitsBehind(mine)).toBe(0);
+    git(mine, "fetch", "-q");
+    expect(commitsBehind(mine)).toBe(1);
   });
   test("an up-to-date checkout, or one with no upstream, is not behind", () => {
     const { mine } = clones();
-    expect(commitsBehind(mine, true)).toBe(0);
+    git(mine, "fetch", "-q");
+    expect(commitsBehind(mine)).toBe(0);
     git(mine, "switch", "-q", "-c", "local-only");
-    expect(commitsBehind(mine, true)).toBe(0);
+    expect(commitsBehind(mine)).toBe(0);
   });
 });

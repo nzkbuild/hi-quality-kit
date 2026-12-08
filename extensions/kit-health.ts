@@ -41,10 +41,7 @@ export const driftedFiles = (source: string, installed: string): string[] => {
     });
 };
 
-export const commitsBehind = (source: string, fetch: boolean): number => {
-  if (fetch) {
-    Bun.spawnSync(["git", "fetch", "--quiet"], { cwd: source, timeout: 5000 });
-  }
+export const commitsBehind = (source: string): number => {
   const count = Bun.spawnSync(["git", "rev-list", "--count", "HEAD..@{upstream}"], {
     cwd: source,
   });
@@ -53,10 +50,15 @@ export const commitsBehind = (source: string, fetch: boolean): number => {
 
 const DAY_MS = 86_400_000;
 
-const fetchDue = (source: string): boolean => {
+const fetchIfDue = (source: string): void => {
   const path = Bun.spawnSync(["git", "rev-parse", "--git-path", "FETCH_HEAD"], { cwd: source });
+  if (path.exitCode !== 0) {
+    return;
+  }
   const file = resolve(source, path.stdout.toString().trim());
-  return !existsSync(file) || Date.now() - statSync(file).mtimeMs > DAY_MS;
+  if (!existsSync(file) || Date.now() - statSync(file).mtimeMs > DAY_MS) {
+    Bun.spawnSync(["git", "fetch", "--quiet"], { cwd: source, timeout: 5000 });
+  }
 };
 
 export const pluginGaps = (
@@ -93,7 +95,8 @@ const problems = (installed: string): { source: string | undefined; issues: stri
     const more = drift.length > 5 ? ` and ${drift.length - 5} more` : "";
     issues.push(`installed kit differs from ${source}: ${drift.slice(0, 5).join(", ")}${more}`);
   }
-  const behind = commitsBehind(source, fetchDue(source));
+  fetchIfDue(source);
+  const behind = commitsBehind(source);
   if (behind > 0) {
     issues.push(`${source} is ${behind} commit(s) behind its remote branch`);
   }
