@@ -47,7 +47,7 @@ A doc the size does not list is not written. An empty section is deleted. The pr
 8. Doop not signed in: draw each screen and state as static HTML in `design/`, screenshot at 390 and 1440 into `design/frames/`, run the design gate on those. Import into Doop when the owner signs in. Mobbin unavailable: use Doop inspiration or `web_search` and note it in VERIFICATION.
 
 ## 5. Gates
-A fresh agent is a `task` subagent given only what the gate names. Every run goes in `VERIFICATION.md` with its evidence.
+A fresh agent is a `task` subagent given only what the gate names. Every run goes in `VERIFICATION.md` with its evidence file under `evidence/`.
 
 | Gate | When | Passes when |
 |---|---|---|
