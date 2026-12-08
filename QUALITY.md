@@ -32,7 +32,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Trust | Dark patterns, deletes without confirm, useless errors | honesty and trust gate (`reviewer`); judged rule `hqk-ux-honesty` | gate |
 | Access | Fails keyboard, screen reader, contrast | axe-class scan, keyboard-only agent run, contrast MCP | AI stand-in gate |
 | Access | Slow on a cheap phone | Core Web Vitals under throttling (TRD budgets) | AI stand-in gate |
-| Current | Pinned tools or plugins fall behind | `bun scripts/freshness.ts` (fails a major behind) | check (kit) |
+| Current | Pinned tools or plugins fall behind | `bun scripts/freshness.ts` (fails a major behind or a failed lookup) | check (kit) |
 | Current | Project dependencies fall behind | `bun outdated` at every phase exit (RUNBOOK) | procedure |
 | Current | Old web patterns (custom modals, JS for what CSS does) | `hqk-ui-profile` makes the agent search `modern-web-guidance` first | rule + skill |
 | Current | Deprecated language APIs | OMP built-in rules (`ts-*`, `go-*`, `rs-*`) | rule |
@@ -46,14 +46,14 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Generic AI | Template-looking UI | design gate (signed frames, visual judge) | AI stand-in gate |
 | Process | Gates quietly loosened | gate-ratchet, kit-lock, base-branch ratchet in CI | check |
 | Process | Docs and code drift | docs-check; change sweep rule; audit | check + procedure |
-| Process | Pushes to main, force pushes, hook bypass | guard; lefthook; branch protection | hook + check |
+| Process | Pushes to main, force pushes, hook bypass | guard (agent pushes to `main`, force pushes, history rewrites, `--no-verify`); local pre-push hook (lefthook in projects runs the checks; `.githooks/pre-push` in the kit also refuses `main`); GitHub branch protection only where the repo's plan allows it | hook |
 | Access | Controls without names, images without alt, clickable divs, unlabeled fields | judged rule `hqk-a11y-markup`; axe-class scan at phase end | judged rule + AI stand-in gate |
 | Safety | Untrusted input reaches SQL, shell, HTML, paths, eval or redirects unchecked | judged rule `hqk-untrusted-input`; `security-audit` | judged rule + review |
 | Process | Steps skipped, deferred or stubbed without the owner's approval | judged rule `hqk-no-skipped-steps` | judged rule |
 | Process | Owner asked technical questions | AGENTS §2 ask rules; judged rule `hqk-plain-owner` | rule |
-| Process | Ceremony: steps, docs or text that change nothing | eval ablation (`~/hqk-audit/eval`): cut text that does not change results | measurement |
+| Process | Ceremony: steps, docs or text that change nothing | Gap | — |
 | Cost | Rework from late defects | every row above, earliest layer first | — |
-| Cost | Paying for text that does nothing | eval: cost per condition | measurement |
+| Cost | Paying for text that does nothing | Gap | — |
 
 ## Gaps (named, not hidden)
 - Stacks other than plain TypeScript/Bun are not yet proven (`STACKS.md`).
@@ -63,3 +63,4 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 - Nothing checks that a `verify-<app>` drive ran for a task; the PR's evidence paths and the reviewer are the check.
 - "Looks good" has no detector beyond the visual judge and the owner's eye.
 - An agent with full repo access can still edit the kit lock or CI; the ratchet makes it visible and fails by default, and the base-branch ratchet in CI plus diff review are the backstop. `git checkout main && git push` in one command slips past the push guard.
+- Nothing measures whether a step, doc or rule changes results, or what it costs.

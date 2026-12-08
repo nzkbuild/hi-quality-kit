@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Gap, Row } from "../scripts/freshness";
-import { gap, reportBody } from "../scripts/freshness";
+import { gap, lookedUp, reportBody } from "../scripts/freshness";
 
 const row = (name: string, gapKind: Gap): Row => ({
   name,
@@ -31,4 +31,11 @@ test.each<[string, string, Gap]>([
   ["4.13.2", "engine-v0.1.38", "unknown"],
 ])("%s vs %s -> %s", (pinned, latest, want) => {
   expect(gap(pinned, latest)).toBe(want);
+});
+
+test("a failed lookup stops the run and names the pin, instead of reading as an unknown gap", () => {
+  expect(() =>
+    lookedUp("plugin ponytail", { code: 1, stdout: "", stderr: "HTTP 404: Not Found\n" }),
+  ).toThrow("plugin ponytail: lookup failed (exit 1): HTTP 404: Not Found");
+  expect(lookedUp("omp", { code: 0, stdout: "19.4.8\n", stderr: "" })).toBe("19.4.8");
 });

@@ -1,7 +1,8 @@
 // Checks every pin in versions.json against the newest stable release, so the kit never builds on parts that
-// fell behind. Exit 1 when any pin is a major version behind; minor and patch gaps are reported.
+// fell behind. Exit 1 when any pin is a major version behind or a lookup fails; minor and patch gaps are reported.
 // Usage: bun scripts/freshness.ts [issue]   (needs network, `npm` and an authenticated `gh`;
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
+import type { RunResult } from "./lib";
 import { mustRun, run, versions } from "./lib";
 
 export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown";
@@ -26,28 +27,41 @@ export const gap = (pinned: string, latest: string): Gap => {
   return (a[index] ?? 0) > (b[index] ?? 0) ? "ahead" : level;
 };
 
-const npmLatest = (name: string): string => run(["npm", "view", name, "version"]).stdout.trim();
-const ghLatest = (repo: string): string =>
-  run(["gh", "api", `repos/${repo}/releases/latest`, "-q", ".tag_name"])
-    .stdout.trim()
-    .replace(/^v/u, "");
+/** A lookup's output; a failed lookup stops the run, so a broken query never passes as an unknown gap. */
+export const lookedUp = (pin: string, result: RunResult): string => {
+  if (result.code !== 0) {
+    throw new Error(`${pin}: lookup failed (exit ${result.code}): ${result.stderr.trim()}`);
+  }
+  return result.stdout.trim();
+};
+
+const npmLatest = (pin: string, pkg: string): string =>
+  lookedUp(pin, run(["npm", "view", pkg, "version"]));
+const ghLatest = (pin: string, repo: string): string =>
+  lookedUp(pin, run(["gh", "api", `repos/${repo}/releases/latest`, "-q", ".tag_name"])).replace(
+    /^v/u,
+    "",
+  );
 /** Newest stable release whose tag starts like the pinned ref (`skill-v4.13.2` -> `skill-v*`). */
-const ghLatestLike = (repo: string, ref: string): string => {
+const ghLatestLike = (pin: string, repo: string, ref: string): string => {
   const prefix = /^(.*?)\d/u.exec(ref)?.[1] ?? "";
-  const tags = run([
-    "gh",
-    "api",
-    `repos/${repo}/releases?per_page=50`,
-    "-q",
-    ".[] | select(.prerelease | not) | .tag_name",
-  ]).stdout;
+  const tags = lookedUp(
+    pin,
+    run([
+      "gh",
+      "api",
+      `repos/${repo}/releases?per_page=50`,
+      "-q",
+      ".[] | select(.prerelease | not) | .tag_name",
+    ]),
+  );
   const match = tags
     .split("\n")
     .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
   return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
 };
-const ghHead = (repo: string): string =>
-  run(["gh", "api", `repos/${repo}/commits/HEAD`, "-q", ".sha[0:7]"]).stdout.trim();
+const ghHead = (pin: string, repo: string): string =>
+  lookedUp(pin, run(["gh", "api", `repos/${repo}/commits/HEAD`, "-q", ".sha[0:7]"]));
 
 const collect = (): Row[] => {
   const rows: Row[] = [];
@@ -60,10 +74,10 @@ const collect = (): Row[] => {
     });
   };
 
-  add("omp", versions.omp.version, npmLatest(versions.omp.package));
-  add("bun", versions.runtime.bun, ghLatest("oven-sh/bun").replace(/^bun-v/u, ""));
+  add("omp", versions.omp.version, npmLatest("omp", versions.omp.package));
+  add("bun", versions.runtime.bun, ghLatest("bun", "oven-sh/bun").replace(/^bun-v/u, ""));
   for (const [name, version] of Object.entries(versions.devDependencies)) {
-    add(name, version, npmLatest(name));
+    add(name, version, npmLatest(name, name));
   }
   for (const [name, pin] of Object.entries(versions.plugins)) {
     // A plugin without releases is pinned to a commit: compare with the head of its default branch.
@@ -77,11 +91,11 @@ const collect = (): Row[] => {
   add(
     "caveman",
     versions.caveman.version,
-    ghLatestLike(versions.caveman.repo, versions.caveman.ref),
+    ghLatestLike("caveman", versions.caveman.repo, versions.caveman.ref),
   );
   for (const [name, pin] of Object.entries(versions.binaries)) {
     const repo = /github\.com\/([^/]+\/[^/]+)\//u.exec(pin.url)?.[1] ?? "";
-    add(name, pin.version, repo === "" ? "" : ghLatest(repo));
+    add(name, pin.version, repo === "" ? "" : ghLatest(name, repo));
   }
   return rows;
 };
