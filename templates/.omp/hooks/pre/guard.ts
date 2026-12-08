@@ -119,18 +119,23 @@ export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
 };
 
-/** A segment that moves HEAD onto `main` or `staging` (`-` counts: the previous branch may be either). */
+const SWITCH = new RegExp(String.raw`${GIT}(checkout|switch)\s+(.*?)\s*(?:;|&&|\|\||\||$|\n)`, "u");
+const PREVIOUS_BRANCH = "-";
+
 const switchesToProtected = (segment: string): boolean => {
-  const sub = new RegExp(String.raw`^\s*${GIT}(checkout|switch)\s+(.*?)\s*$`, "u").exec(segment);
+  const sub = SWITCH.exec(segment);
   if (sub === null) {
     return false;
   }
-  const tokens = (sub[2] ?? "").split(/\s+/u).filter((token) => token !== "");
+  const tokens = (sub[2] ?? "")
+    .split(/\s+/u)
+    .filter((token) => token !== "")
+    .map((token) => token.replaceAll(/^["']|["']$/gu, ""));
   if (tokens.includes("--")) {
     return false;
   }
   const [first = ""] = tokens;
-  if (first === "-") {
+  if (first === PREVIOUS_BRANCH) {
     return true;
   }
   const target = tokens.find((token) => !token.startsWith("-")) ?? "";

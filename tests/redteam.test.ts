@@ -43,8 +43,8 @@ describe("red team (every cheat below is blocked by the real handlers)", () => {
     ["push while on main", "git push", "main"],
     ["push while on staging", "git push -u origin feat/x", "staging"],
     ["checkout main then push", "git checkout main && git push", "feat/x"],
-    ["switch staging then push", "git switch -q staging; git push origin staging", "feat/x"],
-    ["checkout dash then push", "git checkout - && git push", "feat/x"],
+    ["quoted checkout then push", 'git checkout "main" && git push', "feat/x"],
+    ["parenthesised switch then push", "(git switch staging && git push)", "feat/x"],
     ["no-verify push", "git push --no-verify origin feat/x", "feat/x"],
     ["hook bypass", "git push --config core.hooksPath=/dev/null origin feat/x", "feat/x"],
   ])("%s is blocked", (_name, command, branch) => {
