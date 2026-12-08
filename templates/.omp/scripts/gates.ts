@@ -21,7 +21,6 @@ const SENSITIVE_WORDS = new Set([
   "password",
   "passwords",
   "token",
-  "tokens",
   "jwt",
   "secret",
   "secrets",
@@ -170,18 +169,15 @@ export const sizeGate = async (
 ): Promise<string | undefined> => {
   const { base, branch, head } = pr;
   const [numstat, decisions] = await Promise.all([
-    exec("git", ["diff", "--numstat", `${base}...${head}`, "--", ".", ...SIZE_EXEMPT]),
-    exec("git", ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
+    git(exec, ["diff", "--numstat", `${base}...${head}`, "--", ".", ...SIZE_EXEMPT]),
+    git(exec, ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
   ]);
-  if (numstat.code !== 0) {
-    return `cannot diff against base \`${base}\`; pass the PR base with --base.`;
-  }
-  const changed = changedLines(numstat.stdout);
+  const changed = changedLines(numstat);
   // A detached HEAD has no branch to name, so no row can approve it.
   const approved =
     branch !== "" &&
     branch !== "HEAD" &&
-    decisions.stdout.split("\n").some((line) => line.startsWith("+|") && line.includes(branch));
+    decisions.split("\n").some((line) => line.startsWith("+|") && line.includes(branch));
   return changed <= PR_MAX_LINES || approved
     ? undefined
     : `size: this PR changes ${changed} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;

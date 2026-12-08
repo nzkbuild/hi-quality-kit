@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import { PR_MAX_LINES, changedLines, sizeGate } from "../templates/.omp/scripts/gates";
+import { PR_MAX_LINES } from "../templates/.omp/scripts/gates";
 import type { Exec } from "../templates/.omp/scripts/gates";
 import skills, {
   checksArgs,
@@ -277,12 +277,8 @@ describe("mergeGate (merge waits for green CI)", () => {
   });
 });
 
-describe("changedLines and prBase", () => {
-  test("numstat sums added and deleted; binary rows count 0", () => {
-    expect(changedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(18);
-    expect(changedLines("")).toBe(0);
-  });
-  test("base from --base, -B or staging", () => {
+describe("prBase and prFlag (gh pr create flags)", () => {
+  test("base from --base, -B or staging; quotes, owner prefixes and look-alikes in values", () => {
     expect(prBase("gh pr create --fill --base main")).toBe("main");
     expect(prBase("gh pr create -B release --fill")).toBe("release");
     expect(prBase("gh pr create --fill")).toBe("staging");
@@ -290,42 +286,6 @@ describe("changedLines and prBase", () => {
     expect(prBase('gh pr create --body "see -B 2" --fill')).toBe("staging");
     expect(prFlag("gh pr create --head owner:feat/x", ["--head", "-H"])).toBe("feat/x");
     expect(prFlag("gh pr create --base=main", ["--base", "-B"])).toBe("main");
-  });
-});
-
-describe("sizeGate (PRs stay reviewable)", () => {
-  const big = `${PR_MAX_LINES}\t1\tsrc/a.ts\n`;
-  test("a PR at the limit passes; one line over is blocked", async () => {
-    const atLimit = execOf({
-      "git diff --numstat": { code: 0, stdout: `${PR_MAX_LINES}\t0\tsrc/a.ts\n` },
-    });
-    expect(
-      await sizeGate(atLimit, { base: "staging", branch: "feat/x", head: "HEAD" }),
-    ).toBeUndefined();
-    const over = execOf({
-      "git diff --numstat": { code: 0, stdout: big },
-    });
-    expect(await sizeGate(over, { base: "staging", branch: "feat/big", head: "HEAD" })).toContain(
-      `${PR_MAX_LINES + 1} lines`,
-    );
-  });
-  test("a DECISIONS row added on the branch naming it lets a big PR through", async () => {
-    const approved = execOf({
-      "git diff --numstat": { code: 0, stdout: big },
-      "git diff staging...HEAD": {
-        code: 0,
-        stdout: "+| D7 | 2026-12-07 | feat/big is one migration | x | agent |\n",
-      },
-    });
-    expect(
-      await sizeGate(approved, { base: "staging", branch: "feat/big", head: "HEAD" }),
-    ).toBeUndefined();
-  });
-  test("a missing base blocks with a hint", async () => {
-    const noBase = execOf({ "git diff --numstat": { code: 128, stdout: "" } });
-    expect(await sizeGate(noBase, { base: "nope", branch: "feat/x", head: "HEAD" })).toContain(
-      "--base",
-    );
   });
 });
 
@@ -359,6 +319,23 @@ describe("createGate (what gh pr create runs)", () => {
     await git("switch", "-qc", "feat/x");
     expect(await createGate("gh pr create --base main --fill", run, [])).toContain("into staging");
   });
+  test("a base that exists only on origin is used as origin/<base>; a missing base gets a hint", async () => {
+    const { run } = await gitRepo();
+    const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
+    const root = await run("git", ["rev-parse", "--show-toplevel"]).then((r) => r.stdout.trim());
+    const cloned: Exec = async (cmd, args) => {
+      const proc = Bun.spawn([cmd, ...args], { cwd: clone, stdout: "pipe", stderr: "ignore" });
+      const stdout = await new Response(proc.stdout).text();
+      return { code: await proc.exited, stdout };
+    };
+    await cloned("git", ["clone", "-q", root, "."]);
+    await cloned("git", ["switch", "-qc", "feat/y"]);
+    writeFileSync(join(clone, "b.txt"), "y\n");
+    await cloned("git", ["add", "."]);
+    await cloned("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "y"]);
+    expect(await createGate("gh pr create --fill", cloned, [])).toContain("review: no clean");
+    expect(await createGate("gh pr create --base nope --fill", cloned, [])).toContain("not found");
+  });
   test("a release PR skips the size cap and is held by the phase gates", async () => {
     const { run, git } = await gitRepo();
     await git("switch", "-q", "staging");
@@ -377,21 +354,9 @@ describe("createGate (what gh pr create runs)", () => {
   });
 });
 
-describe("checksArgs and sizeGate edge cases", () => {
+describe("checksArgs edge cases", () => {
   test("checksArgs stops at a shell operator", () => {
     expect(checksArgs(" --squash && git pull")).toEqual(["pr", "checks"]);
     expect(checksArgs(" 7 --squash; echo done")).toEqual(["pr", "checks", "7"]);
-  });
-  test("a detached HEAD cannot be approved by a DECISIONS row", async () => {
-    const detached = execOf({
-      "git diff --numstat": { code: 0, stdout: `${PR_MAX_LINES}\t1\tsrc/a.ts\n` },
-      "git diff staging...HEAD": {
-        code: 0,
-        stdout: "+| D8 | 2026-12-07 | HEAD is fine | x | agent |\n",
-      },
-    });
-    expect(await sizeGate(detached, { base: "staging", branch: "HEAD", head: "HEAD" })).toContain(
-      "Split it",
-    );
   });
 });

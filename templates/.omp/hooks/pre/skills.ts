@@ -16,6 +16,7 @@ import {
   REVIEW_AGENT,
   UI_FILE,
   editProblem,
+  evidenceFile,
   prKind,
   prProblems,
   writeEvidence,
@@ -150,7 +151,7 @@ export const verdictSha = (output: string): string | undefined => {
 };
 
 /** Review jobs (id, agent) the host's task details name: progress before the run, results after a sync run. */
-const reviewSpawns = (entry: SessionEntry): Array<[string, string]> => {
+const reviewSpawns = (entry: SessionEntry): Run[] => {
   if (
     entry.type !== "message" ||
     entry.message.role !== "toolResult" ||
@@ -159,20 +160,19 @@ const reviewSpawns = (entry: SessionEntry): Array<[string, string]> => {
     return [];
   }
   const { details } = entry.message;
-  return [...runsOf(details, "progress"), ...runsOf(details, "results")].flatMap(
-    (run): Array<[string, string]> => (REVIEW_AGENTS.has(run.agent) ? [[run.id, run.agent]] : []),
+  return [...runsOf(details, "progress"), ...runsOf(details, "results")].filter((run) =>
+    REVIEW_AGENTS.has(run.agent),
   );
 };
 
-const reviewOutputs = (
-  entry: SessionEntry,
-  jobs: ReadonlyMap<string, string>,
-): Array<[string, string]> => {
+type Output = { agent: string; output: string };
+
+const reviewOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>): Output[] => {
   if (entry.type === "custom_message") {
     const listed = runsOf(entry.details, "jobs");
     const agent = listed.length === 1 ? jobs.get(listed[0]?.jobId ?? "") : undefined;
     return entry.customType === "async-result" && agent !== undefined
-      ? [[agent, textOf(entry.content)]]
+      ? [{ agent, output: textOf(entry.content) }]
       : [];
   }
   if (entry.type !== "message" || entry.message.role !== "toolResult") {
@@ -180,15 +180,13 @@ const reviewOutputs = (
   }
   const { details, toolName } = entry.message;
   if (toolName === "wait") {
-    return runsOf(details, "jobs").flatMap((job): Array<[string, string]> => {
+    return runsOf(details, "jobs").flatMap((job): Output[] => {
       const agent = jobs.get(job.id);
-      return agent === undefined ? [] : [[agent, job.resultText]];
+      return agent === undefined ? [] : [{ agent, output: job.resultText }];
     });
   }
   return toolName === "task"
-    ? runsOf(details, "results").flatMap((run): Array<[string, string]> =>
-        REVIEW_AGENTS.has(run.agent) ? [[run.agent, run.output]] : [],
-      )
+    ? runsOf(details, "results").filter((run) => REVIEW_AGENTS.has(run.agent))
     : [];
 };
 
@@ -203,10 +201,10 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const clean: ReviewState["clean"] = [];
   const flags = new Set<string>();
   for (const entry of entries) {
-    for (const [id, agent] of reviewSpawns(entry)) {
+    for (const { id, agent } of reviewSpawns(entry)) {
       jobs.set(id, agent);
     }
-    for (const [agent, output] of reviewOutputs(entry, jobs)) {
+    for (const { agent, output } of reviewOutputs(entry, jobs)) {
       const reviewed = verdictSha(output);
       if (reviewed !== undefined) {
         clean.push({ agent, reviewed });
@@ -224,25 +222,29 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   return { clean, flags: [...flags] };
 };
 
-/** Adds an evidence file for each clean verdict on a commit of the checked-out branch. */
+/** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */
 export const recordEvidence = async (
   exec: Exec,
   root: string,
   clean: ReviewState["clean"],
 ): Promise<void> => {
+  const records = new Map(
+    clean.flatMap(({ agent, reviewed }) => {
+      const kind = KINDS.find((each) => REVIEW_AGENT[each] === agent);
+      return kind === undefined
+        ? []
+        : [[evidenceFile(kind, reviewed), { kind, reviewed }] as const];
+    }),
+  );
   await Promise.all(
-    KINDS.map(async (kind) => {
-      const shas = new Set(
-        clean.flatMap((v) => (v.agent === REVIEW_AGENT[kind] ? [v.reviewed] : [])),
-      );
-      await Promise.all(
-        [...shas].map(async (reviewed) => {
-          const onBranch = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
-          if (onBranch.code === 0) {
-            writeEvidence(root, kind, reviewed);
-          }
-        }),
-      );
+    [...records].map(async ([file, { kind, reviewed }]) => {
+      if (existsSync(join(root, file))) {
+        return;
+      }
+      const onBranch = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
+      if (onBranch.code === 0) {
+        writeEvidence(root, kind, reviewed);
+      }
     }),
   );
 };
@@ -277,11 +279,18 @@ export const createGate = async (
   if (flags.length > 0) {
     return judgeFlagsOpen(flags);
   }
-  const base = prBase(command);
-  const [branch, clean] = await Promise.all([
+  const named = prBase(command);
+  const [branch, clean, remote, local] = await Promise.all([
     gitOut(exec, ["rev-parse", "--abbrev-ref", "HEAD"]),
     committed(exec),
+    exec("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${named}`]),
+    exec("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${named}`]),
   ]);
+  if (remote.code !== 0 && local.code !== 0) {
+    return `hi-quality-kit: base \`${named}\` not found locally or on origin; fetch it, or pass the PR base with --base.`;
+  }
+  // The remote base is what the PR merges into, as CI sees it; a local copy can be stale.
+  const base = remote.code === 0 ? `origin/${named}` : named;
   const head = prFlag(command, ["--head", "-H"]);
   if (head !== undefined && head !== branch) {
     return `hi-quality-kit: run \`gh pr create\` from \`${head}\` itself; the gates judge the checked-out branch.`;
@@ -298,7 +307,7 @@ export const createGate = async (
     kind === "release"
       ? `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock("ponytail-audit")}\n\n${skillBlock("burn-down")}`
       : `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
-  return `hi-quality-kit: \`gh pr create\` into \`${base}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
+  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix}`;
 };
 
 export default function skills(pi: HookAPI): void {

@@ -8,10 +8,13 @@ import {
   branchDiff,
   editProblem,
   evidenceFile,
+  PR_MAX_LINES,
+  changedLines,
   gatePassed,
   prKind,
   prProblems,
   requiredKinds,
+  sizeGate,
 } from "../templates/.omp/scripts/gates";
 import type { Exec, Kind } from "../templates/.omp/scripts/gates";
 
@@ -266,5 +269,56 @@ describe("branchDiff comment lines (the same per-line test as the guard)", () =>
     await git("commit", "-qam", "line");
     const diff = await branchDiff(exec(root), "staging", "HEAD");
     expect(diff.addsComment).toBe(comment);
+  });
+});
+
+const execOf =
+  (answers: Record<string, { code: number; stdout: string }>): Exec =>
+  (cmd, args) =>
+    Promise.resolve(answers[`${cmd} ${args[0] ?? ""} ${args[1] ?? ""}`] ?? { code: 0, stdout: "" });
+
+describe("sizeGate (PRs stay reviewable)", () => {
+  const big = `${PR_MAX_LINES}\t1\tsrc/a.ts\n`;
+  test("a PR at the limit passes; one line over is blocked", async () => {
+    const atLimit = execOf({
+      "git diff --numstat": { code: 0, stdout: `${PR_MAX_LINES}\t0\tsrc/a.ts\n` },
+    });
+    expect(
+      await sizeGate(atLimit, { base: "staging", branch: "feat/x", head: "HEAD" }),
+    ).toBeUndefined();
+    const over = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+    });
+    expect(await sizeGate(over, { base: "staging", branch: "feat/big", head: "HEAD" })).toContain(
+      `${PR_MAX_LINES + 1} lines`,
+    );
+  });
+  test("a DECISIONS row added on the branch naming it lets a big PR through", async () => {
+    const approved = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+      "git diff staging...HEAD": {
+        code: 0,
+        stdout: "+| D7 | 2026-12-07 | feat/big is one migration | x | agent |\n",
+      },
+    });
+    expect(
+      await sizeGate(approved, { base: "staging", branch: "feat/big", head: "HEAD" }),
+    ).toBeUndefined();
+  });
+  test("a detached HEAD cannot be approved by a DECISIONS row", async () => {
+    const detached = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+      "git diff staging...HEAD": {
+        code: 0,
+        stdout: "+| D8 | 2026-12-07 | HEAD is fine | x | agent |\n",
+      },
+    });
+    expect(await sizeGate(detached, { base: "staging", branch: "HEAD", head: "HEAD" })).toContain(
+      "Split it",
+    );
+  });
+  test("numstat sums added and deleted; binary rows count 0", () => {
+    expect(changedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(18);
+    expect(changedLines("")).toBe(0);
   });
 });
