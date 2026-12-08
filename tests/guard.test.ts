@@ -86,6 +86,8 @@ describe("project rules (.agents/rules)", () => {
   test("review evidence and project agents are kit-managed: an agent cannot forge a verdict", () => {
     expect(kitManaged(".omp/evidence/review-3dfcc0c.json")).toBe(true);
     expect(kitManaged(".omp/agents/verify-driver.md")).toBe(true);
+    expect(bashWrites("touch .omp/evidence/review-3dfcc0c")).toBe(true);
+    expect(bashWrites("mkdir -p .omp/evidence")).toBe(true);
   });
 });
 

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { decisionIds, tables } from "./docs-check";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
@@ -57,7 +57,13 @@ const JS_COMMENT = /(?:^|[\s{])(\/\/.*|\/\*.*)$/u;
 const PY_COMMENT = /(?:^|\s)(#.*)$/u;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
+// A PR above this many changed lines is split, or a DECISIONS row on the branch names the branch and says why.
+export const PR_MAX_LINES = 400;
+// Generated and kit-managed files do not count toward the PR size.
+const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
 export const EVIDENCE_DIR = ".omp/evidence";
+// Gate rows cite files here: a report, scan output or screenshot the gate run saved.
+export const GATE_EVIDENCE_DIR = "evidence/";
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";
 export const KINDS = ["review", "verify", "ui", "security", "comments"] as const;
@@ -127,6 +133,16 @@ export const requiredKinds = ({ files, addsComment }: Diff): Kind[] => {
   return KINDS.filter((kind) => needs[kind]);
 };
 
+/** Changed lines (added + deleted) in `git diff --numstat` output; binary files count 0. */
+export const changedLines = (numstat: string): number =>
+  numstat
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .reduce(
+      (sum, [added = "", deleted = ""]) => sum + (Number(added) || 0) + (Number(deleted) || 0),
+      0,
+    );
+
 const git = async (exec: Exec, args: string[]): Promise<string> => {
   const result = await exec("git", args);
   if (result.code !== 0) {
@@ -147,16 +163,37 @@ export const branchDiff = async (exec: Exec, base: string, head: string): Promis
   return { files, addsComment: patchAddsComment(patch) };
 };
 
+/** Blocks a PR above PR_MAX_LINES changed lines unless a DECISIONS row added on the branch names the branch. */
+export const sizeGate = async (
+  exec: Exec,
+  pr: { base: string; branch: string; head: string },
+): Promise<string | undefined> => {
+  const { base, branch, head } = pr;
+  const [numstat, decisions] = await Promise.all([
+    exec("git", ["diff", "--numstat", `${base}...${head}`, "--", ".", ...SIZE_EXEMPT]),
+    exec("git", ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
+  ]);
+  if (numstat.code !== 0) {
+    return `cannot diff against base \`${base}\`; pass the PR base with --base.`;
+  }
+  const changed = changedLines(numstat.stdout);
+  // A detached HEAD has no branch to name, so no row can approve it.
+  const approved =
+    branch !== "" &&
+    branch !== "HEAD" &&
+    decisions.stdout.split("\n").some((line) => line.startsWith("+|") && line.includes(branch));
+  return changed <= PR_MAX_LINES || approved
+    ? undefined
+    : `size: this PR changes ${changed} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
+};
+
 /** The empty file whose name records a clean verdict of the kind's agent on commit `reviewed`. */
 export const evidenceFile = (kind: Kind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}`;
 
 export const writeEvidence = (root: string, kind: Kind, reviewed: string): void => {
-  const file = join(root, evidenceFile(kind, reviewed));
-  if (!existsSync(file)) {
-    mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
-    writeFileSync(file, "");
-  }
+  mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
+  writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
 };
 
 /** Each kind the diff needs without an evidence file added on this branch for code unchanged since. */
@@ -241,8 +278,8 @@ const read = (root: string, file: string): string => {
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 };
 
-const repoFile = (path: string): boolean =>
-  path !== "" && !isAbsolute(path) && !path.split("/").includes("..");
+const gateEvidence = (path: string): boolean =>
+  path.startsWith(GATE_EVIDENCE_DIR) && !path.split("/").includes("..");
 
 export const specProblem = (root: string): string | undefined => {
   const missing = ["docs/PRD.md", "docs/IPD.md"].filter((file) => {
@@ -257,7 +294,7 @@ export const specProblem = (root: string): string | undefined => {
 export const designProblem = (root: string): string | undefined => {
   const sources: GateSources = {
     evidence: (path) =>
-      repoFile(path) && existsSync(join(root, path)) && statSync(join(root, path)).isFile(),
+      gateEvidence(path) && existsSync(join(root, path)) && statSync(join(root, path)).isFile(),
     decisions: new Set(),
     since: "",
   };
@@ -294,23 +331,22 @@ export const releaseProblems = async (exec: Exec, head: string): Promise<string[
     "for-each-ref",
     "--sort=-creatordate",
     "--count=1",
-    "--format=%(refname:short)",
+    "--format=%(refname:short) %(creatordate:short)",
     "refs/tags/v*",
   ]);
-  const tag = newest.trim();
-  const [verification, decisions, tracked, changed, since] = await Promise.all([
+  const [tag = "", since = ""] = newest.trim().split(" ");
+  const [verification, decisions, counted] = await Promise.all([
     showAt(exec, head, VERIFICATION),
     showAt(exec, head, DECISIONS),
-    git(exec, ["ls-tree", "-r", "--name-only", head]),
-    tag === "" ? Promise.resolve("") : git(exec, ["diff", "--name-only", tag, head]),
-    tag === "" ? Promise.resolve("") : git(exec, ["log", "-1", "--format=%cs", tag]),
+    tag === ""
+      ? git(exec, ["ls-tree", "-r", "--name-only", head])
+      : git(exec, ["diff", "--name-only", "--diff-filter=d", tag, head]),
   ]);
-  const atHead = new Set(lines(tracked));
-  const sinceTag = new Set(lines(changed));
+  const files = new Set(lines(counted));
   const sources: GateSources = {
-    evidence: (path) => repoFile(path) && atHead.has(path) && (tag === "" || sinceTag.has(path)),
+    evidence: (path) => gateEvidence(path) && files.has(path),
     decisions: decisionIds(decisions),
-    since: since.trim(),
+    since,
   };
   return [
     ...PHASE_GATES.flatMap((gate) =>
@@ -348,9 +384,14 @@ export const prProblems = async (exec: Exec, pr: Pr): Promise<string[]> => {
       `${pr.branch}: PRs into main come from staging (a release) or fix/ (a hotfix); open this one into staging`,
     ];
   }
-  return pr.kind === "release"
-    ? releaseProblems(exec, pr.head)
-    : evidenceProblems(exec, pr.base, pr.head);
+  if (pr.kind === "release") {
+    return releaseProblems(exec, pr.head);
+  }
+  const [oversize, missing] = await Promise.all([
+    sizeGate(exec, pr),
+    evidenceProblems(exec, pr.base, pr.head),
+  ]);
+  return oversize === undefined ? missing : [oversize, ...missing];
 };
 
 const spawnExec: Exec = async (cmd, args) => {

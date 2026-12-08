@@ -55,10 +55,11 @@ describe("editProblem (docs before code, design before screens)", () => {
     ]) {
       expect(editProblem(root, [file])).toBeUndefined();
     }
-    writeFileSync(join(root, "frames.png"), "x");
+    mkdirSync(join(root, "evidence"), { recursive: true });
+    writeFileSync(join(root, "evidence", "design-gate.png"), "x");
     docs(root, {
       "VERIFICATION.md":
-        "| # | Gate | Phase | Date | Result | Defects | Evidence |\n|---|---|---|---|---|---|---|\n| 1 | Design gate | 0 | 2026-12-08 | pass | none | `frames.png` |\n",
+        "| # | Gate | Phase | Date | Result | Defects | Evidence |\n|---|---|---|---|---|---|---|\n| 1 | Design gate | 0 | 2026-12-08 | pass | none | `evidence/design-gate.png` |\n",
     });
     expect(editProblem(root, ["src/app/Home.tsx"])).toBeUndefined();
   });
@@ -171,17 +172,17 @@ const VERIFICATION = `| # | Claim | Status | Evidence |
 
 | # | Gate | Phase | Date | Result | Defects | Evidence |
 |---|---|---|---|---|---|---|
-| 1 | Accessibility | 1 | 2026-12-01 | pass | none | \`a.txt\` |
-| 2 | Copy | 1 | 2026-11-01 | pass | none | \`a.txt\` |
-| 3 | Performance | 1 | 2026-12-02 | fail | LCP | \`a.txt\` |
+| 1 | Accessibility | 1 | 2026-12-01 | pass | none | \`evidence/a.txt\` |
+| 2 | Copy | 1 | 2026-11-01 | pass | none | \`evidence/a.txt\` |
+| 3 | Performance | 1 | 2026-12-02 | fail | LCP | \`evidence/a.txt\` |
 | 4 | Visual judge | 1 | 2026-12-02 | pass | none | \`missing.png\` |
 | 5 | Persona usability | 1 | 2026-12-02 | n/a | no screens | D7 |
 | 6 | Docs audit | 1 | 2026-12-02 | n/a | none | D8 |
-| 7 | Honesty and trust | 1 | TBD | pass | none | \`a.txt\` |
+| 7 | Honesty and trust | 1 | TBD | pass | none | \`evidence/a.txt\` |
 `;
 
 const sources = {
-  evidence: (path: string): boolean => path === "a.txt",
+  evidence: (path: string): boolean => path === "evidence/a.txt",
   decisions: new Set(["D7"]),
   since: "",
 };
@@ -206,7 +207,8 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
       "VERIFICATION.md": VERIFICATION,
       "DECISIONS.md": "| D7 | 2026-12-01 | API only |\n",
     });
-    writeFileSync(join(root, "a.txt"), "evidence");
+    mkdirSync(join(root, "evidence"), { recursive: true });
+    writeFileSync(join(root, "evidence", "a.txt"), "evidence");
     await git("add", ".");
     await git("commit", "-qm", "phase 1 gates");
     const pr = { kind: "release", base: "origin/main", branch: "staging", head: "HEAD" } as const;
@@ -217,12 +219,19 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     const tagged = await git("log", "-1", "--format=%cs");
     const row = (file: string): string =>
       `| 8 | Accessibility | 2 | ${tagged} | pass | none | \`${file}\` |\n`;
-    writeFileSync(join(root, "docs", "VERIFICATION.md"), `${VERIFICATION}${row("a.txt")}`);
+    writeFileSync(join(root, "docs", "VERIFICATION.md"), `${VERIFICATION}${row("evidence/a.txt")}`);
     await git("commit", "-qam", "phase 2 row citing old evidence");
     const stale = await prProblems(exec(root), pr);
     expect(stale.filter((line) => line.startsWith("Accessibility"))).toHaveLength(1);
-    writeFileSync(join(root, "b.txt"), "phase 2 evidence");
-    writeFileSync(join(root, "docs", "VERIFICATION.md"), `${VERIFICATION}${row("b.txt")}`);
+    writeFileSync(
+      join(root, "docs", "VERIFICATION.md"),
+      `${VERIFICATION}${row("docs/VERIFICATION.md")}`,
+    );
+    await git("commit", "-qam", "row citing the ledger itself");
+    const ledger = await prProblems(exec(root), pr);
+    expect(ledger.filter((line) => line.startsWith("Accessibility"))).toHaveLength(1);
+    writeFileSync(join(root, "evidence", "b.txt"), "phase 2 evidence");
+    writeFileSync(join(root, "docs", "VERIFICATION.md"), `${VERIFICATION}${row("evidence/b.txt")}`);
     await git("add", ".");
     await git("commit", "-qm", "phase 2 accessibility");
     const next = await prProblems(exec(root), pr);

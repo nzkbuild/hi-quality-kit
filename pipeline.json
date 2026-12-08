@@ -85,7 +85,7 @@
       "id": "pr",
       "step": "PR",
       "lead": "pr",
-      "gate": "templates/.omp/hooks/pre/skills.ts#sizeGate",
+      "gate": "templates/.omp/scripts/gates.ts#sizeGate",
       "proof": "tests/skills.test.ts: a PR at the limit passes; one line over is blocked",
       "evidence": "at most 400 changed lines"
     },

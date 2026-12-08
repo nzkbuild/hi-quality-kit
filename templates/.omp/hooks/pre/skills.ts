@@ -31,10 +31,6 @@ export const HOOK_SKILLS = { ui: "ux-ui", code: "tdd", merge: "deslop" } as cons
 const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
 const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
-// A PR above this many changed lines is split, or a DECISIONS row on the branch names the branch and says why.
-export const PR_MAX_LINES = 400;
-// Generated and kit-managed files do not count toward the PR size.
-const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
 const THERMO = REVIEW_AGENT.review;
 const REVIEW_AGENTS: ReadonlySet<string> = new Set(Object.values(REVIEW_AGENT));
 // Closing tags and fences the host adds after a subagent's own last line.
@@ -75,16 +71,6 @@ export const mergeGate = async (command: string, exec: Exec): Promise<string | u
     : `hi-quality-kit: CI is not green on this PR (\`gh pr checks\` exit ${checks.code}). Wait for every check to pass, fix any failure, then merge.\n\n${checks.stdout.slice(-1500)}`;
 };
 
-/** Changed lines (added + deleted) in `git diff --numstat` output; binary files count 0. */
-export const changedLines = (numstat: string): number =>
-  numstat
-    .split("\n")
-    .map((line) => line.split("\t"))
-    .reduce(
-      (sum, [added = "", deleted = ""]) => sum + (Number(added) || 0) + (Number(deleted) || 0),
-      0,
-    );
-
 /** The value of a `gh pr create` flag (`--base x`, `--base=x`, `-B x`), unquoted, without an `owner:` prefix. */
 export const prFlag = (command: string, names: string[]): string | undefined => {
   const own = command.slice(command.search(PR_CREATE)).split(/&&|\|\||;|\|/u)[0] ?? "";
@@ -99,30 +85,6 @@ export const prFlag = (command: string, names: string[]): string | undefined => 
 
 /** The PR base: `--base`/`-B` of the `gh pr create` command, else staging. */
 export const prBase = (command: string): string => prFlag(command, ["--base", "-B"]) ?? "staging";
-
-/** Blocks a PR above PR_MAX_LINES changed lines unless a DECISIONS row added on the branch names the branch. */
-export const sizeGate = async (
-  exec: Exec,
-  base: string,
-  branch: string,
-): Promise<string | undefined> => {
-  const [numstat, decisions] = await Promise.all([
-    exec("git", ["diff", "--numstat", `${base}...HEAD`, "--", ".", ...SIZE_EXEMPT]),
-    exec("git", ["diff", `${base}...HEAD`, "--", "docs/DECISIONS.md"]),
-  ]);
-  if (numstat.code !== 0) {
-    return `hi-quality-kit: cannot diff against base \`${base}\`; pass the PR base with --base.`;
-  }
-  const lines = changedLines(numstat.stdout);
-  // A detached HEAD has no branch to name, so no row can approve it.
-  const approved =
-    branch !== "" &&
-    branch !== "HEAD" &&
-    decisions.stdout.split("\n").some((line) => line.startsWith("+|") && line.includes(branch));
-  return lines <= PR_MAX_LINES || approved
-    ? undefined
-    : `hi-quality-kit: this PR changes ${lines} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
-};
 
 /** The lead skill (AGENTS.md §4) of the job a file edit belongs to. */
 export const leadSkill = (file: string): string | undefined => {
@@ -233,25 +195,21 @@ const reviewOutputs = (
 const JUDGE_FLAG =
   /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
 
-/** Each review agent's last finished verdict when clean (the HEAD it reviewed); a blocked one removes it. */
-export type ReviewState = { verdicts: ReadonlyMap<string, string>; flags: string[] };
+/** Every clean review verdict (agent, reviewed HEAD) and the judged kit rules flagged since the last clean thermo. */
+export type ReviewState = { clean: Array<{ agent: string; reviewed: string }>; flags: string[] };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const jobs = new Map<string, string>();
-  const verdicts = new Map<string, string>();
+  const clean: ReviewState["clean"] = [];
   const flags = new Set<string>();
   for (const entry of entries) {
     for (const [id, agent] of reviewSpawns(entry)) {
       jobs.set(id, agent);
     }
     for (const [agent, output] of reviewOutputs(entry, jobs)) {
-      // A wait on a still-running job carries no output; only a finished result decides.
-      const reviewed = output === "" ? undefined : verdictSha(output);
-      if (output !== "" && reviewed === undefined) {
-        verdicts.delete(agent);
-      }
+      const reviewed = verdictSha(output);
       if (reviewed !== undefined) {
-        verdicts.set(agent, reviewed);
+        clean.push({ agent, reviewed });
       }
       if (reviewed !== undefined && agent === THERMO) {
         flags.clear();
@@ -263,24 +221,28 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       }
     }
   }
-  return { verdicts, flags: [...flags] };
+  return { clean, flags: [...flags] };
 };
 
+/** Adds an evidence file for each clean verdict on a commit of the checked-out branch. */
 export const recordEvidence = async (
   exec: Exec,
   root: string,
-  verdicts: ReadonlyMap<string, string>,
+  clean: ReviewState["clean"],
 ): Promise<void> => {
   await Promise.all(
     KINDS.map(async (kind) => {
-      const reviewed = verdicts.get(REVIEW_AGENT[kind]);
-      if (reviewed === undefined) {
-        return;
-      }
-      const onBranch = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
-      if (onBranch.code === 0) {
-        writeEvidence(root, kind, reviewed);
-      }
+      const shas = new Set(
+        clean.flatMap((v) => (v.agent === REVIEW_AGENT[kind] ? [v.reviewed] : [])),
+      );
+      await Promise.all(
+        [...shas].map(async (reviewed) => {
+          const onBranch = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
+          if (onBranch.code === 0) {
+            writeEvidence(root, kind, reviewed);
+          }
+        }),
+      );
     }),
   );
 };
@@ -328,11 +290,6 @@ export const createGate = async (
     return COMMIT_ALL;
   }
   const kind = await prKind(exec, base, branch);
-  // A release PR carries a whole phase; its gate is the phase gates, not the size cap.
-  const oversize = kind === "feature" ? await sizeGate(exec, base, branch) : undefined;
-  if (oversize !== undefined) {
-    return oversize;
-  }
   const problems = await prProblems(exec, { kind, base, branch, head: "HEAD" });
   if (problems.length === 0) {
     return undefined;
@@ -393,7 +350,7 @@ export default function skills(pi: HookAPI): void {
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
   pi.on("turn_end", async (_event, ctx) => {
     const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    await recordEvidence(exec, ctx.cwd, reviewState(ctx.sessionManager.getBranch()).verdicts);
+    await recordEvidence(exec, ctx.cwd, reviewState(ctx.sessionManager.getBranch()).clean);
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
