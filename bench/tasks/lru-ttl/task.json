@@ -1,0 +1,3 @@
+{
+  "prompt": "Implement src/lru.ts in this project: export class LruTtl<K,V> with constructor({max:number, ttlMs:number, now?:()=>number}), get(k), set(k,v), has(k), size. Least recently used entry is evicted past max; get and set refresh recency; an entry older than ttlMs since its last set is expired and behaves as absent (get returns undefined, has false, size excludes it). Invalid max (<1 or non-integer) throws RangeError. Tests in the repo are not provided; write your own in src/lru.test.ts and make them pass."
+}

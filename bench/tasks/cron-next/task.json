@@ -1,0 +1,3 @@
+{
+  "prompt": "Implement src/cron.ts exporting nextRun(expr: string, from: Date): Date for 5-field cron (minute hour day-of-month month day-of-week), UTC. Support *, lists a,b, ranges a-b, steps */n and a-b/n, day-of-week 0-6 (0 = Sunday). When both day-of-month and day-of-week are restricted (not *), a date matches if EITHER matches (standard cron). Return the first matching minute strictly after from (seconds zeroed). Throw SyntaxError on a malformed expression or out-of-range value. Write your own tests in src/cron.test.ts and make them pass."
+}
