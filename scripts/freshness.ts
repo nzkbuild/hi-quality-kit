@@ -84,13 +84,21 @@ const collect = (): Row[] => {
   return rows;
 };
 
-const MARKS: Record<string, string> = { none: "ok  ", ahead: "ok  ", major: "OLD " };
+const isBehind = (row: Row): boolean => row.gap !== "none" && row.gap !== "ahead";
+
+const markOf = (row: Row): string => {
+  if (!isBehind(row)) {
+    return "ok  ";
+  }
+  return row.gap === "major" ? "OLD " : "note";
+};
+
 const line = (row: Row): string =>
-  `${MARKS[row.gap] ?? "note"} ${row.name}: pinned ${row.pinned}, latest ${row.latest} (${row.gap})`;
+  `${markOf(row)} ${row.name}: pinned ${row.pinned}, latest ${row.latest} (${row.gap})`;
 
 /** The "Freshness report" issue body, or undefined when no pin is behind. */
 export const reportBody = (rows: Row[], date: string): string | undefined => {
-  const behind = rows.filter((row) => row.gap !== "none" && row.gap !== "ahead");
+  const behind = rows.filter((row) => isBehind(row));
   if (behind.length === 0) {
     return undefined;
   }
@@ -100,50 +108,47 @@ export const reportBody = (rows: Row[], date: string): string | undefined => {
 const TITLE = "Freshness report";
 
 const upsertIssue = (rows: Row[]): void => {
-  const issues = `repos/${Bun.env["GITHUB_REPOSITORY"] ?? mustRun(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim()}/issues`;
   const open = mustRun([
     "gh",
-    "api",
-    `${issues}?state=open&per_page=100`,
+    "issue",
+    "list",
+    "--state",
+    "open",
+    "--search",
+    `in:title "${TITLE}"`,
+    "--json",
+    "number,title",
     "-q",
-    `[.[] | select(.title == "${TITLE}" and (.pull_request | not))][0].number // empty`,
+    `[.[] | select(.title == "${TITLE}")][0].number // empty`,
   ]).trim();
   const date = new Date().toISOString().slice(0, 10);
   const body = reportBody(rows, date);
   if (body === undefined) {
     if (open !== "") {
-      mustRun([
-        "gh",
-        "api",
-        `${issues}/${open}/comments`,
-        "-f",
-        `body=All pins current on ${date}.`,
-      ]);
-      mustRun(["gh", "api", "-X", "PATCH", `${issues}/${open}`, "-f", "state=closed"]);
+      mustRun(["gh", "issue", "close", open, "--comment", `All pins current on ${date}.`]);
       console.log(`closed #${open}`);
     }
     return;
   }
   if (open === "") {
-    mustRun(["gh", "api", issues, "-f", `title=${TITLE}`, "-f", `body=${body}`]);
-    console.log(`opened "${TITLE}"`);
+    console.log(mustRun(["gh", "issue", "create", "--title", TITLE, "--body", body]).trim());
   } else {
-    mustRun(["gh", "api", "-X", "PATCH", `${issues}/${open}`, "-f", `body=${body}`]);
-    console.log(`updated #${open}`);
+    console.log(mustRun(["gh", "issue", "edit", open, "--body", body]).trim());
   }
 };
 
 const main = (mode: string | undefined): void => {
+  if (mode !== undefined && mode !== "issue") {
+    throw new Error("usage: bun scripts/freshness.ts [issue]");
+  }
   const rows = collect();
   for (const row of rows) {
     console.log(line(row));
   }
-  const old = rows.filter((row) => row.gap === "major").length;
-  const behind = rows.filter(
-    (row) => row.gap === "minor" || row.gap === "patch" || row.gap === "unknown",
-  ).length;
+  const behind = rows.filter((row) => isBehind(row));
+  const old = behind.filter((row) => row.gap === "major").length;
   console.log(
-    `\n${old} a major version behind, ${behind} minor/patch behind or unknown, ${rows.length} pins checked.`,
+    `\n${old} a major version behind, ${behind.length - old} minor/patch behind or unknown, ${rows.length} pins checked.`,
   );
   if (mode === "issue") {
     upsertIssue(rows);

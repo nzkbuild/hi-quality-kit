@@ -73,7 +73,9 @@ export const pluginGaps = (
     return [`${name}: ${have === undefined ? "missing" : `installed ${have}`}, pinned ${version}`];
   });
 
-const problems = (installed: string): { source: string | undefined; issues: string[] } => {
+const problems = (
+  installed: string,
+): { source: string | undefined; issues: string[]; behind: number } => {
   const cacheDir = join(installed, "..", "..");
   const pluginsDir = join(cacheDir, "..");
   const ompDir = join(pluginsDir, "..");
@@ -85,10 +87,10 @@ const problems = (installed: string): { source: string | undefined; issues: stri
   const plugins = readJson(join(pluginsDir, "installed_plugins.json"));
   const issues = pluginGaps(pinned.plugins, isInstalledPlugins(plugins) ? plugins : undefined);
   if (source === undefined) {
-    return { source, issues };
+    return { source, issues, behind: 0 };
   }
   if (!existsSync(source)) {
-    return { source, issues: [...issues, `kit checkout ${source} is missing`] };
+    return { source, issues: [...issues, `kit checkout ${source} is missing`], behind: 0 };
   }
   const drift = driftedFiles(source, installed);
   if (drift.length > 0) {
@@ -100,7 +102,7 @@ const problems = (installed: string): { source: string | undefined; issues: stri
   if (behind > 0) {
     issues.push(`${source} is ${behind} commit(s) behind its remote branch`);
   }
-  return { source, issues };
+  return { source, issues, behind };
 };
 
 export default function kitHealth(pi: ExtensionAPI): void {
@@ -108,7 +110,7 @@ export default function kitHealth(pi: ExtensionAPI): void {
     if (ctx.agent.kind === "sub") {
       return;
     }
-    const { source, issues } = problems(join(import.meta.dir, ".."));
+    const { source, issues, behind } = problems(join(import.meta.dir, ".."));
     const { theme } = ctx.ui;
     const label = theme.fg("muted", "hi-quality-kit");
     if (issues.length === 0) {
@@ -122,7 +124,8 @@ export default function kitHealth(pi: ExtensionAPI): void {
       MARKETPLACE,
       `${theme.fg("warning", "⚠")} ${label} ${theme.fg("warning", `out of date (${issues.length})`)}`,
     );
-    const fix = `cd ${source ?? "<kit checkout>"} && git pull --ff-only && bun scripts/install.ts && bun scripts/doctor.ts`;
+    const pull = behind > 0 ? "git pull --ff-only && " : "";
+    const fix = `cd ${source ?? "<kit checkout>"} && ${pull}bun scripts/install.ts && bun scripts/doctor.ts`;
     const content = `hi-quality-kit is out of date on this machine:\n- ${issues.join("\n- ")}\nBefore the owner's task, run \`${fix}\`, then tell the owner to start a new session so OMP loads the updated kit.`;
     pi.sendMessage(
       { customType: "hqk-kit-health", content, display: true },
