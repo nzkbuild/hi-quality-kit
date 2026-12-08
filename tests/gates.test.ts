@@ -1,0 +1,351 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  CODE_FILE,
+  assumedClaims,
+  branchDiff,
+  editProblem,
+  evidenceFile,
+  PR_MAX_LINES,
+  changedLines,
+  gatePassed,
+  prKind,
+  prProblems,
+  requiredKinds,
+  sizeGate,
+} from "../templates/.omp/scripts/gates";
+import type { Exec, Kind } from "../templates/.omp/scripts/gates";
+
+describe("CODE_FILE (suppressions and gates apply to code only)", () => {
+  test.each(["src/a.ts", "src/b.tsx", "x.mjs", "y.cjs", "z.js", "app/m.py"])(
+    "%s is code",
+    (file) => {
+      expect(CODE_FILE.test(file)).toBe(true);
+    },
+  );
+  test.each(["docs/LINT.md", "README.md", "notes.txt", ".oxlintrc.json"])("%s is not", (file) => {
+    expect(CODE_FILE.test(file)).toBe(false);
+  });
+});
+
+const docs = (root: string, files: Record<string, string>): void => {
+  mkdirSync(join(root, "docs"), { recursive: true });
+  for (const [name, text] of Object.entries(files)) {
+    writeFileSync(join(root, "docs", name), text);
+  }
+};
+
+describe("editProblem (docs before code, design before screens)", () => {
+  test("product code waits for a filled PRD and IPD", () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-spec-"));
+    expect(editProblem(root, ["src/modules/cart/index.ts"])?.gate).toBe("spec");
+    docs(root, { "PRD.md": "# PRD — <product>\n", "IPD.md": "# IPD — Shop\n" });
+    expect(editProblem(root, ["src/modules/cart/index.ts"])?.reason).toContain("docs/PRD.md");
+    docs(root, { "PRD.md": "# PRD — Shop\n" });
+    expect(editProblem(root, ["src/modules/cart/index.ts"])).toBeUndefined();
+  });
+  test("screen code waits for a passed Design gate; tests, config and design drafts do not", () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-design-"));
+    docs(root, { "PRD.md": "# PRD — Shop\n", "IPD.md": "# IPD — Shop\n" });
+    expect(editProblem(root, ["src/app/Home.tsx"])?.gate).toBe("design");
+    for (const file of [
+      "src/app/Home.test.tsx",
+      "vite.config.ts",
+      "design/home.html",
+      "apps/web/design/a.css",
+    ]) {
+      expect(editProblem(root, [file])).toBeUndefined();
+    }
+    mkdirSync(join(root, "evidence"), { recursive: true });
+    writeFileSync(join(root, "evidence", "design-gate.png"), "x");
+    docs(root, {
+      "VERIFICATION.md":
+        "| # | Gate | Phase | Date | Result | Defects | Evidence |\n|---|---|---|---|---|---|---|\n| 1 | Design gate | 0 | 2026-12-08 | pass | none | `evidence/design-gate.png` |\n",
+    });
+    expect(editProblem(root, ["src/app/Home.tsx"])).toBeUndefined();
+  });
+});
+
+describe("requiredKinds (the reviews a diff needs)", () => {
+  test.each([
+    [["docs/PRD.md"], false, ["review"]],
+    [["src/modules/cart/index.ts"], false, ["review", "verify"]],
+    [["src/modules/cart/index.test.ts"], false, ["review"]],
+    [["src/app/globals.css", "src/app/Page.vue"], false, ["review", "verify", "ui"]],
+    [["src/app/Home.tsx"], true, ["review", "verify", "ui", "comments"]],
+    [["src/modules/billing/charge.ts"], false, ["review", "verify", "security"]],
+    [["src/app/signIn.tsx"], false, ["review", "verify", "ui", "security"]],
+    [["src/modules/oauth/callback.ts"], false, ["review", "verify", "security"]],
+    [["src/modules/authors/list.ts", "src/lib/tokenizer.ts"], false, ["review", "verify"]],
+    [[], false, []],
+  ])("%j (comment added: %p) needs %j", (files, addsComment, kinds) => {
+    expect<string[]>(requiredKinds({ files, addsComment })).toEqual(kinds);
+  });
+});
+
+const exec =
+  (cwd: string): Exec =>
+  async (cmd, args) => {
+    const proc = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "ignore" });
+    const stdout = await new Response(proc.stdout).text();
+    return { code: await proc.exited, stdout };
+  };
+
+type Repo = { root: string; git: (...args: string[]) => Promise<string> };
+
+const repo = async (): Promise<Repo> => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-gates-"));
+  const git = async (...args: string[]): Promise<string> => {
+    const result = await exec(root)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+    return result.stdout.trim();
+  };
+  await git("init", "-q", "-b", "staging");
+  writeFileSync(join(root, "README.md"), "x\n");
+  await git("add", ".");
+  await git("commit", "-qm", "base");
+  await git("switch", "-qc", "feat/login");
+  mkdirSync(join(root, "src", "auth"), { recursive: true });
+  writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 1;\n");
+  await git("add", ".");
+  await git("commit", "-qm", "login");
+  return { root, git };
+};
+
+const record = (root: string, kind: Kind, reviewed: string): void => {
+  mkdirSync(join(root, ".omp", "evidence"), { recursive: true });
+  writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
+};
+
+const feature = { kind: "feature", base: "staging", branch: "feat/login", head: "HEAD" } as const;
+
+describe("prProblems on a feature PR (a clean verdict per required kind, added on the branch)", () => {
+  test("a diff touching auth screens with a comment needs all five; added verdicts satisfy it", async () => {
+    const { root, git } = await repo();
+    expect(await branchDiff(exec(root), "staging", "HEAD")).toEqual({
+      files: ["src/auth/Login.tsx"],
+      addsComment: true,
+    });
+    expect(await prProblems(exec(root), feature)).toHaveLength(5);
+    const head = await git("rev-parse", "HEAD");
+    for (const kind of ["review", "verify", "ui", "security", "comments"] as const) {
+      record(root, kind, head);
+    }
+    expect(await prProblems(exec(root), feature)).toHaveLength(5);
+    await git("add", ".");
+    await git("commit", "-qm", "evidence");
+    expect(await prProblems(exec(root), feature)).toEqual([]);
+  });
+  test("code changed after a verdict, a ref instead of a sha, or a verdict not added on the branch is stale", async () => {
+    const { root, git } = await repo();
+    const reviewed = await git("rev-parse", "HEAD");
+    for (const kind of ["review", "verify", "ui", "security"] as const) {
+      record(root, kind, reviewed);
+    }
+    mkdirSync(join(root, ".omp", "evidence"), { recursive: true });
+    writeFileSync(join(root, ".omp", "evidence", "comments-HEAD"), "");
+    await git("add", ".");
+    await git("commit", "-qm", "evidence");
+    writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 2;\n");
+    await git("commit", "-qam", "change");
+    expect(await prProblems(exec(root), feature)).toHaveLength(5);
+    await git("switch", "-q", "staging");
+    await git("merge", "-q", "feat/login");
+    await git("switch", "-qc", "feat/next");
+    writeFileSync(join(root, "src", "auth", "Login.tsx"), "export const a = 3;\n");
+    await git("commit", "-qam", "next");
+    const next = await prProblems(exec(root), { ...feature, branch: "feat/next" });
+    expect(next.map((line) => line.split(":")[0])).toEqual(["review", "verify", "ui", "security"]);
+  });
+  test("recording gate evidence or the gate ledger after a review keeps its verdict fresh", async () => {
+    const { root, git } = await repo();
+    const head = await git("rev-parse", "HEAD");
+    for (const kind of ["review", "verify", "ui", "security", "comments"] as const) {
+      record(root, kind, head);
+    }
+    docs(root, { "VERIFICATION.md": "| # | Gate |\n" });
+    mkdirSync(join(root, "evidence"), { recursive: true });
+    writeFileSync(join(root, "evidence", "drive.png"), "x");
+    await git("add", ".");
+    await git("commit", "-qm", "evidence and ledger");
+    expect(await prProblems(exec(root), feature)).toEqual([]);
+  });
+  test("adding or upgrading the kit's own files needs no review of kit code", async () => {
+    const { root, git } = await repo();
+    await git("switch", "-qc", "chore/kit");
+    mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
+    writeFileSync(
+      join(root, ".omp", "scripts", "gates.ts"),
+      "// kit comment\nexport const a = 1;\n",
+    );
+    await git("add", ".");
+    await git("commit", "-qm", "kit");
+    expect(
+      await prProblems(exec(root), { ...feature, base: "feat/login", branch: "chore/kit" }),
+    ).toEqual([]);
+  });
+  test("a base that does not exist fails loudly instead of passing", async () => {
+    const { root } = await repo();
+    const failure = await prProblems(exec(root), { ...feature, base: "nope" }).then(
+      () => "",
+      String,
+    );
+    expect(failure).toContain("git diff");
+  });
+});
+
+const VERIFICATION = `| # | Claim | Status | Evidence |
+|---|---|---|---|
+| 1 | Stripe refunds settle in 5 days | **Assumed** | task 2.3 |
+| 2 | Postgres 18 supports uuidv7 | **Verified** | docs |
+
+| # | Gate | Phase | Date | Result | Defects | Evidence |
+|---|---|---|---|---|---|---|
+| 1 | Accessibility | 1 | 2026-12-01 | pass | none | \`evidence/a.txt\` |
+| 2 | Copy | 1 | 2026-11-01 | pass | none | \`evidence/a.txt\` |
+| 3 | Performance | 1 | 2026-12-02 | fail | LCP | \`evidence/a.txt\` |
+| 4 | Visual judge | 1 | 2026-12-02 | pass | none | \`missing.png\` |
+| 5 | Persona usability | 1 | 2026-12-02 | n/a | no screens | D7 |
+| 6 | Docs audit | 1 | 2026-12-02 | n/a | none | D8 |
+| 7 | Honesty and trust | 1 | TBD | pass | none | \`evidence/a.txt\` |
+`;
+
+const sources = {
+  evidence: (path: string): boolean => path === "evidence/a.txt",
+  decisions: new Set(["D7"]),
+  since: "",
+};
+
+describe("phase gates (a pass row with counted evidence, or n/a backed by a DECISIONS row)", () => {
+  test("rows count by an ISO date on or after the release, counted evidence, or a recorded decision", () => {
+    expect(gatePassed(VERIFICATION, "accessibility", sources)).toBe(true);
+    expect(gatePassed(VERIFICATION, "Copy", sources)).toBe(true);
+    expect(gatePassed(VERIFICATION, "Copy", { ...sources, since: "2026-11-15" })).toBe(false);
+    expect(gatePassed(VERIFICATION, "Performance", sources)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Visual judge", sources)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Persona usability", sources)).toBe(true);
+    expect(gatePassed(VERIFICATION, "Docs audit", sources)).toBe(false);
+    expect(gatePassed(VERIFICATION, "Honesty and trust", sources)).toBe(false);
+  });
+  test("Assumed claims are listed", () => {
+    expect(assumedClaims(VERIFICATION)).toEqual(["Stripe refunds settle in 5 days"]);
+  });
+  test("a release PR from staging into main is held by the phase gates since the newest tag", async () => {
+    const { root, git } = await repo();
+    docs(root, {
+      "VERIFICATION.md": VERIFICATION,
+      "DECISIONS.md": "| D7 | 2026-12-01 | API only |\n",
+    });
+    mkdirSync(join(root, "evidence"), { recursive: true });
+    writeFileSync(join(root, "evidence", "a.txt"), "evidence");
+    await git("add", ".");
+    await git("commit", "-qm", "phase 1 gates");
+    const pr = { kind: "release", base: "origin/main", branch: "staging", head: "HEAD" } as const;
+    const firstRelease = await prProblems(exec(root), pr);
+    expect(firstRelease).toContain("Assumed claim: Stripe refunds settle in 5 days");
+    expect(firstRelease).toHaveLength(6);
+    await git("tag", "v1.0.0");
+    const tagged = await git("log", "-1", "--format=%cs");
+    const row = (file: string): string =>
+      `| 8 | Accessibility | 2 | ${tagged} | pass | none | \`${file}\` |\n`;
+    writeFileSync(join(root, "docs", "VERIFICATION.md"), `${VERIFICATION}${row("evidence/a.txt")}`);
+    await git("commit", "-qam", "phase 2 row citing old evidence");
+    const stale = await prProblems(exec(root), pr);
+    expect(stale.filter((line) => line.startsWith("Accessibility"))).toHaveLength(1);
+    writeFileSync(
+      join(root, "docs", "VERIFICATION.md"),
+      `${VERIFICATION}${row("docs/VERIFICATION.md")}`,
+    );
+    await git("commit", "-qam", "row citing the ledger itself");
+    const ledger = await prProblems(exec(root), pr);
+    expect(ledger.filter((line) => line.startsWith("Accessibility"))).toHaveLength(1);
+    writeFileSync(join(root, "evidence", "b.txt"), "phase 2 evidence");
+    writeFileSync(join(root, "docs", "VERIFICATION.md"), `${VERIFICATION}${row("evidence/b.txt")}`);
+    await git("add", ".");
+    await git("commit", "-qm", "phase 2 accessibility");
+    const next = await prProblems(exec(root), pr);
+    expect(next.filter((line) => line.startsWith("Accessibility"))).toEqual([]);
+    expect(next.filter((line) => line.startsWith("Copy"))).toHaveLength(1);
+    expect(next).toHaveLength(8);
+  });
+});
+
+describe("prKind (what a PR into main is)", () => {
+  test("staging is a release, fix/ a hotfix; other branches go to staging once it exists", async () => {
+    const { root, git } = await repo();
+    await git("branch", "-m", "staging", "trunk");
+    expect(await prKind(exec(root), "origin/main", "feat/x")).toBe("feature");
+    await git("branch", "-f", "staging", "HEAD");
+    expect(await prKind(exec(root), "origin/main", "staging")).toBe("release");
+    expect(await prKind(exec(root), "main", "fix/login")).toBe("feature");
+    expect(await prKind(exec(root), "origin/main", "feat/x")).toBe("wrong-base");
+    expect(await prKind(exec(root), "origin/staging", "feat/x")).toBe("feature");
+  });
+});
+
+describe("branchDiff comment lines (the same per-line test as the guard)", () => {
+  test.each([
+    ["export const a = 1; // why", true],
+    ["return <div>{/* why */}</div>;", true],
+    ["/** Public contract. */", true],
+    ['const url = "http://x";', false],
+  ])("%s → %p", async (line, comment) => {
+    const { root, git } = await repo();
+    writeFileSync(join(root, "src", "auth", "Login.tsx"), `${line}\n`);
+    await git("commit", "-qam", "line");
+    const diff = await branchDiff(exec(root), "staging", "HEAD");
+    expect(diff.addsComment).toBe(comment);
+  });
+});
+
+const execOf =
+  (answers: Record<string, { code: number; stdout: string }>): Exec =>
+  (cmd, args) =>
+    Promise.resolve(answers[`${cmd} ${args[0] ?? ""} ${args[1] ?? ""}`] ?? { code: 0, stdout: "" });
+
+describe("sizeGate (PRs stay reviewable)", () => {
+  const big = `${PR_MAX_LINES}\t1\tsrc/a.ts\n`;
+  test("a PR at the limit passes; one line over is blocked", async () => {
+    const atLimit = execOf({
+      "git diff --numstat": { code: 0, stdout: `${PR_MAX_LINES}\t0\tsrc/a.ts\n` },
+    });
+    expect(
+      await sizeGate(atLimit, { base: "staging", branch: "feat/x", head: "HEAD" }),
+    ).toBeUndefined();
+    const over = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+    });
+    expect(await sizeGate(over, { base: "staging", branch: "feat/big", head: "HEAD" })).toContain(
+      `${PR_MAX_LINES + 1} lines`,
+    );
+  });
+  test("a DECISIONS row added on the branch naming it lets a big PR through", async () => {
+    const approved = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+      "git diff staging...HEAD": {
+        code: 0,
+        stdout: "+| D7 | 2026-12-07 | `feat/big` is one migration | x | agent |\n",
+      },
+    });
+    expect(
+      await sizeGate(approved, { base: "staging", branch: "feat/big", head: "HEAD" }),
+    ).toBeUndefined();
+  });
+  test("a detached HEAD cannot be approved by a DECISIONS row", async () => {
+    const detached = execOf({
+      "git diff --numstat": { code: 0, stdout: big },
+      "git diff staging...HEAD": {
+        code: 0,
+        stdout: "+| D8 | 2026-12-07 | HEAD is fine | x | agent |\n",
+      },
+    });
+    expect(await sizeGate(detached, { base: "staging", branch: "HEAD", head: "HEAD" })).toContain(
+      "Split it",
+    );
+  });
+  test("numstat sums added and deleted; binary rows count 0", () => {
+    expect(changedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(18);
+    expect(changedLines("")).toBe(0);
+  });
+});

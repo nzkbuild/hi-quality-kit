@@ -10,6 +10,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import { CODE_FILE, lineComment } from "../../scripts/gates";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -23,10 +24,10 @@ const ALLOWED_SUPPRESSION =
 const GUARDED_CONFIG =
   /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
 const KIT_MANAGED =
-  /^\.omp(\/(hooks|scripts)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
+  /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
 // A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
 const BASH_WRITE =
-  /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
+  /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install|touch|mkdir)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 // `git` plus any global options (`-C dir`, `-c key=value`, `--git-dir=...`) before the subcommand.
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+`;
 const BLOCKED_GIT = [
@@ -35,7 +36,10 @@ const BLOCKED_GIT = [
     "u",
   ),
   new RegExp(String.raw`${GIT}push\b[^\n]*\s\+\S`, "u"),
-  new RegExp(String.raw`${GIT}push\b[^\n]*([\s:]main(\s|$)|refs/heads/main\b)`, "u"),
+  new RegExp(
+    String.raw`${GIT}push\b[^\n]*([\s:](main|staging)(\s|$)|refs/heads/(main|staging)\b)`,
+    "u",
+  ),
   new RegExp(String.raw`${GIT}(reset\s+--hard|rebase|filter-branch|filter-repo)\b`, "u"),
   new RegExp(String.raw`${GIT}(commit|push|merge)\b[^\n]*(--no-verify\b|\s-n(\s|$))`, "u"),
   /\bcore\.hooksPath\b|\bLEFTHOOK(_\w+)?=/u,
@@ -115,17 +119,16 @@ export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
 };
 
-/** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` is blocked too). */
+/** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` or `staging` too). */
 export const gitViolation = (command: string, branch = ""): string | undefined => {
   const rule = BLOCKED_GIT.find((pattern) => pattern.test(command));
   if (rule !== undefined) {
     return rule.source;
   }
-  return branch === "main" && PUSH.test(command) ? "push while on main" : undefined;
+  return (branch === "main" || branch === "staging") && PUSH.test(command)
+    ? `push while on ${branch}`
+    : undefined;
 };
-
-// Suppressions and comments only matter in code; docs (LINT.md) quote them as examples.
-export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 
 export const suppressionViolation = (text: string): string | undefined =>
   text
@@ -133,10 +136,6 @@ export const suppressionViolation = (text: string): string | undefined =>
     .map((line) => line.trim())
     .find((line) => SUPPRESSION.test(line) && !ALLOWED_SUPPRESSION.test(line));
 
-// A comment on a line, after a space, `{` or the line start, once string literals are blanked.
-const STRING = /(["'`])(?:\\.|(?!\1).)*\1/gu;
-const JS_COMMENT = /(?:^|[\s{])(\/\/.*|\/\*.*)$/u;
-const PY_COMMENT = /(?:^|\s)(#.*)$/u;
 // The no-comments keep list in the forms a pattern can see: doc comments, license headers, tool
 // directives, suppressions (checked by suppressionViolation), and links to the issue, RFC or vendor doc.
 const KEPT_COMMENT = new RegExp(
@@ -151,12 +150,11 @@ export const commentViolation = (
   existing = "",
 ): string | undefined => {
   const old = new Set(existing.split("\n").map((line) => line.trim()));
-  const pattern = python ? PY_COMMENT : JS_COMMENT;
   return text
     .split("\n")
     .map((line) => line.replace(/^\+/u, "").trim())
     .find((line) => {
-      const comment = pattern.exec(line.replaceAll(STRING, '""'))?.[1];
+      const comment = lineComment(line, python);
       return comment !== undefined && !KEPT_COMMENT.test(comment) && !old.has(line);
     });
 };
@@ -250,12 +248,15 @@ const markdownGate = (paths: string[], input: ToolInput, cwd: string): Block | u
     : block(`hedge word in "${hedge}". State the rule or delete the line (AGENTS.md rule 18).`);
 };
 
+/** Repo-relative paths a bash command names. */
+export const bashPaths = (command: string, cwd: string): string[] => [
+  ...(/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command) ? ["package.json"] : []),
+  ...command.split(/[\s'"`;|&<>()=,]+/u).flatMap((token) => repoPath(token, cwd) ?? []),
+];
+
 /** The first new unnamed Markdown file and the first gate-config file among the repo paths a bash command names. */
 export const bashTargets = (command: string, cwd: string) => {
-  const paths = [
-    ...(/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command) ? ["package.json"] : []),
-    ...command.split(/[\s'"`;|&<>()=,]+/u).flatMap((token) => repoPath(token, cwd) ?? []),
-  ];
+  const paths = bashPaths(command, cwd);
   return {
     markdown: paths.find((file) => unsolicitedMarkdown(file, cwd)),
     config: paths.find((file) => GUARDED_CONFIG.test(file)),
