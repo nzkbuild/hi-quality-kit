@@ -1,8 +1,23 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KIT_ROOT, duplicateMoves, loadedSkillDirs, skillDirs } from "../scripts/lib";
+
+test("every kit agent picks its model by role, never by provider", () => {
+  const agents = join(KIT_ROOT, "agents");
+  for (const file of readdirSync(agents)) {
+    const model = /^model:\s*"?([^"\n]+)"?$/mu.exec(readFileSync(join(agents, file), "utf8"))?.[1];
+    expect(`${file}: ${model}`).toMatch(/: (?:@[a-z]+|\*)(?::[a-z]+)?$/u);
+  }
+});
 
 test("only loose copies of pinned skills move, each under its path from home", () => {
   const home = mkdtempSync(join(tmpdir(), "hqk-mv-"));
