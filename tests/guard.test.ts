@@ -379,6 +379,9 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["install -Dt src /tmp/rv/a.ts", "src"],
     ["dd of=src/a.ts if=/tmp/rv/a.ts", "src/a.ts"],
     ["dd if=/tmp/rv/a.ts of=src/a.ts", "src/a.ts"],
+    ['dd if="/tmp/rv/a.ts" of="src/a.ts"', "src/a.ts"],
+    ["cp -tr src /tmp/rv/d", "r"],
+    ["cp -tsrc /tmp/rv/a.ts", "src"],
     ["cp $HOME/a.ts src/a.ts", "src/a.ts"],
     ["cp /tmp/rv/a.png/x src/", "src"],
   ])("%s → %s", (command, want) => {

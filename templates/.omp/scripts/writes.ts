@@ -21,10 +21,11 @@ const FILE_MOVE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
   "u",
 );
-/** Commands that copy or move their sources to a destination: the last argument, or the `-t`/`--target-directory` one. */
-const COPY = /\b(?:cp|mv|install|rsync|ln|dd)\s/u;
+/** Commands that copy or move sources into a destination (see `copyOf`); group 1 is the command. */
+const COPY = /\b(cp|mv|install|rsync|ln|dd)\s/u;
+/** `-t DIR`, `-tDIR` and bundles such as `-rt DIR` (getopt: the rest of the bundle after `t` is the value), or `--target-directory`. */
 const TARGET_DIR =
-  /(?:^|\s)(?:-[A-Za-z]*t\s*|--target-directory[=\s]+)(["']?)([^\s"'-][^\s"']*)\1/u;
+  /(?:^|\s)(?:-[A-Za-z]*t(?:(?<inline>[^\s"']+)|\s+(["']?)(?<next>[^\s"'-][^\s"']*)\2)|--target-directory[=\s]+(["']?)(?<long>[^\s"']+)\4)/u;
 /** File APIs: they write content the edit tools never see. */
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 /** Patches and AST rewrites carry their text outside the command's paths, so each counts as an unseen write. */
@@ -161,25 +162,29 @@ const plainFile = (word: string, dir: string): boolean => {
 type Copy = { destination: string; sources: string[] };
 
 /** `dd` names its ends `if=`/`of=`; `cp`, `mv`, `ln` and `install` take `-t` (also bundled) or `--target-directory`; otherwise, and always for `rsync` (whose `-t` keeps times), the last argument. */
-const copyOf = (text: string): Copy => {
-  if (/\bdd\s/u.test(text)) {
-    return {
-      destination: /\bof=(\S+)/u.exec(text)?.[1] ?? "",
-      sources: [/\bif=(\S+)/u.exec(text)?.[1] ?? "/dev/stdin"],
+const copyOf = (command: string, text: string): Copy => {
+  if (command === "dd") {
+    const words = text.split(TOKEN_SPLIT);
+    const after = (key: string): string | undefined => {
+      const at = words.indexOf(key);
+      return at === -1 ? undefined : words[at + 1];
     };
+    return { destination: after("of") ?? "", sources: [after("if") ?? "/dev/stdin"] };
   }
   const words = argumentsOf(text);
-  const target = /\brsync\s/u.test(text) ? undefined : TARGET_DIR.exec(text)?.[2];
+  const found = command === "rsync" ? undefined : TARGET_DIR.exec(text)?.groups;
+  const target = found?.["inline"] ?? found?.["next"] ?? found?.["long"];
   const destination = target ?? words.at(-1) ?? "";
   return { destination, sources: words.filter((word) => word !== destination) };
 };
 
 /** The repo destination of a copy or move with a source outside the repo, unless every such source is a plain file going to a plain file. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
-  if (!COPY.test(text)) {
+  const command = COPY.exec(text)?.[1];
+  if (command === undefined) {
     return undefined;
   }
-  const { destination: word, sources } = copyOf(text);
+  const { destination: word, sources } = copyOf(command, text);
   const destination = segmentPath(word, dir, cwd);
   const outside = sources.filter(
     (source) => source.includes("$") || segmentPath(source, dir, cwd) === undefined,
