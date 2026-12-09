@@ -38,7 +38,10 @@ const SHELL_SYNTAX = /['"\\`(){}]/u;
 const PIPE_STAGE = /\|&?|(?<![<>])&(?!>)/u;
 const READER =
   /^(?:grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
-const READER_RUNS = /\s--(?:pre|output)\b/u;
+const READER_RUNS = /\s--pre\b/u;
+const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
+const HOME_VAR = /'[^']*'|\\.|\$\{HOME\}|\$HOME\b/gu;
+const DEFINES = /\w\s*\(\s*\)|\bfunction\s|\balias\s/u;
 
 export const toolInput = (raw: unknown): ToolInput => {
   const out = new Map<string, string | string[]>();
@@ -70,8 +73,6 @@ export const strings = (input: ToolInput, keys: string[]): string[] =>
 
 const tilde = (path: string): string => path.replace(/^~(?=\/|$)/u, homedir());
 
-const home = (token: string): string => tilde(token.replace(/^\$(?:HOME|\{HOME\})(?=\/|$)/u, "~"));
-
 /** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
 export const repoPath = (file: string, cwd: string): string | undefined => {
   const rel = relative(cwd, resolve(cwd, tilde(file)))
@@ -94,25 +95,7 @@ export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
 };
 
-const segments = (command: string, cwd: string): Array<{ text: string; dir: string }> => {
-  let dir = cwd;
-  return command.split(/&&|\|\||;|\n/u).map((text) => {
-    const target = CD.exec(text)?.[2];
-    if (target !== undefined && target !== "-") {
-      dir = resolve(dir, home(target));
-    }
-    return { text, dir };
-  });
-};
-
-const segmentPath = (token: string, dir: string, cwd: string): string | undefined =>
-  token === "" || token.includes("://") ? undefined : repoPath(resolve(dir, home(token)), cwd);
-
-/** Repo-relative paths a bash command names, each resolved against the directory its segment runs in. */
-export const bashPaths = (command: string, cwd: string): string[] =>
-  segments(command, cwd).flatMap(({ text, dir }) =>
-    text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? []),
-  );
+type Segment = { text: string; dir: string; reader: string | undefined };
 
 const readerText = (text: string): string | undefined => {
   let expands = text.includes("$'");
@@ -129,8 +112,32 @@ const readerText = (text: string): string | undefined => {
   return reads && !expands && !SHELL_SYNTAX.test(bare) ? bare : undefined;
 };
 
+const segments = (command: string, cwd: string): Segment[] => {
+  const expanded = command.replaceAll(HOME_VAR, (word) =>
+    word.startsWith("'") || word.startsWith("\\") ? word : homedir(),
+  );
+  const defines = DEFINES.test(expanded);
+  let dir = cwd;
+  return expanded.split(/&&|\|\||;|\n/u).map((text) => {
+    const target = CD.exec(text)?.[2];
+    if (target !== undefined && target !== "-") {
+      dir = resolve(dir, tilde(target));
+    }
+    return { text, dir, reader: defines ? undefined : readerText(text) };
+  });
+};
+
+const segmentPath = (token: string, dir: string, cwd: string): string | undefined =>
+  token === "" || token.includes("://") ? undefined : repoPath(resolve(dir, tilde(token)), cwd);
+
+/** Repo-relative paths a bash command names, each resolved against the directory its segment runs in. */
+export const bashPaths = (command: string, cwd: string): string[] =>
+  segments(command, cwd).flatMap(({ text, dir }) =>
+    text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? []),
+  );
+
 const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
-  [...text.matchAll(REDIRECT), ...text.matchAll(TEE)]
+  [...text.matchAll(REDIRECT), ...text.matchAll(TEE), ...text.matchAll(OUTPUT_FLAG)]
     .map((match) => match[2] ?? "")
     .flatMap((token) => segmentPath(token, dir, cwd) ?? []);
 
@@ -148,8 +155,7 @@ const argumentsOf = (text: string): string[] =>
     )
     .slice(1);
 
-const segmentWrites = (text: string, dir: string, cwd: string): string[] => {
-  const reader = readerText(text);
+const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] => {
   if (reader !== undefined) {
     return redirectTargets(reader, dir, cwd);
   }
@@ -162,7 +168,7 @@ const segmentWrites = (text: string, dir: string, cwd: string): string[] => {
 };
 
 export const writtenPaths = (command: string, cwd: string): string[] =>
-  segments(command, cwd).flatMap(({ text, dir }) => segmentWrites(text, dir, cwd));
+  segments(command, cwd).flatMap((segment) => segmentWrites(segment, cwd));
 
 const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
 
@@ -181,7 +187,7 @@ const copyWord = (word: string, dir: string, cwd: string): CopyWord => {
     return { kind: "repo", path };
   }
   try {
-    const stat = statSync(resolve(dir, home(word)), { throwIfNoEntry: false });
+    const stat = statSync(resolve(dir, tilde(word)), { throwIfNoEntry: false });
     if (stat === undefined) {
       return { kind: "missing" };
     }
@@ -220,8 +226,7 @@ export type UnseenWrite =
 
 export const unseenWrite = (command: string, cwd: string): UnseenWrite | undefined =>
   segments(command, cwd)
-    .map(({ text, dir }): UnseenWrite | undefined => {
-      const reader = readerText(text);
+    .map(({ text, dir, reader }): UnseenWrite | undefined => {
       if (reader !== undefined) {
         const path = redirectTargets(reader, dir, cwd).find((file) => checkedText(file));
         return path === undefined ? undefined : { path };

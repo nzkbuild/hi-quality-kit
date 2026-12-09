@@ -415,7 +415,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
       `/usr/bin/dd if=${out}/a.ts of=src/a.ts`,
       `if dd if=${out}/a.ts of=src/a.ts; then true; fi`,
       `cp ${out}/logo.png src/notes.md`,
-      "cp $HOME/a.ts src/a.ts",
+      "cp $SRC/a.ts src/a.ts",
       "mv ~/*.ts src/",
       `cp README.md ${out}/`,
       `cp ${out}/a.ts a=b.ts`,
@@ -468,6 +468,11 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     `grep "$x'" | sed -i s/a/b/ src/a.ts "'"`,
     String.raw`grep x \' | tee src/a.ts \'`,
     "grep () { sed -i s/a/b/ src/a.ts; }; grep x",
+    'grep() { "$@"; }; grep sed -i s/a/b/ src/a.ts',
+    'function grep { "$@"; }; grep sed -i s/a/b/ src/a.ts',
+    'cat() { "$@"; }\ncat perl -pi -e s/a/b/ src/a.ts',
+    "shopt -s expand_aliases\nalias grep=''\ngrep sed -i s/a/b/ src/a.ts",
+    "git log --output=src/a.ts",
   ])("%s writes src/a.ts unseen", (command) => {
     expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
   });
@@ -477,6 +482,14 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
       expect(unseenWrite(command, "/repo")).toBeUndefined();
     },
   );
+  test.each([
+    ["grep x > '$HOME/src/a.ts'", "$HOME/src/a.ts"],
+    ["touch '$HOME/src/a.ts'", "$HOME/src/a.ts"],
+    ["cd '$HOME' && grep x > src/a.ts", "$HOME/src/a.ts"],
+    ['grep() { "$@"; }; grep rm .oxlintrc.json', ".oxlintrc.json"],
+  ])("%s writes %s", (command, path) => {
+    expect(writtenPaths(command, "/repo")).toContain(path);
+  });
   test.each([
     "jq . a.json > $HOME/.omp/agent/mcp.json",
     `jq . a.json > "${["$", "{HOME}"].join("")}/.omp/agent/mcp.json"`,
