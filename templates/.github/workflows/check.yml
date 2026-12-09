@@ -29,8 +29,10 @@ jobs:
       - name: gate-ratchet from the base commit
         if: github.event_name == 'pull_request'
         run: |
-          if git show "origin/${GITHUB_BASE_REF}:.omp/scripts/gate-ratchet.ts" > "$RUNNER_TEMP/gate-ratchet.ts" 2>/dev/null; then
-            bun "$RUNNER_TEMP/gate-ratchet.ts"
+          base="$RUNNER_TEMP/base"
+          mkdir -p "$base"
+          if git archive "origin/${GITHUB_BASE_REF}" .omp/scripts 2>/dev/null | tar -x -C "$base"; then
+            bun "$base/.omp/scripts/gate-ratchet.ts"
           fi
       - name: pipeline gates from the base commit
         if: github.event_name == 'pull_request'
