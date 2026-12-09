@@ -484,6 +484,10 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     "source /tmp/defs.sh\ncat perl -pi -e s/a/b/ src/a.ts",
     "PATH=/tmp/b:$PATH; grep sed -i s/a/b/ src/a.ts",
     "hash -p /tmp/b/x grep; grep sed -i s/a/b/ src/a.ts",
+    String.raw`eval "func""tion grep { \"\$@\"; }"; grep sed -i s/a/b/ src/a.ts`,
+    "trap 'eval \"$BASH_COMMAND\"' DEBUG; grep sed -i s/a/b/ src/a.ts",
+    "shopt -s expand_aliases\nBASH_ALIASES[grep]=\ngrep sed -i s/a/b/ src/a.ts",
+    "PATH+=:/tmp/b; grep sed -i s/a/b/ src/a.ts",
   ])("%s writes src/a.ts unseen", (command) => {
     expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
   });

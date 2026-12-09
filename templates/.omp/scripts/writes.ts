@@ -42,7 +42,6 @@ const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
-const REBINDS = /\w\s*\(\s*\)|\b(?:function|alias|source|hash|enable)\s|(?:^|[;&|\s])\.\s|\bPATH=/u;
 
 export const toolInput = (raw: unknown): ToolInput => {
   const out = new Map<string, string | string[]>();
@@ -119,15 +118,23 @@ const segments = (command: string, cwd: string): Segment[] => {
       ? word
       : word.replaceAll(HOME_VALUE, (value) => (value.startsWith("\\") ? value : homedir())),
   );
-  const rebinds = REBINDS.test(expanded);
   let dir = cwd;
-  return expanded.split(/&&|\|\||;|\n/u).map((text) => {
+  const parts = expanded.split(/&&|\|\||;|\n/u).map((text) => {
     const target = CD.exec(text)?.[2];
     if (target !== undefined && target !== "-") {
       dir = resolve(dir, tilde(target));
     }
-    return { text, dir, reader: rebinds ? undefined : readerText(text) };
+    return { text, dir };
   });
+  const readers = parts.map(({ text }) =>
+    CD.test(text) || text.trim() === "" ? "" : readerText(text),
+  );
+  const allRead = readers.every((reader) => reader !== undefined);
+  return parts.map(({ text, dir: at }, index) => ({
+    text,
+    dir: at,
+    reader: allRead ? readers[index] : undefined,
+  }));
 };
 
 const segmentPath = (token: string, dir: string, cwd: string): string | undefined =>
