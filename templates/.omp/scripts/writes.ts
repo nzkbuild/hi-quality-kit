@@ -24,7 +24,7 @@ const FILE_MOVE = new RegExp(
 /** Commands that copy or move sources into a destination (see `copyOf`); group 1 is the command. */
 const COPY = /\b(cp|mv|install|rsync|ln|dd)\s/u;
 /** `-t DIR`, `-tDIR`, `-t"DIR"` and bundles such as `-rt DIR` (getopt: the rest of the bundle after `t` is the value), or `--target-directory`. */
-const TARGET_DIR = /(?:^|\s)(?:-[A-Za-z]*t|--target-directory=?)\s*(["']?)([^\s"']+)\1/u;
+const TARGET_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=?)\s*(["']?)([^\s"']+)\1/u;
 /** File APIs: they write content the edit tools never see. */
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 /** Patches and AST rewrites carry their text outside the command's paths, so each counts as an unseen write. */
@@ -165,7 +165,7 @@ const copyOf = (command: string, text: string): Copy => {
   if (command === "dd") {
     const words = text.split(TOKEN_SPLIT);
     const after = (key: string): string | undefined => {
-      const at = words.indexOf(key, words.indexOf("dd"));
+      const at = words.indexOf(key);
       return at === -1 ? undefined : words[at + 1];
     };
     return { destination: after("of") ?? "", sources: [after("if") ?? "/dev/stdin"] };
@@ -178,11 +178,11 @@ const copyOf = (command: string, text: string): Copy => {
 
 /** The repo destination of a copy or move with a source outside the repo, unless every such source is a plain file going to a plain file. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
-  const command = COPY.exec(text)?.[1];
-  if (command === undefined) {
+  const match = COPY.exec(text);
+  if (match?.[1] === undefined) {
     return undefined;
   }
-  const { destination: word, sources } = copyOf(command, text);
+  const { destination: word, sources } = copyOf(match[1], text.slice(match.index));
   const destination = segmentPath(word, dir, cwd);
   const outside = sources.filter(
     (source) => source.includes("$") || segmentPath(source, dir, cwd) === undefined,
