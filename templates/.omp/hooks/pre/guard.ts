@@ -342,7 +342,7 @@ const evalGate = async (
   if (rule !== undefined) {
     return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
   }
-  const unseen = evalUnseenWrite(code, cwd);
+  const unseen = evalUnseenWrite(code, written, cwd);
   return unseen === undefined
     ? writeGate(written, code, cwd, git)
     : block(`${unseen}: ${TEXT_VIA_TOOL}`);

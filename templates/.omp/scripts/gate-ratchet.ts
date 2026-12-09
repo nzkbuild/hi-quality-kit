@@ -125,15 +125,9 @@ export const loosenings = (gate: Gate): string[] => {
   if (gate.file === ".omp/coverage.json") {
     return floorLowered(gate.base, gate.now);
   }
-  if (gate.file === ".omp/baseline.json") {
+  if (gate.file === ".omp/baseline.json" || gate.file === ".omp/jscpd-baseline.json") {
     return baselineGrown(
       gate.base === undefined ? undefined : renamed(parse(gate.base), gate.renames ?? []),
-      parse(gate.now ?? "{}"),
-    );
-  }
-  if (gate.file === ".omp/jscpd-baseline.json") {
-    return baselineGrown(
-      gate.base === undefined ? undefined : parse(gate.base),
       parse(gate.now ?? "{}"),
     );
   }

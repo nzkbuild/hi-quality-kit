@@ -22,7 +22,6 @@ const FILE_MOVE = new RegExp(
 );
 /** Commands whose last path is the destination of what they bring in. */
 const COPY = /\b(?:cp|mv|install|rsync|ln|dd)\s/u;
-const RECURSIVE = /\s(?:-\w*[rRa]\b|--recursive\b|--archive\b)/u;
 /** File APIs: they write content the edit tools never see. */
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 /** Patches and AST rewrites carry their text outside the command's paths, so each counts as an unseen write. */
@@ -104,12 +103,10 @@ const segmentPath = (token: string, dir: string, cwd: string): string | undefine
   token === "" || token.includes("://") ? undefined : repoPath(resolve(dir, home(token)), cwd);
 
 /** Repo-relative paths a bash command names, each resolved against the directory its segment runs in. */
-export const bashPaths = (command: string, cwd: string): string[] => [
-  ...(PKG_EDIT.test(command) ? ["package.json"] : []),
-  ...segments(command, cwd).flatMap(({ text, dir }) =>
+export const bashPaths = (command: string, cwd: string): string[] =>
+  segments(command, cwd).flatMap(({ text, dir }) =>
     text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? []),
-  ),
-];
+  );
 
 /** Repo paths one segment fills by content: redirect and `tee` targets, every path of an in-place edit. */
 const contentTargets = (text: string, dir: string, cwd: string): string[] =>
@@ -128,35 +125,34 @@ const argumentsOf = (text: string): string[] =>
     )
     .slice(1);
 
-/** Repo paths one segment names: every argument of a file operation, else its content targets. */
-const segmentWrites = (text: string, dir: string, cwd: string): string[] =>
-  [FILE_MOVE, FILE_API, REWRITE].some((pattern) => pattern.test(text))
+/** Repo paths one segment names: `package.json` for a package edit, every argument of a file operation, else its content targets. */
+const segmentWrites = (text: string, dir: string, cwd: string): string[] => {
+  if (PKG_EDIT.test(text)) {
+    return ["package.json"];
+  }
+  return [FILE_MOVE, FILE_API, REWRITE].some((pattern) => pattern.test(text))
     ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])
     : contentTargets(text, dir, cwd);
+};
 
 /** Repo paths a bash command writes, segment by segment. */
-export const writtenPaths = (command: string, cwd: string): string[] => [
-  ...(PKG_EDIT.test(command) ? ["package.json"] : []),
-  ...segments(command, cwd).flatMap(({ text, dir }) => segmentWrites(text, dir, cwd)),
-];
+export const writtenPaths = (command: string, cwd: string): string[] =>
+  segments(command, cwd).flatMap(({ text, dir }) => segmentWrites(text, dir, cwd));
 
 /** Code and Markdown: the files whose text the guard's suppression, comment and hedge rules read in an edit. */
 const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
 
-/** The repo destination of a copy or move whose source lies outside the repo, when it carries code, Markdown or a whole folder. */
+/** A source that brings in only text no guard rule reads: a single file with an extension that is not code or Markdown. */
+const plainFile = (word: string): boolean =>
+  /\.\w+$/u.test(word) && !/[*?[]/u.test(word) && !checkedText(word);
+
+/** The repo destination of a copy or move with a source outside the repo, unless every such source is a plain file going to a plain file. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
   const words = argumentsOf(text);
   const destination = COPY.test(text) ? segmentPath(words.at(-1) ?? "", dir, cwd) : undefined;
-  const outside = words
-    .slice(0, -1)
-    .filter(
-      (word) =>
-        /[/~]/u.test(word) && !word.includes("://") && segmentPath(word, dir, cwd) === undefined,
-    );
-  const carries =
-    destination !== undefined &&
-    (checkedText(destination) || outside.some((word) => checkedText(word)) || RECURSIVE.test(text));
-  return outside.length > 0 && carries ? destination : undefined;
+  const outside = words.slice(0, -1).filter((word) => segmentPath(word, dir, cwd) === undefined);
+  const plain = !checkedText(destination ?? "") && outside.every((word) => plainFile(word));
+  return destination === undefined || outside.length === 0 || plain ? undefined : destination;
 };
 
 /** The first file a command fills with text the edit tools never saw (redirects, `tee`, in-place edits, file APIs, copies in from outside the repo), or `a patch or rewrite`. */
@@ -184,15 +180,13 @@ export const writtenBy = (toolName: string, input: ToolInput, cwd: string): Tool
   }
   const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
   if (toolName === "eval") {
-    return {
-      text,
-      written: EVAL_WRITE.test(text) ? bashPaths(text, cwd) : writtenPaths(text, cwd),
-    };
+    const shell = writtenPaths(text, cwd);
+    return { text, written: EVAL_WRITE.test(text) ? [...bashPaths(text, cwd), ...shell] : shell };
   }
   return { text, written: toolName === "bash" ? writtenPaths(text, cwd) : [] };
 };
 
-/** The first checked-text file an eval cell writes outside the edit tools: its shell text, or any path a file writer call names. */
-export const evalUnseenWrite = (code: string, cwd: string): string | undefined =>
+/** The first checked-text file an eval cell writes outside the edit tools: its shell text, or any path (from `written`) a file writer call names. */
+export const evalUnseenWrite = (code: string, written: string[], cwd: string): string | undefined =>
   unseenWrite(code, cwd) ??
-  (EVAL_WRITE.test(code) ? bashPaths(code, cwd).find((file) => checkedText(file)) : undefined);
+  (EVAL_WRITE.test(code) ? written.find((file) => checkedText(file)) : undefined);

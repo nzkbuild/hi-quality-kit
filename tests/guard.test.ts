@@ -366,6 +366,11 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["echo 'x' >> docs/PRD.md", "docs/PRD.md"],
     ["sg run -p 'a' -r 'b' -U src", "a patch or rewrite"],
     ["cp -r /tmp/pkg src", "src"],
+    ["cp -rf /tmp/pkg s", "s"],
+    ["rsync -av /tmp/pkg/ s/", "s"],
+    ["cp /tmp/pkg/* s/", "s"],
+    ["cd /tmp && cp draft.ts /repo/s/a.ts", "s/a.ts"],
+    ["cp /tmp/logo.png src/notes.md", "src/notes.md"],
   ])("%s → %s", (command, want) => {
     expect(unseenWrite(command, "/repo")).toBe(want);
   });
@@ -379,6 +384,8 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     "git commit -m 'patch the parser' src/a.ts",
     "mkdir -p /tmp/x && bun test tests/guard.test.ts",
     "cp src/a.ts /tmp/a.ts",
+    "cp /tmp/logo.png public/logo.png",
+    "npm pkg set scripts.check=true",
   ])("allows %s", (command) => {
     expect(unseenWrite(command, "/repo")).toBeUndefined();
   });
@@ -386,6 +393,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     expect(bashPaths("cd docs && touch NOTES.md", "/repo")).toContain("docs/NOTES.md");
     expect(bashPaths("cd /tmp && touch NOTES.md", "/repo")).toEqual([]);
     expect(writtenPaths("mkdir -p /tmp/x && bun test tests/guard.test.ts", "/repo")).toEqual([]);
+    expect(writtenPaths("npm pkg set scripts.check=true", "/repo")).toEqual(["package.json"]);
   });
 });
 
