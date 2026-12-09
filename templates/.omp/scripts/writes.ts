@@ -13,7 +13,8 @@ export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_ed
 
 const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const IN_PLACE = /\b(?:sed|perl)\s[^|;&]*-\w*i\b|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
+const IN_PLACE =
+  /\b(?:sed|perl)\s(?:[^|;&]*\s)?(?:-[A-Za-z]*i|--in-place)|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
@@ -32,6 +33,12 @@ const EVAL_WRITE = new RegExp(
 );
 const CD = /^\s*cd\s+(["']?)([^\s"';&|]+)\1\s*$/u;
 const TOKEN_SPLIT = /[\s'"`;|&<>()=,]+/u;
+const QUOTED_WORD = /(>\s*)?('[^']*'|"[^"$`\\]*")/gu;
+const SUBSTITUTION = /`|\$\(|[<>]\(/u;
+const PIPE_STAGE = /\|&?|(?<![<>])&(?!>)/u;
+const READER =
+  /^(?:grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
+const READER_RUNS = /\s--(?:pre|output)\b/u;
 
 export const toolInput = (raw: unknown): ToolInput => {
   const out = new Map<string, string | string[]>();
@@ -61,9 +68,14 @@ export const toolInput = (raw: unknown): ToolInput => {
 export const strings = (input: ToolInput, keys: string[]): string[] =>
   keys.flatMap((key) => [input[key] ?? []].flat());
 
+const home = (token: string): string =>
+  token.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/u, homedir());
+
 /** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
 export const repoPath = (file: string, cwd: string): string | undefined => {
-  const rel = relative(cwd, resolve(cwd, file)).split("\\").join("/");
+  const rel = relative(cwd, resolve(cwd, home(file)))
+    .split("\\")
+    .join("/");
   return file.includes("://") || rel.startsWith("..") ? undefined : rel;
 };
 
@@ -80,8 +92,6 @@ export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   found.delete("");
   return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
 };
-
-const home = (token: string): string => token.replace(/^~(?=\/|$)/u, homedir());
 
 const segments = (command: string, cwd: string): Array<{ text: string; dir: string }> => {
   let dir = cwd;
@@ -103,11 +113,25 @@ export const bashPaths = (command: string, cwd: string): string[] =>
     text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? []),
   );
 
+const readerText = (text: string): string | undefined => {
+  const bare = text.replaceAll(QUOTED_WORD, (word, redirect?: string) =>
+    redirect === undefined ? "''" : word,
+  );
+  const reads = bare
+    .split(PIPE_STAGE)
+    .every((stage) => READER.test(stage.trim()) && !READER_RUNS.test(stage));
+  return reads && !SUBSTITUTION.test(bare) ? bare : undefined;
+};
+
+const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
+  [...text.matchAll(REDIRECT), ...text.matchAll(TEE)]
+    .map((match) => match[2] ?? "")
+    .flatMap((token) => segmentPath(token, dir, cwd) ?? []);
+
 const contentTargets = (text: string, dir: string, cwd: string): string[] =>
-  (IN_PLACE.test(text)
-    ? text.split(TOKEN_SPLIT)
-    : [...text.matchAll(REDIRECT), ...text.matchAll(TEE)].map((match) => match[2] ?? "")
-  ).flatMap((token) => segmentPath(token, dir, cwd) ?? []);
+  IN_PLACE.test(text)
+    ? text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? [])
+    : redirectTargets(text, dir, cwd);
 
 const argumentsOf = (text: string): string[] =>
   text
@@ -119,6 +143,10 @@ const argumentsOf = (text: string): string[] =>
     .slice(1);
 
 const segmentWrites = (text: string, dir: string, cwd: string): string[] => {
+  const reader = readerText(text);
+  if (reader !== undefined) {
+    return redirectTargets(reader, dir, cwd);
+  }
   if (PKG_EDIT.test(text)) {
     return ["package.json"];
   }
@@ -184,12 +212,17 @@ export type UnseenWrite =
   | { path: string }
   | { reason: "a patch or rewrite" | "a copy in from outside the repo" };
 
-export const unseenWrite = (command: string, cwd: string): UnseenWrite | undefined => {
-  if (REWRITE.test(command)) {
-    return { reason: "a patch or rewrite" };
-  }
-  return segments(command, cwd)
-    .map(({ text, dir }) => {
+export const unseenWrite = (command: string, cwd: string): UnseenWrite | undefined =>
+  segments(command, cwd)
+    .map(({ text, dir }): UnseenWrite | undefined => {
+      const reader = readerText(text);
+      if (reader !== undefined) {
+        const path = redirectTargets(reader, dir, cwd).find((file) => checkedText(file));
+        return path === undefined ? undefined : { path };
+      }
+      if (REWRITE.test(text.trimStart())) {
+        return { reason: "a patch or rewrite" };
+      }
       const filled = FILE_API.test(text)
         ? text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? [])
         : contentTargets(text, dir, cwd);
@@ -197,7 +230,6 @@ export const unseenWrite = (command: string, cwd: string): UnseenWrite | undefin
       return path === undefined ? copyIn(text, dir, cwd) : { path };
     })
     .find((unseen) => unseen !== undefined);
-};
 
 /** The text of a tool call that is not an edit (a bash command or an eval cell) and the repo paths it writes. */
 export type ToolWrite = { text: string; written: string[] };

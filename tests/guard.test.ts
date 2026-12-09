@@ -437,6 +437,48 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
   });
 });
 
+describe("read-only commands and paths outside the repo (field false blocks)", () => {
+  test.each([
+    "grep -n 'rm -rf' docs/*.md",
+    "grep -n 'writeFile' docs/*.md",
+    "rg 'git apply' docs/*.md",
+    "grep -ln deslop tests/*.ts",
+    "grep -n 'mkdir ' docs/PRD.md | head -5",
+    "git show feat/x:docs/DECISIONS.md | grep -n 'mv '",
+    "grep -n '> NOTES.md' docs/PRD.md 2>&1 | tail -3",
+    "sed -n 1,80p node_modules/@oh-my-pi/pi-coding-agent/src/cli/a.ts",
+  ])("%s writes nothing", (command) => {
+    expect(writtenPaths(command, "/repo")).toEqual([]);
+    expect(unseenWrite(command, "/repo")).toBeUndefined();
+  });
+  test.each([
+    ["grep -n x docs/PRD.md > docs/NOTES.md", "docs/NOTES.md"],
+    ["bash -c 'rm notes.md'", "notes.md"],
+    ["grep x $(rm a.md)", "a.md"],
+    ["grep -l x docs | xargs rm docs/a.md", "docs/a.md"],
+    ["cat 'x' & rm b.md", "b.md"],
+  ])("%s still writes %s", (command, path) => {
+    expect(writtenPaths(command, "/repo")).toContain(path);
+  });
+  test.each([
+    "sed --in-place s/a/b/ src/a.ts",
+    "sed -ni s/a/b/ src/a.ts",
+    "perl -pi -e s/a/b/ src/a.ts",
+  ])("%s is an in-place edit", (command) => {
+    expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
+  });
+  test.each([
+    "jq . a.json > $HOME/.omp/agent/mcp.json",
+    `jq . a.json > "${["$", "{HOME}"].join("")}/.omp/agent/mcp.json"`,
+    "touch ~/.omp/agent/mcp.json",
+  ])("%s writes no repo config", (command) => {
+    expect(writtenPaths(command, "/repo").filter((file) => guardedConfig(file))).toEqual([]);
+  });
+  test("an edit of ~/.omp/agent/mcp.json is outside the repo", () => {
+    expect(touchedPaths(toolInput({ path: "~/.omp/agent/mcp.json" }), "/repo")).toEqual([]);
+  });
+});
+
 describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () => {
   test.each([
     "git -C . push origin main",

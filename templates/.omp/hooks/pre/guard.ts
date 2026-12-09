@@ -391,7 +391,7 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
     changed = false;
     if (!hasCheckScript(ctx.cwd)) {
       ctx.ui.notify(
-        "hi-quality-kit: no `check` script in package.json; run init-project.ts.",
+        "hi-quality-kit: no `check` script in package.json, so `bun run check` did not run. A branch cut from `staging` before the kit commit merged lacks it: merge the kit PR into `staging` and branch again (METHOD §8.2). A project the kit never set up: run init-project.ts.",
         "warning",
       );
       return;

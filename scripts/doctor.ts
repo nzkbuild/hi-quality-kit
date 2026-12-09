@@ -62,6 +62,11 @@ check(
   `${omp || "missing"} (want >= ${versions.omp.version})`,
 );
 check("bun", Bun.version === versions.runtime.bun, `${Bun.version} (want ${versions.runtime.bun})`);
+check(
+  "bun on PATH",
+  Bun.which("bun") !== null,
+  `${Bun.which("bun") ?? "missing"} (git hooks run \`bun x\` in non-interactive shells; missing: ln -s ~/.bun/bin/bun ~/.bun/bin/bunx ~/.local/bin/)`,
+);
 const node = run(["node", "--version"]).stdout.trim().replace(/^v/u, "");
 check(
   "node",
