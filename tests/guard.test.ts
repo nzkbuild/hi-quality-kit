@@ -488,6 +488,8 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     "trap 'eval \"$BASH_COMMAND\"' DEBUG; grep sed -i s/a/b/ src/a.ts",
     "shopt -s expand_aliases\nBASH_ALIASES[grep]=\ngrep sed -i s/a/b/ src/a.ts",
     "PATH+=:/tmp/b; grep sed -i s/a/b/ src/a.ts",
+    "cd docs>src/a.ts && grep x y",
+    "cd $(cat>src/a.ts) && grep x y",
   ])("%s writes src/a.ts unseen", (command) => {
     expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
   });

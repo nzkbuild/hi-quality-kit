@@ -31,13 +31,13 @@ const EVAL_WRITE = new RegExp(
   String.raw`${FILE_API.source}|\b(?:write|write_text|write_bytes|copyFile(?:Sync)?|cpSync|renameSync|rmSync|unlinkSync)\s*\(|\bopen\([^)]*["'][x+]|\btool\.(?:edit|write|ast_edit)\b|\bshutil\.|\bos\.(?:remove|rename|replace|unlink)\b`,
   "u",
 );
-const CD = /^\s*cd\s+(["']?)([^\s"';&|]+)\1\s*$/u;
+const CD = /^\s*cd\s+(["']?)([^\s"';&|<>]+)\1\s*$/u;
 const TOKEN_SPLIT = /[\s'"`;|&<>()=,]+/u;
 const QUOTED_WORD = /(>\s*|--output[= ])?(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/gu;
 const SHELL_SYNTAX = /['"\\`(){}]/u;
 const PIPE_STAGE = /\|&?|(?<![<>])&(?!>)/u;
 const READER =
-  /^(?:grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
+  /^(?:cd|grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
 const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
@@ -126,9 +126,7 @@ const segments = (command: string, cwd: string): Segment[] => {
     }
     return { text, dir };
   });
-  const readers = parts.map(({ text }) =>
-    CD.test(text) || text.trim() === "" ? "" : readerText(text),
-  );
+  const readers = parts.map(({ text }) => (text.trim() === "" ? "" : readerText(text)));
   const allRead = readers.every((reader) => reader !== undefined);
   return parts.map(({ text, dir: at }, index) => ({
     text,
