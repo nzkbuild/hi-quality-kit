@@ -473,6 +473,17 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     'cat() { "$@"; }\ncat perl -pi -e s/a/b/ src/a.ts',
     "shopt -s expand_aliases\nalias grep=''\ngrep sed -i s/a/b/ src/a.ts",
     "git log --output=src/a.ts",
+    "git diff --output='src/a.ts'",
+    'git show --output "src/a.ts" HEAD',
+    "perl -0pi -e 's/a/b/' src/a.ts",
+    "perl -0777pi -e 's/a/b/' src/a.ts",
+    "sed '-i' s/a/b/ src/a.ts",
+    'sed "-i" s/a/b/ src/a.ts',
+    "perl '-pi' -e s/a/b/ src/a.ts",
+    ". /tmp/defs.sh; grep sed -i s/a/b/ src/a.ts",
+    "source /tmp/defs.sh\ncat perl -pi -e s/a/b/ src/a.ts",
+    "PATH=/tmp/b:$PATH; grep sed -i s/a/b/ src/a.ts",
+    "hash -p /tmp/b/x grep; grep sed -i s/a/b/ src/a.ts",
   ])("%s writes src/a.ts unseen", (command) => {
     expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
   });
@@ -486,6 +497,8 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     ["grep x > '$HOME/src/a.ts'", "$HOME/src/a.ts"],
     ["touch '$HOME/src/a.ts'", "$HOME/src/a.ts"],
     ["cd '$HOME' && grep x > src/a.ts", "$HOME/src/a.ts"],
+    [`echo "'" > '$HOME/src/a.ts'`, "$HOME/src/a.ts"],
+    [`grep "'" x > '$HOME/src/a.ts'`, "$HOME/src/a.ts"],
     ['grep() { "$@"; }; grep rm .oxlintrc.json', ".oxlintrc.json"],
   ])("%s writes %s", (command, path) => {
     expect(writtenPaths(command, "/repo")).toContain(path);

@@ -14,7 +14,7 @@ export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_ed
 const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const IN_PLACE =
-  /\b(?:sed|perl)\s(?:[^|;&]*\s)?(?:-(?![IMm])[A-Za-z]*i|--in-place)|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
+  /\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
@@ -33,15 +33,16 @@ const EVAL_WRITE = new RegExp(
 );
 const CD = /^\s*cd\s+(["']?)([^\s"';&|]+)\1\s*$/u;
 const TOKEN_SPLIT = /[\s'"`;|&<>()=,]+/u;
-const QUOTED_WORD = /(>\s*)?(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/gu;
+const QUOTED_WORD = /(>\s*|--output[= ])?(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/gu;
 const SHELL_SYNTAX = /['"\\`(){}]/u;
 const PIPE_STAGE = /\|&?|(?<![<>])&(?!>)/u;
 const READER =
   /^(?:grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
 const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
-const HOME_VAR = /'[^']*'|\\.|\$\{HOME\}|\$HOME\b/gu;
-const DEFINES = /\w\s*\(\s*\)|\bfunction\s|\balias\s/u;
+const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
+const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
+const REBINDS = /\w\s*\(\s*\)|\b(?:function|alias|source|hash|enable)\s|(?:^|[;&|\s])\.\s|\bPATH=/u;
 
 export const toolInput = (raw: unknown): ToolInput => {
   const out = new Map<string, string | string[]>();
@@ -113,17 +114,19 @@ const readerText = (text: string): string | undefined => {
 };
 
 const segments = (command: string, cwd: string): Segment[] => {
-  const expanded = command.replaceAll(HOME_VAR, (word) =>
-    word.startsWith("'") || word.startsWith("\\") ? word : homedir(),
+  const expanded = command.replaceAll(HOME_WORD, (word) =>
+    word.startsWith("'")
+      ? word
+      : word.replaceAll(HOME_VALUE, (value) => (value.startsWith("\\") ? value : homedir())),
   );
-  const defines = DEFINES.test(expanded);
+  const rebinds = REBINDS.test(expanded);
   let dir = cwd;
   return expanded.split(/&&|\|\||;|\n/u).map((text) => {
     const target = CD.exec(text)?.[2];
     if (target !== undefined && target !== "-") {
       dir = resolve(dir, tilde(target));
     }
-    return { text, dir, reader: defines ? undefined : readerText(text) };
+    return { text, dir, reader: rebinds ? undefined : readerText(text) };
   });
 };
 
