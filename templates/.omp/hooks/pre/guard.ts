@@ -19,7 +19,7 @@ import {
   unseenWrite,
   writtenBy,
 } from "../../scripts/writes";
-import type { ToolInput } from "../../scripts/writes";
+import type { ToolInput, UnseenWrite } from "../../scripts/writes";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -306,6 +306,9 @@ const writeGate = async (
   return markdown === undefined ? configGates(paths, cwd, git) : markdownBlock(markdown);
 };
 
+const unseenBlock = (unseen: UnseenWrite): Block =>
+  block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
+
 const bashGate = async (
   command: string,
   written: string[],
@@ -321,7 +324,7 @@ const bashGate = async (
   }
   const unseen = unseenWrite(command, cwd);
   if (unseen !== undefined) {
-    return block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
+    return unseenBlock(unseen);
   }
   return written.length === 0
     ? undefined
@@ -339,9 +342,7 @@ const evalGate = async (
     return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
   }
   const unseen = evalUnseenWrite(code, written, cwd);
-  return unseen === undefined
-    ? writeGate(written, code, cwd, git)
-    : block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
+  return unseen === undefined ? writeGate(written, code, cwd, git) : unseenBlock(unseen);
 };
 
 const editGate = async (

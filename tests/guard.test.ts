@@ -415,6 +415,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
       "mv ~/*.ts src/",
       `cp README.md ${out}/`,
       `cp ${out}/a.ts a=b.ts`,
+      `dd if=${out}/a.ts of=a=b.ts bs=4M`,
     ])("%s is blocked", (command) => {
       expect(unseenWrite(command, "/repo")).toEqual(copyIn);
     });
