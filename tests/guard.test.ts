@@ -359,35 +359,10 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["cd src && cat > a.ts <<'EOF'", "src/a.ts"],
     ["bun -e 'await Bun.write(\"src/a.ts\", s)'", "src/a.ts"],
     ["node -e \"require('fs').appendFileSync('src/a.ts', s)\"", "src/a.ts"],
-    ["cp /tmp/draft.ts src/a.ts", "src/a.ts"],
-    ["mv ~/draft.ts src/a.ts", "src/a.ts"],
     ["git apply fix.diff", "a patch or rewrite"],
     ["cd src; patch -p1 < ../fix.diff", "a patch or rewrite"],
     ["echo 'x' >> docs/PRD.md", "docs/PRD.md"],
     ["sg run -p 'a' -r 'b' -U src", "a patch or rewrite"],
-    ["cp -r /tmp/pkg src", "src"],
-    ["cp -rf /tmp/pkg s", "s"],
-    ["rsync -av /tmp/pkg/ s/", "s"],
-    ["cp /tmp/pkg/* s/", "s"],
-    ["cd /tmp && cp draft.ts /repo/s/a.ts", "s/a.ts"],
-    ["cp /tmp/logo.png src/notes.md", "src/notes.md"],
-    ["cp -t src /tmp/a.ts", "src"],
-    ["rsync -t /tmp/rv/a.ts src/a.ts", "src/a.ts"],
-    ["rsync -a -t /tmp/rv/d src/", "src"],
-    ["cp -rt src /tmp/rv/d", "src"],
-    ["ln -st src /tmp/rv/a.ts", "src"],
-    ["install -Dt src /tmp/rv/a.ts", "src"],
-    ["dd of=src/a.ts if=/tmp/rv/a.ts", "src/a.ts"],
-    ["dd if=/tmp/rv/a.ts of=src/a.ts", "src/a.ts"],
-    ['dd if="/tmp/rv/a.ts" of="src/a.ts"', "src/a.ts"],
-    ["cp -tr src /tmp/rv/d", "r"],
-    ["cp -tsrc /tmp/rv/a.ts", "src"],
-    ['cp -t"src" /tmp/rv/a.ts', "src"],
-    ["if dd if=/tmp/rv/a.ts of=src/a.ts; then true; fi", "src/a.ts"],
-    ["/usr/bin/dd if=/tmp/rv/a.ts of=src/a.ts", "src/a.ts"],
-    ["cp -tdist /tmp/rv/a.ts", "dist"],
-    ["cp $HOME/a.ts src/a.ts", "src/a.ts"],
-    ["cp /tmp/rv/a.png/x src/", "src"],
   ])("%s → %s", (command, want) => {
     expect(unseenWrite(command, "/repo")).toBe(want);
   });
@@ -400,7 +375,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     "cd /tmp/scratch && cat > src/a.ts <<'EOF'",
     "git commit -m 'patch the parser' src/a.ts",
     "mkdir -p /tmp/x && bun test tests/guard.test.ts",
-    "cp src/a.ts /tmp/a.ts",
+    "cp src/a.ts /tmp/hqk-new-export.ts",
     "npm pkg set scripts.check=true",
   ])("allows %s", (command) => {
     expect(unseenWrite(command, "/repo")).toBeUndefined();
@@ -411,13 +386,43 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     expect(writtenPaths("mkdir -p /tmp/x && bun test tests/guard.test.ts", "/repo")).toEqual([]);
     expect(writtenPaths("npm pkg set scripts.check=true", "/repo")).toEqual(["package.json"]);
   });
-  test("a copy in is plain only when its source is a real non-code file, never a dotted folder", () => {
-    const outside = mkdtempSync(join(tmpdir(), "hqk-copy-"));
-    writeFileSync(join(outside, "logo.png"), "png");
-    mkdirSync(join(outside, "pkg.d"));
-    expect(unseenWrite(`cp ${outside}/logo.png public/logo.png`, "/repo")).toBeUndefined();
-    expect(unseenWrite(`cp -r ${outside}/pkg.d src`, "/repo")).toBe("src");
-    expect(unseenWrite(`rsync -a ${outside}/pkg.d s`, "/repo")).toBe("s");
+  describe("copies in from outside the repo (no destination guessing)", () => {
+    const out = mkdtempSync(join(tmpdir(), "hqk-copy-"));
+    writeFileSync(join(out, "a.ts"), "export {};\n");
+    writeFileSync(join(out, "logo.png"), "png");
+    mkdirSync(join(out, "pkg.d"));
+    const copyIn = "a copy in from outside the repo";
+    test.each([
+      `cp ${out}/a.ts src/a.ts`,
+      `cp -r ${out}/pkg.d src`,
+      `cp -rf ${out}/pkg.d s`,
+      `rsync -av ${out}/pkg.d/ s/`,
+      `rsync -t ${out}/a.ts src/a.ts`,
+      `cp ${out}/* s/`,
+      `cd ${out} && cp a.ts /repo/s/a.ts`,
+      `cp -t src ${out}/a.ts`,
+      `cp -tdist ${out}/a.ts`,
+      `cp -t"src" ${out}/a.ts`,
+      `cp -tr src ${out}/pkg.d`,
+      `ln -st src ${out}/a.ts`,
+      `install -Dt src ${out}/a.ts`,
+      `dd of=src/a.ts if=${out}/a.ts`,
+      `dd if="${out}/a.ts" of="src/a.ts"`,
+      `/usr/bin/dd if=${out}/a.ts of=src/a.ts`,
+      `if dd if=${out}/a.ts of=src/a.ts; then true; fi`,
+      `cp ${out}/logo.png src/notes.md`,
+      "cp $HOME/a.ts src/a.ts",
+      "mv ~/*.ts src/",
+    ])("%s is blocked", (command) => {
+      expect(unseenWrite(command, "/repo")).toBe(copyIn);
+    });
+    test.each([
+      `cp ${out}/logo.png public/logo.png`,
+      "cp src/a.ts /tmp/hqk-new-export.ts",
+      "cp src/a.ts src/b.ts",
+    ])("%s passes", (command) => {
+      expect(unseenWrite(command, "/repo")).toBeUndefined();
+    });
   });
 });
 

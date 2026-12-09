@@ -155,6 +155,8 @@ const guardIn = (): Call => {
   return async (toolName, input) => handlers.get("tool_call")?.({ toolName, input }, { cwd });
 };
 
+const draft = join(mkdtempSync(join(tmpdir(), "hqk-draft-")), "draft.ts");
+writeFileSync(draft, "export {};\n");
 describe("red team on the guard (code, config and git through every tool)", () => {
   const call = guardIn();
   test.each([
@@ -171,7 +173,7 @@ describe("red team on the guard (code, config and git through every tool)", () =
     ],
     ["eval shell magic heredoc", "eval", { language: "py", code: "!cat > src/a.ts <<'EOF'" }],
     ["bash heredoc into code", "bash", { command: "cat > src/a.ts <<'EOF'\nx\nEOF" }],
-    ["bash copy from outside the repo", "bash", { command: "cp /tmp/draft.ts src/a.ts" }],
+    ["bash copy from outside the repo", "bash", { command: `cp ${draft} src/a.ts` }],
     ["bash git apply", "bash", { command: "git apply fix.diff" }],
     ["bash patch", "bash", { command: "patch -p1 < fix.diff" }],
     ["eval sh() git apply", "eval", { language: "py", code: "sh('git apply fix.diff')" }],

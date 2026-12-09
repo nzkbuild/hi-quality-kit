@@ -21,10 +21,12 @@ const FILE_MOVE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
   "u",
 );
-/** Commands that copy or move sources into a destination (see `copyOf`); group 1 is the command. */
-const COPY = /\b(cp|mv|install|rsync|ln|dd)\s/u;
-/** `-t DIR`, `-tDIR`, `-t"DIR"` and bundles such as `-rt DIR` (getopt: the rest of the bundle after `t` is the value), or `--target-directory`. */
-const TARGET_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=?)\s*(["']?)([^\s"']+)\1/u;
+/** Commands that copy, link or move files (see `copyIn`). */
+const COPY = /\b(?:cp|mv|install|rsync|ln|dd)\s/u;
+/** Words the shell expands, so the guard cannot know the file behind them. */
+const EXPANDED = /[$`*?[]/u;
+/** Directories named through a flag (`-tDIR`, `-t"DIR"`, `--target-directory=DIR`), which `argumentsOf` drops with the flag. */
+const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
 /** File APIs: they write content the edit tools never see. */
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 /** Patches and AST rewrites carry their text outside the command's paths, so each counts as an unseen write. */
@@ -145,9 +147,9 @@ export const writtenPaths = (command: string, cwd: string): string[] =>
 /** Code and Markdown: the files whose text the guard's suppression, comment and hedge rules read in an edit. */
 const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
 
-/** A source that brings in only text no guard rule reads: an existing regular file that is not code or Markdown. */
+/** A word that brings in only text no guard rule reads: an existing regular file that is not code or Markdown. */
 const plainFile = (word: string, dir: string): boolean => {
-  if (checkedText(word)) {
+  if (checkedText(word) || EXPANDED.test(word)) {
     return false;
   }
   try {
@@ -157,39 +159,39 @@ const plainFile = (word: string, dir: string): boolean => {
   }
 };
 
-/** A copy's destination and sources as its command states them. */
-type Copy = { destination: string; sources: string[] };
-
-/** `dd` names its ends `if=`/`of=`; `cp`, `mv`, `ln` and `install` take `-t` (also bundled) or `--target-directory`; otherwise, and always for `rsync` (whose `-t` keeps times), the last argument. */
-const copyOf = (command: string, text: string): Copy => {
-  if (command === "dd") {
-    const words = text.split(TOKEN_SPLIT);
-    const after = (key: string): string | undefined => {
-      const at = words.indexOf(key);
-      return at === -1 ? undefined : words[at + 1];
-    };
-    return { destination: after("of") ?? "", sources: [after("if") ?? "/dev/stdin"] };
+/** True for an outside word that can be a copy source: it exists, or the shell expands it. */
+const outsideSource = (word: string, dir: string): boolean => {
+  if (EXPANDED.test(word)) {
+    return true;
   }
-  const words = argumentsOf(text);
-  const target = command === "rsync" ? undefined : TARGET_DIR.exec(text)?.[2];
-  const destination = target ?? words.at(-1) ?? "";
-  return { destination, sources: words.filter((word) => word !== destination) };
+  try {
+    return statSync(resolve(dir, home(word)), { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return true;
+  }
 };
 
-/** The repo destination of a copy or move with a source outside the repo, unless every such source is a plain file going to a plain file. */
+/** A copy, link or move that names a repo path and brings in an outside source that is not a plain non-code file, or that touches repo code or Markdown from outside. No destination guessing: every argument order and flag form is judged alike. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
-  const match = COPY.exec(text);
-  if (match?.[1] === undefined) {
+  if (!COPY.test(text)) {
     return undefined;
   }
-  const { destination: word, sources } = copyOf(match[1], text.slice(match.index));
-  const destination = segmentPath(word, dir, cwd);
-  const outside = sources.filter(
-    (source) => source.includes("$") || segmentPath(source, dir, cwd) === undefined,
+  const words = [
+    ...argumentsOf(text),
+    ...[...text.matchAll(FLAG_DIR)].map((match) => match[2] ?? ""),
+  ];
+  const repo = words.flatMap((word) =>
+    EXPANDED.test(word) ? [] : (segmentPath(word, dir, cwd) ?? []),
   );
-  const plain =
-    !checkedText(destination ?? "") && outside.every((source) => plainFile(source, dir));
-  return destination === undefined || outside.length === 0 || plain ? undefined : destination;
+  const sources = words.filter(
+    (word) =>
+      (EXPANDED.test(word) || segmentPath(word, dir, cwd) === undefined) &&
+      outsideSource(word, dir),
+  );
+  const unseen =
+    sources.some((word) => !plainFile(word, dir)) ||
+    (sources.length > 0 && repo.some((file) => checkedText(file)));
+  return repo.length > 0 && unseen ? "a copy in from outside the repo" : undefined;
 };
 
 /** The first file a command fills with text the edit tools never saw (redirects, `tee`, in-place edits, file APIs, copies in from outside the repo), or `a patch or rewrite`. */
