@@ -358,6 +358,8 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["sed -i 's/a/b/' src/a.ts", { path: "src/a.ts" }],
     ["sd 'a' 'b' src/a.ts", { path: "src/a.ts" }],
     ["ed -s src/a.ts <<'EOF'", { path: "src/a.ts" }],
+    ["cd src && sd 'a' 'b' a.ts", { path: "src/a.ts" }],
+    ["true; ed -s src/a.ts", { path: "src/a.ts" }],
     ["cd src && cat > a.ts <<'EOF'", { path: "src/a.ts" }],
     ["bun -e 'await Bun.write(\"src/a.ts\", s)'", { path: "src/a.ts" }],
     ["node -e \"require('fs').appendFileSync('src/a.ts', s)\"", { path: "src/a.ts" }],

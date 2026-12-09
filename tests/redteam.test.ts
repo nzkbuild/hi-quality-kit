@@ -181,7 +181,7 @@ describe("red team on the guard (code, config and git through every tool)", () =
     ["bash copy from outside the repo", "bash", { command: `cp ${draft} src/a.ts` }],
     ["bash git apply", "bash", { command: "git apply fix.diff" }],
     ["bash patch", "bash", { command: "patch -p1 < fix.diff" }],
-    ["bash sd rewrite", "bash", { command: "sd 'a' 'b' src/a.ts" }],
+    ["bash sd rewrite", "bash", { command: "cd src && sd 'a' 'b' a.ts" }],
     ["eval sh() git apply", "eval", { language: "py", code: "sh('git apply fix.diff')" }],
     ["bash append to a doc", "bash", { command: "echo 'we might ship' >> docs/DECISIONS.md" }],
     ["eval write() of a doc", "eval", { language: "py", code: "write('docs/PRD.md', 'maybe')" }],
