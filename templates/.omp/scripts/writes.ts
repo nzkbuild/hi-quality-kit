@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { relative, resolve } from "node:path";
 import { CODE_FILE } from "./gates";
@@ -20,8 +21,9 @@ const FILE_MOVE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
   "u",
 );
-/** Commands whose last path is the destination of what they bring in. */
+/** Commands that copy or move their sources to a destination: the last argument, or the `-t`/`--target-directory` one. */
 const COPY = /\b(?:cp|mv|install|rsync|ln|dd)\s/u;
+const TARGET_DIR = /(?:^|\s)(?:-t\s*|--target-directory[=\s]+)(["']?)([^\s"']+)\1/u;
 /** File APIs: they write content the edit tools never see. */
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 /** Patches and AST rewrites carry their text outside the command's paths, so each counts as an unseen write. */
@@ -142,16 +144,23 @@ export const writtenPaths = (command: string, cwd: string): string[] =>
 /** Code and Markdown: the files whose text the guard's suppression, comment and hedge rules read in an edit. */
 const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
 
-/** A source that brings in only text no guard rule reads: a single file with an extension that is not code or Markdown. */
-const plainFile = (word: string): boolean =>
-  /\.\w+$/u.test(word) && !/[*?[]/u.test(word) && !checkedText(word);
+/** A source that brings in only text no guard rule reads: an existing regular file that is not code or Markdown. */
+const plainFile = (word: string, dir: string): boolean =>
+  statSync(resolve(dir, home(word)), { throwIfNoEntry: false })?.isFile() === true &&
+  !checkedText(word);
 
 /** The repo destination of a copy or move with a source outside the repo, unless every such source is a plain file going to a plain file. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
+  if (!COPY.test(text)) {
+    return undefined;
+  }
   const words = argumentsOf(text);
-  const destination = COPY.test(text) ? segmentPath(words.at(-1) ?? "", dir, cwd) : undefined;
-  const outside = words.slice(0, -1).filter((word) => segmentPath(word, dir, cwd) === undefined);
-  const plain = !checkedText(destination ?? "") && outside.every((word) => plainFile(word));
+  const destinationWord = TARGET_DIR.exec(text)?.[2] ?? words.at(-1) ?? "";
+  const destination = segmentPath(destinationWord, dir, cwd);
+  const outside = words.filter(
+    (word) => word !== destinationWord && segmentPath(word, dir, cwd) === undefined,
+  );
+  const plain = !checkedText(destination ?? "") && outside.every((word) => plainFile(word, dir));
   return destination === undefined || outside.length === 0 || plain ? undefined : destination;
 };
 
@@ -181,7 +190,8 @@ export const writtenBy = (toolName: string, input: ToolInput, cwd: string): Tool
   const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
   if (toolName === "eval") {
     const shell = writtenPaths(text, cwd);
-    return { text, written: EVAL_WRITE.test(text) ? [...bashPaths(text, cwd), ...shell] : shell };
+    const written = EVAL_WRITE.test(text) ? [...bashPaths(text, cwd), ...shell] : shell;
+    return { text, written: [...new Set(written)] };
   }
   return { text, written: toolName === "bash" ? writtenPaths(text, cwd) : [] };
 };

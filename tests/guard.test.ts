@@ -371,6 +371,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["cp /tmp/pkg/* s/", "s"],
     ["cd /tmp && cp draft.ts /repo/s/a.ts", "s/a.ts"],
     ["cp /tmp/logo.png src/notes.md", "src/notes.md"],
+    ["cp -t src /tmp/a.ts", "src"],
   ])("%s → %s", (command, want) => {
     expect(unseenWrite(command, "/repo")).toBe(want);
   });
@@ -384,7 +385,6 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     "git commit -m 'patch the parser' src/a.ts",
     "mkdir -p /tmp/x && bun test tests/guard.test.ts",
     "cp src/a.ts /tmp/a.ts",
-    "cp /tmp/logo.png public/logo.png",
     "npm pkg set scripts.check=true",
   ])("allows %s", (command) => {
     expect(unseenWrite(command, "/repo")).toBeUndefined();
@@ -394,6 +394,14 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     expect(bashPaths("cd /tmp && touch NOTES.md", "/repo")).toEqual([]);
     expect(writtenPaths("mkdir -p /tmp/x && bun test tests/guard.test.ts", "/repo")).toEqual([]);
     expect(writtenPaths("npm pkg set scripts.check=true", "/repo")).toEqual(["package.json"]);
+  });
+  test("a copy in is plain only when its source is a real non-code file, never a dotted folder", () => {
+    const outside = mkdtempSync(join(tmpdir(), "hqk-copy-"));
+    writeFileSync(join(outside, "logo.png"), "png");
+    mkdirSync(join(outside, "pkg.d"));
+    expect(unseenWrite(`cp ${outside}/logo.png public/logo.png`, "/repo")).toBeUndefined();
+    expect(unseenWrite(`cp -r ${outside}/pkg.d src`, "/repo")).toBe("src");
+    expect(unseenWrite(`rsync -a ${outside}/pkg.d s`, "/repo")).toBe("s");
   });
 });
 
