@@ -14,7 +14,7 @@ export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_ed
 const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const IN_PLACE =
-  /\b(?:sed|perl)\s(?:[^|;&]*\s)?(?:-[A-Za-z]*i|--in-place)|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
+  /\b(?:sed|perl)\s(?:[^|;&]*\s)?(?:-(?![IMm])[A-Za-z]*i|--in-place)|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
@@ -33,8 +33,8 @@ const EVAL_WRITE = new RegExp(
 );
 const CD = /^\s*cd\s+(["']?)([^\s"';&|]+)\1\s*$/u;
 const TOKEN_SPLIT = /[\s'"`;|&<>()=,]+/u;
-const QUOTED_WORD = /(>\s*)?('[^']*'|"[^"$`\\]*")/gu;
-const SUBSTITUTION = /`|\$\(|[<>]\(/u;
+const QUOTED_WORD = /(>\s*)?(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/gu;
+const SHELL_SYNTAX = /['"\\`(){}]/u;
 const PIPE_STAGE = /\|&?|(?<![<>])&(?!>)/u;
 const READER =
   /^(?:grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
@@ -68,12 +68,13 @@ export const toolInput = (raw: unknown): ToolInput => {
 export const strings = (input: ToolInput, keys: string[]): string[] =>
   keys.flatMap((key) => [input[key] ?? []].flat());
 
-const home = (token: string): string =>
-  token.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/u, homedir());
+const tilde = (path: string): string => path.replace(/^~(?=\/|$)/u, homedir());
+
+const home = (token: string): string => tilde(token.replace(/^\$(?:HOME|\{HOME\})(?=\/|$)/u, "~"));
 
 /** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
 export const repoPath = (file: string, cwd: string): string | undefined => {
-  const rel = relative(cwd, resolve(cwd, home(file)))
+  const rel = relative(cwd, resolve(cwd, tilde(file)))
     .split("\\")
     .join("/");
   return file.includes("://") || rel.startsWith("..") ? undefined : rel;
@@ -114,13 +115,18 @@ export const bashPaths = (command: string, cwd: string): string[] =>
   );
 
 const readerText = (text: string): string | undefined => {
-  const bare = text.replaceAll(QUOTED_WORD, (word, redirect?: string) =>
-    redirect === undefined ? "''" : word,
+  let expands = text.includes("$'");
+  const bare = text.replaceAll(
+    QUOTED_WORD,
+    (_word, redirect?: string, single?: string, double?: string) => {
+      expands ||= /[$`\\]/u.test(double ?? "");
+      return redirect === undefined ? " Q " : `${redirect}${single ?? double ?? ""}`;
+    },
   );
   const reads = bare
     .split(PIPE_STAGE)
     .every((stage) => READER.test(stage.trim()) && !READER_RUNS.test(stage));
-  return reads && !SUBSTITUTION.test(bare) ? bare : undefined;
+  return reads && !expands && !SHELL_SYNTAX.test(bare) ? bare : undefined;
 };
 
 const redirectTargets = (text: string, dir: string, cwd: string): string[] =>

@@ -457,6 +457,7 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     ["grep x $(rm a.md)", "a.md"],
     ["grep -l x docs | xargs rm docs/a.md", "docs/a.md"],
     ["cat 'x' & rm b.md", "b.md"],
+    ["cat () { rm .oxlintrc.json; }; cat x", ".oxlintrc.json"],
   ])("%s still writes %s", (command, path) => {
     expect(writtenPaths(command, "/repo")).toContain(path);
   });
@@ -464,9 +465,18 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     "sed --in-place s/a/b/ src/a.ts",
     "sed -ni s/a/b/ src/a.ts",
     "perl -pi -e s/a/b/ src/a.ts",
-  ])("%s is an in-place edit", (command) => {
+    `grep "$x'" | sed -i s/a/b/ src/a.ts "'"`,
+    String.raw`grep x \' | tee src/a.ts \'`,
+    "grep () { sed -i s/a/b/ src/a.ts; }; grep x",
+  ])("%s writes src/a.ts unseen", (command) => {
     expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
   });
+  test.each(["perl -Mstrict -ne print src/a.ts", "perl -Ilib -ne print src/a.ts"])(
+    "%s is no in-place edit",
+    (command) => {
+      expect(unseenWrite(command, "/repo")).toBeUndefined();
+    },
+  );
   test.each([
     "jq . a.json > $HOME/.omp/agent/mcp.json",
     `jq . a.json > "${["$", "{HOME}"].join("")}/.omp/agent/mcp.json"`,
@@ -474,8 +484,11 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
   ])("%s writes no repo config", (command) => {
     expect(writtenPaths(command, "/repo").filter((file) => guardedConfig(file))).toEqual([]);
   });
-  test("an edit of ~/.omp/agent/mcp.json is outside the repo", () => {
+  test("an edit of ~/.omp/agent/mcp.json is outside the repo; $HOME in an edit path is a literal folder", () => {
     expect(touchedPaths(toolInput({ path: "~/.omp/agent/mcp.json" }), "/repo")).toEqual([]);
+    expect(touchedPaths(toolInput({ path: "$HOME/NOTES.md" }), "/repo")).toEqual([
+      "$HOME/NOTES.md",
+    ]);
   });
 });
 

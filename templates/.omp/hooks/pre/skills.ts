@@ -14,6 +14,7 @@ import {
   KIND_OF_AGENT,
   REVIEW_AGENT,
   UI_FILE,
+  branchDiff,
   editProblem,
   evidenceFile,
   git,
@@ -273,12 +274,8 @@ const touchesCode = async (exec: Exec): Promise<boolean> => {
   if (base === undefined) {
     return true;
   }
-  const [diff, status] = await Promise.all([
-    exec("git", ["diff", "--name-only", `${base}...HEAD`]),
-    exec("git", ["status", "--porcelain"]),
-  ]);
-  const files = `${diff.stdout}\n${status.stdout}`.split("\n");
-  return diff.code !== 0 || status.code !== 0 || files.some((file) => CODE_FILE.test(file.trim()));
+  const { files } = await branchDiff(exec, base, "HEAD");
+  return files.some((file) => CODE_FILE.test(file));
 };
 
 /** Blocks `gh pr create` on an open judge flag, uncommitted work, an oversized feature PR, or the pipeline gates. */

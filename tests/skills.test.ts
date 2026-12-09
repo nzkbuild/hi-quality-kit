@@ -221,9 +221,12 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     const spawnTask = spawner({ text: "", diff: "docs/PRD.md\nREADME.md\n" });
     expect(await spawnTask(THERMO)).toBeUndefined();
   });
-  test("uncommitted code on a docs-only branch, or an unknown base, keeps the deslop pass", async () => {
-    const dirty = spawner({ text: "?? src/a.ts\n", diff: "docs/PRD.md\n" });
-    expect(reason(await dirty(THERMO))).toContain("deslop pass");
+  test("uncommitted code waits for its commit, then gets the deslop pass; an unknown base keeps it", async () => {
+    const repo: Repo = { text: "?? src/a.ts\n", diff: "docs/PRD.md\n" };
+    const spawnTask = spawner(repo);
+    expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
+    Object.assign(repo, { text: "", diff: "docs/PRD.md\nsrc/a.ts\n" });
+    expect(reason(await spawnTask(THERMO))).toContain("deslop pass");
     const noBase = spawner({ text: "", diff: "docs/PRD.md\n", noBase: true });
     expect(reason(await noBase(THERMO))).toContain("deslop pass");
   });
