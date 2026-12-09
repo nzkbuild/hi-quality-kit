@@ -178,12 +178,12 @@ const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
     return undefined;
   }
   const copy = text.slice(match.index);
-  const flagged = match[1] === "rsync" ? [] : [...copy.matchAll(FLAG_DIR)].map((found) => found[2]);
-  const words = [
-    ...argumentsOf(copy.replaceAll(KEY_VALUE, (_, space: string) => space)),
-    ...flagged,
-  ];
-  const kinds = words.map((word) => copyWord(word ?? "", dir, cwd));
+  const flagged =
+    match[1] === "rsync" ? [] : [...copy.matchAll(FLAG_DIR)].flatMap((found) => found[2] ?? []);
+  const operands =
+    match[1] === "dd" ? copy.replaceAll(KEY_VALUE, (_, space: string) => space) : copy;
+  const words = [...argumentsOf(operands), ...flagged];
+  const kinds = words.map((word) => copyWord(word, dir, cwd));
   const repo = kinds.flatMap((kind) => (kind !== undefined && "repo" in kind ? [kind.repo] : []));
   const sources = kinds.flatMap((kind) =>
     kind !== undefined && "source" in kind ? [kind.source] : [],
