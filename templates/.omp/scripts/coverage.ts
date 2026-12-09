@@ -2,7 +2,8 @@
 // floor as a committed change, so the floor only climbs. gate-ratchet fails a lowered floor.
 // Run through the package.json `coverage` script (init-project writes it), which runs vitest first.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { floorOf, isObj } from "./gate-ratchet";
+import { floorOf } from "./gate-ratchet";
+import { isObj } from "./json";
 
 const FILE = ".omp/coverage.json";
 const SUMMARY = "coverage/coverage-summary.json";

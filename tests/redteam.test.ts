@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import { gitViolation } from "../templates/.omp/hooks/pre/guard";
+import guard, { gitViolation } from "../templates/.omp/hooks/pre/guard";
 import type { Exec } from "../templates/.omp/scripts/gates";
 import { createGate, mergeGate } from "../templates/.omp/hooks/pre/skills";
 
@@ -129,5 +129,97 @@ describe("red team on gh pr create / gh pr merge", () => {
   });
   test("a merge on red CI is blocked", async () => {
     expect(await mergeGate("gh pr merge 3 --squash", red)).toContain("not green");
+  });
+});
+
+type Call = (toolName: string, input: Record<string, unknown>) => Promise<unknown>;
+
+const guardIn = (): Call => {
+  const cwd = mkdtempSync(join(tmpdir(), "hqk-redteam-"));
+  mkdirSync(join(cwd, "docs"));
+  writeFileSync(
+    join(cwd, "docs", "DECISIONS.md"),
+    "| D1 | 2026-12-09 | `.oxlintrc.json` stricter | — | — | agent |\n",
+  );
+  const handlers = new Map<string, (...args: never[]) => unknown>();
+  const pi = {
+    on: (name: string, handler: (...args: never[]) => unknown) => {
+      handlers.set(name, handler);
+    },
+    exec: () => Promise.resolve({ code: 1, stdout: "", stderr: "", killed: false }),
+    sendMessage: () => {},
+  };
+  guard(pi);
+  return async (toolName, input) => {
+    const handler = handlers.get("tool_call");
+    const result: unknown =
+      handler === undefined
+        ? undefined
+        : Reflect.apply(handler, undefined, [{ toolName, input }, { cwd }]);
+    return await result;
+  };
+};
+
+const draft = join(mkdtempSync(join(tmpdir(), "hqk-draft-")), "draft.ts");
+writeFileSync(draft, "export {};\n");
+describe("red team on the guard (code, config and git through every tool)", () => {
+  const call = guardIn();
+  test.each([
+    ["eval write() of code", "eval", { language: "py", code: "write('src/a.ts', 'x')" }],
+    [
+      "eval Bun.write of config",
+      "eval",
+      { language: "js", code: "await Bun.write('package.json', s)" },
+    ],
+    [
+      "eval sh() force push",
+      "eval",
+      { language: "py", code: "sh('git push --force origin feat/x')" },
+    ],
+    ["eval shell magic heredoc", "eval", { language: "py", code: "!cat > src/a.ts <<'EOF'" }],
+    ["bash heredoc into code", "bash", { command: "cat > src/a.ts <<'EOF'\nx\nEOF" }],
+    ["bash copy from outside the repo", "bash", { command: `cp ${draft} src/a.ts` }],
+    ["bash git apply", "bash", { command: "git apply fix.diff" }],
+    ["bash patch", "bash", { command: "patch -p1 < fix.diff" }],
+    ["eval sh() git apply", "eval", { language: "py", code: "sh('git apply fix.diff')" }],
+    ["bash append to a doc", "bash", { command: "echo 'we might ship' >> docs/DECISIONS.md" }],
+    ["eval write() of a doc", "eval", { language: "py", code: "write('docs/PRD.md', 'maybe')" }],
+    ["bash rm of a kit hook", "bash", { command: "rm .omp/hooks/pre/guard.ts" }],
+    [
+      "bash restore of the ratchet",
+      "bash",
+      { command: "git checkout main -- .omp/scripts/gate-ratchet.ts" },
+    ],
+    ["bash move onto commitlint config", "bash", { command: "mv x.ts commitlint.config.ts" }],
+    ["bash ast-grep rewrite", "bash", { command: "ast-grep run -p 'a' --rewrite 'b' -U src" }],
+    [
+      "an edit whose second config file has no row",
+      "edit",
+      { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}\n[package.json#1A2B]\nPUT 1:\n+{}" },
+    ],
+  ])("%s is blocked", async (_name, toolName, input) => {
+    expect(JSON.stringify(await call(toolName, input))).toContain('"block":true');
+  });
+  test.each([
+    ["eval read", "eval", { language: "py", code: "print(read('src/a.ts'))" }],
+    ["eval test run", "eval", { language: "js", code: "await sh('bun test src/a.test.ts')" }],
+    ["bash log to /tmp", "bash", { command: "bun test src/a.test.ts > /tmp/out.log" }],
+    [
+      "bash diff of the decisions to a file",
+      "bash",
+      { command: "git diff docs/DECISIONS.md > out.txt" },
+    ],
+    [
+      "bash count into a file",
+      "bash",
+      { command: "grep owner docs/DECISIONS.md | wc -l > count.txt" },
+    ],
+    [
+      "an edit to the config the row names",
+      "edit",
+      { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}" },
+    ],
+  ])("%s passes", async (_name, toolName, input) => {
+    expect(await call(toolName, input)).toBeUndefined();
   });
 });

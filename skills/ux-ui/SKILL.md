@@ -27,7 +27,7 @@ Pick the branch yourself. Never ask the user which part applies; name parts only
 
 - Search `modern-web-guidance` before writing any HTML, CSS or client JS.
 - Code no screen whose Doop frames are not `ready_for_dev`; frame protocol, states as frames and the no-Doop fallback: `METHOD.md` §4.
-- Build each screen to match its signed frame.
+- Build each screen to match its `ready_for_dev` frame.
 - Measure every text, button and icon color pair with the contrast MCP; `better-accessibility` sets the required ratio.
 - Render every changed screen in the browser at 390 and 1440 wide; judge the render and compare it with the frame. No render possible: report the check as code-only.
 - Review checks and skills to leave off: `AGENTS.md` §4, App UI row. Gates: `METHOD.md` §5.
@@ -132,7 +132,7 @@ Sections 1.1–1.6 hold only the kit rules no owner states.
 ## 1.7 Final check before delivering a screen
 
 Answer yes to each; a no is a fix:
-- Render at 390 and 1440 matches the signed frame?
+- Render at 390 and 1440 matches its `ready_for_dev` frame?
 - Every color pair measured with the contrast MCP?
 - Nothing left to remove or simplify?
 - Less effort than before?

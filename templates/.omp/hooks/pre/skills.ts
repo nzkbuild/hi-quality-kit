@@ -23,8 +23,8 @@ import {
   writeEvidence,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
-import { EDIT_TOOLS, bashPaths, bashWrites, strings, toolInput, touchedPaths } from "./guard";
-import type { ToolInput } from "./guard";
+import { EDIT_TOOLS, strings, toolInput, touchedPaths, writtenBy } from "../../scripts/writes";
+import type { ToolInput } from "../../scripts/writes";
 
 /** Skills the hook injects; doctor checks each resolves. */
 export const HOOK_SKILLS = {
@@ -46,7 +46,12 @@ const THERMO = REVIEW_AGENT.review;
 const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 
-const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
+const skillRead = (toolName: string, input: ToolInput): string | undefined =>
+  toolName === "read"
+    ? /^skill:\/\/([\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.[1]
+    : undefined;
+
+const DESLOP_FIRST = `hi-quality-kit: run the deslop pass (skill://deslop) on the branch diff first, then spawn the ${THERMO} review again.`;
 const COMMIT_ALL =
   "hi-quality-kit: `gh pr create` needs every change committed; the gates judge the committed code. Commit, then create the PR.";
 const COMMIT_FIRST =
@@ -257,14 +262,6 @@ export const recordEvidence = async (
   );
 };
 
-const editedPaths = (toolName: string, input: ToolInput, cwd: string): string[] => {
-  if (EDIT_TOOLS.has(toolName)) {
-    return touchedPaths(input, cwd);
-  }
-  const command = toolName === "bash" ? input["command"] : undefined;
-  return typeof command === "string" && bashWrites(command) ? bashPaths(command, cwd) : [];
-};
-
 /** True when no tracked file differs from HEAD; the review and PR gates judge only committed work. */
 const committed = async (exec: Exec): Promise<boolean> => {
   const status = await git(exec, ["status", "--porcelain", "--untracked-files=no"]);
@@ -317,6 +314,7 @@ export const createGate = async (
 export default function skills(pi: HookAPI): void {
   // Session id + skill name: one hand-over per skill per session, also when the hook outlives a /new.
   const handedOver = new Set<string>();
+  const readSkills = new Set<string>();
 
   const firstHandOver = (session: string, skill: string): boolean => {
     const key = `${session}:${skill}`;
@@ -327,15 +325,22 @@ export default function skills(pi: HookAPI): void {
     return true;
   };
 
+  const unreadSkillBody = (session: string, skill: string): string =>
+    readSkills.has(`${session}:${skill}`) ? "" : `\n\n${skillBlock(skill)}`;
+
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
     const input = toolInput(event.input);
-    const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const held = editProblem(ctx.cwd, editedPaths(event.toolName, input, ctx.cwd));
+    const session = ctx.sessionManager.getSessionId();
+    const read = skillRead(event.toolName, input);
+    if (read !== undefined) {
+      readSkills.add(`${session}:${read}`);
+      return undefined;
+    }
+    const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
+    const held = editProblem(ctx.cwd, writtenBy(event.toolName, input, ctx.cwd).written);
     if (held !== undefined) {
       const skill = HOOK_SKILLS[held.gate];
-      const handOver = firstHandOver(ctx.sessionManager.getSessionId(), skill)
-        ? `\n\n${skillBlock(skill)}`
-        : "";
+      const handOver = firstHandOver(session, skill) ? unreadSkillBody(session, skill) : "";
       return { block: true, reason: `hi-quality-kit: ${held.reason}${handOver}` };
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
@@ -344,11 +349,11 @@ export default function skills(pi: HookAPI): void {
       if (!agents.some((agent) => KIND_OF_AGENT.has(agent))) {
         return undefined;
       }
-      if (
-        agents.includes(THERMO) &&
-        firstHandOver(ctx.sessionManager.getSessionId(), HOOK_SKILLS.merge)
-      ) {
-        return { block: true, reason: `${DESLOP_FIRST}\n\n${skillBlock(HOOK_SKILLS.merge)}` };
+      if (agents.includes(THERMO) && firstHandOver(session, HOOK_SKILLS.merge)) {
+        return {
+          block: true,
+          reason: `${DESLOP_FIRST}${unreadSkillBody(session, HOOK_SKILLS.merge)}`,
+        };
       }
       return (await committed(exec)) ? undefined : { block: true, reason: COMMIT_FIRST };
     }
@@ -363,7 +368,7 @@ export default function skills(pi: HookAPI): void {
 
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
   pi.on("turn_end", async (_event, ctx) => {
-    const exec: Exec = (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
+    const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
     await recordEvidence(exec, ctx.cwd, reviewState(ctx.sessionManager.getBranch()).clean);
   });
 
@@ -375,7 +380,12 @@ export default function skills(pi: HookAPI): void {
     const session = ctx.sessionManager.getSessionId();
     const skill = touchedPaths(toolInput(event.input), ctx.cwd)
       .map((file) => leadSkill(file))
-      .find((name) => name !== undefined && firstHandOver(session, name));
+      .find(
+        (name) =>
+          name !== undefined &&
+          !readSkills.has(`${session}:${name}`) &&
+          firstHandOver(session, name),
+      );
     if (skill === undefined) {
       return undefined;
     }

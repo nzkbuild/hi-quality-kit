@@ -20,6 +20,7 @@ Version 0.1 · <date> · Depends on: PRD, DECISIONS. Stack from hi-quality-kit `
 | Git hooks | lefthook | 2.2.4 |
 | Module boundaries | dependency-cruiser | 18.9.0 |
 | Dead code | knip | 6.51.1 |
+| Copy-paste | jscpd | 5.4.3 |
 | Commit messages | @commitlint/cli + config-conventional | 21.3.0 |
 | Secrets scan | gitleaks | 8.30.1 |
 | Unit tests | vitest | 5.1.2 |

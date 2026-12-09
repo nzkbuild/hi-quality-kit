@@ -1,6 +1,6 @@
 ---
 name: create-verification-skill
-description: "Generate a project-local verify-<app> skill that drives the real app the way a user does and captures evidence, so the agent proves its own work. Use when a project has no scripted way to prove UI, CLI or service behaviour, at IPD task 0.2, or when adding the kit to an existing project."
+description: "Generate a project-local verify-<app> skill that drives the real app the way a user does and captures evidence, so the agent proves its own work. Use when a project has no scripted way to prove UI, CLI or service behaviour, at IPD task 0.3, or when adding the kit to an existing project."
 ---
 
 # Create a verification skill

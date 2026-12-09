@@ -6,7 +6,8 @@
 //   (--init once, when the kit is added to existing code)
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { gitRenames, isObj as isRecord, renamed } from "./gate-ratchet";
+import { gitRenames, renamed } from "./gate-ratchet";
+import { isObj as isRecord } from "./json";
 
 export type Counts = Record<string, Record<string, number>>;
 export type Diagnostic = { file: string; rule: string; line: number; message: string };

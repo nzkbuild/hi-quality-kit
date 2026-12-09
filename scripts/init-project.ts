@@ -36,6 +36,7 @@ const GATE_FILES: Record<string, true> = {
   ".oxlintrc.json": true,
   ".oxfmtrc.json": true,
   ".gitleaks.toml": true,
+  ".jscpd.json": true,
 };
 // The guard and the check scripts belong to the kit: always the kit's copy, pinned in .omp/kit-lock.json so
 // gate-ratchet fails when anything edits them, and the judged rules in .agents/rules/ too.
@@ -96,15 +97,17 @@ pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
 const roots = ["src", "apps", "packages"].filter((dir) => existsSync(join(target, dir)));
 if (roots.length === 0) {
   throw new Error(
-    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §8.2 step 3)",
+    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §8.2 step 5)",
   );
 }
 // The baseline step runs oxlint with TypeScript diagnostics, so plain tsc is not needed; a scaffold's own
 // `check-types` (vue-tsc, svelte-check, per-package builds) still runs.
 const typecheck = pkg.scripts?.["check-types"] === undefined ? "" : "bun run check-types && ";
+const JSCPD_BASELINE = ".omp/jscpd-baseline.json";
+const jscpd = ["jscpd", ...roots, "--baseline", JSCPD_BASELINE];
 pkg.scripts = {
   ...pkg.scripts,
-  check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
+  check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && ${jscpd.join(" ")} --fail-on-new-clones && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
   // Tests plus the line-coverage floor; pre-push and CI run it.
   coverage:
     "vitest run --passWithNoTests --coverage.enabled --coverage.reporter=json-summary --coverage.reporter=text-summary && bun .omp/scripts/coverage.ts",
@@ -118,6 +121,10 @@ console.log(
 mustRun(["bun", "install"], target);
 // oxfmt sorts package.json keys; formatting with the pinned oxfmt keeps `check` green after an init re-run.
 mustRun(["bun", "x", "oxfmt", "--write", "package.json"], target);
+if (!existsSync(join(target, JSCPD_BASELINE))) {
+  mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
+  console.log(`add  ${JSCPD_BASELINE} (clones already in the code recorded once; new ones fail)`);
+}
 const mwg = versions.projectSkills["modern-web-guidance"];
 if (
   mwg !== undefined &&

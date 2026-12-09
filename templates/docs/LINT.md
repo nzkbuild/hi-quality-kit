@@ -5,7 +5,7 @@ Version 1.0 · Depends on: TRD §3, ARCHITECTURE §3. The config is `.oxlintrc.j
 ## 1. Why our own set, not Airbnb or another preset
 | Preset | State | Verdict |
 |---|---|---|
-| Airbnb (`eslint-config-airbnb`) | Last release 19.0.4 on 2021-12-25. No flat-config support ([issue #2804](https://github.com/airbnb/javascript/issues/2804)). The TypeScript add-on is archived ([repo](https://github.com/iamturns/eslint-config-airbnb-typescript)) | Too old to use as is: it needs ESLint 8 and still has rules React 17 made pointless (`react-in-jsx-scope`). Its good rules are kept below, marked **(Airbnb)** |
+| Airbnb (`eslint-config-airbnb`) | Last release 19.0.4 on 2021-12-25. No flat-config support ([issue #2804](https://github.com/airbnb/javascript/issues/2804)). The TypeScript add-on is archived ([repo](https://github.com/iamturns/eslint-config-airbnb-typescript)) | Too old to use as is: it needs ESLint 8 and still has rules React 17 made pointless (`react-in-jsx-scope`). Of its 341 error rules, oxlint implements 226; every one of those that finds a bug or fixes one way of writing is on, marked **(Airbnb)** below; the rest are taste (§5) |
 | typescript-eslint `strict-type-checked` ([configs](https://typescript-eslint.io/users/configs/)) | Current | Its type-aware rules are the core of layer 4; oxlint runs 59 of its 61 type-aware rules ([oxc blog](https://oxc.rs/blog/2026-07-22-type-aware-linting-stable)) |
 | unicorn, XO, Ultracite ([Ultracite](https://www.ultracite.ai/providers/eslint)) | Current | Bundles of ESLint plus about ten plugins. oxlint has unicorn, import, react, jsx-a11y, promise, vitest and node built in, so we pick from them directly |
 | Biome | Current | Fine, but its promise rules found 0 problems where oxlint's type-aware rules found 13 floating and 51 misused promises on the same code |
@@ -26,7 +26,7 @@ Each layer catches a different kind of fault. A change must pass every layer. Ex
 | 7 | Consistency | picked `style` rules | One way to write the same thing, so reviews read meaning, not style |
 | 8 | House rules | `overrides` in the config | The project's own rules (money type, env access, UI parts only from the registry); each one is a DECISIONS row |
 | 9 | Architecture | dependency-cruiser (ARCHITECTURE §3) | Module front doors, no cycles, only the owning module talks to an outside system |
-| 10 | Hygiene | oxfmt, knip, commitlint, gitleaks | Formatting, dead files/exports/deps, commit messages, secrets |
+| 10 | Hygiene | oxfmt, knip, jscpd, commitlint, gitleaks | Formatting, dead files/exports/deps, copy-pasted code, commit messages, secrets |
 
 ## 3. What each rule is for
 Categories in layers 2 to 5 are on in full; below are the extra picks and the limits. Each line: rule → what it prevents.
@@ -101,8 +101,23 @@ Cloudflare preset parity (`@cloudflare/oxlint-config` 0.2.0, Apache-2.0, built o
 - Built-in: `import/export`, `import/no-namespace`, `eslint/no-regex-spaces`, `eslint/no-useless-assignment`, `eslint/prefer-arrow-callback` (named functions allowed), `oxc/bad-bitwise-operator`, `promise/no-return-in-finally`, `react/no-unknown-property`, `react/require-render-return`, `react/unsupported-syntax`, `unicorn/catch-error-name`, `unicorn/no-magic-array-flat-depth`, `unicorn/numeric-separators-style`, `unicorn/prefer-array-index-of`, `unicorn/prefer-string-raw`, `unicorn/text-encoding-identifier-case`; `eslint/no-undef` for JS files (TypeScript already checks TS files).
 The preset's looser test overrides (unsafe-any rules off in tests) are not taken: tests here stay typed.
 
+**Airbnb parity and agent-slop guards**
+- `eslint/no-empty-function` → stub bodies (`() => {}`) shipped as if done; tests may use empty mocks.
+- `eslint/max-params` (4) → long positional signatures; group inputs in a named type.
+- `typescript/promise-function-async` → a function that returns a promise without `async`, so a sync `throw` escapes the caller's `catch`.
+- `eslint/no-new-func`, `eslint/no-script-url`, `eslint/no-restricted-globals` (`event`, `name`, `length`, `status`, `closed`, `parent`, `top`, `opener`) → `eval` by another name, `javascript:` links, browser globals read by accident **(Airbnb)**.
+- `eslint/no-restricted-imports` (`moment`, `request`, `node-fetch`) → dead or replaced libraries; the message names the replacement.
+- `eslint/no-template-curly-in-string`, `eslint/guard-for-in`, `eslint/default-case-last`, `eslint/grouped-accessor-pairs`, `eslint/no-multi-str`, `eslint/no-label-var`, `eslint/no-extra-label`, `eslint/new-cap`, `eslint/unicode-bom` → classic bugs and traps **(Airbnb)**.
+- `eslint/arrow-body-style`, `eslint/operator-assignment`, `eslint/prefer-numeric-literals`, `eslint/prefer-object-spread`, `eslint/prefer-regex-literals`, `import/newline-after-import`, `import/no-named-default`, `import/no-anonymous-default-export`, `import/no-webpack-loader-syntax` → one form each, with autofix **(Airbnb)**.
+- `typescript/adjacent-overload-signatures`, `unified-signatures`, `class-literal-property-style`, `consistent-generic-constructors`, `no-invalid-void-type`, `prefer-literal-enum-member`, `ban-tslint-comment`, `no-unnecessary-qualifier`, `prefer-find`, `prefer-string-starts-ends-with`, `prefer-regexp-exec`, `prefer-reduce-type-parameter`, `prefer-return-this-type` → one way to write types; type-aware simplifications.
+- `unicorn/` `consistent-date-clone`, `consistent-existence-index-check`, `no-unreadable-array-destructuring`, `no-useless-collection-argument`, `prefer-modern-math-apis`, `prefer-negative-index`, `prefer-object-from-entries`, `prefer-response-static-json`, `prefer-string-trim-start-end`, `require-array-join-separator`, `prefer-default-parameters`, `prefer-keyboard-event-key`, `prefer-modern-dom-apis`, `prefer-dom-node-text-content`, `prefer-classlist-toggle`, `prefer-class-fields`, `no-length-as-slice-end`, `prefer-bigint-literals`, `no-zero-fractions`, `no-array-method-this-argument`, `no-console-spaces`, `prefer-logical-operator-over-ternary`, `prefer-spread` → current built-ins instead of hand-rolled ones.
+- `node/no-new-require`, `node/handle-callback-err`; `react/no-clone-element`, `react/no-react-children`, `react/prefer-function-component`; `jsx-a11y/anchor-ambiguous-text` ("click here" links) → legacy APIs and unreadable links.
+- `vitest/` `no-identical-title`, `no-duplicate-hooks`, `no-test-return-statement`, `prefer-hooks-on-top`, `prefer-hooks-in-order`, `no-interpolation-in-snapshots`, `no-mocks-import`, `no-test-prefixes`, `no-alias-methods`, `max-nested-describe` (3), `consistent-test-it` (`test`), `prefer-spy-on`, `no-import-node-test`, `prefer-to-be`, `prefer-to-have-length`, `prefer-to-contain`, `prefer-strict-equal`, `prefer-comparison-matcher`, `prefer-equality-matcher`, `prefer-expect-resolves`, `prefer-mock-promise-shorthand`, `no-large-snapshots` (50 lines) → tests that read as specs, not snapshot dumps.
+
+**Copy-paste (layer 10)**: jscpd (`.jscpd.json`: 50 tokens and 5 lines, tests and generated files left out) fails any clone of code that `.omp/jscpd-baseline.json` does not list. `init-project.ts` records the clones already there once; `burn-down` deletes their fingerprints as they are merged away; gate-ratchet fails a fingerprint added or a limit raised.
+
 ## 4. Compiler flags (layer 1)
-`tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noImplicitReturns`, `noPropertyAccessFromIndexSignature`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters`, `allowUnreachableCode: false`, `allowUnusedLabels: false`, `verbatimModuleSyntax`, `isolatedModules`. `exactOptionalPropertyTypes` is what makes "field missing" and "field set to undefined" different, which APIs and database rows depend on.
+`tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noImplicitReturns`, `noPropertyAccessFromIndexSignature`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters`, `allowUnreachableCode: false`, `allowUnusedLabels: false`, `verbatimModuleSyntax`, `erasableSyntaxOnly` (no `enum`, `namespace` or parameter properties: code that type stripping runs as written), `noUncheckedSideEffectImports` (a mistyped `import "./x"` fails), `isolatedModules`. `exactOptionalPropertyTypes` is what makes "field missing" and "field set to undefined" different, which APIs and database rows depend on.
 
 ## 5. Turned off, and why
 | Rule | Why |
@@ -115,6 +130,7 @@ The preset's looser test overrides (unsafe-any rules off in tests) are not taken
 | `eslint/no-inline-comments` | Where a comment sits is taste; whether it may exist is the guard's `no-comments` rule |
 | react-perf plugin | Memoise after profiling, not by rule |
 | `style`: `no-magic-numbers`, `no-ternary`, `sort-keys`, `id-length`, `unicorn/no-null`, `func-style`, `jsx-props-no-spreading` | Taste, not faults. `null` is a real value in SQL and JSON |
+| Airbnb taste: `no-plusplus`, `no-continue`, `prefer-destructuring`, `class-methods-use-this`, `no-void`, `one-var`, `vars-on-top`, `import/extensions`, `import/prefer-default-export`, `react/function-component-definition` | Taste or fights the stack: `void` marks a promise handled on purpose; default exports are banned here; `Bundler` resolution needs no extensions |
 | `restriction`: `explicit-function-return-type`, `explicit-module-boundary-types` | API and zod types are inferred; writing them by hand repeats the schema |
 | `restriction`: `oxc/no-barrel-file` | Each module's `index.ts` is its front door by design (ARCHITECTURE rule 2) |
 
@@ -147,5 +163,5 @@ What the families are for: `S` security (SQL built from strings, hard-coded secr
 | Agent stops (OMP `agent_end`) | the guard hook re-runs `bun run check` until it passes, up to 3 rounds |
 | Commit (lefthook `pre-commit`, staged files) | lint baseline (`.omp/scripts/baseline.ts`) when code is staged · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
 | Push (lefthook `pre-push`) | `bun run check` · `bun run coverage`: vitest with line coverage, held at the `.omp/coverage.json` floor (`.omp/scripts/coverage.ts`; a gain of a whole point raises the floor as a committed change) |
-| `bun run check` | lint baseline (`oxlint --type-aware --type-check`, fails on any file/rule count above `.omp/baseline.json`, shrinks it when lower) · `oxfmt --check` · `check-types` if the scaffold has it · `tsc -p .omp` (the guard hook) · dependency-cruiser (folder convention and module edges; ignores the edges in `.omp/depcruise-known.json`) · knip · `gitleaks git` · docs check (`.omp/scripts/docs-check.ts`) · gate ratchet (`.omp/scripts/gate-ratchet.ts`; fails when either baseline grows or the coverage floor drops) |
+| `bun run check` | lint baseline (`oxlint --type-aware --type-check`, fails on any file/rule count above `.omp/baseline.json`, shrinks it when lower) · `oxfmt --check` · `check-types` if the scaffold has it · `tsc -p .omp` (the guard hook) · dependency-cruiser (folder convention and module edges; ignores the edges in `.omp/depcruise-known.json`) · jscpd (clones not in `.omp/jscpd-baseline.json`) · knip · `gitleaks git` · docs check (`.omp/scripts/docs-check.ts`) · gate ratchet (`.omp/scripts/gate-ratchet.ts`; fails when a baseline grows or the coverage floor drops) |
 | CI (every pull request into `staging` or `main`) | `bun run check` · `bun audit` · vitest with the coverage floor · build (+ Playwright smoke and ruff when the project has them) |

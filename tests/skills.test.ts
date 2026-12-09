@@ -202,6 +202,13 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     status.text = "";
     expect(await spawnTask(THERMO)).toBeUndefined();
   });
+  test("reading skill://deslop does not skip the pass; the block keeps its reason without the pasted body", async () => {
+    const call = hookAt({ text: "" });
+    await call("read", { path: "skill://deslop" });
+    const held = reason(await call("task", { tasks: [{ agent: THERMO, task: "x" }] }));
+    expect(held).toContain("deslop pass");
+    expect(held).not.toContain("<skill name=");
+  });
 });
 
 const execOf =
@@ -237,7 +244,7 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
   });
 });
 
-const edit = (root: string, path: string): Promise<unknown> =>
+const edit = async (root: string, path: string): Promise<unknown> =>
   hookAt({ text: "" }, root)("write", { path, content: "x" });
 
 describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", () => {
@@ -249,6 +256,26 @@ describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", 
     const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
     const write = await hookAt({ text: "" }, root)("bash", {
       command: "cat > src/a.ts <<'EOF'\nx\nEOF",
+    });
+    expect(reason(write)).toContain("product-spec");
+  });
+  test("a skill the agent already read is held by reason only, never pasted again", async () => {
+    const call = hookAt({ text: "" }, mkdtempSync(join(tmpdir(), "hqk-project-")));
+    expect(await call("read", { path: "skill://product-spec" })).toBeUndefined();
+    const held = reason(await call("write", { path: "src/a.ts", content: "x" }));
+    expect(held).toContain("product-spec");
+    expect(held).not.toContain("<skill name=");
+  });
+  test("a bash command that reads product code and writes elsewhere is not held", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const read = await hookAt({ text: "" }, root)("bash", { command: "cat src/a.ts > /tmp/a.txt" });
+    expect(read).toBeUndefined();
+  });
+  test("an eval cell writing a stylesheet is held like an edit", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const write = await hookAt({ text: "" }, root)("eval", {
+      language: "py",
+      code: "write('src/app.css', 'a {}')",
     });
     expect(reason(write)).toContain("product-spec");
   });

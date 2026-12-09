@@ -2,12 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   lockMismatches,
-  loosenings,
+  loosenings as ratchet,
   agentApproved,
   ownerApproved,
-  severity,
 } from "../templates/.omp/scripts/gate-ratchet";
-import type { Json } from "../templates/.omp/scripts/gate-ratchet";
+import type { Gate } from "../templates/.omp/scripts/gate-ratchet";
+import type { Json } from "../templates/.omp/scripts/json";
+import { severity } from "../templates/.omp/scripts/loosenings";
+
+const noCategory = (): string | undefined => undefined;
+const loosenings = (gate: Omit<Gate, "category">): string[] =>
+  ratchet({ ...gate, category: noCategory });
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 const oxlint = {
@@ -16,6 +21,8 @@ const oxlint = {
   options: { typeAware: true, denyWarnings: true },
   ignorePatterns: ["dist"],
 };
+const ruleCategory = (rule: string): string | undefined =>
+  ({ "eslint/max-depth": "pedantic", "eslint/no-empty-function": "restriction" })[rule];
 
 describe("severity", () => {
   const cases: Array<[Json, number]> = [
@@ -52,6 +59,41 @@ describe("loosenings: .oxlintrc.json", () => {
   });
 });
 
+describe("loosenings: overrides judged per file and rule", () => {
+  const tests = ["**/*.test.ts"];
+  const base = {
+    ...oxlint,
+    overrides: [{ files: tests, rules: { "eslint/max-lines": "off" } }],
+  };
+  const gate = (now: unknown) =>
+    ratchet({
+      file: ".oxlintrc.json",
+      base: json(base),
+      now: json(now),
+      category: ruleCategory,
+    });
+  test("a new rule turned on, then off for tests, is stricter than before", () => {
+    const now = {
+      ...base,
+      rules: { ...base.rules, "eslint/no-empty-function": "error" },
+      overrides: [
+        { files: tests, rules: { "eslint/max-lines": "off", "eslint/no-empty-function": "off" } },
+      ],
+    };
+    expect(gate(now)).toEqual([]);
+  });
+  test.each([
+    ["a rule on at the base", { "eslint/no-console": "off" }],
+    ["a rule its category had on", { "eslint/max-depth": "off" }],
+  ])("relaxing %s in an override fails", (_name, rules) => {
+    const now = {
+      ...base,
+      overrides: [{ files: tests, rules: { "eslint/max-lines": "off", ...rules } }],
+    };
+    expect(gate(now)).toHaveLength(1);
+  });
+});
+
 describe("loosenings: other gate files", () => {
   test("a removed check step fails, an added one passes", () => {
     const base = json({ scripts: { check: "oxlint && knip && tsc --noEmit" } });
@@ -84,6 +126,35 @@ describe("loosenings: other gate files", () => {
       workspaces: { ".": { ignore: ["src/old/**"] } },
     });
     expect(loosenings({ file: "knip.json", base, now }).length).toBe(1);
+  });
+  test.each([
+    ["a clone size limit raised", { minTokens: 80 }],
+    ["the threshold removed", { threshold: undefined }],
+    ["the exit code changed", { exitCode: 0 }],
+    ["a format dropped", { format: ["typescript"] }],
+    ["an ignore glob added", { ignore: ["**/legacy/**"] }],
+  ])("jscpd: %s fails", (_name, change) => {
+    const config = {
+      minTokens: 50,
+      threshold: 0,
+      exitCode: 1,
+      format: ["typescript", "tsx"],
+      ignore: [],
+    };
+    const now = json({ ...config, ...change });
+    expect(loosenings({ file: ".jscpd.json", base: json(config), now }).length).toBe(1);
+  });
+  test("a clone fingerprint added to the jscpd baseline fails; one removed passes", () => {
+    const file = ".omp/jscpd-baseline.json";
+    const base = json({ version: 1, fingerprints: { "1d6a83fe598b0d5e": 1 } });
+    const grownBy = json({
+      version: 1,
+      fingerprints: { "1d6a83fe598b0d5e": 1, "9f00aa11bb22cc33": 1 },
+    });
+    expect(loosenings({ file, base, now: grownBy })).toEqual([
+      "baseline fingerprints 9f00aa11bb22cc33 raised to 1",
+    ]);
+    expect(loosenings({ file, base, now: json({ version: 1, fingerprints: {} }) })).toEqual([]);
   });
   test("a removed hook or CI command fails; continue-on-error fails", () => {
     expect(

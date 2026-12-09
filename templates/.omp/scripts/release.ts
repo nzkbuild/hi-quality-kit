@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isObj } from "./gate-ratchet";
+import { isObj } from "./json";
 
 export type Level = "none" | "patch" | "minor" | "major";
 
