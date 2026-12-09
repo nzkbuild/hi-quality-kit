@@ -72,7 +72,7 @@ const relaxedPairs = (config: Obj): Array<[string, string]> =>
       : [],
   );
 
-export const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] => {
+const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] => {
   const options = Object.entries(objectAt(base, "options"))
     .filter(([key, value]) => value === true && objectAt(now, "options")[key] !== true)
     .map(([key]) => `option ${key} turned off`);
@@ -100,14 +100,14 @@ const checkSteps = (pkg: Obj): string[] => {
   return typeof check === "string" ? check.split("&&").map((step) => step.trim()) : [];
 };
 
-export const checkStepsRemoved = (base: Obj, now: Obj): string[] => {
+const checkStepsRemoved = (base: Obj, now: Obj): string[] => {
   const kept = new Set(checkSteps(now));
   return checkSteps(base)
     .filter((step) => !kept.has(step))
     .map((step) => `check step removed: ${step}`);
 };
 
-export const strictOptionsOff = (base: Obj, now: Obj): string[] =>
+const strictOptionsOff = (base: Obj, now: Obj): string[] =>
   STRICT_OPTIONS.flatMap((key) =>
     objectAt(base, "compilerOptions")[key] === true &&
     objectAt(now, "compilerOptions")[key] !== true
@@ -116,7 +116,7 @@ export const strictOptionsOff = (base: Obj, now: Obj): string[] =>
   );
 
 /** Entries added to any `ignore*` list, at any depth (knip, jscpd). */
-export const ignoresGrown = (base: Obj, now: Obj): string[] => {
+const ignoresGrown = (base: Obj, now: Obj): string[] => {
   const keys = (obj: Obj, prefix: string): Array<[string, Json]> =>
     Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
       isObj(value) ? keys(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
@@ -134,7 +134,7 @@ const jscpdLimit = (obj: Obj, key: string): number | undefined => {
 };
 
 /** Ignores added, formats dropped, a clone size limit raised, the threshold raised or removed, or the exit code changed. */
-export const jscpdLoosened = (base: Obj, now: Obj): string[] => {
+const jscpdLoosened = (base: Obj, now: Obj): string[] => {
   const raised = (key: string): boolean => {
     const before = jscpdLimit(base, key);
     const after = jscpdLimit(now, key);
@@ -153,12 +153,7 @@ export const jscpdLoosened = (base: Obj, now: Obj): string[] => {
 };
 
 /** Lines of `base` matching `pattern` that are gone from `now` (commands in hooks and CI). */
-export const linesRemoved = (
-  base: string,
-  now: string,
-  pattern: RegExp,
-  what: string,
-): string[] => {
+const linesRemoved = (base: string, now: string, pattern: RegExp, what: string): string[] => {
   const kept = new Set(now.split("\n").map((line) => line.trim()));
   return base
     .split("\n")
@@ -167,7 +162,7 @@ export const linesRemoved = (
     .map((line) => `${what} removed: ${line}`);
 };
 
-export const workflowLoosened = (base: string, now: string): string[] => [
+const workflowLoosened = (base: string, now: string): string[] => [
   ...linesRemoved(base, now, /^-?\s*(run|uses):/u, "CI step"),
   ...(/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(now) &&
   !/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(base)
@@ -177,7 +172,7 @@ export const workflowLoosened = (base: string, now: string): string[] => [
 
 const errorCount = (text: string): number => text.match(/severity:\s*["']error["']/gu)?.length ?? 0;
 
-export const depcruiseLoosened = (base: string, now: string): string[] => [
+const depcruiseLoosened = (base: string, now: string): string[] => [
   ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule"),
   ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
 ];

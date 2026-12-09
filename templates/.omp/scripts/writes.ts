@@ -141,7 +141,7 @@ export const writtenPaths = (command: string, cwd: string): string[] => [
 ];
 
 /** Code and Markdown: the files whose text the guard's suppression, comment and hedge rules read in an edit. */
-export const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
+const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
 
 /** The repo destination of a copy or move whose source lies outside the repo, when it carries code, Markdown or a whole folder. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
