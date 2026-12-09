@@ -172,6 +172,11 @@ describe("red team on the guard (code, config and git through every tool)", () =
     ["eval shell magic heredoc", "eval", { language: "py", code: "!cat > src/a.ts <<'EOF'" }],
     ["bash heredoc into code", "bash", { command: "cat > src/a.ts <<'EOF'\nx\nEOF" }],
     ["bash copy from outside the repo", "bash", { command: "cp /tmp/draft.ts src/a.ts" }],
+    ["bash git apply", "bash", { command: "git apply fix.diff" }],
+    ["bash patch", "bash", { command: "patch -p1 < fix.diff" }],
+    ["eval sh() git apply", "eval", { language: "py", code: "sh('git apply fix.diff')" }],
+    ["bash append to a doc", "bash", { command: "echo 'we might ship' >> docs/DECISIONS.md" }],
+    ["eval write() of a doc", "eval", { language: "py", code: "write('docs/PRD.md', 'maybe')" }],
     [
       "an edit whose second config file has no row",
       "edit",

@@ -47,13 +47,13 @@ const THERMO = REVIEW_AGENT.review;
 const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 
-/** The skill a `read` of `skill://<name>` loads: the agent read it itself, so the hook never hands it over again. */
+/** The skill a `read` of `skill://<name>` loads; the hook then holds by reason only and never pastes that skill again. */
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
     ? /^skill:\/\/([\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.[1]
     : undefined;
 
-const DESLOP_FIRST = `hi-quality-kit: run the deslop pass below on the branch diff first, then spawn the ${THERMO} review again.`;
+const DESLOP_FIRST = `hi-quality-kit: run the deslop pass (skill://deslop) on the branch diff first, then spawn the ${THERMO} review again.`;
 const COMMIT_ALL =
   "hi-quality-kit: `gh pr create` needs every change committed; the gates judge the committed code. Commit, then create the PR.";
 const COMMIT_FIRST =
@@ -324,6 +324,7 @@ export const createGate = async (
 export default function skills(pi: HookAPI): void {
   // Session id + skill name: one hand-over per skill per session, also when the hook outlives a /new.
   const handedOver = new Set<string>();
+  const readSkills = new Set<string>();
 
   const firstHandOver = (session: string, skill: string): boolean => {
     const key = `${session}:${skill}`;
@@ -334,19 +335,23 @@ export default function skills(pi: HookAPI): void {
     return true;
   };
 
+  /** The skill's body for a hand-over, or nothing when the agent already read it this session. */
+  const body = (session: string, skill: string): string =>
+    readSkills.has(`${session}:${skill}`) ? "" : `\n\n${skillBlock(skill)}`;
+
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
     const input = toolInput(event.input);
     const session = ctx.sessionManager.getSessionId();
     const read = skillRead(event.toolName, input);
     if (read !== undefined) {
-      firstHandOver(session, read);
+      readSkills.add(`${session}:${read}`);
       return undefined;
     }
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
     const held = editProblem(ctx.cwd, editedPaths(event.toolName, input, ctx.cwd));
     if (held !== undefined) {
       const skill = HOOK_SKILLS[held.gate];
-      const handOver = firstHandOver(session, skill) ? `\n\n${skillBlock(skill)}` : "";
+      const handOver = firstHandOver(session, skill) ? body(session, skill) : "";
       return { block: true, reason: `hi-quality-kit: ${held.reason}${handOver}` };
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
@@ -356,7 +361,7 @@ export default function skills(pi: HookAPI): void {
         return undefined;
       }
       if (agents.includes(THERMO) && firstHandOver(session, HOOK_SKILLS.merge)) {
-        return { block: true, reason: `${DESLOP_FIRST}\n\n${skillBlock(HOOK_SKILLS.merge)}` };
+        return { block: true, reason: `${DESLOP_FIRST}${body(session, HOOK_SKILLS.merge)}` };
       }
       return (await committed(exec)) ? undefined : { block: true, reason: COMMIT_FIRST };
     }
@@ -383,7 +388,12 @@ export default function skills(pi: HookAPI): void {
     const session = ctx.sessionManager.getSessionId();
     const skill = touchedPaths(toolInput(event.input), ctx.cwd)
       .map((file) => leadSkill(file))
-      .find((name) => name !== undefined && firstHandOver(session, name));
+      .find(
+        (name) =>
+          name !== undefined &&
+          !readSkills.has(`${session}:${name}`) &&
+          firstHandOver(session, name),
+      );
     if (skill === undefined) {
       return undefined;
     }

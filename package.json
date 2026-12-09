@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "oxlint -c .oxlintrc.json --type-aware scripts tests extensions templates/.omp templates/commitlint.config.ts && oxlint -c templates/.oxlintrc.json --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs && oxfmt --check scripts tests extensions templates/.omp && tsc -p tsconfig.json && jscpd scripts extensions templates/.omp",
+    "check": "oxlint -c .oxlintrc.json --type-aware scripts tests extensions templates/.omp templates/commitlint.config.ts && oxlint -c templates/.oxlintrc.json --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs && oxfmt --check scripts tests extensions templates/.omp && tsc -p tsconfig.json && jscpd scripts extensions templates/.omp --fail-on-empty",
     "test": "bun test",
     "prepare": "git config core.hooksPath .githooks"
   },

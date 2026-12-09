@@ -202,6 +202,13 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     status.text = "";
     expect(await spawnTask(THERMO)).toBeUndefined();
   });
+  test("reading skill://deslop does not skip the pass; the block keeps its reason without the pasted body", async () => {
+    const call = hookAt({ text: "" });
+    await call("read", { path: "skill://deslop" });
+    const held = reason(await call("task", { tasks: [{ agent: THERMO, task: "x" }] }));
+    expect(held).toContain("deslop pass");
+    expect(held).not.toContain("<skill name=");
+  });
 });
 
 const execOf =

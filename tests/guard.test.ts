@@ -19,7 +19,7 @@ import {
 import {
   bashPaths,
   bashWrites,
-  codeWrite,
+  unseenWrite,
   repoPath,
   writtenPaths,
 } from "../templates/.omp/scripts/shell";
@@ -348,7 +348,7 @@ describe("written config paths (bash cannot dodge the config guard)", () => {
   });
 });
 
-describe("codeWrite (code content only through the edit tools)", () => {
+describe("unseenWrite (code and Markdown text only through the edit tools)", () => {
   test.each([
     ["cat > src/a.ts <<'EOF'", "src/a.ts"],
     ["echo 'x' >> src/a.ts", "src/a.ts"],
@@ -361,8 +361,9 @@ describe("codeWrite (code content only through the edit tools)", () => {
     ["mv ~/draft.ts src/a.ts", "src/a.ts"],
     ["git apply fix.diff", "a patch"],
     ["cd src; patch -p1 < ../fix.diff", "a patch"],
+    ["echo 'x' >> docs/PRD.md", "docs/PRD.md"],
   ])("%s → %s", (command, want) => {
-    expect(codeWrite(command, "/repo")).toBe(want);
+    expect(unseenWrite(command, "/repo")).toBe(want);
   });
   test.each([
     "bun test src/a.test.ts > /tmp/out.log",
@@ -373,7 +374,7 @@ describe("codeWrite (code content only through the edit tools)", () => {
     "cd /tmp/scratch && cat > src/a.ts <<'EOF'",
     "git commit -m 'patch the parser' src/a.ts",
   ])("allows %s", (command) => {
-    expect(codeWrite(command, "/repo")).toBeUndefined();
+    expect(unseenWrite(command, "/repo")).toBeUndefined();
   });
   test("paths follow cd, and leaving the repo drops them", () => {
     expect(bashPaths("cd docs && touch NOTES.md", "/repo")).toContain("docs/NOTES.md");

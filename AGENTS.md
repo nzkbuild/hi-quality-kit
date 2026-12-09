@@ -37,7 +37,7 @@ You are an OMP agent working for a non-technical owner. The owner states goals a
 16. Code lives in `src/modules/<name>/` (front door `index.ts`, tests beside the code), `src/shared/` and `src/app/` (`ARCHITECTURE.md` §4); dependency-cruiser enforces the edges. Read only the module the task names.
 17. Write no Markdown the method does not name: no notes, plans, summaries, reports or justification files. Reports go in the reply; evidence goes in files the verify skill names.
 18. No hedging in anything an agent reads: no "consider", "usually", "should", "might", "could", "try to", "if possible", "where appropriate". Write the rule or delete it.
-19. Code files change only through the edit and write tools; bash and eval may not write their content.
+19. Code and Markdown change only through the edit and write tools; bash and eval may not write their content.
 
 Machines enforce the rest and their messages say how: docs check, guard, dependency-cruiser, jscpd, ratchet.
 

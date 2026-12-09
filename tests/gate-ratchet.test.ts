@@ -122,6 +122,23 @@ describe("loosenings: other gate files", () => {
     });
     expect(loosenings({ file: "knip.json", base, now }).length).toBe(1);
   });
+  test.each([
+    ["a clone size limit raised", { minTokens: 80 }],
+    ["the threshold removed", { threshold: undefined }],
+    ["the exit code changed", { exitCode: 0 }],
+    ["a format dropped", { format: ["typescript"] }],
+    ["an ignore glob added", { ignore: ["**/legacy/**"] }],
+  ])("jscpd: %s fails", (_name, change) => {
+    const config = {
+      minTokens: 50,
+      threshold: 0,
+      exitCode: 1,
+      format: ["typescript", "tsx"],
+      ignore: [],
+    };
+    const now = json({ ...config, ...change });
+    expect(loosenings({ file: ".jscpd.json", base: json(config), now }).length).toBe(1);
+  });
   test("a removed hook or CI command fails; continue-on-error fails", () => {
     expect(
       loosenings({ file: "lefthook.yml", base: "  run: bun run check\n", now: "  run: echo ok\n" })

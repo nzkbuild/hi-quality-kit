@@ -11,7 +11,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { CODE_FILE, lineComment } from "../../scripts/gates";
-import { bashWrites, codeWrite, evalPaths, repoPath, writtenPaths } from "../../scripts/shell";
+import {
+  bashWrites,
+  evalPaths,
+  evalUnseenWrite,
+  repoPath,
+  unseenWrite,
+  writtenPaths,
+} from "../../scripts/shell";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -270,8 +277,8 @@ const markdownGate = (paths: string[], input: ToolInput, cwd: string): Block | u
     : block(`hedge word in "${hedge}". State the rule or delete the line (AGENTS.md rule 18).`);
 };
 
-const CODE_VIA_TOOL =
-  "write code files with the edit or write tool, where the suppression and comment rules see the text; bash and eval may not write their content.";
+const TEXT_VIA_TOOL =
+  "write code and Markdown with the edit or write tool, where the suppression, comment and hedge rules see the text; bash and eval may not write their content.";
 
 /** Suppression and comment rules for an edit that touches code files. */
 const codeGate = (paths: string[], input: ToolInput, cwd: string): Block | undefined => {
@@ -338,17 +345,13 @@ const configGates = async (
   return refusals.find((refusal) => refusal !== undefined);
 };
 
-/** Code, owner-row, Markdown and config rules for the repo paths a bash command or eval cell writes. */
+/** Owner-row, new-Markdown and config rules for the repo paths a bash command or eval cell moves or writes. */
 const writeGate = async (
   paths: string[],
   text: string,
   cwd: string,
   git: GitOut,
 ): Promise<Block | undefined> => {
-  const codeFile = paths.find((file) => CODE_FILE.test(file));
-  if (codeFile !== undefined) {
-    return block(`${codeFile}: ${CODE_VIA_TOOL}`);
-  }
   if (forgesOwnerRow(paths, text)) {
     return block("only the owner writes a DECISIONS row with Who = owner.");
   }
@@ -367,19 +370,28 @@ const bashGate = async (command: string, cwd: string, git: GitOut): Promise<Bloc
   if (!bashWrites(command)) {
     return undefined;
   }
-  const unseen = [codeWrite(command, cwd) ?? []].flat();
+  const unseen = unseenWrite(command, cwd);
+  if (unseen !== undefined) {
+    return block(`${unseen}: ${TEXT_VIA_TOOL}`);
+  }
   const moved = writtenPaths(command, cwd).filter((file) => !CODE_FILE.test(file));
   const decisions = command.includes("DECISIONS.md") ? ["DECISIONS.md"] : [];
   const text = command.replaceAll(String.raw`\n`, "\n");
-  return writeGate([...unseen, ...moved, ...decisions], text, cwd, git);
+  return writeGate([...moved, ...decisions], text, cwd, git);
 };
 
 /** An eval cell: the bash git rules on its text, then the write rules on the paths it writes. */
 const evalGate = async (code: string, cwd: string, git: GitOut): Promise<Block | undefined> => {
   const rule = gitViolation(code);
-  return rule === undefined
-    ? writeGate(evalPaths(code, cwd), code, cwd, git)
-    : block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
+  if (rule !== undefined) {
+    return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
+  }
+  const unseen = evalUnseenWrite(code, cwd);
+  if (unseen !== undefined) {
+    return block(`${unseen}: ${TEXT_VIA_TOOL}`);
+  }
+  const paths = evalPaths(code, cwd).filter((file) => !CODE_FILE.test(file));
+  return writeGate(paths, code, cwd, git);
 };
 
 /** Owner-row, config, Markdown, suppression and comment rules for an edit tool call. */

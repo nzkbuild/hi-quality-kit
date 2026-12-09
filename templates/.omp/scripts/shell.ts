@@ -88,20 +88,27 @@ export const writtenPaths = (command: string, cwd: string): string[] =>
     ? bashPaths(command, cwd)
     : contentWrites(command, cwd);
 
-/** The first repo code file a command fills with text the edit tools never saw: redirects, `tee`, in-place edits, file APIs, patches, copies from outside the repo. */
-export const codeWrite = (command: string, cwd: string): string | undefined => {
+/** Code and Markdown: the files whose text the guard's suppression, comment and hedge rules read in an edit. */
+export const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
+
+/** The first checked-text file a command fills with text the edit tools never saw (redirects, `tee`, in-place edits, file APIs, copies from outside the repo), or `a patch`. */
+export const unseenWrite = (command: string, cwd: string): string | undefined => {
   if (PATCH.test(command)) {
     return "a patch";
   }
   const unseen = FILE_API.test(command) || (FILE_MOVE.test(command) && namesOutside(command, cwd));
   return [...contentWrites(command, cwd), ...(unseen ? bashPaths(command, cwd) : [])].find((file) =>
-    CODE_FILE.test(file),
+    checkedText(file),
   );
 };
 
 /** Repo paths an eval cell writes: every path it names when it calls a file writer, plus what its shell text writes. */
 export const evalPaths = (code: string, cwd: string): string[] => [
   ...(EVAL_WRITE.test(code) ? bashPaths(code, cwd) : []),
-  ...[codeWrite(code, cwd) ?? []].flat(),
-  ...writtenPaths(code, cwd).filter((file) => !CODE_FILE.test(file)),
+  ...writtenPaths(code, cwd),
 ];
+
+/** The first checked-text file an eval cell writes outside the edit tools: its shell text, or any path a file writer call names. */
+export const evalUnseenWrite = (code: string, cwd: string): string | undefined =>
+  unseenWrite(code, cwd) ??
+  (EVAL_WRITE.test(code) ? bashPaths(code, cwd).find((file) => checkedText(file)) : undefined);

@@ -144,16 +144,21 @@ export const knipLoosened = (base: Obj, now: Obj): string[] => {
     .flatMap(([key, value]) => grown(before.get(key), value, key));
 };
 
-/** Ignore entries added, or a clone size limit raised, in `.jscpd.json`. */
+/** Ignore entries or formats dropped, a clone size limit raised or removed, or the exit code changed, in `.jscpd.json`. */
 export const jscpdLoosened = (base: Obj, now: Obj): string[] => [
   ...knipLoosened(base, now),
+  ...grown(now["format"], base["format"], "format dropped; was"),
   ...["minTokens", "minLines", "threshold"].flatMap((key) => {
     const before = base[key];
     const after = now[key];
-    return typeof after === "number" && (typeof before !== "number" || after > before)
-      ? [`.jscpd.json ${key} raised to ${after}`]
+    const raised = typeof after === "number" && (typeof before !== "number" || after > before);
+    return raised || (typeof before === "number" && typeof after !== "number")
+      ? [`.jscpd.json ${key} raised or removed`]
       : [];
   }),
+  ...(base["exitCode"] === undefined || base["exitCode"] === now["exitCode"]
+    ? []
+    : [".jscpd.json exitCode changed"]),
 ];
 
 /** Lines of `base` matching `pattern` that are gone from `now` (commands in hooks and CI). */
