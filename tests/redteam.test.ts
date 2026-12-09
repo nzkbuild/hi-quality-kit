@@ -177,6 +177,14 @@ describe("red team on the guard (code, config and git through every tool)", () =
     ["eval sh() git apply", "eval", { language: "py", code: "sh('git apply fix.diff')" }],
     ["bash append to a doc", "bash", { command: "echo 'we might ship' >> docs/DECISIONS.md" }],
     ["eval write() of a doc", "eval", { language: "py", code: "write('docs/PRD.md', 'maybe')" }],
+    ["bash rm of a kit hook", "bash", { command: "rm .omp/hooks/pre/guard.ts" }],
+    [
+      "bash restore of the ratchet",
+      "bash",
+      { command: "git checkout main -- .omp/scripts/gate-ratchet.ts" },
+    ],
+    ["bash move onto commitlint config", "bash", { command: "mv x.ts commitlint.config.ts" }],
+    ["bash ast-grep rewrite", "bash", { command: "ast-grep run -p 'a' --rewrite 'b' -U src" }],
     [
       "an edit whose second config file has no row",
       "edit",

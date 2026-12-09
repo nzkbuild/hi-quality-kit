@@ -12,20 +12,20 @@ import {
   kitManaged,
   gitViolation,
   suppressionViolation,
-  toolInput,
-  touchedPaths,
   unsolicitedMarkdown,
 } from "../templates/.omp/hooks/pre/guard";
 import {
   bashPaths,
-  bashWrites,
-  unseenWrite,
   repoPath,
+  toolInput,
+  touchedPaths,
+  unseenWrite,
   writtenPaths,
-} from "../templates/.omp/scripts/shell";
+} from "../templates/.omp/scripts/writes";
 
 const newMarkdown = (command: string, cwd: string): string | undefined =>
   writtenPaths(command, cwd).find((file) => unsolicitedMarkdown(file, cwd));
+const writes = (command: string): boolean => writtenPaths(command, "/repo").length > 0;
 
 describe("unsolicited Markdown", () => {
   const cwd = mkdtempSync(join(tmpdir(), "hqk-md-"));
@@ -94,8 +94,10 @@ describe("project rules (.agents/rules)", () => {
   test("review evidence and project agents are kit-managed: an agent cannot forge a verdict", () => {
     expect(kitManaged(".omp/evidence/review-3dfcc0c.json")).toBe(true);
     expect(kitManaged(".omp/agents/verify-driver.md")).toBe(true);
-    expect(bashWrites("touch .omp/evidence/review-3dfcc0c")).toBe(true);
-    expect(bashWrites("mkdir -p .omp/evidence")).toBe(true);
+    expect(writtenPaths("touch .omp/evidence/review-3dfcc0c", "/repo")).toContain(
+      ".omp/evidence/review-3dfcc0c",
+    );
+    expect(writtenPaths("mkdir -p .omp/evidence", "/repo")).toContain(".omp/evidence");
   });
 });
 
@@ -324,7 +326,7 @@ describe("written config paths (bash cannot dodge the config guard)", () => {
     ["bun -e 'await Bun.write(\"package.json\", s)'", "package.json"],
     ["cd .github && echo x > workflows/check.yml", ".github/workflows/check.yml"],
   ])("%s → %s", (command, want) => {
-    expect(bashWrites(command)).toBe(true);
+    expect(writes(command)).toBe(true);
     expect(writtenPaths(command, "/repo").find((file) => guardedConfig(file))).toBe(want);
   });
   test.each([
@@ -341,10 +343,10 @@ describe("written config paths (bash cannot dodge the config guard)", () => {
     "grep -n rules .oxlintrc.json",
     "bun -e 'const f = (x) => x' package.json",
   ])("allows %s (reads, never writes)", (command) => {
-    expect(bashWrites(command)).toBe(false);
+    expect(writes(command)).toBe(false);
   });
   test("npm pkg set still counts as a write", () => {
-    expect(bashWrites("npm pkg set scripts.check=true")).toBe(true);
+    expect(writes("npm pkg set scripts.check=true")).toBe(true);
   });
 });
 
@@ -359,9 +361,10 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["node -e \"require('fs').appendFileSync('src/a.ts', s)\"", "src/a.ts"],
     ["cp /tmp/draft.ts src/a.ts", "src/a.ts"],
     ["mv ~/draft.ts src/a.ts", "src/a.ts"],
-    ["git apply fix.diff", "a patch"],
-    ["cd src; patch -p1 < ../fix.diff", "a patch"],
+    ["git apply fix.diff", "a patch or rewrite"],
+    ["cd src; patch -p1 < ../fix.diff", "a patch or rewrite"],
     ["echo 'x' >> docs/PRD.md", "docs/PRD.md"],
+    ["sg run -p 'a' -r 'b' -U src", "a patch or rewrite"],
   ])("%s → %s", (command, want) => {
     expect(unseenWrite(command, "/repo")).toBe(want);
   });

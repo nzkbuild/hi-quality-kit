@@ -23,9 +23,8 @@ import {
   writeEvidence,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
-import { EDIT_TOOLS, strings, toolInput, touchedPaths } from "./guard";
-import { writtenPaths } from "../../scripts/shell";
-import type { ToolInput } from "./guard";
+import { EDIT_TOOLS, strings, toolInput, touchedPaths, writtenBy } from "../../scripts/writes";
+import type { ToolInput } from "../../scripts/writes";
 
 /** Skills the hook injects; doctor checks each resolves. */
 export const HOOK_SKILLS = {
@@ -264,14 +263,6 @@ export const recordEvidence = async (
   );
 };
 
-const editedPaths = (toolName: string, input: ToolInput, cwd: string): string[] => {
-  if (EDIT_TOOLS.has(toolName)) {
-    return touchedPaths(input, cwd);
-  }
-  const command = toolName === "bash" ? input["command"] : undefined;
-  return typeof command === "string" ? writtenPaths(command, cwd) : [];
-};
-
 /** True when no tracked file differs from HEAD; the review and PR gates judge only committed work. */
 const committed = async (exec: Exec): Promise<boolean> => {
   const status = await git(exec, ["status", "--porcelain", "--untracked-files=no"]);
@@ -348,7 +339,7 @@ export default function skills(pi: HookAPI): void {
       return undefined;
     }
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const held = editProblem(ctx.cwd, editedPaths(event.toolName, input, ctx.cwd));
+    const held = editProblem(ctx.cwd, writtenBy(event.toolName, input, ctx.cwd));
     if (held !== undefined) {
       const skill = HOOK_SKILLS[held.gate];
       const handOver = firstHandOver(session, skill) ? body(session, skill) : "";

@@ -12,13 +12,14 @@ import { basename, join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { CODE_FILE, lineComment } from "../../scripts/gates";
 import {
-  bashWrites,
-  evalPaths,
+  EDIT_TOOLS,
   evalUnseenWrite,
-  repoPath,
+  strings,
+  toolInput,
   unseenWrite,
-  writtenPaths,
-} from "../../scripts/shell";
+  writtenBy,
+} from "../../scripts/writes";
+import type { ToolInput } from "../../scripts/writes";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -59,43 +60,6 @@ const block = (reason: string): Block => ({
   reason: `hi-quality-kit: ${reason}`,
 });
 
-/**
- * The string fields of a tool call. Fields nested in arrays of objects (`edits[].diff`, `edits[].new_string`,
- * `ops[].out`) are lifted to string lists under their own name, so patch-mode and ast_edit bodies are seen.
- */
-export type ToolInput = Record<string, string | string[]>;
-
-export const toolInput = (raw: unknown): ToolInput => {
-  const out = new Map<string, string | string[]>();
-  const push = (key: string, value: string): void => {
-    out.set(key, [...[out.get(key) ?? []].flat(), value]);
-  };
-  for (const [key, value] of Object.entries(typeof raw === "object" && raw !== null ? raw : {})) {
-    if (typeof value === "string") {
-      out.set(key, value);
-    }
-    for (const item of Array.isArray(value) ? (value as unknown[]) : []) {
-      if (typeof item === "string") {
-        push(key, item);
-      }
-      for (const [field, text] of Object.entries(
-        typeof item === "object" && item !== null ? item : {},
-      )) {
-        if (typeof text === "string") {
-          push(field, text);
-        }
-      }
-    }
-  }
-  return Object.fromEntries(out);
-};
-
-/** Tools that write files through their input (the guard reads their paths and added text). */
-export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
-
-export const strings = (input: ToolInput, keys: string[]): string[] =>
-  keys.flatMap((key) => [input[key] ?? []].flat());
-
 export const addedText = (input: ToolInput): string =>
   strings(input, ["content", "input", "new_string", "newText", "patch", "diff", "out"])
     .join("\n")
@@ -103,20 +67,6 @@ export const addedText = (input: ToolInput): string =>
     // hashline and patch edits: drop removed rows (-...) and apply_patch file headers
     .filter((line) => !line.startsWith("-") && !line.startsWith("*** "))
     .join("\n");
-
-/** Repo-relative paths an edit writes; internal URLs and paths outside the repo are another repo's gates. */
-export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
-  const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
-  for (const text of strings(input, ["input"])) {
-    for (const match of text.matchAll(
-      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+))$/gmu,
-    )) {
-      found.add(match[1] ?? match[2] ?? "");
-    }
-  }
-  found.delete("");
-  return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
-};
 
 const SWITCH = new RegExp(String.raw`${GIT}(checkout|switch)\s+(.*?)\s*(?:;|&&|\|\||\||$|\n)`, "u");
 const PREVIOUS_BRANCH = "-";
@@ -359,7 +309,12 @@ const writeGate = async (
   return markdown === undefined ? configGates(paths, cwd, git) : markdownBlock(markdown);
 };
 
-const bashGate = async (command: string, cwd: string, git: GitOut): Promise<Block | undefined> => {
+const bashGate = async (
+  command: string,
+  written: string[],
+  cwd: string,
+  git: GitOut,
+): Promise<Block | undefined> => {
   const head = PUSH.test(command) ? await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]) : "";
   const rule = gitViolation(command, head.trim());
   if (rule !== undefined) {
@@ -367,36 +322,42 @@ const bashGate = async (command: string, cwd: string, git: GitOut): Promise<Bloc
       `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`,
     );
   }
-  if (!bashWrites(command)) {
-    return undefined;
-  }
   const unseen = unseenWrite(command, cwd);
   if (unseen !== undefined) {
     return block(`${unseen}: ${TEXT_VIA_TOOL}`);
   }
-  const moved = writtenPaths(command, cwd).filter((file) => !CODE_FILE.test(file));
+  if (written.length === 0) {
+    return undefined;
+  }
   const decisions = command.includes("DECISIONS.md") ? ["DECISIONS.md"] : [];
   const text = command.replaceAll(String.raw`\n`, "\n");
-  return writeGate([...moved, ...decisions], text, cwd, git);
+  return writeGate([...written, ...decisions], text, cwd, git);
 };
 
 /** An eval cell: the bash git rules on its text, then the write rules on the paths it writes. */
-const evalGate = async (code: string, cwd: string, git: GitOut): Promise<Block | undefined> => {
+const evalGate = async (
+  code: string,
+  written: string[],
+  cwd: string,
+  git: GitOut,
+): Promise<Block | undefined> => {
   const rule = gitViolation(code);
   if (rule !== undefined) {
     return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
   }
   const unseen = evalUnseenWrite(code, cwd);
-  if (unseen !== undefined) {
-    return block(`${unseen}: ${TEXT_VIA_TOOL}`);
-  }
-  const paths = evalPaths(code, cwd).filter((file) => !CODE_FILE.test(file));
-  return writeGate(paths, code, cwd, git);
+  return unseen === undefined
+    ? writeGate(written, code, cwd, git)
+    : block(`${unseen}: ${TEXT_VIA_TOOL}`);
 };
 
 /** Owner-row, config, Markdown, suppression and comment rules for an edit tool call. */
-const editGate = async (input: ToolInput, cwd: string, git: GitOut): Promise<Block | undefined> => {
-  const paths = touchedPaths(input, cwd);
+const editGate = async (
+  input: ToolInput,
+  paths: string[],
+  cwd: string,
+  git: GitOut,
+): Promise<Block | undefined> => {
   if (forgesOwnerRow(paths, addedText(input))) {
     return block(
       "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
@@ -404,11 +365,6 @@ const editGate = async (input: ToolInput, cwd: string, git: GitOut): Promise<Blo
   }
   const refused = await configGates(paths, cwd, git);
   return refused ?? markdownGate(paths, input, cwd) ?? codeGate(paths, input, cwd);
-};
-
-const field = (input: ToolInput, key: string): string => {
-  const value = input[key];
-  return typeof value === "string" ? value : "";
 };
 
 export default function guard(pi: HookAPI): void {
@@ -423,19 +379,16 @@ export default function guard(pi: HookAPI): void {
 
   pi.on("tool_call", async (event, ctx): Promise<Block | undefined> => {
     const input = toolInput(event.input);
+    const written = writtenBy(event.toolName, input, ctx.cwd);
+    changed ||= written.length > 0;
+    const [text = ""] = strings(input, [event.toolName === "eval" ? "code" : "command"]);
     if (event.toolName === "bash") {
-      changed ||= bashWrites(field(input, "command"));
-      return bashGate(field(input, "command"), ctx.cwd, git);
+      return bashGate(text, written, ctx.cwd, git);
     }
     if (event.toolName === "eval") {
-      changed ||= evalPaths(field(input, "code"), ctx.cwd).length > 0;
-      return evalGate(field(input, "code"), ctx.cwd, git);
+      return evalGate(text, written, ctx.cwd, git);
     }
-    if (!EDIT_TOOLS.has(event.toolName)) {
-      return undefined;
-    }
-    changed = true;
-    return editGate(input, ctx.cwd, git);
+    return EDIT_TOOLS.has(event.toolName) ? editGate(input, written, ctx.cwd, git) : undefined;
   });
 
   pi.on("agent_end", async (_event, ctx) => {

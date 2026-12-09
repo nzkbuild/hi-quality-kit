@@ -3,8 +3,8 @@
 // Run from the project root: bun .omp/scripts/docs-check.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isObj } from "./gate-ratchet";
-import type { Obj } from "./gate-ratchet";
+import { isObj } from "./json";
+import type { Obj } from "./json";
 
 export type Violation = { file: string; line: number; rule: string; message: string };
 type Row = { cells: string[]; line: number };

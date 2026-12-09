@@ -271,6 +271,14 @@ describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", 
     const read = await hookAt({ text: "" }, root)("bash", { command: "cat src/a.ts > /tmp/a.txt" });
     expect(read).toBeUndefined();
   });
+  test("an eval cell writing a stylesheet is held like an edit", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const write = await hookAt({ text: "" }, root)("eval", {
+      language: "py",
+      code: "write('src/app.css', 'a {}')",
+    });
+    expect(reason(write)).toContain("product-spec");
+  });
 });
 
 describe("checksArgs (gh pr merge → gh pr checks)", () => {

@@ -9,25 +9,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-export type Obj = Record<string, Json>;
-
-const SEVERITY = new Map(Object.entries({ off: 0, allow: 0, warn: 1, error: 2, deny: 2 }));
-const STRICT_OPTIONS = [
-  ["strict", "noUncheckedIndexedAccess", "exactOptionalPropertyTypes", "noImplicitOverride"],
-  ["noImplicitReturns", "noPropertyAccessFromIndexSignature", "noFallthroughCasesInSwitch"],
-  ["noUnusedLocals", "noUnusedParameters", "verbatimModuleSyntax", "isolatedModules"],
-  ["erasableSyntaxOnly", "noUncheckedSideEffectImports"],
-].flat();
-
-export const isObj = (value: unknown): value is Obj =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const parse = (text: string): Obj => {
-  const value: unknown = JSON.parse(text);
-  return isObj(value) ? value : {};
-};
+import { isObj, parse } from "./json";
+import type { Json, Obj } from "./json";
+import { configLoosenings } from "./loosenings";
+import type { RuleCategory } from "./loosenings";
 
 /** The committed coverage floor (`.omp/coverage.json` `lines`, percent); no file means 0. */
 export const floorOf = (text?: string): number => {
@@ -40,156 +25,6 @@ export const floorLowered = (base: string | undefined, now: string | undefined):
   floorOf(now) < floorOf(base)
     ? [`coverage floor lowered from ${floorOf(base)}% to ${floorOf(now)}%`]
     : [];
-
-/** Numeric level of an oxlint/eslint severity (`"error"`, `2`, `["error", {...}]`). */
-export const severity = (value: Json | undefined): number => {
-  const head = Array.isArray(value) ? value[0] : value;
-  if (typeof head === "number") {
-    return head;
-  }
-  return typeof head === "string" ? (SEVERITY.get(head) ?? 0) : 0;
-};
-
-const lowered = (base: Obj, now: Obj, what: string): string[] =>
-  Object.entries(base)
-    .filter(([key, value]) => severity(now[key]) < severity(value))
-    .map(
-      ([key, value]) =>
-        `${what} ${key}: ${JSON.stringify(value)} -> ${JSON.stringify(now[key] ?? "removed")}`,
-    );
-
-const grown = (base: Json | undefined, now: Json | undefined, what: string): string[] => {
-  const before = new Set((Array.isArray(base) ? base : []).map((item) => JSON.stringify(item)));
-  return (Array.isArray(now) ? now : [])
-    .map((item) => JSON.stringify(item))
-    .filter((item) => !before.has(item))
-    .map((item) => `${what} added ${item}`);
-};
-
-/** `files rule` keys of every rule an override turns below error. */
-const relaxedPairs = (config: Obj): string[] =>
-  (Array.isArray(config["overrides"]) ? config["overrides"] : []).flatMap((item) =>
-    isObj(item) && isObj(item["rules"])
-      ? Object.entries(item["rules"])
-          .filter(([, value]) => severity(value) < 2)
-          .map(([rule]) => `${JSON.stringify(item["files"])} ${rule}`)
-      : [],
-  );
-
-/** A rule's oxlint category (`oxlint --rules`); undefined for rules no category holds (JS plugins). */
-export type RuleCategory = (rule: string) => string | undefined;
-
-export const oxlintLoosened = (base: Obj, now: Obj, category?: RuleCategory): string[] => {
-  const field = (obj: Obj, key: string): Obj => {
-    const value = obj[key];
-    return isObj(value) ? value : {};
-  };
-  const options = Object.entries(field(base, "options"))
-    .filter(([key, value]) => value === true && field(now, "options")[key] !== true)
-    .map(([key]) => `option ${key} turned off`);
-  const before = new Set(relaxedPairs(base));
-  const onAtBase = (rule: string): boolean => {
-    const explicit = field(base, "rules")[rule];
-    if (explicit !== undefined) {
-      return severity(explicit) > 0;
-    }
-    return category === undefined || severity(field(base, "categories")[category(rule) ?? ""]) > 0;
-  };
-  const overrides = relaxedPairs(now)
-    .filter((pair) => !before.has(pair))
-    .map((pair) => pair.slice(pair.lastIndexOf(" ") + 1))
-    .filter((rule) => onAtBase(rule))
-    .map((rule) => `override relaxes ${rule}`);
-  return [
-    ...lowered(field(base, "categories"), field(now, "categories"), "category"),
-    ...lowered(field(base, "rules"), field(now, "rules"), "rule"),
-    ...options,
-    ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
-    ...overrides,
-  ];
-};
-
-export const checkStepsRemoved = (base: Obj, now: Obj): string[] => {
-  const steps = (pkg: Obj): string[] => {
-    const scripts = pkg["scripts"];
-    const check = isObj(scripts) ? scripts["check"] : undefined;
-    return typeof check === "string" ? check.split("&&").map((step) => step.trim()) : [];
-  };
-  const kept = new Set(steps(now));
-  return steps(base)
-    .filter((step) => !kept.has(step))
-    .map((step) => `check step removed: ${step}`);
-};
-
-export const strictOptionsOff = (base: Obj, now: Obj): string[] => {
-  const options = (obj: Obj): Obj => {
-    const value = obj["compilerOptions"];
-    return isObj(value) ? value : {};
-  };
-  return STRICT_OPTIONS.flatMap((key) =>
-    options(base)[key] === true && options(now)[key] !== true
-      ? [`compilerOptions.${key} turned off`]
-      : [],
-  );
-};
-
-export const knipLoosened = (base: Obj, now: Obj): string[] => {
-  const keys = (obj: Obj, prefix: string): Array<[string, Json]> =>
-    Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
-      isObj(value) ? keys(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
-    );
-  const before = new Map(keys(base, ""));
-  return keys(now, "")
-    .filter(([key]) => /(^|\.)ignore\w*$/u.test(key))
-    .flatMap(([key, value]) => grown(before.get(key), value, key));
-};
-
-/** Ignore entries or formats dropped, a clone size limit raised or removed, or the exit code changed, in `.jscpd.json`. */
-export const jscpdLoosened = (base: Obj, now: Obj): string[] => [
-  ...knipLoosened(base, now),
-  ...grown(now["format"], base["format"], "format dropped; was"),
-  ...["minTokens", "minLines", "threshold"].flatMap((key) => {
-    const before = base[key];
-    const after = now[key];
-    const raised = typeof after === "number" && (typeof before !== "number" || after > before);
-    return raised || (typeof before === "number" && typeof after !== "number")
-      ? [`.jscpd.json ${key} raised or removed`]
-      : [];
-  }),
-  ...(base["exitCode"] === undefined || base["exitCode"] === now["exitCode"]
-    ? []
-    : [".jscpd.json exitCode changed"]),
-];
-
-/** Lines of `base` matching `pattern` that are gone from `now` (commands in hooks and CI). */
-export const linesRemoved = (
-  base: string,
-  now: string,
-  pattern: RegExp,
-  what: string,
-): string[] => {
-  const kept = new Set(now.split("\n").map((line) => line.trim()));
-  return base
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => pattern.test(line) && !kept.has(line))
-    .map((line) => `${what} removed: ${line}`);
-};
-
-export const workflowLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^-?\s*(run|uses):/u, "CI step"),
-  ...(/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(now) &&
-  !/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(base)
-    ? ["CI step made optional (continue-on-error or if: false)"]
-    : []),
-];
-
-const errorCount = (text: string): number => text.match(/severity:\s*["']error["']/gu)?.length ?? 0;
-
-export const depcruiseLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule"),
-  ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
-];
 
 /** Files whose sha256 differs from the lock (`{ "files": { "<path>": "<sha256>" } }`). */
 export const lockMismatches = (lock: Obj, read: (path: string) => string | undefined): string[] => {
@@ -268,7 +103,7 @@ export type Gate = {
   base: string | undefined;
   now: string | undefined;
   renames?: Array<[string, string]>;
-  category?: RuleCategory | undefined;
+  category: RuleCategory;
 };
 
 /** Counts keyed by file, with each renamed file under its new path. */
@@ -279,43 +114,11 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
   );
 };
 
-const configLoosenings = (gate: Gate): string[] => {
-  const { file, base, now } = gate;
+const fileLoosenings = ({ file, base, now, category }: Gate): string[] => {
   if (base === undefined) {
     return [];
   }
-  if (now === undefined) {
-    return [`${file} deleted`];
-  }
-  const name = file.split("/").at(-1) ?? file;
-  if (name === ".oxlintrc.json") {
-    return oxlintLoosened(parse(base), parse(now), gate.category);
-  }
-  if (name === "package.json") {
-    return checkStepsRemoved(parse(base), parse(now));
-  }
-  if (/^tsconfig.*\.json$/u.test(name)) {
-    return strictOptionsOff(parse(base), parse(now));
-  }
-  if (name === "knip.json") {
-    return knipLoosened(parse(base), parse(now));
-  }
-  if (name === ".jscpd.json") {
-    return jscpdLoosened(parse(base), parse(now));
-  }
-  if (name === "lefthook.yml") {
-    return linesRemoved(base, now, /^-?\s*run:/u, "hook command");
-  }
-  if (name === ".dependency-cruiser.mjs") {
-    return depcruiseLoosened(base, now);
-  }
-  if (name === ".gitleaks.toml") {
-    return base === now ? [] : [".gitleaks.toml changed (direction cannot be checked)"];
-  }
-  if (file.startsWith(".github/workflows/")) {
-    return workflowLoosened(base, now);
-  }
-  return [];
+  return now === undefined ? [`${file} deleted`] : configLoosenings(file, base, now, category);
 };
 
 export const loosenings = (gate: Gate): string[] => {
@@ -330,7 +133,7 @@ export const loosenings = (gate: Gate): string[] => {
   }
   return gate.file === ".omp/depcruise-known.json"
     ? knownEdgesAdded(gate.base, gate.now ?? "[]", gate.renames ?? [])
-    : configLoosenings(gate);
+    : fileLoosenings(gate);
 };
 
 const read = (path: string): string | undefined =>
@@ -391,14 +194,14 @@ const gateFiles = (): string[] => {
   ];
 };
 
-/** Categories from the installed oxlint's own rule list; undefined when oxlint cannot list them. */
-const ruleCategory = (): RuleCategory | undefined => {
+/** Categories from the installed oxlint's own rule list; the ratchet cannot judge overrides without it. */
+const ruleCategory = (): RuleCategory => {
   const proc = Bun.spawnSync(["oxlint", "--rules", "--format=json"], {
     stdout: "pipe",
     stderr: "pipe",
   });
   if (proc.exitCode !== 0) {
-    return undefined;
+    throw new Error(`gate-ratchet: \`oxlint --rules\` failed: ${proc.stderr.toString()}`);
   }
   const rules: unknown = JSON.parse(proc.stdout.toString());
   const categories = new Map<string, string>(
