@@ -145,6 +145,18 @@ describe("loosenings: other gate files", () => {
     const now = json({ ...config, ...change });
     expect(loosenings({ file: ".jscpd.json", base: json(config), now }).length).toBe(1);
   });
+  test("a clone fingerprint added to the jscpd baseline fails; one removed passes", () => {
+    const file = ".omp/jscpd-baseline.json";
+    const base = json({ version: 1, fingerprints: { "1d6a83fe598b0d5e": 1 } });
+    const grownBy = json({
+      version: 1,
+      fingerprints: { "1d6a83fe598b0d5e": 1, "9f00aa11bb22cc33": 1 },
+    });
+    expect(loosenings({ file, base, now: grownBy })).toEqual([
+      "baseline fingerprints 9f00aa11bb22cc33 raised to 1",
+    ]);
+    expect(loosenings({ file, base, now: json({ version: 1, fingerprints: {} }) })).toEqual([]);
+  });
   test("a removed hook or CI command fails; continue-on-error fails", () => {
     expect(
       loosenings({ file: "lefthook.yml", base: "  run: bun run check\n", now: "  run: echo ok\n" })

@@ -326,12 +326,9 @@ const bashGate = async (
   if (unseen !== undefined) {
     return block(`${unseen}: ${TEXT_VIA_TOOL}`);
   }
-  if (written.length === 0) {
-    return undefined;
-  }
-  const decisions = command.includes("DECISIONS.md") ? ["DECISIONS.md"] : [];
-  const text = command.replaceAll(String.raw`\n`, "\n");
-  return writeGate([...written, ...decisions], text, cwd, git);
+  return written.length === 0
+    ? undefined
+    : writeGate(written, command.replaceAll(String.raw`\n`, "\n"), cwd, git);
 };
 
 /** An eval cell: the bash git rules on its text, then the write rules on the paths it writes. */
@@ -379,9 +376,8 @@ export default function guard(pi: HookAPI): void {
 
   pi.on("tool_call", async (event, ctx): Promise<Block | undefined> => {
     const input = toolInput(event.input);
-    const written = writtenBy(event.toolName, input, ctx.cwd);
+    const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
-    const [text = ""] = strings(input, [event.toolName === "eval" ? "code" : "command"]);
     if (event.toolName === "bash") {
       return bashGate(text, written, ctx.cwd, git);
     }

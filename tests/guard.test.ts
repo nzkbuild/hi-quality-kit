@@ -365,6 +365,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["cd src; patch -p1 < ../fix.diff", "a patch or rewrite"],
     ["echo 'x' >> docs/PRD.md", "docs/PRD.md"],
     ["sg run -p 'a' -r 'b' -U src", "a patch or rewrite"],
+    ["cp -r /tmp/pkg src", "src"],
   ])("%s → %s", (command, want) => {
     expect(unseenWrite(command, "/repo")).toBe(want);
   });
@@ -376,12 +377,15 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     "rm src/a.ts",
     "cd /tmp/scratch && cat > src/a.ts <<'EOF'",
     "git commit -m 'patch the parser' src/a.ts",
+    "mkdir -p /tmp/x && bun test tests/guard.test.ts",
+    "cp src/a.ts /tmp/a.ts",
   ])("allows %s", (command) => {
     expect(unseenWrite(command, "/repo")).toBeUndefined();
   });
   test("paths follow cd, and leaving the repo drops them", () => {
     expect(bashPaths("cd docs && touch NOTES.md", "/repo")).toContain("docs/NOTES.md");
     expect(bashPaths("cd /tmp && touch NOTES.md", "/repo")).toEqual([]);
+    expect(writtenPaths("mkdir -p /tmp/x && bun test tests/guard.test.ts", "/repo")).toEqual([]);
   });
 });
 

@@ -339,7 +339,7 @@ export default function skills(pi: HookAPI): void {
       return undefined;
     }
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const held = editProblem(ctx.cwd, writtenBy(event.toolName, input, ctx.cwd));
+    const held = editProblem(ctx.cwd, writtenBy(event.toolName, input, ctx.cwd).written);
     if (held !== undefined) {
       const skill = HOOK_SKILLS[held.gate];
       const handOver = firstHandOver(session, skill) ? body(session, skill) : "";

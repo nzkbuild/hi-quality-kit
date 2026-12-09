@@ -198,6 +198,16 @@ describe("red team on the guard (code, config and git through every tool)", () =
     ["eval test run", "eval", { language: "js", code: "await sh('bun test src/a.test.ts')" }],
     ["bash log to /tmp", "bash", { command: "bun test src/a.test.ts > /tmp/out.log" }],
     [
+      "bash diff of the decisions to a file",
+      "bash",
+      { command: "git diff docs/DECISIONS.md > out.txt" },
+    ],
+    [
+      "bash count into a file",
+      "bash",
+      { command: "grep owner docs/DECISIONS.md | wc -l > count.txt" },
+    ],
+    [
       "an edit to the config the row names",
       "edit",
       { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}" },
