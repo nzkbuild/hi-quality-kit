@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import guard, { gitViolation } from "../templates/.omp/hooks/pre/guard";
 import type { Exec } from "../templates/.omp/scripts/gates";
@@ -135,7 +134,6 @@ describe("red team on gh pr create / gh pr merge", () => {
 
 type Call = (toolName: string, input: Record<string, unknown>) => Promise<unknown>;
 
-/** The guard's real tool_call handler in a repo whose only DECISIONS row names `.oxlintrc.json`. */
 const guardIn = (): Call => {
   const cwd = mkdtempSync(join(tmpdir(), "hqk-redteam-"));
   mkdirSync(join(cwd, "docs"));
@@ -143,16 +141,23 @@ const guardIn = (): Call => {
     join(cwd, "docs", "DECISIONS.md"),
     "| D1 | 2026-12-09 | `.oxlintrc.json` stricter | — | — | agent |\n",
   );
-  const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
+  const handlers = new Map<string, (...args: never[]) => unknown>();
   const pi = {
-    on: (name: string, handler: (event: unknown, ctx: unknown) => Promise<unknown>) => {
+    on: (name: string, handler: (...args: never[]) => unknown) => {
       handlers.set(name, handler);
     },
-    exec: () => Promise.resolve({ code: 1, stdout: "", stderr: "" }),
+    exec: () => Promise.resolve({ code: 1, stdout: "", stderr: "", killed: false }),
+    sendMessage: () => {},
   };
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the guard reads only on() and exec() here; a full HookAPI needs a live session
-  guard(pi as unknown as HookAPI);
-  return async (toolName, input) => handlers.get("tool_call")?.({ toolName, input }, { cwd });
+  guard(pi);
+  return async (toolName, input) => {
+    const handler = handlers.get("tool_call");
+    const result: unknown =
+      handler === undefined
+        ? undefined
+        : Reflect.apply(handler, undefined, [{ toolName, input }, { cwd }]);
+    return await result;
+  };
 };
 
 const draft = join(mkdtempSync(join(tmpdir(), "hqk-draft-")), "draft.ts");

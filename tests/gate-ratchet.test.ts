@@ -10,7 +10,6 @@ import type { Gate } from "../templates/.omp/scripts/gate-ratchet";
 import type { Json } from "../templates/.omp/scripts/json";
 import { severity } from "../templates/.omp/scripts/loosenings";
 
-/** The ratchet with no rule in any category, so only explicit base rules count as on. */
 const noCategory = (): string | undefined => undefined;
 const loosenings = (gate: Omit<Gate, "category">): string[] =>
   ratchet({ ...gate, category: noCategory });

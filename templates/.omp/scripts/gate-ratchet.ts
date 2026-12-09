@@ -77,7 +77,6 @@ export const knownEdgesAdded = (
     .map((edge) => `known dependency violation added: ${edge}`);
 };
 
-/** New DECISIONS rows (absent at base) that name the file. */
 const newRowsNaming = (base: string, now: string, file: string): string[] => {
   const old = new Set(base.split("\n"));
   return now
@@ -90,7 +89,7 @@ const newRowsNaming = (base: string, now: string, file: string): string[] => {
     );
 };
 
-/** New DECISIONS rows (absent at base) whose last cell is `owner` and that name the file. */
+/** True when a DECISIONS row new since base names the file and its last cell is `owner`. */
 export const ownerApproved = (base: string, now: string, file: string): boolean =>
   newRowsNaming(base, now, file).some((line) => /\|\s*owner\s*\|\s*$/iu.test(line));
 
@@ -194,7 +193,6 @@ const gateFiles = (): string[] => {
   ];
 };
 
-/** Categories from the installed oxlint's own rule list; the ratchet cannot judge overrides without it. */
 const ruleCategory = (): RuleCategory => {
   const proc = Bun.spawnSync(["oxlint", "--rules", "--format=json"], {
     stdout: "pipe",

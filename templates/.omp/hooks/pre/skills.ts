@@ -46,7 +46,6 @@ const THERMO = REVIEW_AGENT.review;
 const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 
-/** The skill a `read` of `skill://<name>` loads; the hook then holds by reason only and never pastes that skill again. */
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
     ? /^skill:\/\/([\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.[1]
@@ -326,8 +325,7 @@ export default function skills(pi: HookAPI): void {
     return true;
   };
 
-  /** The skill's body for a hand-over, or nothing when the agent already read it this session. */
-  const body = (session: string, skill: string): string =>
+  const unreadSkillBody = (session: string, skill: string): string =>
     readSkills.has(`${session}:${skill}`) ? "" : `\n\n${skillBlock(skill)}`;
 
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
@@ -342,7 +340,7 @@ export default function skills(pi: HookAPI): void {
     const held = editProblem(ctx.cwd, writtenBy(event.toolName, input, ctx.cwd).written);
     if (held !== undefined) {
       const skill = HOOK_SKILLS[held.gate];
-      const handOver = firstHandOver(session, skill) ? body(session, skill) : "";
+      const handOver = firstHandOver(session, skill) ? unreadSkillBody(session, skill) : "";
       return { block: true, reason: `hi-quality-kit: ${held.reason}${handOver}` };
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
@@ -352,7 +350,10 @@ export default function skills(pi: HookAPI): void {
         return undefined;
       }
       if (agents.includes(THERMO) && firstHandOver(session, HOOK_SKILLS.merge)) {
-        return { block: true, reason: `${DESLOP_FIRST}${body(session, HOOK_SKILLS.merge)}` };
+        return {
+          block: true,
+          reason: `${DESLOP_FIRST}${unreadSkillBody(session, HOOK_SKILLS.merge)}`,
+        };
       }
       return (await committed(exec)) ? undefined : { block: true, reason: COMMIT_FIRST };
     }

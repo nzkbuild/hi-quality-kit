@@ -121,7 +121,6 @@ const KEPT_COMMENT = new RegExp(
   "u",
 );
 
-/** First added line (hashline `+` stripped) that `bad` flags; lines already in `existing` (the touched files) pass. */
 const firstNewLine = (
   text: string,
   existing: string,
@@ -283,7 +282,6 @@ const configGate = async (file: string, cwd: string, git: GitOut): Promise<Block
   );
 };
 
-/** The first refusal among the gate-config files in `paths`; every one is checked, not only the first. */
 const configGates = async (
   paths: string[],
   cwd: string,
@@ -295,7 +293,6 @@ const configGates = async (
   return refusals.find((refusal) => refusal !== undefined);
 };
 
-/** Owner-row, new-Markdown and config rules for the repo paths a bash command or eval cell moves or writes. */
 const writeGate = async (
   paths: string[],
   text: string,
@@ -324,14 +321,13 @@ const bashGate = async (
   }
   const unseen = unseenWrite(command, cwd);
   if (unseen !== undefined) {
-    return block(`${unseen}: ${TEXT_VIA_TOOL}`);
+    return block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
   }
   return written.length === 0
     ? undefined
     : writeGate(written, command.replaceAll(String.raw`\n`, "\n"), cwd, git);
 };
 
-/** An eval cell: the bash git rules on its text, then the write rules on the paths it writes. */
 const evalGate = async (
   code: string,
   written: string[],
@@ -345,10 +341,9 @@ const evalGate = async (
   const unseen = evalUnseenWrite(code, written, cwd);
   return unseen === undefined
     ? writeGate(written, code, cwd, git)
-    : block(`${unseen}: ${TEXT_VIA_TOOL}`);
+    : block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
 };
 
-/** Owner-row, config, Markdown, suppression and comment rules for an edit tool call. */
 const editGate = async (
   input: ToolInput,
   paths: string[],
@@ -364,7 +359,7 @@ const editGate = async (
   return refused ?? markdownGate(paths, input, cwd) ?? codeGate(paths, input, cwd);
 };
 
-export default function guard(pi: HookAPI): void {
+export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">): void {
   let rounds = 0;
   let changed = false;
   let lastFailed = false;

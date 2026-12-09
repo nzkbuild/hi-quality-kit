@@ -23,7 +23,6 @@ const STRICT_OPTIONS = [
   "erasableSyntaxOnly",
   "noUncheckedSideEffectImports",
 ];
-/** jscpd's own defaults, so an absent limit compares as the value jscpd runs with. */
 const JSCPD_DEFAULTS = new Map([
   ["minTokens", 50],
   ["minLines", 5],
@@ -62,7 +61,6 @@ const objectAt = (obj: Obj, key: string): Obj => {
   return isObj(value) ? value : {};
 };
 
-/** `[files, rule]` for every rule an override turns below error. */
 const relaxedPairs = (config: Obj): Array<[string, string]> =>
   (Array.isArray(config["overrides"]) ? config["overrides"] : []).flatMap((item) =>
     isObj(item)
@@ -115,7 +113,6 @@ const strictOptionsOff = (base: Obj, now: Obj): string[] =>
       : [],
   );
 
-/** Entries added to any `ignore*` list, at any depth (knip, jscpd). */
 const ignoresGrown = (base: Obj, now: Obj): string[] => {
   const keys = (obj: Obj, prefix: string): Array<[string, Json]> =>
     Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
@@ -127,13 +124,11 @@ const ignoresGrown = (base: Obj, now: Obj): string[] => {
     .flatMap(([key, value]) => grown(before.get(key), value, key));
 };
 
-/** A jscpd limit as jscpd runs it: the configured number, else jscpd's default. */
 const jscpdLimit = (obj: Obj, key: string): number | undefined => {
   const value = obj[key];
   return typeof value === "number" ? value : JSCPD_DEFAULTS.get(key);
 };
 
-/** Ignores added, formats dropped, a clone size limit raised, the threshold raised or removed, or the exit code changed. */
 const jscpdLoosened = (base: Obj, now: Obj): string[] => {
   const raised = (key: string): boolean => {
     const before = jscpdLimit(base, key);
@@ -152,7 +147,6 @@ const jscpdLoosened = (base: Obj, now: Obj): string[] => {
   ];
 };
 
-/** Lines of `base` matching `pattern` that are gone from `now` (commands in hooks and CI). */
 const linesRemoved = (base: string, now: string, pattern: RegExp, what: string): string[] => {
   const kept = new Set(now.split("\n").map((line) => line.trim()));
   return base
@@ -177,7 +171,6 @@ const depcruiseLoosened = (base: string, now: string): string[] => [
   ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
 ];
 
-/** Loosenings of one gate config file (named by its path) between two versions of its text. */
 export const configLoosenings = (
   file: string,
   base: string,

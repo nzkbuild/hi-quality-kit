@@ -352,19 +352,19 @@ describe("written config paths (bash cannot dodge the config guard)", () => {
 
 describe("unseenWrite (code and Markdown text only through the edit tools)", () => {
   test.each([
-    ["cat > src/a.ts <<'EOF'", "src/a.ts"],
-    ["echo 'x' >> src/a.ts", "src/a.ts"],
-    ["printf x | tee -a src/a.py", "src/a.py"],
-    ["sed -i 's/a/b/' src/a.ts", "src/a.ts"],
-    ["cd src && cat > a.ts <<'EOF'", "src/a.ts"],
-    ["bun -e 'await Bun.write(\"src/a.ts\", s)'", "src/a.ts"],
-    ["node -e \"require('fs').appendFileSync('src/a.ts', s)\"", "src/a.ts"],
-    ["git apply fix.diff", "a patch or rewrite"],
-    ["cd src; patch -p1 < ../fix.diff", "a patch or rewrite"],
-    ["echo 'x' >> docs/PRD.md", "docs/PRD.md"],
-    ["sg run -p 'a' -r 'b' -U src", "a patch or rewrite"],
+    ["cat > src/a.ts <<'EOF'", { path: "src/a.ts" }],
+    ["echo 'x' >> src/a.ts", { path: "src/a.ts" }],
+    ["printf x | tee -a src/a.py", { path: "src/a.py" }],
+    ["sed -i 's/a/b/' src/a.ts", { path: "src/a.ts" }],
+    ["cd src && cat > a.ts <<'EOF'", { path: "src/a.ts" }],
+    ["bun -e 'await Bun.write(\"src/a.ts\", s)'", { path: "src/a.ts" }],
+    ["node -e \"require('fs').appendFileSync('src/a.ts', s)\"", { path: "src/a.ts" }],
+    ["git apply fix.diff", { reason: "a patch or rewrite" } as const],
+    ["cd src; patch -p1 < ../fix.diff", { reason: "a patch or rewrite" } as const],
+    ["echo 'x' >> docs/PRD.md", { path: "docs/PRD.md" }],
+    ["sg run -p 'a' -r 'b' -U src", { reason: "a patch or rewrite" } as const],
   ])("%s → %s", (command, want) => {
-    expect(unseenWrite(command, "/repo")).toBe(want);
+    expect(unseenWrite(command, "/repo")).toEqual(want);
   });
   test.each([
     "bun test src/a.test.ts > /tmp/out.log",
@@ -391,7 +391,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     writeFileSync(join(out, "a.ts"), "export {};\n");
     writeFileSync(join(out, "logo.png"), "png");
     mkdirSync(join(out, "pkg.d"));
-    const copyIn = "a copy in from outside the repo";
+    const copyIn = { reason: "a copy in from outside the repo" } as const;
     test.each([
       `cp ${out}/a.ts src/a.ts`,
       `cp -r ${out}/pkg.d src`,
@@ -416,7 +416,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
       `cp README.md ${out}/`,
       `cp ${out}/a.ts a=b.ts`,
     ])("%s is blocked", (command) => {
-      expect(unseenWrite(command, "/repo")).toBe(copyIn);
+      expect(unseenWrite(command, "/repo")).toEqual(copyIn);
     });
     test.each([
       `cp ${out}/logo.png public/logo.png`,
