@@ -14,8 +14,9 @@ import { KIT_ROOT, duplicateMoves, loadedSkillDirs, skillDirs } from "../scripts
 test("every kit agent picks its model by role, never by provider", () => {
   const agents = join(KIT_ROOT, "agents");
   for (const file of readdirSync(agents)) {
-    const model = /^model:\s*"?([^"\n]+)"?$/mu.exec(readFileSync(join(agents, file), "utf8"))?.[1];
-    expect(`${file}: ${model}`).toMatch(/: (?:@[a-z]+|\*)(?::[a-z]+)?$/u);
+    expect(readFileSync(join(agents, file), "utf8")).toMatch(
+      /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu,
+    );
   }
 });
 
