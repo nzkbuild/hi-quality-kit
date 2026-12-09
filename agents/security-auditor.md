@@ -1,6 +1,7 @@
 ---
 name: security-auditor
 description: Focused security-audit of a branch that touches money, sign-in, permissions, secrets or webhooks, with a verdict the PR gate reads. Spawned before every PR whose diff touches those paths.
+model: "@slow"
 autoloadSkills: [security-audit]
 ---
 
