@@ -22,8 +22,7 @@ const PATH_WRITE = new RegExp(
 const COPY = /\b(cp|mv|install|rsync|ln|dd)\s/u;
 const EXPANDED = /[$`*?[]/u;
 const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
-const DD_PATH_KEY = /(^|\s)(?:if|of)=/gu;
-const DD_OTHER_KEY = /(^|\s)(?!(?:if|of)=)\w+=\S*/gu;
+const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 const REWRITE =
   /(?:^|[;&|(]\s*)patch\s|\bgit\s+apply\b|\b(?:sg|ast-grep)\b[^\n|;&]*\s(?:-r|--rewrite)\b|\bawk\s[^|;&]*-i\s*inplace\b/mu;
@@ -166,12 +165,7 @@ const copyIn = (text: string, dir: string, cwd: string): UnseenWrite | undefined
   const copy = text.slice(match.index);
   const flagged =
     match[1] === "rsync" ? [] : [...copy.matchAll(FLAG_DIR)].flatMap((found) => found[2] ?? []);
-  const operands =
-    match[1] === "dd"
-      ? copy
-          .replaceAll(DD_OTHER_KEY, (_, space: string) => space)
-          .replaceAll(DD_PATH_KEY, (_, space: string) => space)
-      : copy;
+  const operands = match[1] === "dd" ? copy.replaceAll(DD_KEY, (_, space: string) => space) : copy;
   const words = [...argumentsOf(operands), ...flagged];
   const kinds = words.map((word) => copyWord(word, dir, cwd));
   const repo = kinds.flatMap((word) => (word.kind === "repo" ? [word.path] : []));
