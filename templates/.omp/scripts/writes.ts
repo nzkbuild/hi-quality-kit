@@ -13,7 +13,7 @@ export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_ed
 
 const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const IN_PLACE = /\b(?:sed|perl)\s[^|;&]*-\w*i\b/u;
+const IN_PLACE = /\b(?:sed|perl)\s[^|;&]*-\w*i\b|(?:^|[;&|(]\s*)(?:sd|ed)\s/mu;
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
