@@ -382,6 +382,8 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ['dd if="/tmp/rv/a.ts" of="src/a.ts"', "src/a.ts"],
     ["cp -tr src /tmp/rv/d", "r"],
     ["cp -tsrc /tmp/rv/a.ts", "src"],
+    ['cp -t"src" /tmp/rv/a.ts', "src"],
+    ["if dd if=/tmp/rv/a.ts of=src/a.ts; then true; fi", "src/a.ts"],
     ["cp $HOME/a.ts src/a.ts", "src/a.ts"],
     ["cp /tmp/rv/a.png/x src/", "src"],
   ])("%s → %s", (command, want) => {
