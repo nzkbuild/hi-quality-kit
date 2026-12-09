@@ -185,8 +185,7 @@ git checkout -q src/add.ts
 printf '{\n  "lines": 50\n}\n' > .omp/coverage.json
 expect coverage-floor-lowered nonzero bun .omp/scripts/gate-ratchet.ts
 git checkout -q .omp/coverage.json
-# CI runs the base branch's ratchet from a copy of its .omp/scripts folder, so it imports only siblings.
-expect ratchet-standalone 0 bash -c 'd="$(mktemp -d)" && cp -r .omp/scripts "$d/" && bun "$d/scripts/gate-ratchet.ts"'
+expect base-ratchet-from-copied-scripts 0 bash -c 'd="$(mktemp -d)" && cp -r .omp/scripts "$d/" && bun "$d/scripts/gate-ratchet.ts"'
 
 expect bad-commit-message nonzero commit --allow-empty -m "bad message"
 expect good-commit-message 0 commit --allow-empty -m "chore: empty"
