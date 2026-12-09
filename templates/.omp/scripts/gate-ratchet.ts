@@ -194,7 +194,7 @@ const gateFiles = (): string[] => {
 };
 
 const ruleCategory = (): RuleCategory => {
-  const proc = Bun.spawnSync(["oxlint", "--rules", "--format=json"], {
+  const proc = Bun.spawnSync(["bun", "x", "oxlint", "--rules", "--format=json"], {
     stdout: "pipe",
     stderr: "pipe",
   });
