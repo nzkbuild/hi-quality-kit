@@ -447,6 +447,11 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     "git show feat/x:docs/DECISIONS.md | grep -n 'mv '",
     "grep -n '> NOTES.md' docs/PRD.md 2>&1 | tail -3",
     "sed -n 1,80p node_modules/@oh-my-pi/pi-coding-agent/src/cli/a.ts",
+    "grep -n 'source ' docs/*.md",
+    "grep 'PATH=' docs/*.md",
+    "grep -n 'foo()' docs/*.md",
+    "grep -n 'end. ' docs/PRD.md",
+    "cd docs && grep -n 'mv ' PRD.md",
   ])("%s writes nothing", (command) => {
     expect(writtenPaths(command, "/repo")).toEqual([]);
     expect(unseenWrite(command, "/repo")).toBeUndefined();

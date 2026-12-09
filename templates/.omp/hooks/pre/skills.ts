@@ -274,8 +274,12 @@ const touchesCode = async (exec: Exec): Promise<boolean> => {
   if (base === undefined) {
     return true;
   }
-  const { files } = await branchDiff(exec, base, "HEAD");
-  return files.some((file) => CODE_FILE.test(file));
+  try {
+    const { files } = await branchDiff(exec, base, "HEAD");
+    return files.some((file) => CODE_FILE.test(file));
+  } catch {
+    return true;
+  }
 };
 
 /** Blocks `gh pr create` on an open judge flag, uncommitted work, an oversized feature PR, or the pipeline gates. */

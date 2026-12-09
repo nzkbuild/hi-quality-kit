@@ -168,7 +168,7 @@ describe("reviewState flags (a judged kit rule flagged after the last clean revi
 
 const reason = (result: unknown): string => JSON.stringify(result ?? "");
 
-type Repo = { text: string; diff?: string; noBase?: boolean };
+type Repo = { text: string; diff?: string; noBase?: boolean; diffFails?: boolean };
 
 const hookAt = (repo: Repo, cwd = "/tmp") => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
@@ -177,11 +177,11 @@ const hookAt = (repo: Repo, cwd = "/tmp") => {
       handlers.set(name, handler);
     },
     exec: (_cmd: string, args: string[]) => {
-      if (args[0] === "rev-parse" && repo.noBase === true) {
-        return Promise.resolve({ code: 1, stdout: "", stderr: "" });
-      }
+      const failed =
+        (args[0] === "rev-parse" && repo.noBase === true) ||
+        (args[0] === "diff" && repo.diffFails === true);
       const stdout = args[0] === "diff" ? (repo.diff ?? "src/a.ts\n") : repo.text;
-      return Promise.resolve({ code: 0, stdout, stderr: "" });
+      return Promise.resolve({ code: failed ? 1 : 0, stdout: failed ? "" : stdout, stderr: "" });
     },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the hook reads only on() and exec(); a full HookAPI needs a live session
@@ -229,6 +229,8 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     expect(reason(await spawnTask(THERMO))).toContain("deslop pass");
     const noBase = spawner({ text: "", diff: "docs/PRD.md\n", noBase: true });
     expect(reason(await noBase(THERMO))).toContain("deslop pass");
+    const diffFails = spawner({ text: "", diff: "docs/PRD.md\n", diffFails: true });
+    expect(reason(await diffFails(THERMO))).toContain("deslop pass");
   });
 });
 
