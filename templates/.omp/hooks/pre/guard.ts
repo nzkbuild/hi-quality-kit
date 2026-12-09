@@ -8,9 +8,10 @@
 // 5. After a run that changed files, or while the last check failed, runs `bun run check` and hands any
 //    failure back (max 3 rounds).
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { CODE_FILE, lineComment } from "../../scripts/gates";
+import { bashWrites, codeWrite, evalPaths, repoPath, writtenPaths } from "../../scripts/shell";
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -22,12 +23,9 @@ const ALLOWED_SUPPRESSION =
 // (package.json), the guard itself (.omp/, except the project's own skills in .omp/skills/), the project's
 // judged rules (.agents/rules/) and CI (.github/).
 const GUARDED_CONFIG =
-  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
+  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|\.jscpd\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
 const KIT_MANAGED =
   /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
-// A bash command that can write files: redirection (not 2>&1, =>, ->), in-place edits, moves, copies, deletes.
-const BASH_WRITE =
-  /(^|[^\d&>=-])>|\btee\b|\b(sed|perl)\s[^|;&]*-\w*i\b|\b(mv|cp|rm|ln|truncate|dd|patch|install|touch|mkdir)\s|\bgit\s+(checkout|restore|apply|stash|mv|rm)\b|\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b|\bwriteFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 // `git` plus any global options (`-C dir`, `-c key=value`, `--git-dir=...`) before the subcommand.
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+`;
 const BLOCKED_GIT = [
@@ -63,7 +61,7 @@ export type ToolInput = Record<string, string | string[]>;
 export const toolInput = (raw: unknown): ToolInput => {
   const out = new Map<string, string | string[]>();
   const push = (key: string, value: string): void => {
-    out.set(key, [out.get(key) ?? []].flat().concat(value));
+    out.set(key, [...[out.get(key) ?? []].flat(), value]);
   };
   for (const [key, value] of Object.entries(typeof raw === "object" && raw !== null ? raw : {})) {
     if (typeof value === "string") {
@@ -98,12 +96,6 @@ export const addedText = (input: ToolInput): string =>
     // hashline and patch edits: drop removed rows (-...) and apply_patch file headers
     .filter((line) => !line.startsWith("-") && !line.startsWith("*** "))
     .join("\n");
-
-/** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
-export const repoPath = (file: string, cwd: string): string | undefined => {
-  const rel = relative(cwd, resolve(cwd, file)).split("\\").join("/");
-  return file.includes("://") || rel.startsWith("..") ? undefined : rel;
-};
 
 /** Repo-relative paths an edit writes; internal URLs and paths outside the repo are another repo's gates. */
 export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
@@ -172,23 +164,29 @@ const KEPT_COMMENT = new RegExp(
   "u",
 );
 
-/** First added comment line off the keep list; lines already in `existing` (the touched files) pass. */
-export const commentViolation = (
+/** First added line (hashline `+` stripped) that `bad` flags; lines already in `existing` (the touched files) pass. */
+const firstNewLine = (
   text: string,
-  python: boolean,
-  existing = "",
+  existing: string,
+  bad: (line: string) => boolean,
 ): string | undefined => {
   const old = new Set(existing.split("\n").map((line) => line.trim()));
   return text
     .split("\n")
     .map((line) => line.replace(/^\+/u, "").trim())
-    .find((line) => {
-      const comment = lineComment(line, python);
-      return comment !== undefined && !KEPT_COMMENT.test(comment) && !old.has(line);
-    });
+    .find((line) => !old.has(line) && bad(line));
 };
 
-export const bashWrites = (command: string): boolean => BASH_WRITE.test(command);
+/** First added comment line off the keep list; lines already in `existing` (the touched files) pass. */
+export const commentViolation = (
+  text: string,
+  python: boolean,
+  existing = "",
+): string | undefined =>
+  firstNewLine(text, existing, (line) => {
+    const comment = lineComment(line, python);
+    return comment !== undefined && !KEPT_COMMENT.test(comment);
+  });
 
 export const guardedConfig = (file: string): boolean => GUARDED_CONFIG.test(file);
 
@@ -233,16 +231,11 @@ const HEDGE_PHRASE =
 const QUOTED = /"[^"\n]*"|`[^`\n]*`|“[^”\n]*”/gu;
 
 /** First added line with a hedge word; lines already in `existing` (the touched files) pass. */
-export const hedgeViolation = (text: string, existing = ""): string | undefined => {
-  const old = new Set(existing.split("\n").map((line) => line.trim()));
-  return text
-    .split("\n")
-    .map((line) => line.replace(/^\+/u, "").trim())
-    .find((line) => {
-      const bare = line.replaceAll(QUOTED, "");
-      return (HEDGE_MODAL.test(bare) || HEDGE_PHRASE.test(bare)) && !old.has(line);
-    });
-};
+export const hedgeViolation = (text: string, existing = ""): string | undefined =>
+  firstNewLine(text, existing, (line) => {
+    const bare = line.replaceAll(QUOTED, "");
+    return HEDGE_MODAL.test(bare) || HEDGE_PHRASE.test(bare);
+  });
 
 const pluginContent = (file: string, cwd: string): boolean =>
   /^(?:skills|agents|rules|templates\/(?:docs|\.agents\/rules))\//u.test(file) &&
@@ -277,20 +270,8 @@ const markdownGate = (paths: string[], input: ToolInput, cwd: string): Block | u
     : block(`hedge word in "${hedge}". State the rule or delete the line (AGENTS.md rule 18).`);
 };
 
-/** Repo-relative paths a bash command names. */
-export const bashPaths = (command: string, cwd: string): string[] => [
-  ...(/\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u.test(command) ? ["package.json"] : []),
-  ...command.split(/[\s'"`;|&<>()=,]+/u).flatMap((token) => repoPath(token, cwd) ?? []),
-];
-
-/** The first new unnamed Markdown file and the first gate-config file among the repo paths a bash command names. */
-export const bashTargets = (command: string, cwd: string) => {
-  const paths = bashPaths(command, cwd);
-  return {
-    markdown: paths.find((file) => unsolicitedMarkdown(file, cwd)),
-    config: paths.find((file) => GUARDED_CONFIG.test(file)),
-  };
-};
+const CODE_VIA_TOOL =
+  "write code files with the edit or write tool, where the suppression and comment rules see the text; bash and eval may not write their content.";
 
 /** Suppression and comment rules for an edit that touches code files. */
 const codeGate = (paths: string[], input: ToolInput, cwd: string): Block | undefined => {
@@ -322,83 +303,127 @@ const codeGate = (paths: string[], input: ToolInput, cwd: string): Block | undef
       );
 };
 
+type GitOut = (cwd: string, args: string[]) => Promise<string>;
+
+const configGate = async (file: string, cwd: string, git: GitOut): Promise<Block | undefined> => {
+  if (kitManaged(file)) {
+    if (file.startsWith(".agents/rules/") && !existsSync(join(cwd, file))) {
+      return undefined;
+    }
+    return block(
+      `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`,
+    );
+  }
+  const decisions = join(cwd, "docs", "DECISIONS.md");
+  const current = existsSync(decisions) ? readFileSync(decisions, "utf8") : "";
+  const base = await git(cwd, ["show", "HEAD:docs/DECISIONS.md"]);
+  if (decisionCovers(current, base, file)) {
+    return undefined;
+  }
+  return block(
+    `${file} is gate config. First add a docs/DECISIONS.md row that names ${file} and says why; ` +
+      "only tightening is allowed (gate-ratchet fails any loosening), and get a `reviewer` agent to check the change.",
+  );
+};
+
+/** The first refusal among the gate-config files in `paths`; every one is checked, not only the first. */
+const configGates = async (
+  paths: string[],
+  cwd: string,
+  git: GitOut,
+): Promise<Block | undefined> => {
+  const refusals = await Promise.all(
+    paths.flatMap((file) => (guardedConfig(file) ? [configGate(file, cwd, git)] : [])),
+  );
+  return refusals.find((refusal) => refusal !== undefined);
+};
+
+/** Code, owner-row, Markdown and config rules for the repo paths a bash command or eval cell writes. */
+const writeGate = async (
+  paths: string[],
+  text: string,
+  cwd: string,
+  git: GitOut,
+): Promise<Block | undefined> => {
+  const codeFile = paths.find((file) => CODE_FILE.test(file));
+  if (codeFile !== undefined) {
+    return block(`${codeFile}: ${CODE_VIA_TOOL}`);
+  }
+  if (forgesOwnerRow(paths, text)) {
+    return block("only the owner writes a DECISIONS row with Who = owner.");
+  }
+  const markdown = paths.find((file) => unsolicitedMarkdown(file, cwd));
+  return markdown === undefined ? configGates(paths, cwd, git) : markdownBlock(markdown);
+};
+
+const bashGate = async (command: string, cwd: string, git: GitOut): Promise<Block | undefined> => {
+  const head = PUSH.test(command) ? await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]) : "";
+  const rule = gitViolation(command, head.trim());
+  if (rule !== undefined) {
+    return block(
+      `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`,
+    );
+  }
+  if (!bashWrites(command)) {
+    return undefined;
+  }
+  const unseen = [codeWrite(command, cwd) ?? []].flat();
+  const moved = writtenPaths(command, cwd).filter((file) => !CODE_FILE.test(file));
+  const decisions = command.includes("DECISIONS.md") ? ["DECISIONS.md"] : [];
+  const text = command.replaceAll(String.raw`\n`, "\n");
+  return writeGate([...unseen, ...moved, ...decisions], text, cwd, git);
+};
+
+/** An eval cell: the bash git rules on its text, then the write rules on the paths it writes. */
+const evalGate = async (code: string, cwd: string, git: GitOut): Promise<Block | undefined> => {
+  const rule = gitViolation(code);
+  return rule === undefined
+    ? writeGate(evalPaths(code, cwd), code, cwd, git)
+    : block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
+};
+
+/** Owner-row, config, Markdown, suppression and comment rules for an edit tool call. */
+const editGate = async (input: ToolInput, cwd: string, git: GitOut): Promise<Block | undefined> => {
+  const paths = touchedPaths(input, cwd);
+  if (forgesOwnerRow(paths, addedText(input))) {
+    return block(
+      "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
+    );
+  }
+  const refused = await configGates(paths, cwd, git);
+  return refused ?? markdownGate(paths, input, cwd) ?? codeGate(paths, input, cwd);
+};
+
+const field = (input: ToolInput, key: string): string => {
+  const value = input[key];
+  return typeof value === "string" ? value : "";
+};
+
 export default function guard(pi: HookAPI): void {
   let rounds = 0;
   let changed = false;
   let lastFailed = false;
 
-  const gitOut = async (cwd: string, args: string[]): Promise<string> => {
+  const git: GitOut = async (cwd, args) => {
     const result = await pi.exec("git", args, { cwd, timeout: 10_000 });
     return result.code === 0 ? result.stdout : "";
   };
 
-  const configGate = async (file: string, cwd: string): Promise<Block | undefined> => {
-    if (kitManaged(file)) {
-      if (file.startsWith(".agents/rules/") && !existsSync(join(cwd, file))) {
-        return undefined;
-      }
-      return block(
-        `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`,
-      );
-    }
-    const decisions = join(cwd, "docs", "DECISIONS.md");
-    const current = existsSync(decisions) ? readFileSync(decisions, "utf8") : "";
-    const base = await gitOut(cwd, ["show", "HEAD:docs/DECISIONS.md"]);
-    if (decisionCovers(current, base, file)) {
-      return undefined;
-    }
-    return block(
-      `${file} is gate config. First add a docs/DECISIONS.md row that names ${file} and says why; ` +
-        "only tightening is allowed (gate-ratchet fails any loosening), and get a `reviewer` agent to check the change.",
-    );
-  };
-
-  const bashGate = async (command: string, cwd: string): Promise<Block | undefined> => {
-    const head = PUSH.test(command) ? await gitOut(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]) : "";
-    const rule = gitViolation(command, head.trim());
-    if (rule !== undefined) {
-      return block(
-        `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`,
-      );
-    }
-    if (!bashWrites(command)) {
-      return undefined;
-    }
-    changed = true;
-    const target = command.includes("DECISIONS.md") ? ["DECISIONS.md"] : [];
-    if (forgesOwnerRow(target, command.replaceAll(String.raw`\n`, "\n"))) {
-      return block("only the owner writes a DECISIONS row with Who = owner.");
-    }
-    const { markdown, config } = bashTargets(command, cwd);
-    if (markdown !== undefined) {
-      return markdownBlock(markdown);
-    }
-    return config === undefined ? undefined : configGate(config, cwd);
-  };
-
-  pi.on("tool_call", async (event, ctx): Promise<Block | void> => {
+  pi.on("tool_call", async (event, ctx): Promise<Block | undefined> => {
     const input = toolInput(event.input);
     if (event.toolName === "bash") {
-      return bashGate(typeof input["command"] === "string" ? input["command"] : "", ctx.cwd);
+      changed ||= bashWrites(field(input, "command"));
+      return bashGate(field(input, "command"), ctx.cwd, git);
+    }
+    if (event.toolName === "eval") {
+      changed ||= evalPaths(field(input, "code"), ctx.cwd).length > 0;
+      return evalGate(field(input, "code"), ctx.cwd, git);
     }
     if (!EDIT_TOOLS.has(event.toolName)) {
-      return;
+      return undefined;
     }
     changed = true;
-    const paths = touchedPaths(input, ctx.cwd);
-    if (forgesOwnerRow(paths, addedText(input))) {
-      return block(
-        "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
-      );
-    }
-    const config = paths.find((file) => guardedConfig(file));
-    if (config !== undefined) {
-      const refused = await configGate(config, ctx.cwd);
-      if (refused !== undefined) {
-        return refused;
-      }
-    }
-    return markdownGate(paths, input, ctx.cwd) ?? codeGate(paths, input, ctx.cwd);
+    return editGate(input, ctx.cwd, git);
   });
 
   pi.on("agent_end", async (_event, ctx) => {

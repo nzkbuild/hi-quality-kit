@@ -216,7 +216,7 @@ export const evidenceProblems = async (
       const unchanged = await Promise.all(
         verdicts
           .filter((verdict) => verdict.kind === kind)
-          .map(({ reviewed }) =>
+          .map(async ({ reviewed }) =>
             exec("git", ["diff", "--quiet", reviewed, head, "--", ...REVIEWED_PATHS]),
           ),
       );

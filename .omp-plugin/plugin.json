@@ -1,6 +1,6 @@
 {
 	"name": "hi-quality-kit",
-	"version": "1.19.0",
+	"version": "1.20.0",
 	"description": "The kit's own skills (skills/), task agents (agents/), rules (rules/) and session health check (extensions/).",
 	"repository": "https://github.com/nzkbuild/hi-quality-kit",
 	"skills": "./skills/"

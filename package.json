@@ -2,26 +2,27 @@
   "name": "hi-quality-kit",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "check": "oxlint -c .oxlintrc.json --type-aware scripts tests extensions templates/.omp templates/commitlint.config.ts && oxlint -c templates/.oxlintrc.json --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs && oxfmt --check scripts tests extensions templates/.omp && tsc -p tsconfig.json && jscpd scripts extensions templates/.omp",
+    "test": "bun test",
+    "prepare": "git config core.hooksPath .githooks"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
   "devDependencies": {
     "@nkzw/eslint-plugin": "3.0.0",
     "@nkzw/oxlint-config": "4.1.1",
     "@oh-my-pi/pi-coding-agent": "19.4.3",
     "@types/bun": "1.4.5",
     "eslint-plugin-no-only-tests": "3.4.0",
+    "jscpd": "5.4.3",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   },
-  "dependencies": {
-    "zod": "4.6.7"
-  },
-  "scripts": {
-    "check": "oxlint -c .oxlintrc.json --type-aware scripts tests extensions templates/.omp templates/commitlint.config.ts && oxlint -c templates/.oxlintrc.json --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs && oxfmt --check scripts tests extensions templates/.omp && tsc -p tsconfig.json",
-    "test": "bun test",
-    "prepare": "git config core.hooksPath .githooks"
-  },
+  "packageManager": "bun@1.4.5",
   "omp": {
     "extensions": [
       "./extensions/kit-health.ts"

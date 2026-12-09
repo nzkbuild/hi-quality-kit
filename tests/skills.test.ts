@@ -237,7 +237,7 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
   });
 });
 
-const edit = (root: string, path: string): Promise<unknown> =>
+const edit = async (root: string, path: string): Promise<unknown> =>
   hookAt({ text: "" }, root)("write", { path, content: "x" });
 
 describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", () => {
@@ -251,6 +251,18 @@ describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", 
       command: "cat > src/a.ts <<'EOF'\nx\nEOF",
     });
     expect(reason(write)).toContain("product-spec");
+  });
+  test("a skill the agent already read is held by reason only, never pasted again", async () => {
+    const call = hookAt({ text: "" }, mkdtempSync(join(tmpdir(), "hqk-project-")));
+    expect(await call("read", { path: "skill://product-spec" })).toBeUndefined();
+    const held = reason(await call("write", { path: "src/a.ts", content: "x" }));
+    expect(held).toContain("product-spec");
+    expect(held).not.toContain("<skill name=");
+  });
+  test("a bash command that reads product code and writes elsewhere is not held", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const read = await hookAt({ text: "" }, root)("bash", { command: "cat src/a.ts > /tmp/a.txt" });
+    expect(read).toBeUndefined();
   });
 });
 

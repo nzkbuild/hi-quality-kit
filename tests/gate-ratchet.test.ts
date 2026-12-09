@@ -16,6 +16,8 @@ const oxlint = {
   options: { typeAware: true, denyWarnings: true },
   ignorePatterns: ["dist"],
 };
+const ruleCategory = (rule: string): string | undefined =>
+  ({ "eslint/max-depth": "pedantic", "eslint/no-empty-function": "restriction" })[rule];
 
 describe("severity", () => {
   const cases: Array<[Json, number]> = [
@@ -49,6 +51,41 @@ describe("loosenings: .oxlintrc.json", () => {
     ],
   ])("%s fails", (_name, now) => {
     expect(gate(now).length).toBeGreaterThan(0);
+  });
+});
+
+describe("loosenings: overrides judged per file and rule", () => {
+  const tests = ["**/*.test.ts"];
+  const base = {
+    ...oxlint,
+    overrides: [{ files: tests, rules: { "eslint/max-lines": "off" } }],
+  };
+  const gate = (now: unknown) =>
+    loosenings({
+      file: ".oxlintrc.json",
+      base: json(base),
+      now: json(now),
+      category: ruleCategory,
+    });
+  test("a new rule turned on, then off for tests, is stricter than before", () => {
+    const now = {
+      ...base,
+      rules: { ...base.rules, "eslint/no-empty-function": "error" },
+      overrides: [
+        { files: tests, rules: { "eslint/max-lines": "off", "eslint/no-empty-function": "off" } },
+      ],
+    };
+    expect(gate(now)).toEqual([]);
+  });
+  test.each([
+    ["a rule on at the base", { "eslint/no-console": "off" }],
+    ["a rule its category had on", { "eslint/max-depth": "off" }],
+  ])("relaxing %s in an override fails", (_name, rules) => {
+    const now = {
+      ...base,
+      overrides: [{ files: tests, rules: { "eslint/max-lines": "off", ...rules } }],
+    };
+    expect(gate(now)).toHaveLength(1);
   });
 });
 

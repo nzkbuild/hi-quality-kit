@@ -1,0 +1,10 @@
+{
+  "minTokens": 50,
+  "minLines": 5,
+  "threshold": 0,
+  "exitCode": 1,
+  "gitignore": true,
+  "reporters": ["console"],
+  "format": ["typescript", "javascript"],
+  "ignore": ["**/*.test.*", "**/node_modules/**", "bench/**"]
+}

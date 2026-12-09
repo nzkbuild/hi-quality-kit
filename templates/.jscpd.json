@@ -1,0 +1,27 @@
+{
+  "minTokens": 50,
+  "minLines": 5,
+  "gitignore": true,
+  "reporters": ["console"],
+  "format": [
+    "typescript",
+    "tsx",
+    "javascript",
+    "jsx",
+    "python",
+    "css",
+    "scss",
+    "vue",
+    "svelte",
+    "astro"
+  ],
+  "ignore": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/e2e/**",
+    "**/*.gen.*",
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.omp/**"
+  ]
+}

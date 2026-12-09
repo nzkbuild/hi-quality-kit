@@ -5,4 +5,4 @@ scope: "tool:edit(*.tsx), tool:write(*.tsx), tool:edit(*.jsx), tool:write(*.jsx)
 interruptMode: never
 repeatMode: once
 ---
-You are changing user-facing UI. Follow the kit's UI job profile (AGENTS.md §4) now, before more edits: read `skill://ux-ui` (lead) and search `modern-web-guidance` for the web-platform pattern you are using. The screen must follow its signed Doop frame, cover every state (empty, loading, error, disabled with a reason), and pass the stand-in gates in `docs/VERIFICATION.md` at 390 and 1440 wide.
+You are changing user-facing UI. Follow the kit's UI job profile (AGENTS.md §4) now, before more edits: read `skill://ux-ui` (lead) and search `modern-web-guidance` for the web-platform pattern you are using. The screen must follow its `ready_for_dev` frame, cover every state (empty, loading, error, disabled with a reason), and pass the stand-in gates in `docs/VERIFICATION.md` at 390 and 1440 wide.

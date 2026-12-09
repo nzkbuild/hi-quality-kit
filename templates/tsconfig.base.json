@@ -17,6 +17,8 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "noUncheckedSideEffectImports": true,
     "isolatedModules": true,
     "skipLibCheck": true
   }

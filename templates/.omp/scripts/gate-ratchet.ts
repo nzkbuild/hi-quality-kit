@@ -13,26 +13,13 @@ import { join } from "node:path";
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Obj = Record<string, Json>;
 
-const SEVERITY = new Map([
-  ["off", 0],
-  ["allow", 0],
-  ["warn", 1],
-  ["error", 2],
-  ["deny", 2],
-]);
+const SEVERITY = new Map(Object.entries({ off: 0, allow: 0, warn: 1, error: 2, deny: 2 }));
 const STRICT_OPTIONS = [
-  "strict",
-  "noUncheckedIndexedAccess",
-  "exactOptionalPropertyTypes",
-  "noImplicitOverride",
-  "noImplicitReturns",
-  "noPropertyAccessFromIndexSignature",
-  "noFallthroughCasesInSwitch",
-  "noUnusedLocals",
-  "noUnusedParameters",
-  "verbatimModuleSyntax",
-  "isolatedModules",
-];
+  ["strict", "noUncheckedIndexedAccess", "exactOptionalPropertyTypes", "noImplicitOverride"],
+  ["noImplicitReturns", "noPropertyAccessFromIndexSignature", "noFallthroughCasesInSwitch"],
+  ["noUnusedLocals", "noUnusedParameters", "verbatimModuleSyntax", "isolatedModules"],
+  ["erasableSyntaxOnly", "noUncheckedSideEffectImports"],
+].flat();
 
 export const isObj = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -79,7 +66,20 @@ const grown = (base: Json | undefined, now: Json | undefined, what: string): str
     .map((item) => `${what} added ${item}`);
 };
 
-export const oxlintLoosened = (base: Obj, now: Obj): string[] => {
+/** `files rule` keys of every rule an override turns below error. */
+const relaxedPairs = (config: Obj): string[] =>
+  (Array.isArray(config["overrides"]) ? config["overrides"] : []).flatMap((item) =>
+    isObj(item) && isObj(item["rules"])
+      ? Object.entries(item["rules"])
+          .filter(([, value]) => severity(value) < 2)
+          .map(([rule]) => `${JSON.stringify(item["files"])} ${rule}`)
+      : [],
+  );
+
+/** A rule's oxlint category (`oxlint --rules`); undefined for rules no category holds (JS plugins). */
+export type RuleCategory = (rule: string) => string | undefined;
+
+export const oxlintLoosened = (base: Obj, now: Obj, category?: RuleCategory): string[] => {
   const field = (obj: Obj, key: string): Obj => {
     const value = obj[key];
     return isObj(value) ? value : {};
@@ -87,16 +87,19 @@ export const oxlintLoosened = (base: Obj, now: Obj): string[] => {
   const options = Object.entries(field(base, "options"))
     .filter(([key, value]) => value === true && field(now, "options")[key] !== true)
     .map(([key]) => `option ${key} turned off`);
-  const before = new Set(
-    (Array.isArray(base["overrides"]) ? base["overrides"] : []).map((item) => JSON.stringify(item)),
-  );
-  const overrides = (Array.isArray(now["overrides"]) ? now["overrides"] : [])
-    .filter((item) => !before.has(JSON.stringify(item)) && isObj(item))
-    .flatMap((item) =>
-      Object.entries(isObj(item) && isObj(item["rules"]) ? item["rules"] : {})
-        .filter(([, value]) => severity(value) < 2)
-        .map(([rule]) => `override relaxes ${rule}`),
-    );
+  const before = new Set(relaxedPairs(base));
+  const onAtBase = (rule: string): boolean => {
+    const explicit = field(base, "rules")[rule];
+    if (explicit !== undefined) {
+      return severity(explicit) > 0;
+    }
+    return category === undefined || severity(field(base, "categories")[category(rule) ?? ""]) > 0;
+  };
+  const overrides = relaxedPairs(now)
+    .filter((pair) => !before.has(pair))
+    .map((pair) => pair.slice(pair.lastIndexOf(" ") + 1))
+    .filter((rule) => onAtBase(rule))
+    .map((rule) => `override relaxes ${rule}`);
   return [
     ...lowered(field(base, "categories"), field(now, "categories"), "category"),
     ...lowered(field(base, "rules"), field(now, "rules"), "rule"),
@@ -141,6 +144,18 @@ export const knipLoosened = (base: Obj, now: Obj): string[] => {
     .flatMap(([key, value]) => grown(before.get(key), value, key));
 };
 
+/** Ignore entries added, or a clone size limit raised, in `.jscpd.json`. */
+export const jscpdLoosened = (base: Obj, now: Obj): string[] => [
+  ...knipLoosened(base, now),
+  ...["minTokens", "minLines", "threshold"].flatMap((key) => {
+    const before = base[key];
+    const after = now[key];
+    return typeof after === "number" && (typeof before !== "number" || after > before)
+      ? [`.jscpd.json ${key} raised to ${after}`]
+      : [];
+  }),
+];
+
 /** Lines of `base` matching `pattern` that are gone from `now` (commands in hooks and CI). */
 export const linesRemoved = (
   base: string,
@@ -166,12 +181,10 @@ export const workflowLoosened = (base: string, now: string): string[] => [
 
 const errorCount = (text: string): number => text.match(/severity:\s*["']error["']/gu)?.length ?? 0;
 
-export const depcruiseLoosened = (base: string, now: string): string[] => {
-  return [
-    ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule"),
-    ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
-  ];
-};
+export const depcruiseLoosened = (base: string, now: string): string[] => [
+  ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule"),
+  ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
+];
 
 /** Files whose sha256 differs from the lock (`{ "files": { "<path>": "<sha256>" } }`). */
 export const lockMismatches = (lock: Obj, read: (path: string) => string | undefined): string[] => {
@@ -224,38 +237,33 @@ export const knownEdgesAdded = (
     .map((edge) => `known dependency violation added: ${edge}`);
 };
 
-/** New DECISIONS rows (absent at base) whose last cell is `owner` and that name the file. */
-export const ownerApproved = (base: string, now: string, file: string): boolean => {
+/** New DECISIONS rows (absent at base) that name the file. */
+const newRowsNaming = (base: string, now: string, file: string): string[] => {
   const old = new Set(base.split("\n"));
   return now
     .split("\n")
-    .some(
+    .filter(
       (line) =>
         !old.has(line) &&
         /^\|\s*D?\d+\s*\|/u.test(line) &&
-        /\|\s*owner\s*\|\s*$/iu.test(line) &&
         line.includes(file.split("/").at(-1) ?? file),
     );
 };
 
+/** New DECISIONS rows (absent at base) whose last cell is `owner` and that name the file. */
+export const ownerApproved = (base: string, now: string, file: string): boolean =>
+  newRowsNaming(base, now, file).some((line) => /\|\s*owner\s*\|\s*$/iu.test(line));
+
 /** New DECISIONS rows (absent at base) that name the file, any Who. Covers kit upgrades the agent records. */
-export const agentApproved = (base: string, now: string, file: string): boolean => {
-  const old = new Set(base.split("\n"));
-  return now
-    .split("\n")
-    .some(
-      (line) =>
-        !old.has(line) &&
-        /^\|\s*D?\d+\s*\|/u.test(line) &&
-        line.includes(file.split("/").at(-1) ?? file),
-    );
-};
+export const agentApproved = (base: string, now: string, file: string): boolean =>
+  newRowsNaming(base, now, file).length > 0;
 
 export type Gate = {
   file: string;
   base: string | undefined;
   now: string | undefined;
   renames?: Array<[string, string]>;
+  category?: RuleCategory | undefined;
 };
 
 /** Counts keyed by file, with each renamed file under its new path. */
@@ -276,7 +284,7 @@ const configLoosenings = (gate: Gate): string[] => {
   }
   const name = file.split("/").at(-1) ?? file;
   if (name === ".oxlintrc.json") {
-    return oxlintLoosened(parse(base), parse(now));
+    return oxlintLoosened(parse(base), parse(now), gate.category);
   }
   if (name === "package.json") {
     return checkStepsRemoved(parse(base), parse(now));
@@ -286,6 +294,9 @@ const configLoosenings = (gate: Gate): string[] => {
   }
   if (name === "knip.json") {
     return knipLoosened(parse(base), parse(now));
+  }
+  if (name === ".jscpd.json") {
+    return jscpdLoosened(parse(base), parse(now));
   }
   if (name === "lefthook.yml") {
     return linesRemoved(base, now, /^-?\s*run:/u, "hook command");
@@ -306,7 +317,7 @@ export const loosenings = (gate: Gate): string[] => {
   if (gate.file === ".omp/coverage.json") {
     return floorLowered(gate.base, gate.now);
   }
-  if (gate.file === ".omp/baseline.json") {
+  if (gate.file === ".omp/baseline.json" || gate.file === ".omp/jscpd-baseline.json") {
     return baselineGrown(
       gate.base === undefined ? undefined : renamed(parse(gate.base), gate.renames ?? []),
       parse(gate.now ?? "{}"),
@@ -362,15 +373,38 @@ const gateFiles = (): string[] => {
     "tsconfig.json",
     "tsconfig.base.json",
     "knip.json",
+    ".jscpd.json",
     "lefthook.yml",
     ".dependency-cruiser.mjs",
     ".gitleaks.toml",
     ".omp/baseline.json",
     ".omp/depcruise-known.json",
+    ".omp/jscpd-baseline.json",
     ".omp/coverage.json",
     ...nested.flatMap((dir) => [`${dir}/package.json`, `${dir}/tsconfig.json`]),
     ...workflows,
   ];
+};
+
+/** Categories from the installed oxlint's own rule list; undefined when oxlint cannot list them. */
+const ruleCategory = (): RuleCategory | undefined => {
+  const proc = Bun.spawnSync(["oxlint", "--rules", "--format=json"], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (proc.exitCode !== 0) {
+    return undefined;
+  }
+  const rules: unknown = JSON.parse(proc.stdout.toString());
+  const categories = new Map<string, string>(
+    (Array.isArray(rules) ? rules : []).flatMap((rule) => {
+      const { scope, value, category } = isObj(rule) ? rule : {};
+      return typeof scope === "string" && typeof value === "string" && typeof category === "string"
+        ? [[`${scope.replaceAll("_", "-")}/${value}`, category] as const]
+        : [];
+    }),
+  );
+  return (rule) => categories.get(rule);
 };
 
 const main = (): void => {
@@ -389,8 +423,9 @@ const main = (): void => {
   const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
   const decisionsNow = read("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base);
+  const category = ruleCategory();
   const findings = gateFiles().flatMap((file) =>
-    loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file), renames })
+    loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file), renames, category })
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),
   );

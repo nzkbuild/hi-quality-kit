@@ -4,7 +4,7 @@
 // .omp/scripts/depcruise.ts runs one cruise per workspace with `--ts-config <workspace>/tsconfig.json`.
 
 /** @type {import('dependency-cruiser').IConfiguration} */
-export default {
+const config = {
   forbidden: [
     {
       name: "no-circular",
@@ -117,3 +117,5 @@ export default {
     skipAnalysisNotInRules: true,
   },
 };
+
+export default config;

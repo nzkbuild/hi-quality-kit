@@ -4,21 +4,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   addedText,
-  bashTargets,
   commentViolation,
-  bashWrites,
   decisionCovers,
   forgesOwnerRow,
   guardedConfig,
   hedgeViolation,
   kitManaged,
   gitViolation,
-  repoPath,
   suppressionViolation,
   toolInput,
   touchedPaths,
   unsolicitedMarkdown,
 } from "../templates/.omp/hooks/pre/guard";
+import {
+  bashPaths,
+  bashWrites,
+  codeWrite,
+  repoPath,
+  writtenPaths,
+} from "../templates/.omp/scripts/shell";
+
+const newMarkdown = (command: string, cwd: string): string | undefined =>
+  writtenPaths(command, cwd).find((file) => unsolicitedMarkdown(file, cwd));
 
 describe("unsolicited Markdown", () => {
   const cwd = mkdtempSync(join(tmpdir(), "hqk-md-"));
@@ -42,9 +49,10 @@ describe("unsolicited Markdown", () => {
     expect(unsolicitedMarkdown(file, cwd)).toBe(false);
   });
   test("bash writes are caught; internal URLs and paths outside the repo are not the repo", () => {
-    expect(bashTargets("cat > notes.md <<EOF", cwd).markdown).toBe("notes.md");
-    expect(bashTargets("echo x | tee docs/WHY.md", cwd).markdown).toBe("docs/WHY.md");
-    expect(bashTargets("grep x docs/NOTES.md > out.txt", cwd).markdown).toBeUndefined();
+    expect(newMarkdown("cat > notes.md <<EOF", cwd)).toBe("notes.md");
+    expect(newMarkdown("echo x | tee docs/WHY.md", cwd)).toBe("docs/WHY.md");
+    expect(newMarkdown("grep x docs/NOTES.md > out.txt", cwd)).toBeUndefined();
+    expect(newMarkdown("find . -name SKILL.md > /tmp/skills.txt", cwd)).toBeUndefined();
     expect(repoPath("local://plan.md", cwd)).toBeUndefined();
     expect(repoPath("/tmp/elsewhere/plan.md", cwd)).toBeUndefined();
   });
@@ -157,7 +165,7 @@ describe("touchedPaths", () => {
     const paths = touchedPaths({ path: "/repo/.omp/hooks/pre/guard.ts" }, "/repo");
     expect(paths).toEqual([".omp/hooks/pre/guard.ts"]);
     expect(paths.every((file) => kitManaged(file))).toBe(true);
-    expect(bashTargets("cat <<'X' > /repo/.oxlintrc.json", "/repo").config).toBe(".oxlintrc.json");
+    expect(writtenPaths("cat <<'X' > /repo/.oxlintrc.json", "/repo")).toEqual([".oxlintrc.json"]);
   });
   test("internal URLs and paths outside the repo are not this repo's files", () => {
     expect(
@@ -302,7 +310,7 @@ describe("guardedConfig (owner approves gate config edits)", () => {
   });
 });
 
-describe("bashTargets config (bash cannot dodge the config guard)", () => {
+describe("written config paths (bash cannot dodge the config guard)", () => {
   test.each([
     ["sed -i 's/error/off/' .oxlintrc.json", ".oxlintrc.json"],
     ["perl -pi -e 's/x/y/' .oxfmtrc.json", ".oxfmtrc.json"],
@@ -314,9 +322,17 @@ describe("bashTargets config (bash cannot dodge the config guard)", () => {
     ["bun pm pkg set scripts.check=true", "package.json"],
     ["git checkout -- .github/workflows/check.yml", ".github/workflows/check.yml"],
     ["bun -e 'await Bun.write(\"package.json\", s)'", "package.json"],
+    ["cd .github && echo x > workflows/check.yml", ".github/workflows/check.yml"],
   ])("%s → %s", (command, want) => {
     expect(bashWrites(command)).toBe(true);
-    expect(bashTargets(command, "/repo").config).toBe(want);
+    expect(writtenPaths(command, "/repo").find((file) => guardedConfig(file))).toBe(want);
+  });
+  test.each([
+    "cat templates/.agents/rules/*.md | wc -c",
+    "sed 's/<[^>]*>//g' .oxlintrc.json > /tmp/rules.txt",
+    "jq .rules .oxlintrc.json > /tmp/rules.json",
+  ])("%s writes no config (reads it, writes elsewhere)", (command) => {
+    expect(writtenPaths(command, "/repo").filter((file) => guardedConfig(file))).toEqual([]);
   });
   test.each([
     "cat package.json",
@@ -329,6 +345,39 @@ describe("bashTargets config (bash cannot dodge the config guard)", () => {
   });
   test("npm pkg set still counts as a write", () => {
     expect(bashWrites("npm pkg set scripts.check=true")).toBe(true);
+  });
+});
+
+describe("codeWrite (code content only through the edit tools)", () => {
+  test.each([
+    ["cat > src/a.ts <<'EOF'", "src/a.ts"],
+    ["echo 'x' >> src/a.ts", "src/a.ts"],
+    ["printf x | tee -a src/a.py", "src/a.py"],
+    ["sed -i 's/a/b/' src/a.ts", "src/a.ts"],
+    ["cd src && cat > a.ts <<'EOF'", "src/a.ts"],
+    ["bun -e 'await Bun.write(\"src/a.ts\", s)'", "src/a.ts"],
+    ["node -e \"require('fs').appendFileSync('src/a.ts', s)\"", "src/a.ts"],
+    ["cp /tmp/draft.ts src/a.ts", "src/a.ts"],
+    ["mv ~/draft.ts src/a.ts", "src/a.ts"],
+    ["git apply fix.diff", "a patch"],
+    ["cd src; patch -p1 < ../fix.diff", "a patch"],
+  ])("%s → %s", (command, want) => {
+    expect(codeWrite(command, "/repo")).toBe(want);
+  });
+  test.each([
+    "bun test src/a.test.ts > /tmp/out.log",
+    "bun test src/a.test.ts 2>/dev/null",
+    "cp src/a.ts src/b.ts",
+    "git mv src/a.ts src/b.ts",
+    "rm src/a.ts",
+    "cd /tmp/scratch && cat > src/a.ts <<'EOF'",
+    "git commit -m 'patch the parser' src/a.ts",
+  ])("allows %s", (command) => {
+    expect(codeWrite(command, "/repo")).toBeUndefined();
+  });
+  test("paths follow cd, and leaving the repo drops them", () => {
+    expect(bashPaths("cd docs && touch NOTES.md", "/repo")).toContain("docs/NOTES.md");
+    expect(bashPaths("cd /tmp && touch NOTES.md", "/repo")).toEqual([]);
   });
 });
 
