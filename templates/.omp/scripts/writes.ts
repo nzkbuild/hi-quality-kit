@@ -23,7 +23,8 @@ const FILE_MOVE = new RegExp(
 );
 /** Commands that copy or move their sources to a destination: the last argument, or the `-t`/`--target-directory` one. */
 const COPY = /\b(?:cp|mv|install|rsync|ln|dd)\s/u;
-const TARGET_DIR = /(?:^|\s)(?:-t\s*|--target-directory[=\s]+)(["']?)([^\s"']+)\1/u;
+const TARGET_DIR =
+  /(?:^|\s)(?:-[A-Za-z]*t\s*|--target-directory[=\s]+)(["']?)([^\s"'-][^\s"']*)\1/u;
 /** File APIs: they write content the edit tools never see. */
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 /** Patches and AST rewrites carry their text outside the command's paths, so each counts as an unseen write. */
@@ -145,22 +146,46 @@ export const writtenPaths = (command: string, cwd: string): string[] =>
 const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
 
 /** A source that brings in only text no guard rule reads: an existing regular file that is not code or Markdown. */
-const plainFile = (word: string, dir: string): boolean =>
-  statSync(resolve(dir, home(word)), { throwIfNoEntry: false })?.isFile() === true &&
-  !checkedText(word);
+const plainFile = (word: string, dir: string): boolean => {
+  if (checkedText(word)) {
+    return false;
+  }
+  try {
+    return statSync(resolve(dir, home(word)), { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    return false;
+  }
+};
+
+/** A copy's destination and sources as its command states them. */
+type Copy = { destination: string; sources: string[] };
+
+/** `dd` names its ends `if=`/`of=`; `cp`, `mv`, `ln` and `install` take `-t` (also bundled) or `--target-directory`; otherwise, and always for `rsync` (whose `-t` keeps times), the last argument. */
+const copyOf = (text: string): Copy => {
+  if (/\bdd\s/u.test(text)) {
+    return {
+      destination: /\bof=(\S+)/u.exec(text)?.[1] ?? "",
+      sources: [/\bif=(\S+)/u.exec(text)?.[1] ?? "/dev/stdin"],
+    };
+  }
+  const words = argumentsOf(text);
+  const target = /\brsync\s/u.test(text) ? undefined : TARGET_DIR.exec(text)?.[2];
+  const destination = target ?? words.at(-1) ?? "";
+  return { destination, sources: words.filter((word) => word !== destination) };
+};
 
 /** The repo destination of a copy or move with a source outside the repo, unless every such source is a plain file going to a plain file. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
   if (!COPY.test(text)) {
     return undefined;
   }
-  const words = argumentsOf(text);
-  const destinationWord = TARGET_DIR.exec(text)?.[2] ?? words.at(-1) ?? "";
-  const destination = segmentPath(destinationWord, dir, cwd);
-  const outside = words.filter(
-    (word) => word !== destinationWord && segmentPath(word, dir, cwd) === undefined,
+  const { destination: word, sources } = copyOf(text);
+  const destination = segmentPath(word, dir, cwd);
+  const outside = sources.filter(
+    (source) => source.includes("$") || segmentPath(source, dir, cwd) === undefined,
   );
-  const plain = !checkedText(destination ?? "") && outside.every((word) => plainFile(word, dir));
+  const plain =
+    !checkedText(destination ?? "") && outside.every((source) => plainFile(source, dir));
   return destination === undefined || outside.length === 0 || plain ? undefined : destination;
 };
 

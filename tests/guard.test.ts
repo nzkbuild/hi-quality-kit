@@ -372,6 +372,15 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["cd /tmp && cp draft.ts /repo/s/a.ts", "s/a.ts"],
     ["cp /tmp/logo.png src/notes.md", "src/notes.md"],
     ["cp -t src /tmp/a.ts", "src"],
+    ["rsync -t /tmp/rv/a.ts src/a.ts", "src/a.ts"],
+    ["rsync -a -t /tmp/rv/d src/", "src"],
+    ["cp -rt src /tmp/rv/d", "src"],
+    ["ln -st src /tmp/rv/a.ts", "src"],
+    ["install -Dt src /tmp/rv/a.ts", "src"],
+    ["dd of=src/a.ts if=/tmp/rv/a.ts", "src/a.ts"],
+    ["dd if=/tmp/rv/a.ts of=src/a.ts", "src/a.ts"],
+    ["cp $HOME/a.ts src/a.ts", "src/a.ts"],
+    ["cp /tmp/rv/a.png/x src/", "src"],
   ])("%s → %s", (command, want) => {
     expect(unseenWrite(command, "/repo")).toBe(want);
   });
