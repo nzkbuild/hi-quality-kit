@@ -14,6 +14,7 @@ import {
   KIND_OF_AGENT,
   REVIEW_AGENT,
   UI_FILE,
+  branchDiff,
   editProblem,
   evidenceFile,
   git,
@@ -268,6 +269,15 @@ const committed = async (exec: Exec): Promise<boolean> => {
   return status.trim() === "";
 };
 
+const touchesCode = async (exec: Exec): Promise<boolean> => {
+  const base = (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
+  if (base === undefined) {
+    return true;
+  }
+  const { files } = await branchDiff(exec, base, "HEAD");
+  return files.some((file) => CODE_FILE.test(file));
+};
+
 /** Blocks `gh pr create` on an open judge flag, uncommitted work, an oversized feature PR, or the pipeline gates. */
 export const createGate = async (
   command: string,
@@ -349,7 +359,11 @@ export default function skills(pi: HookAPI): void {
       if (!agents.some((agent) => KIND_OF_AGENT.has(agent))) {
         return undefined;
       }
-      if (agents.includes(THERMO) && firstHandOver(session, HOOK_SKILLS.merge)) {
+      if (
+        agents.includes(THERMO) &&
+        (await touchesCode(exec)) &&
+        firstHandOver(session, HOOK_SKILLS.merge)
+      ) {
         return {
           block: true,
           reason: `${DESLOP_FIRST}${unreadSkillBody(session, HOOK_SKILLS.merge)}`,

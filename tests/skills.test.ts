@@ -168,13 +168,21 @@ describe("reviewState flags (a judged kit rule flagged after the last clean revi
 
 const reason = (result: unknown): string => JSON.stringify(result ?? "");
 
-const hookAt = (status: { text: string }, cwd = "/tmp") => {
+type Repo = { text: string; diff?: string; noBase?: boolean };
+
+const hookAt = (repo: Repo, cwd = "/tmp") => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
   const pi = {
     on: (name: string, handler: (event: unknown, ctx: unknown) => Promise<unknown>) => {
       handlers.set(name, handler);
     },
-    exec: () => Promise.resolve({ code: 0, stdout: status.text, stderr: "" }),
+    exec: (_cmd: string, args: string[]) => {
+      if (args[0] === "rev-parse" && repo.noBase === true) {
+        return Promise.resolve({ code: 1, stdout: "", stderr: "" });
+      }
+      const stdout = args[0] === "diff" ? (repo.diff ?? "src/a.ts\n") : repo.text;
+      return Promise.resolve({ code: 0, stdout, stderr: "" });
+    },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the hook reads only on() and exec(); a full HookAPI needs a live session
   skills(pi as unknown as HookAPI);
@@ -183,7 +191,7 @@ const hookAt = (status: { text: string }, cwd = "/tmp") => {
     handlers.get("tool_call")?.({ toolName, input }, ctx);
 };
 
-const spawner = (status: { text: string }) => {
+const spawner = (status: Repo) => {
   const call = hookAt(status);
   return async (agent: string): Promise<unknown> => call("task", { tasks: [{ agent, task: "x" }] });
 };
@@ -208,6 +216,19 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     const held = reason(await call("task", { tasks: [{ agent: THERMO, task: "x" }] }));
     expect(held).toContain("deslop pass");
     expect(held).not.toContain("<skill name=");
+  });
+  test("a docs-only branch with a clean tree skips the deslop pass", async () => {
+    const spawnTask = spawner({ text: "", diff: "docs/PRD.md\nREADME.md\n" });
+    expect(await spawnTask(THERMO)).toBeUndefined();
+  });
+  test("uncommitted code waits for its commit, then gets the deslop pass; an unknown base keeps it", async () => {
+    const repo: Repo = { text: "?? src/a.ts\n", diff: "docs/PRD.md\n" };
+    const spawnTask = spawner(repo);
+    expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
+    Object.assign(repo, { text: "", diff: "docs/PRD.md\nsrc/a.ts\n" });
+    expect(reason(await spawnTask(THERMO))).toContain("deslop pass");
+    const noBase = spawner({ text: "", diff: "docs/PRD.md\n", noBase: true });
+    expect(reason(await noBase(THERMO))).toContain("deslop pass");
   });
 });
 

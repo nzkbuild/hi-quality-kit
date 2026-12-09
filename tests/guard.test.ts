@@ -415,7 +415,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
       `/usr/bin/dd if=${out}/a.ts of=src/a.ts`,
       `if dd if=${out}/a.ts of=src/a.ts; then true; fi`,
       `cp ${out}/logo.png src/notes.md`,
-      "cp $HOME/a.ts src/a.ts",
+      "cp $SRC/a.ts src/a.ts",
       "mv ~/*.ts src/",
       `cp README.md ${out}/`,
       `cp ${out}/a.ts a=b.ts`,
@@ -434,6 +434,93 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ])("%s passes", (command) => {
       expect(unseenWrite(command, "/repo")).toBeUndefined();
     });
+  });
+});
+
+describe("read-only commands and paths outside the repo (field false blocks)", () => {
+  test.each([
+    "grep -n 'rm -rf' docs/*.md",
+    "grep -n 'writeFile' docs/*.md",
+    "rg 'git apply' docs/*.md",
+    "grep -ln deslop tests/*.ts",
+    "grep -n 'mkdir ' docs/PRD.md | head -5",
+    "git show feat/x:docs/DECISIONS.md | grep -n 'mv '",
+    "grep -n '> NOTES.md' docs/PRD.md 2>&1 | tail -3",
+    "sed -n 1,80p node_modules/@oh-my-pi/pi-coding-agent/src/cli/a.ts",
+  ])("%s writes nothing", (command) => {
+    expect(writtenPaths(command, "/repo")).toEqual([]);
+    expect(unseenWrite(command, "/repo")).toBeUndefined();
+  });
+  test.each([
+    ["grep -n x docs/PRD.md > docs/NOTES.md", "docs/NOTES.md"],
+    ["bash -c 'rm notes.md'", "notes.md"],
+    ["grep x $(rm a.md)", "a.md"],
+    ["grep -l x docs | xargs rm docs/a.md", "docs/a.md"],
+    ["cat 'x' & rm b.md", "b.md"],
+    ["cat () { rm .oxlintrc.json; }; cat x", ".oxlintrc.json"],
+  ])("%s still writes %s", (command, path) => {
+    expect(writtenPaths(command, "/repo")).toContain(path);
+  });
+  test.each([
+    "sed --in-place s/a/b/ src/a.ts",
+    "sed -ni s/a/b/ src/a.ts",
+    "perl -pi -e s/a/b/ src/a.ts",
+    `grep "$x'" | sed -i s/a/b/ src/a.ts "'"`,
+    String.raw`grep x \' | tee src/a.ts \'`,
+    "grep () { sed -i s/a/b/ src/a.ts; }; grep x",
+    'grep() { "$@"; }; grep sed -i s/a/b/ src/a.ts',
+    'function grep { "$@"; }; grep sed -i s/a/b/ src/a.ts',
+    'cat() { "$@"; }\ncat perl -pi -e s/a/b/ src/a.ts',
+    "shopt -s expand_aliases\nalias grep=''\ngrep sed -i s/a/b/ src/a.ts",
+    "git log --output=src/a.ts",
+    "git diff --output='src/a.ts'",
+    'git show --output "src/a.ts" HEAD',
+    "perl -0pi -e 's/a/b/' src/a.ts",
+    "perl -0777pi -e 's/a/b/' src/a.ts",
+    "sed '-i' s/a/b/ src/a.ts",
+    'sed "-i" s/a/b/ src/a.ts',
+    "perl '-pi' -e s/a/b/ src/a.ts",
+    ". /tmp/defs.sh; grep sed -i s/a/b/ src/a.ts",
+    "source /tmp/defs.sh\ncat perl -pi -e s/a/b/ src/a.ts",
+    "PATH=/tmp/b:$PATH; grep sed -i s/a/b/ src/a.ts",
+    "hash -p /tmp/b/x grep; grep sed -i s/a/b/ src/a.ts",
+    String.raw`eval "func""tion grep { \"\$@\"; }"; grep sed -i s/a/b/ src/a.ts`,
+    "trap 'eval \"$BASH_COMMAND\"' DEBUG; grep sed -i s/a/b/ src/a.ts",
+    "shopt -s expand_aliases\nBASH_ALIASES[grep]=\ngrep sed -i s/a/b/ src/a.ts",
+    "PATH+=:/tmp/b; grep sed -i s/a/b/ src/a.ts",
+    "cd docs>src/a.ts && grep x y",
+    "cd $(cat>src/a.ts) && grep x y",
+  ])("%s writes src/a.ts unseen", (command) => {
+    expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
+  });
+  test.each(["perl -Mstrict -ne print src/a.ts", "perl -Ilib -ne print src/a.ts"])(
+    "%s is no in-place edit",
+    (command) => {
+      expect(unseenWrite(command, "/repo")).toBeUndefined();
+    },
+  );
+  test.each([
+    ["grep x > '$HOME/src/a.ts'", "$HOME/src/a.ts"],
+    ["touch '$HOME/src/a.ts'", "$HOME/src/a.ts"],
+    ["cd '$HOME' && grep x > src/a.ts", "$HOME/src/a.ts"],
+    [`echo "'" > '$HOME/src/a.ts'`, "$HOME/src/a.ts"],
+    [`grep "'" x > '$HOME/src/a.ts'`, "$HOME/src/a.ts"],
+    ['grep() { "$@"; }; grep rm .oxlintrc.json', ".oxlintrc.json"],
+  ])("%s writes %s", (command, path) => {
+    expect(writtenPaths(command, "/repo")).toContain(path);
+  });
+  test.each([
+    "jq . a.json > $HOME/.omp/agent/mcp.json",
+    `jq . a.json > "${["$", "{HOME}"].join("")}/.omp/agent/mcp.json"`,
+    "touch ~/.omp/agent/mcp.json",
+  ])("%s writes no repo config", (command) => {
+    expect(writtenPaths(command, "/repo").filter((file) => guardedConfig(file))).toEqual([]);
+  });
+  test("an edit of ~/.omp/agent/mcp.json is outside the repo; $HOME in an edit path is a literal folder", () => {
+    expect(touchedPaths(toolInput({ path: "~/.omp/agent/mcp.json" }), "/repo")).toEqual([]);
+    expect(touchedPaths(toolInput({ path: "$HOME/NOTES.md" }), "/repo")).toEqual([
+      "$HOME/NOTES.md",
+    ]);
   });
 });
 

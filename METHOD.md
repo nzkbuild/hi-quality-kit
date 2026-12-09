@@ -90,10 +90,10 @@ Machine setup: `README.md` "Install", every step in order. Kit maintenance: `HAR
 2. Copy `templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`; run `product-spec`; pick the stack from `STACKS.md`, pinned in TRD. No code yet.
 3. Before the design step, the owner signs in to Doop and Mobbin: call one tool of each once; `bun <kit>/scripts/doctor.ts` warns until both are signed in.
 4. Doop (§4), design gate and audit until clean.
-5. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`; 0.1–0.3 ship as one branch and one PR, opened after 0.3. Then the task loop (§2).
+5. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`; 0.1–0.3 ship as one branch and one PR, opened after 0.3. No other branch starts until that PR is merged into `staging`: a branch without the kit commit runs no hooks and formats with oxfmt defaults. Then the task loop (§2).
 
 ### 8.3 Existing project
-1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .`; extend `tsconfig.base.json`; `bun x oxfmt --write .`; once `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail.
+1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .`; extend `tsconfig.base.json`; `bun x oxfmt --write .`; once `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail. Merge it into `staging` before any other branch starts.
 2. `create-verification-skill` before changing anything; `create-formal-verification-skill` on the riskiest promise where code holds money, permissions, retries or concurrency.
 3. Write the missing docs from the code (`product-spec`: what exists, then what the owner wants); the skills hook holds product code until the PRD and IPD exist. Screens: run the design gate (§5) on screenshots of the existing screens and record it, which opens screen code.
 4. Clear what no baseline covers (knip, docs check) until `bun run check` passes; each kept exception gets a DECISIONS row. Then the task loop (§2).
