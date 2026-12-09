@@ -21,12 +21,14 @@ const FILE_MOVE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
   "u",
 );
-/** Commands that copy, link or move files (see `copyIn`). */
-const COPY = /\b(?:cp|mv|install|rsync|ln|dd)\s/u;
+/** Commands that copy, link or move files (see `copyIn`); group 1 is the command. */
+const COPY = /\b(cp|mv|install|rsync|ln|dd)\s/u;
 /** Words the shell expands, so the guard cannot know the file behind them. */
 const EXPANDED = /[$`*?[]/u;
-/** Directories named through a flag (`-tDIR`, `-t"DIR"`, `--target-directory=DIR`), which `argumentsOf` drops with the flag. */
+/** Directories named through a flag (`-tDIR`, `-t"DIR"`, `--target-directory=DIR`), which `argumentsOf` drops with the flag; `rsync`'s `-t` keeps times instead. */
 const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
+/** `key=value` words: `if=`/`of=` keep their path, any other key (`bs=4M`, `status=none`) names no file. */
+const KEY_VALUE = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
 /** File APIs: they write content the edit tools never see. */
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 /** Patches and AST rewrites carry their text outside the command's paths, so each counts as an unseen write. */
@@ -147,50 +149,47 @@ export const writtenPaths = (command: string, cwd: string): string[] =>
 /** Code and Markdown: the files whose text the guard's suppression, comment and hedge rules read in an edit. */
 const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
 
-/** A word that brings in only text no guard rule reads: an existing regular file that is not code or Markdown. */
-const plainFile = (word: string, dir: string): boolean => {
-  if (checkedText(word) || EXPANDED.test(word)) {
-    return false;
-  }
-  try {
-    return statSync(resolve(dir, home(word)), { throwIfNoEntry: false })?.isFile() === true;
-  } catch {
-    return false;
-  }
-};
+/** How one argument of a copy relates to the repo: a repo path, an outside source the guard reads as plain, any other outside source, or nothing on disk. */
+type CopyWord = { repo: string } | { source: "plain" | "unseen" } | undefined;
 
-/** True for an outside word that can be a copy source: it exists, or the shell expands it. */
-const outsideSource = (word: string, dir: string): boolean => {
+const copyWord = (word: string, dir: string, cwd: string): CopyWord => {
   if (EXPANDED.test(word)) {
-    return true;
+    return { source: "unseen" };
+  }
+  const repo = segmentPath(word, dir, cwd);
+  if (repo !== undefined) {
+    return { repo };
   }
   try {
-    return statSync(resolve(dir, home(word)), { throwIfNoEntry: false }) !== undefined;
+    const stat = statSync(resolve(dir, home(word)), { throwIfNoEntry: false });
+    if (stat === undefined) {
+      return undefined;
+    }
+    return { source: stat.isFile() && !checkedText(word) ? "plain" : "unseen" };
   } catch {
-    return true;
+    return { source: "unseen" };
   }
 };
 
-/** A copy, link or move that names a repo path and brings in an outside source that is not a plain non-code file, or that touches repo code or Markdown from outside. No destination guessing: every argument order and flag form is judged alike. */
+/** A copy, link or move, read from its command word on, that names a repo path and brings in an outside source that is not a plain non-code file, or that touches repo code or Markdown from outside. No destination guessing: an export into an existing outside folder is refused too, since `cp -r docs /tmp/` and `cp -r /tmp/pkg src` read alike. */
 const copyIn = (text: string, dir: string, cwd: string): string | undefined => {
-  if (!COPY.test(text)) {
+  const match = COPY.exec(text);
+  if (match === null) {
     return undefined;
   }
+  const copy = text.slice(match.index);
+  const flagged = match[1] === "rsync" ? [] : [...copy.matchAll(FLAG_DIR)].map((found) => found[2]);
   const words = [
-    ...argumentsOf(text),
-    ...[...text.matchAll(FLAG_DIR)].map((match) => match[2] ?? ""),
+    ...argumentsOf(copy.replaceAll(KEY_VALUE, (_, space: string) => space)),
+    ...flagged,
   ];
-  const repo = words.flatMap((word) =>
-    EXPANDED.test(word) ? [] : (segmentPath(word, dir, cwd) ?? []),
-  );
-  const sources = words.filter(
-    (word) =>
-      (EXPANDED.test(word) || segmentPath(word, dir, cwd) === undefined) &&
-      outsideSource(word, dir),
+  const kinds = words.map((word) => copyWord(word ?? "", dir, cwd));
+  const repo = kinds.flatMap((kind) => (kind !== undefined && "repo" in kind ? [kind.repo] : []));
+  const sources = kinds.flatMap((kind) =>
+    kind !== undefined && "source" in kind ? [kind.source] : [],
   );
   const unseen =
-    sources.some((word) => !plainFile(word, dir)) ||
-    (sources.length > 0 && repo.some((file) => checkedText(file)));
+    sources.includes("unseen") || (sources.length > 0 && repo.some((file) => checkedText(file)));
   return repo.length > 0 && unseen ? "a copy in from outside the repo" : undefined;
 };
 

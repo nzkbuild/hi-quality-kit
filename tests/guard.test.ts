@@ -413,6 +413,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
       `cp ${out}/logo.png src/notes.md`,
       "cp $HOME/a.ts src/a.ts",
       "mv ~/*.ts src/",
+      `cp README.md ${out}/`,
     ])("%s is blocked", (command) => {
       expect(unseenWrite(command, "/repo")).toBe(copyIn);
     });
@@ -420,6 +421,10 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
       `cp ${out}/logo.png public/logo.png`,
       "cp src/a.ts /tmp/hqk-new-export.ts",
       "cp src/a.ts src/b.ts",
+      `dd if=${out}/a.ts of=${out}/b.ts bs=4M`,
+      `sudo cp ${out}/a.ts ${out}/b.ts`,
+      `time cp -r ${out}/pkg.d ${out}/copy`,
+      `rsync -rtv ${out}/pkg.d ${out}/copy`,
     ])("%s passes", (command) => {
       expect(unseenWrite(command, "/repo")).toBeUndefined();
     });
