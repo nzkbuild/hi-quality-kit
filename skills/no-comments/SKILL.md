@@ -9,7 +9,7 @@ Adapted from [cursor/plugins `pstack/skills/no-comments`](https://github.com/cur
 
 Spawn comment-sicko. Act on accepted findings. Defer to its fresh perspective.
 
-The guard hook enforces the same keep list at edit time: it refuses a new comment in a code file unless it is a doc comment, a license header, a tool directive, a link to the issue, RFC or vendor doc that forces the behaviour, or a `ponytail` `shortcut: <the limit>, <when to upgrade>` comment. This skill is the review that catches what a pattern cannot: doc comments that narrate, links that excuse our own code, comments written by bash.
+The guard hook enforces the same keep list at edit time: it refuses a new comment in a code file unless it is a doc comment, a license header, a tool directive, a link to the issue, RFC or vendor doc that forces the behaviour, or starts with the `ponytail` `shortcut:` marker. This skill is the review that catches what a pattern cannot: doc comments that narrate, links that excuse our own code, comments written by bash, and a `shortcut:` comment missing its limit or its upgrade trigger.
 
 ## Scope
 

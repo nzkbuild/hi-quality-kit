@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
@@ -184,7 +184,7 @@ type Repo = {
   head?: string;
 };
 
-const hookEvents = (repo: Repo, cwd = "/tmp") => {
+const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
   const pi = {
     on: (name: string, handler: (event: unknown, ctx: unknown) => Promise<unknown>) => {
@@ -209,13 +209,14 @@ const hookEvents = (repo: Repo, cwd = "/tmp") => {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the hook reads only on() and exec(); a full HookAPI needs a live session
   skills(pi as unknown as HookAPI);
   const session = { id: "s1" };
-  const ctx = { cwd, sessionManager: { getSessionId: () => session.id, getBranch: () => [] } };
+  const ctx = { cwd, sessionManager: { getSessionId: () => session.id, getBranch: () => entries } };
   return {
     session,
     call: async (toolName: string, input: Record<string, unknown>): Promise<unknown> =>
       handlers.get("tool_call")?.({ toolName, input }, ctx),
     result: async (toolName: string, input: Record<string, unknown>, isError = false) =>
       handlers.get("tool_result")?.({ toolName, input, isError }, ctx),
+    turnEnd: async (): Promise<unknown> => handlers.get("turn_end")?.({}, ctx),
   };
 };
 
@@ -264,13 +265,27 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
   });
 });
 
-const said = (text: string): SessionEntry =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reviewState reads only the role and text of an assistant message
-  ({
-    ...base,
-    type: "message",
-    message: { role: "assistant", content: [{ type: "text", text }] },
-  }) as unknown as SessionEntry;
+const said = (text: string): SessionEntry => ({
+  ...base,
+  type: "message",
+  message: {
+    role: "assistant",
+    content: [{ type: "text", text }],
+    api: "anthropic-messages",
+    provider: "anthropic",
+    model: "m",
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: "stop",
+    timestamp: 0,
+  },
+});
 
 describe("deslop pass remembered per commit", () => {
   const sha = "a".repeat(40);
@@ -292,6 +307,24 @@ describe("deslop pass remembered per commit", () => {
       hookAt({ text: "", head }, cwd)("task", { tasks: [{ agent: THERMO, task: "x" }] });
     expect(await spawnAt(sha)).toBeUndefined();
     expect(reason(await spawnAt("b".repeat(40)))).toContain("deslop pass");
+  });
+  test("a `Deslop:` line is remembered only in a session that read the skill or was handed it", async () => {
+    const recorded = (cwd: string): boolean => existsSync(join(cwd, deslopFile(sha)));
+    const marker = [said(`Nothing to remove.\nDeslop: ${sha}`)];
+    const typed = mkdtempSync(join(tmpdir(), "hqk-deslop-typed-"));
+    const bare = hookEvents({ text: "", head: sha }, typed, marker);
+    await bare.turnEnd();
+    expect(recorded(typed)).toBe(false);
+    await bare.call("read", { path: "skill://deslop" });
+    await bare.turnEnd();
+    expect(recorded(typed)).toBe(true);
+    const held = mkdtempSync(join(tmpdir(), "hqk-deslop-held-"));
+    const hook = hookEvents({ text: "", head: sha }, held, marker);
+    expect(reason(await hook.call("task", { tasks: [{ agent: THERMO, task: "x" }] }))).toContain(
+      "deslop pass",
+    );
+    await hook.turnEnd();
+    expect(recorded(held)).toBe(true);
   });
   test("recording resolves the named commit and skips a name git does not know", async () => {
     const root = mkdtempSync(join(tmpdir(), "hqk-deslop-rec-"));

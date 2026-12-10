@@ -180,7 +180,6 @@ export const deslopShas = (entries: readonly SessionEntry[]): string[] => [
 /** The local file that remembers a deslop pass on commit `sha`; `templates/.gitignore` keeps it out of git. */
 export const deslopFile = (sha: string): string => `${EVIDENCE_DIR}/deslop-${sha}`;
 
-/** Writes the deslop file of each named commit git knows, under its full sha. */
 export const recordDeslop = async (
   exec: Exec,
   root: string,
@@ -344,11 +343,12 @@ export default function skills(pi: HookAPI): void {
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
   pi.on("turn_end", async (_event, ctx) => {
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const entries = ctx.sessionManager.getBranch();
-    const state = reviewState(entries);
+    const state = reviewState(ctx.sessionManager.getBranch());
+    const deslopKey = `${ctx.sessionManager.getSessionId()}:${HOOK_SKILLS.merge}`;
+    const hadDeslop = readSkills.has(deslopKey) || handedOver.has(deslopKey);
     await Promise.all([
       recordEvidence(exec, ctx.cwd, state.clean),
-      recordDeslop(exec, ctx.cwd, deslopShas(entries)),
+      recordDeslop(exec, ctx.cwd, hadDeslop ? deslopShas(ctx.sessionManager.getBranch()) : []),
     ]);
     const key = state.approaches.size > 0 ? await branchKey(exec) : undefined;
     if (key !== undefined) {
