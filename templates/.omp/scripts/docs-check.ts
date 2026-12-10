@@ -160,10 +160,12 @@ export const checkIpd = (text: string): Violation[] =>
         }));
     });
 
-const capabilityRow = (row: Row, cell: string, exists: (path: string) => boolean): string[] => {
+const PLACEHOLDER = /^`?<[^>]*>`?$/u;
+
+const testRow = (row: Row, cell: string, exists: (path: string) => boolean): string[] => {
   const name = row.cells[0] ?? "";
   // A cell holding only `<...>` is a template placeholder, not a claim about a test.
-  if (/^`?<[^>]*>`?$/u.test(cell)) {
+  if (PLACEHOLDER.test(cell)) {
     return [];
   }
   const refs = [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1] ?? "");
@@ -178,20 +180,27 @@ const capabilityRow = (row: Row, cell: string, exists: (path: string) => boolean
     .map((path) => `${name}: test file ${path} does not exist`);
 };
 
-export const checkCapabilities = (text: string, exists: (path: string) => boolean): Violation[] =>
+const testCells = (text: string): Array<{ row: Row; cell: string }> =>
   tables(text).flatMap((table) => {
     const test = column(table, /^tests?$/iu);
-    return test === -1
-      ? []
-      : table.rows.flatMap((row) =>
-          capabilityRow(row, row.cells[test] ?? "", exists).map((message) => ({
-            file: "docs/CAPABILITIES.md",
-            line: row.line,
-            rule: "capability-test",
-            message,
-          })),
-        );
+    return test === -1 ? [] : table.rows.map((row) => ({ row, cell: row.cells[test] ?? "" }));
   });
+
+const testColumnViolations =
+  (file: string, rule: string) =>
+  (text: string, exists: (path: string) => boolean): Violation[] =>
+    testCells(text).flatMap(({ row, cell }) =>
+      testRow(row, cell, exists).map((message) => ({ file, line: row.line, rule, message })),
+    );
+
+export const checkCapabilities = testColumnViolations("docs/CAPABILITIES.md", "capability-test");
+
+export const checkPrdTests = testColumnViolations("docs/PRD.md", "prd-test");
+
+export const untestedSpecRows = (prd: string): string[] =>
+  testCells(prd)
+    .filter(({ cell }) => blank(cell))
+    .map(({ row }) => `${row.cells[0] ?? ""} has no test file`);
 
 const git = (root: string, args: string[]): string | undefined => {
   try {
@@ -292,6 +301,7 @@ export const checkProject = (root: string): Violation[] => {
     ...on("docs/CAPABILITIES.md", (text) =>
       checkCapabilities(text, (path) => existsSync(join(root, path))),
     ),
+    ...on("docs/PRD.md", (text) => checkPrdTests(text, (path) => existsSync(join(root, path)))),
   ];
 };
 

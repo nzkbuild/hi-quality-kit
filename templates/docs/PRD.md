@@ -63,6 +63,10 @@ The agent fills every row at intake. Each becomes a rule in §6 or a question in
 | # | Rule | Test |
 |---|---|---|
 ## 6b. Edge cases (expected behaviour)
+| # | Case | Expected | Test |
+|---|---|---|---|
+
+Every §6 rule and §6b edge case names, in its Test column, the test file that proves it (`<test file>` until it exists). The docs check in `bun run check` fails a named file that does not exist; a release waits for every row.
 ## 7. Out of scope
 ## 8. Open decisions
 | # | Question | Default until answered | Answer by | Owner |

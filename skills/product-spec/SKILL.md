@@ -108,7 +108,7 @@ Read `references/capabilities.md`. Mark every line needed, not needed or later, 
 
 ## Step 5: Edge cases
 
-Check every feature against every group; write the expected behavior for each case that applies (PRD §6b).
+Check every feature against every group; write the expected behavior for each case that applies as an E-id row in the PRD §6b table, with `<test file>` in its Test column until the test exists.
 
 - **Input:** empty, only spaces, maximum length, very long text, emoji and special characters, other scripts (Malay, Chinese, Tamil, Arabic), wrong format, pasted text, zero, negative, very large, too many decimals.
 - **Data state:** no data, one item, thousands, deleted reference, archived, expired.
@@ -149,7 +149,7 @@ Read `references/requirements.md` §Non-functional. Answer all nine ISO/IEC 2501
 3. Order: data model and engine with a test for every engine rule and key edge case → API → screens (`ux-ui`) → motion (`ux-motion`).
 4. Finish one Must feature end to end before starting the next.
 5. Every requirement maps to code and a test.
-6. Done when every Must feature passes its acceptance criteria, every engine rule has a passing test, every applicable edge case has defined and implemented behavior, and every non-functional requirement is checked.
+6. Done when every Must feature passes its acceptance criteria, every engine rule has a passing test, every applicable edge case has defined and implemented behavior, and every non-functional requirement is checked. Each PRD §6 rule and §6b edge case names its test file in the Test column; the docs check fails a named file that does not exist, and a release PR waits while any row still has none.
 7. Build Later features only when asked; list them as suggestions.
 
 ## Audit mode
