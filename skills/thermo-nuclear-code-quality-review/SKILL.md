@@ -9,8 +9,8 @@ Adapted from [cursor/plugins `cursor-team-kit/skills/thermo-nuclear-code-quality
 
 ## Run
 1. Commit first: `gh pr create` accepts only a clean verdict on the current HEAD with no uncommitted changes. Scope: the diff against the merge base with `staging` (or `main`).
-2. Spawn one `task` with `agent: "thermo-nuclear-code-quality-review"`, passing the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first. A re-review also gets the last reviewed sha and that review's blockers; it applies the Rubric to `git diff <last sha>..HEAD` and checks each listed blocker is fixed.
-3. Fix every blocker it reports, then run `bun run check` and the touched tests, and re-review. A second blocked round gets no third patch: rework the approach instead (the simpler design the blockers point to, or a split into smaller changes), then run one fresh full review (`DECISIONS.md` D50).
+2. Spawn it in the same `task` call as every other review agent the diff needs (`METHOD.md` §2 step 6), passing the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first. A re-review also gets the last reviewed sha and that review's blockers; it applies the Rubric to `git diff <last sha>..HEAD` and checks each listed blocker is fixed.
+3. Wait for every review agent's verdict, fix every blocker from all of them in one commit, then run `bun run check` and the touched tests, and re-review all of them in one call. A second blocked round gets no third patch: rework the approach instead (the simpler design the blockers point to, or a split into smaller changes), then run one fresh full review (`DECISIONS.md` D50).
 4. Findings that are not blockers go in the PR body, unfixed.
 
 ## Rubric (the agent applies it)
