@@ -42,7 +42,6 @@ export const cloneFiles = (root: string): string[] =>
     .split("\0")
     .filter((file) => file !== "");
 
-/** Removes routeTree.gen.ts from every `.gitignore`, then builds it where a workspace has routes but no tree. */
 export const unignoreAndBuildRouteTrees = (root: string): void => {
   for (const file of [
     join(root, ".gitignore"),
@@ -67,11 +66,6 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
   }
 };
 
-/**
- * Copies the files a commit would hold into an empty dir, then installs with the frozen lockfile and runs the
- * project's build there. Ignored files (a filled .env, an ignored generated tree) stay behind, so a fresh clone
- * that needs them fails at setup, not in CI.
- */
 export const freshCloneBuilds = (root: string): string => {
   const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
   try {

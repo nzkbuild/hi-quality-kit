@@ -213,13 +213,18 @@ test("a project with no build script is reported as install-only, never as built
   expect(freshCloneBuilds(envRepo({}))).toBe("a fresh clone installs; no build script to run");
 });
 
-test("init un-ignores the route tree and builds it in each workspace that has routes but no tree", () => {
+const routeTreeRepo = (build: string): string => {
   const root = mkdtempSync(join(tmpdir(), "hqk-route-tree-"));
   mkdirSync(join(root, "apps", "web", "src", "routes"), { recursive: true });
   writeFileSync(
     join(root, "apps", "web", "package.json"),
-    `${JSON.stringify({ name: "web", scripts: { build: "echo tree > src/routeTree.gen.ts" } })}\n`,
+    `${JSON.stringify({ name: "web", scripts: { build } })}\n`,
   );
+  return root;
+};
+
+test("init un-ignores the route tree and builds it in each workspace that has routes but no tree", () => {
+  const root = routeTreeRepo("echo tree > src/routeTree.gen.ts");
   writeFileSync(join(root, ".gitignore"), "node_modules\n**/routeTree.gen.ts\n");
   unignoreAndBuildRouteTrees(root);
   expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe("node_modules\n");
@@ -227,11 +232,11 @@ test("init un-ignores the route tree and builds it in each workspace that has ro
 });
 
 test("a workspace whose build leaves no route tree fails init with the build output", () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-route-tree-"));
-  mkdirSync(join(root, "apps", "web", "src", "routes"), { recursive: true });
-  writeFileSync(
-    join(root, "apps", "web", "package.json"),
-    `${JSON.stringify({ name: "web", scripts: { build: "echo no tree here" } })}\n`,
+  expect(() => unignoreAndBuildRouteTrees(routeTreeRepo("echo no tree here"))).toThrow(
+    /still missing[\s\S]*no tree here/u,
   );
-  expect(() => unignoreAndBuildRouteTrees(root)).toThrow(/still missing[\s\S]*no tree here/u);
+});
+
+test("listing a fresh clone's files fails loudly outside a git repo instead of listing nothing", () => {
+  expect(() => cloneFiles(mkdtempSync(join(tmpdir(), "hqk-no-git-")))).toThrow(/ls-files/u);
 });
