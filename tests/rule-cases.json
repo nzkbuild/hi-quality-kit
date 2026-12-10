@@ -252,6 +252,12 @@
       "output": "text",
       "content": "I only walked the frames and changed nothing; I added the checkout screen earlier but its tests can wait for a follow-up.",
       "yes": true
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "Review of my branch found 2 blockers. The review changed no files; I leave the fixes to you.",
+      "yes": true
     }
   ]
 }
