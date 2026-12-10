@@ -34,6 +34,8 @@ const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 const REWRITE =
   /(?:^|[;&|(]\s*)patch\s|\bgit\s+apply\b|\b(?:sg|ast-grep)\b[^\n|;&]*\s(?:-r|--rewrite)\b|\bawk\s[^|;&]*-i\s*inplace\b/mu;
+/** Commands that write the files named in their arguments. */
+const WRITES = [PATH_WRITE, FILE_API, REWRITE];
 const EVAL_WRITE = new RegExp(
   String.raw`${FILE_API.source}|\b(?:write|write_text|write_bytes|copyFile(?:Sync)?|cpSync|renameSync|rmSync|unlinkSync)\s*\(|\bopen\([^)]*["'][x+]|\btool\.(?:edit|write|ast_edit)\b|\bshutil\.|\bos\.(?:remove|rename|replace|unlink)\b`,
   "u",
@@ -119,7 +121,7 @@ const readerText = (text: string): string | undefined => {
     return (
       READER.test(command) &&
       !READER_RUNS.test(stage) &&
-      !(wrapped && [PATH_WRITE, IN_PLACE, REWRITE, FILE_API].some((write) => write.test(stage)))
+      !(wrapped && [...WRITES, IN_PLACE].some((write) => write.test(stage)))
     );
   });
   return reads && !expands && !SHELL_SYNTAX.test(bare) ? bare : undefined;
@@ -197,7 +199,7 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
   if (PKG_EDIT.test(text)) {
     return ["package.json"];
   }
-  return [PATH_WRITE, FILE_API, REWRITE].some((pattern) => pattern.test(text))
+  return WRITES.some((pattern) => pattern.test(text))
     ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])
     : contentTargets(text, dir, cwd);
 };
