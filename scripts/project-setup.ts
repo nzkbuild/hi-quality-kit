@@ -44,8 +44,7 @@ export const cloneFiles = (root: string): string[] =>
 export const unignoreAndBuildRouteTrees = (root: string): void => {
   for (const file of [
     join(root, ".gitignore"),
-    join(root, "apps", ".gitignore"),
-    join(root, "packages", ".gitignore"),
+    ...new Set(workspaces(root).map((workspace) => join(root, dirname(workspace), ".gitignore"))),
     ...workspaces(root).map((workspace) => join(root, workspace, ".gitignore")),
   ].filter((path) => existsSync(path))) {
     const text = readFileSync(file, "utf8");
