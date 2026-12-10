@@ -9,14 +9,14 @@ Adapted from [cursor/plugins `cursor-team-kit/skills/thermo-nuclear-code-quality
 
 ## Run
 1. Commit first: `gh pr create` accepts only a clean verdict on the current HEAD with no uncommitted changes. Scope: the diff against the merge base with `staging` (or `main`).
-2. Spawn one `task` with `agent: "thermo-nuclear-code-quality-review"`, passing only the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first.
-3. Fix every blocker it reports, then run `bun run check` and the touched tests. Rerun the review once; a second blocker list goes back to step 3 of the task loop (`METHOD.md` §2).
-4. Cosmetic findings go in the PR body, unfixed.
+2. Spawn one `task` with `agent: "thermo-nuclear-code-quality-review"`, passing the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first. A re-review also gets the last reviewed sha and that review's blockers; it applies the Rubric to `git diff <last sha>..HEAD` and checks each listed blocker is fixed.
+3. Fix every blocker it reports, then run `bun run check` and the touched tests, and re-review. A second blocked round gets no third patch: rework the approach instead (the simpler design the blockers point to, or a split into smaller changes), then run one fresh full review (`DECISIONS.md` D50).
+4. Findings that are not blockers go in the PR body, unfixed.
 
 ## Rubric (the agent applies it)
 Search for the "code judo" move: a restructuring that keeps behaviour and deletes branches, helpers, modes or layers instead of moving them. A cleaner version of the same messy idea fails when a simpler idea is visible.
 
-Blockers, unless the PR body justifies each one in one line:
+Blockers 1–8 block unless the PR body justifies each one in one line; 9 and 10 always block; nothing else blocks:
 1. A plausible restructuring deletes complexity the diff keeps.
 2. The diff pushes a file past the `eslint/max-lines` limit, or grows a file the lint baseline already lists.
 3. New ad-hoc conditionals, one-off flags or nullable modes bolted onto an existing flow or a shared path.
@@ -25,6 +25,10 @@ Blockers, unless the PR body justifies each one in one line:
 6. Casts, `any`, `unknown`, optional parameters or silent fallbacks hiding the real contract where an explicit typed boundary fits.
 7. Independent work run in sequence for no reason, or related updates that can leave state half-applied.
 8. Copy-pasted logic, condition chains that signal a missing model, and "temporary" branches.
+9. Wrong behaviour, a security hole, or a broken or missing test for behaviour the diff changes.
+10. A claim in a doc that the code or repo contradicts.
+
+Clarity, wording and naming findings never block, in code or docs, unless blocker 9 or 10 applies; they go in the PR body.
 
 Remedies, preferred in this order: delete the layer; reframe the state model so the conditionals disappear; move the logic to the module that owns the concept; turn special cases into one default flow; extract a pure function or a focused module; replace condition chains with a typed model or a dispatcher; reuse the canonical helper.
 
