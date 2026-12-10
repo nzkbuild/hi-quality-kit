@@ -148,10 +148,13 @@ export const IGNORED_SKILLS = [
   "antislop-layoutmobile",
 ];
 
-/** True when the role is set to a model other than the default; the `:effort` suffix is ignored. Model IDs do not show price, so the owner picks the cheaper model. */
+const withoutLevel = (model: string | undefined): string | undefined =>
+  model?.replace(/:(?:off|minimal|low|medium|high|xhigh|max)$/u, "");
+
+/** True when the role is set to a model other than the default; a trailing thinking level is ignored, other colons belong to the model ID (OpenRouter `model:exacto`). Model IDs do not show price, so the owner picks the cheaper model. */
 export const differsFromDefault = (roles: Record<string, string>, role: string): boolean => {
-  const base = roles["default"]?.split(":")[0];
-  const model = roles[role]?.split(":")[0];
+  const base = withoutLevel(roles["default"]);
+  const model = withoutLevel(roles[role]);
   return base !== undefined && model !== undefined && model !== base;
 };
 

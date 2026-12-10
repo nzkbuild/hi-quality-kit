@@ -31,6 +31,10 @@ test("a role differs from the default only when set to another model", () => {
   expect(differsFromDefault({ default: "a/x:high" }, "task")).toBe(false);
   expect(differsFromDefault({ default: "a/x:high", task: "a/x:low" }, "task")).toBe(false);
   expect(differsFromDefault({ default: "a/x:high", task: "b/y" }, "task")).toBe(true);
+  expect(differsFromDefault({ default: "or/m:exacto", task: "or/m:free" }, "task")).toBe(true);
+  expect(differsFromDefault({ default: "or/m:exacto:high", task: "or/m:exacto" }, "task")).toBe(
+    false,
+  );
 });
 
 test("only loose copies of pinned skills move, each under its path from home", () => {
