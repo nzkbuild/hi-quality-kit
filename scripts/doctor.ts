@@ -201,6 +201,20 @@ check(
     : `${advisor === "" ? "unset" : advisor}: pick a cheaper model than default; the advisor watches, it does not write code`,
   true,
 );
+const kitAgentRoles: Array<[role: string, use: string, cheaperThanDefault: boolean]> = [
+  ["task", "subagents that write code: a coding model cheaper than default", true],
+  ["smol", "kit reviewers and chores: fast and cheap, ideally another family than task", true],
+  ["slow", "the security auditor: your strongest reasoning model", false],
+];
+for (const [role, use, cheaperThanDefault] of kitAgentRoles) {
+  const model = roles[role] ?? "";
+  check(
+    `${role} role`,
+    !cheaperThanDefault || (model !== "" && model.split(":")[0] !== base),
+    `${model === "" ? "unset, uses default" : model} (${use})`,
+    true,
+  );
+}
 check(
   "judge role",
   judge.startsWith("typesafe/jev"),
