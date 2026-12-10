@@ -8,16 +8,19 @@ import { PR_MAX_LINES } from "../templates/.omp/scripts/gates";
 import type { Exec } from "../templates/.omp/scripts/gates";
 import skills, {
   checksArgs,
-  recordEvidence,
-  reviewState,
   leadSkill,
   mergeGate,
   createGate,
   prBase,
   prFlag,
   skillBody,
-  verdictSha,
 } from "../templates/.omp/hooks/pre/skills";
+import {
+  recordApproach,
+  recordEvidence,
+  reviewState,
+  verdictSha,
+} from "../templates/.omp/scripts/reviews";
 
 describe("leadSkill (AGENTS.md §4 lead per edited file)", () => {
   test.each([
@@ -378,6 +381,35 @@ describe("test-first gate (a test before the product logic it proves)", () => {
     expect(reason(await call("write", { path: "src/app/Home.tsx", content: "x" }))).not.toContain(
       "tdd",
     );
+  });
+});
+
+const approachOutput = (verdict: string): string =>
+  `<task-result id="A" agent="approach-reviewer" status="completed">\n<output>\nPlan holds.\n\n${verdict}\n</output>\n</task-result>`;
+const approved = (agent: string, verdict: string): boolean =>
+  reviewState([spawn("A", agent), waited("A", approachOutput(verdict))]).approach;
+
+describe("approach check (money, sign-in and permissions code waits for an approved plan)", () => {
+  test("only an approach-reviewer run that ends `Approach: approved` counts", () => {
+    expect(approved("approach-reviewer", "Approach: approved")).toBe(true);
+    expect(approved("approach-reviewer", "Approach: rework")).toBe(false);
+    expect(approved("reviewer", "Approach: approved")).toBe(false);
+  });
+  test("risky product logic waits for the branch's approval; other logic does not", async () => {
+    const root = specDone();
+    const { call, result } = hookEvents({ text: "feat/pay\n" }, root);
+    await result("bash", { command: "bun test" });
+    expect(
+      await call("write", { path: "src/modules/cart/total.ts", content: "x" }),
+    ).toBeUndefined();
+    expect(reason(await call("write", { path: "src/billing/charge.ts", content: "x" }))).toContain(
+      "approach-reviewer",
+    );
+    const branch = execOf({ "git rev-parse --abbrev-ref": { code: 0, stdout: "feat/pay\n" } });
+    await recordApproach(branch, root, false);
+    expect(await call("write", { path: "src/billing/charge.ts", content: "x" })).toBeDefined();
+    await recordApproach(branch, root, true);
+    expect(await call("write", { path: "src/billing/charge.ts", content: "x" })).toBeUndefined();
   });
 });
 

@@ -134,6 +134,8 @@ const sensitive = (file: string): boolean =>
     .flatMap((text) => text.toLowerCase().split(/[^a-z0-9]+/u))
     .some((word) => SENSITIVE_WORDS.has(word) || /^(?:authenticat|authoriz)/u.test(word));
 
+export const riskyLogic = (file: string): boolean => productLogic(file) && sensitive(file);
+
 export const requiredKinds = ({ files, addsComment }: Diff): Kind[] => {
   const code = files.filter((file) => productCode(file));
   const needs: Record<Kind, boolean> = {
