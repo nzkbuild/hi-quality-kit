@@ -231,6 +231,13 @@ test("init un-ignores the route tree and builds it in each workspace that has ro
   expect(readFileSync(join(root, "apps", "web", "src", "routeTree.gen.ts"), "utf8")).toBe("tree\n");
 });
 
+test("a route-tree ignore line in apps/.gitignore is removed too", () => {
+  const root = routeTreeRepo("echo tree > src/routeTree.gen.ts");
+  writeFileSync(join(root, "apps", ".gitignore"), "*/src/routeTree.gen.ts\n");
+  unignoreAndBuildRouteTrees(root);
+  expect(readFileSync(join(root, "apps", ".gitignore"), "utf8")).toBe("");
+});
+
 test("a workspace whose build leaves no route tree fails init with the build output", () => {
   expect(() => unignoreAndBuildRouteTrees(routeTreeRepo("echo no tree here"))).toThrow(
     /still missing[\s\S]*no tree here/u,
