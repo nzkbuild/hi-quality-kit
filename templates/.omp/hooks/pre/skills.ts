@@ -72,7 +72,10 @@ const TEST_FIRST =
   "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
 const judgeFlagsOpen = (flags: string[]): string =>
   `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the ${THERMO} review again; its clean verdict closes the flags.`;
-const APPROACH_FIRST = `hi-quality-kit: this code handles money, sign-in or permissions. Before writing it, spawn the ${APPROACH_AGENT} agent with your plan (what changes, the data it touches, how it fails, the tests); its \`Approach: approved\` clears this for the branch.`;
+const approachFirst = (branch: string): string =>
+  branch === "HEAD"
+    ? "hi-quality-kit: this code handles money, sign-in or permissions, and an approach is approved per branch. Check out a branch first."
+    : `hi-quality-kit: this code handles money, sign-in or permissions. Before writing it, spawn the ${APPROACH_AGENT} agent with the branch \`${branch}\` and your plan (what changes, the data it touches, how it fails, the tests); its \`Approach: approved ${branch}\` clears this for the branch.`;
 
 /** `gh pr checks` arguments for a `gh pr merge` command: its PR selector and `-R/--repo`, if given. */
 export const checksArgs = (mergeArgs: string): string[] => {
@@ -144,9 +147,11 @@ const approachHold = async (
   if (!written.some((file) => riskyLogic(file))) {
     return undefined;
   }
-  return existsSync(join(cwd, await approachFile(exec)))
+  const head = await git(exec, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const branch = head.trim();
+  return branch !== "HEAD" && existsSync(join(cwd, approachFile(branch)))
     ? undefined
-    : { block: true, reason: APPROACH_FIRST };
+    : { block: true, reason: approachFirst(branch) };
 };
 
 /** True when no tracked file differs from HEAD; the review and PR gates judge only committed work. */
@@ -299,7 +304,7 @@ export default function skills(pi: HookAPI): void {
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
     const state = reviewState(ctx.sessionManager.getBranch());
     await recordEvidence(exec, ctx.cwd, state.clean);
-    await recordApproach(exec, ctx.cwd, state.approach);
+    recordApproach(ctx.cwd, state.approaches);
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.

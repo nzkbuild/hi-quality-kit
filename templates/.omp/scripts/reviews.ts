@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import {
@@ -6,11 +6,12 @@ import {
   KIND_OF_AGENT,
   REVIEW_AGENT,
   evidenceFile,
-  git,
   writeEvidence,
+  writeEvidenceFile,
 } from "./gates";
 import type { Exec } from "./gates";
 
+const APPROACH_VERDICT = /^Approach: (approved|rework) (\S+)$/u;
 export const THERMO = REVIEW_AGENT.review;
 export const APPROACH_AGENT = "approach-reviewer";
 const TRACKED: ReadonlySet<string> = new Set([...KIND_OF_AGENT.keys(), APPROACH_AGENT]);
@@ -100,18 +101,18 @@ const trackedOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>):
     : [];
 };
 
-/** Clean review verdicts (agent, reviewed HEAD), judged kit rules flagged since the last clean thermo, and whether an approach was approved. */
+/** Clean review verdicts (agent, reviewed HEAD), judged kit rules flagged since the last clean thermo, and each branch's last approach verdict. */
 export type ReviewState = {
   clean: Array<{ agent: string; reviewed: string }>;
   flags: string[];
-  approach: boolean;
+  approaches: Map<string, boolean>;
 };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const jobs = new Map<string, string>();
   const clean: ReviewState["clean"] = [];
   const flags = new Set<string>();
-  let approach = false;
+  const approaches = new Map<string, boolean>();
   for (const entry of entries) {
     for (const { id, agent } of trackedSpawns(entry)) {
       jobs.set(id, agent);
@@ -124,8 +125,10 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       if (reviewed !== undefined && agent === THERMO) {
         flags.clear();
       }
-      approach ||=
-        agent === APPROACH_AGENT && linesBeforeHostNotes(output).at(-1) === "Approach: approved";
+      const approach = APPROACH_VERDICT.exec(linesBeforeHostNotes(output).at(-1) ?? "");
+      if (agent === APPROACH_AGENT && approach !== null) {
+        approaches.set(approach[2] ?? "", approach[1] === "approved");
+      }
     }
     if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
       for (const [, rule = ""] of textOf(entry.content).matchAll(JUDGE_FLAG)) {
@@ -133,7 +136,7 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       }
     }
   }
-  return { clean, flags: [...flags], approach };
+  return { clean, flags: [...flags], approaches };
 };
 
 /** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */
@@ -163,23 +166,17 @@ export const recordEvidence = async (
   );
 };
 
-/** The approval file for the checked-out branch: every agent on the branch reads it. */
-export const approachFile = async (exec: Exec): Promise<string> => {
-  const head = await git(exec, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const branch = head.trim();
-  return `${EVIDENCE_DIR}/approach-${branch.replaceAll("/", "-")}`;
-};
+/** The approval file of a branch: every agent on that branch reads it, no other branch does. */
+export const approachFile = (branch: string): string =>
+  `${EVIDENCE_DIR}/approach-${encodeURIComponent(branch)}`;
 
-/** Writes the branch's approval file once an approach-reviewer approved the plan. */
-export const recordApproach = async (
-  exec: Exec,
-  root: string,
-  approved: boolean,
-): Promise<void> => {
-  if (!approved) {
-    return;
+/** Writes each approved branch's approval file and deletes it for a branch sent back to rework. */
+export const recordApproach = (root: string, approaches: ReadonlyMap<string, boolean>): void => {
+  for (const [branch, approved] of approaches) {
+    if (approved) {
+      writeEvidenceFile(root, approachFile(branch));
+    } else {
+      rmSync(join(root, approachFile(branch)), { force: true });
+    }
   }
-  const file = await approachFile(exec);
-  mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
-  writeFileSync(join(root, file), "");
 };

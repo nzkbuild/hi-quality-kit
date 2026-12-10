@@ -134,7 +134,8 @@ const sensitive = (file: string): boolean =>
     .flatMap((text) => text.toLowerCase().split(/[^a-z0-9]+/u))
     .some((word) => SENSITIVE_WORDS.has(word) || /^(?:authenticat|authoriz)/u.test(word));
 
-export const riskyLogic = (file: string): boolean => productLogic(file) && sensitive(file);
+export const riskyLogic = (file: string): boolean =>
+  shipped(file) && !UI_FILE.test(file) && !file.endsWith(".d.ts") && sensitive(file);
 
 export const requiredKinds = ({ files, addsComment }: Diff): Kind[] => {
   const code = files.filter((file) => productCode(file));
@@ -201,9 +202,13 @@ export const sizeGate = async (
 export const evidenceFile = (kind: Kind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}`;
 
-export const writeEvidence = (root: string, kind: Kind, reviewed: string): void => {
+export const writeEvidenceFile = (root: string, file: string): void => {
   mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
-  writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
+  writeFileSync(join(root, file), "");
+};
+
+export const writeEvidence = (root: string, kind: Kind, reviewed: string): void => {
+  writeEvidenceFile(root, evidenceFile(kind, reviewed));
 };
 
 /** Each kind the diff needs without an evidence file added on this branch for code unchanged since. */

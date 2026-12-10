@@ -386,30 +386,46 @@ describe("test-first gate (a test before the product logic it proves)", () => {
 
 const approachOutput = (verdict: string): string =>
   `<task-result id="A" agent="approach-reviewer" status="completed">\n<output>\nPlan holds.\n\n${verdict}\n</output>\n</task-result>`;
-const approved = (agent: string, verdict: string): boolean =>
-  reviewState([spawn("A", agent), waited("A", approachOutput(verdict))]).approach;
+const verdicts = (...runs: Array<[agent: string, verdict: string]>): Map<string, boolean> =>
+  reviewState(
+    runs.flatMap(([agent, verdict], index) => [
+      spawn(`A${index}`, agent),
+      waited(`A${index}`, approachOutput(verdict)),
+    ]),
+  ).approaches;
 
 describe("approach check (money, sign-in and permissions code waits for an approved plan)", () => {
-  test("only an approach-reviewer run that ends `Approach: approved` counts", () => {
-    expect(approved("approach-reviewer", "Approach: approved")).toBe(true);
-    expect(approved("approach-reviewer", "Approach: rework")).toBe(false);
-    expect(approved("reviewer", "Approach: approved")).toBe(false);
-  });
-  test("risky product logic waits for the branch's approval; other logic does not", async () => {
-    const root = specDone();
-    const { call, result } = hookEvents({ text: "feat/pay\n" }, root);
-    await result("bash", { command: "bun test" });
+  test("each branch keeps the last approach-reviewer verdict that names it", () => {
     expect(
-      await call("write", { path: "src/modules/cart/total.ts", content: "x" }),
-    ).toBeUndefined();
-    expect(reason(await call("write", { path: "src/billing/charge.ts", content: "x" }))).toContain(
-      "approach-reviewer",
+      verdicts(
+        ["approach-reviewer", "Approach: approved feat/a"],
+        ["approach-reviewer", "Approach: approved feat/b"],
+        ["approach-reviewer", "Approach: rework feat/b"],
+        ["reviewer", "Approach: approved feat/c"],
+        ["approach-reviewer", "Approach: approved"],
+      ),
+    ).toEqual(
+      new Map([
+        ["feat/a", true],
+        ["feat/b", false],
+      ]),
     );
-    const branch = execOf({ "git rev-parse --abbrev-ref": { code: 0, stdout: "feat/pay\n" } });
-    await recordApproach(branch, root, false);
-    expect(await call("write", { path: "src/billing/charge.ts", content: "x" })).toBeDefined();
-    await recordApproach(branch, root, true);
-    expect(await call("write", { path: "src/billing/charge.ts", content: "x" })).toBeUndefined();
+  });
+  test("an approval clears only its own branch, a rework puts the hold back", async () => {
+    const root = specDone();
+    const on = async (branch: string, path: string): Promise<unknown> => {
+      const { call, result } = hookEvents({ text: `${branch}\n` }, root);
+      await result("bash", { command: "bun test" });
+      return call("write", { path, content: "x" });
+    };
+    expect(await on("feat/pay", "src/modules/cart/total.ts")).toBeUndefined();
+    expect(reason(await on("feat/pay", "functions/billing/charge.ts"))).toContain("feat/pay");
+    recordApproach(root, new Map([["feat/pay", true]]));
+    expect(await on("feat/pay", "functions/billing/charge.ts")).toBeUndefined();
+    expect(await on("feat-pay", "functions/billing/charge.ts")).toBeDefined();
+    expect(await on("HEAD", "functions/billing/charge.ts")).toBeDefined();
+    recordApproach(root, new Map([["feat/pay", false]]));
+    expect(await on("feat/pay", "functions/billing/charge.ts")).toBeDefined();
   });
 });
 
