@@ -4,15 +4,31 @@ import {
   appendFileSync,
   cpSync,
   existsSync,
+  mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
+import {
+  KIT_ROOT,
+  cloneFiles,
+  missingRouteTrees,
+  mustRun,
+  readJsonFile,
+  run,
+  sha256,
+  unignoreRouteTrees,
+  versions,
+  workspaces,
+  writeJson,
+} from "./lib";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -26,6 +42,56 @@ const walk = (dir: string): string[] =>
     const full = join(dir, name);
     return statSync(full).isDirectory() ? walk(full) : [full];
   });
+
+/** Commits the generated route tree: un-ignore it, then build every workspace that has routes but no tree. */
+const commitRouteTrees = (root: string): void => {
+  for (const file of [
+    join(root, ".gitignore"),
+    ...workspaces(root).map((workspace) => join(root, workspace, ".gitignore")),
+  ].filter((path) => existsSync(path))) {
+    const text = readFileSync(file, "utf8");
+    const next = unignoreRouteTrees(text);
+    if (next !== text) {
+      writeFileSync(file, next);
+      console.log(`edit ${relative(root, file)} (routeTree.gen.ts committed)`);
+    }
+  }
+  for (const workspace of missingRouteTrees(root)) {
+    const tree = join(workspace, "src", "routeTree.gen.ts");
+    console.log(`gen  ${tree}`);
+    const built = run(["bun", "run", "build"], join(root, workspace));
+    if (!existsSync(join(root, tree))) {
+      throw new Error(
+        `gen  ${tree} still missing after \`bun run build\` (knip names it as an entry):\n${`${built.stdout}${built.stderr}`.trim()}`,
+      );
+    }
+  }
+};
+
+/**
+ * Copies the files a commit would hold (tracked and new, never ignored) into an empty dir, then installs and
+ * builds there. Ignored files (a filled .env, an ignored generated tree) stay behind, so a fresh clone breaks at
+ * setup, not in CI.
+ */
+const freshCloneBuilds = (root: string): void => {
+  const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
+  try {
+    for (const file of cloneFiles(root).filter((path) => existsSync(join(root, path)))) {
+      mkdirSync(dirname(join(clone, file)), { recursive: true });
+      cpSync(join(root, file), join(clone, file));
+    }
+    mustRun(["bun", "install", "--frozen-lockfile"], clone);
+    const built = run(["bun", "run", "--if-present", "build"], clone);
+    if (built.code !== 0) {
+      throw new Error(
+        `clone: a fresh clone does not build (a required env var with no default, or a generated file git ignores):\n${`${built.stdout}${built.stderr}`.trim()}`,
+      );
+    }
+    console.log("clone: a fresh clone builds");
+  } finally {
+    rmSync(clone, { recursive: true, force: true });
+  }
+};
 
 // Files the gates depend on: a scaffold's own copy (Better-T-Stack ships lefthook.yml) would silently drop
 // the kit's hooks, so the kit's version wins and the old one is kept beside it as <name>.bak to merge by hand.
@@ -121,6 +187,7 @@ console.log(
 mustRun(["bun", "install"], target);
 // oxfmt sorts package.json keys; formatting with the pinned oxfmt keeps `check` green after an init re-run.
 mustRun(["bun", "x", "oxfmt", "--write", "package.json"], target);
+commitRouteTrees(target);
 if (!existsSync(join(target, JSCPD_BASELINE))) {
   mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
   console.log(`add  ${JSCPD_BASELINE} (clones already in the code recorded once; new ones fail)`);
@@ -132,6 +199,7 @@ if (
 ) {
   console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
 }
+freshCloneBuilds(target);
 console.log(
   "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`.",
 );

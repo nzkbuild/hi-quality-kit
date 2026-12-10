@@ -18,7 +18,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Treat every command as literal. Keep quoted names and flags unchanged.
 - Run browser actions through `control-notes browser`.
 - Run terminal actions through `control-notes cli -- <command>`.
-- Restore seeded data after a mutation. Do not remove proof artifacts during cleanup.
+- Restore seeded data after a mutation. Copy cited proofs into `evidence/` before cleanup; cleanup removes run scratch under `.omp/scratch/<run>/`.
 
 ## Proof and skip reporting
 

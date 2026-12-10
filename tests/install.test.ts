@@ -16,7 +16,11 @@ import {
   duplicateMoves,
   roleModel,
   loadedSkillDirs,
+  cloneFiles,
+  missingRouteTrees,
+  run,
   skillDirs,
+  unignoreRouteTrees,
 } from "../scripts/lib";
 
 test("every kit agent picks its model by role, never by provider", () => {
@@ -136,4 +140,47 @@ test("install.ts hands off to the README step after Kit install", () => {
     readFileSync(join(KIT_ROOT, "README.md"), "utf8"),
   )?.[1];
   expect(Number(next)).toBe(Number(kitInstall) + 1);
+});
+
+test("a scaffold's routeTree.gen.ts ignore lines are removed, its other ignores kept", () => {
+  expect(
+    unignoreRouteTrees(
+      "# Generated files\napps/web/src/routeTree.gen.ts\n**/routeTree.gen.ts\n!apps/web/src/routeTree.gen.ts\n.env\n",
+    ),
+  ).toBe("# Generated files\n.env\n");
+});
+
+test("a workspace with routes but no generated tree needs one; a present tree does not", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-routes-"));
+  const file = (rel: string): void => {
+    mkdirSync(join(root, rel, ".."), { recursive: true });
+    writeFileSync(join(root, rel), "x\n");
+  };
+  file("apps/web/package.json");
+  file("apps/web/src/routes/__root.tsx");
+  file("apps/admin/package.json");
+  file("apps/admin/src/routes/__root.tsx");
+  file("apps/admin/src/routeTree.gen.ts");
+  file("packages/ui/package.json");
+  expect(missingRouteTrees(root)).toEqual(["apps/web"]);
+});
+
+test("a fresh clone gets every tracked and new file, never an ignored env or generated file", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-clone-files-"));
+  const git = (...args: string[]): void => {
+    const result = run(["git", "-C", root, ...args]);
+    expect(result.code).toBe(0);
+  };
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(root, ".gitignore"), "node_modules/\n.env\napps/web/src/routeTree.gen.ts\n");
+  writeFileSync(join(root, "tracked.ts"), "x\n");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+  writeFileSync(join(root, "added.ts"), "x\n");
+  mkdirSync(join(root, "apps/web/src"), { recursive: true });
+  writeFileSync(join(root, "apps/web/src/routeTree.gen.ts"), "x\n");
+  writeFileSync(join(root, ".env"), "SECRET=1\n");
+  mkdirSync(join(root, "node_modules"), { recursive: true });
+  writeFileSync(join(root, "node_modules/pkg.ts"), "x\n");
+  expect(cloneFiles(root).toSorted()).toEqual([".gitignore", "added.ts", "tracked.ts"]);
 });
