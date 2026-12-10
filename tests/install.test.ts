@@ -203,7 +203,7 @@ test("a fresh clone that needs the ignored local .env fails setup with the build
   expect(() => freshCloneBuilds(envRepo({ build: "test -f .env" }))).toThrow(/does not build/u);
 });
 
-test("a fresh clone that builds without local-only files passes setup, git hooks installed first", () => {
+test("a fresh clone that builds without local-only files passes setup, run inside a git repo", () => {
   expect(freshCloneBuilds(envRepo({ prepare: "git rev-parse --git-dir", build: "true" }))).toBe(
     "a fresh clone installs and builds",
   );
@@ -235,6 +235,17 @@ test("a workspace whose build leaves no route tree fails init with the build out
   expect(() => unignoreAndBuildRouteTrees(routeTreeRepo("echo no tree here"))).toThrow(
     /still missing[\s\S]*no tree here/u,
   );
+});
+
+test("a single app with routes at the repo root gets its route tree built too", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-route-tree-root-"));
+  mkdirSync(join(root, "src", "routes"), { recursive: true });
+  writeFileSync(
+    join(root, "package.json"),
+    `${JSON.stringify({ name: "app", scripts: { build: "echo tree > src/routeTree.gen.ts" } })}\n`,
+  );
+  unignoreAndBuildRouteTrees(root);
+  expect(readFileSync(join(root, "src", "routeTree.gen.ts"), "utf8")).toBe("tree\n");
 });
 
 test("listing a fresh clone's files fails loudly outside a git repo instead of listing nothing", () => {

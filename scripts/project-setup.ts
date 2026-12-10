@@ -13,7 +13,6 @@ import { dirname, join, relative } from "node:path";
 import { z } from "zod";
 import { mustRun, run } from "./lib";
 
-/** The scaffold's `.gitignore` without its routeTree.gen.ts lines: a fresh clone needs the tree committed. */
 export const unignoreRouteTrees = (text: string): string =>
   text
     .split("\n")
@@ -29,9 +28,9 @@ export const workspaces = (root: string): string[] =>
       : [],
   );
 
-/** Workspaces that have routes but no generated tree yet (knip names it as an entry). */
+/** The root app and workspaces that have routes but no generated tree yet (knip names it as an entry). */
 export const missingRouteTrees = (root: string): string[] =>
-  workspaces(root).filter(
+  [".", ...workspaces(root)].filter(
     (workspace) =>
       existsSync(join(root, workspace, "src", "routes")) &&
       !existsSync(join(root, workspace, "src", "routeTree.gen.ts")),
