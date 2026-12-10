@@ -268,6 +268,13 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     expect(next.filter((line) => line.startsWith("Accessibility"))).toEqual([]);
     expect(next.filter((line) => line.startsWith("Copy"))).toHaveLength(1);
     expect(next).toHaveLength(8);
+    writeFileSync(
+      join(root, "docs", "PRD.md"),
+      "## 6b. Edge cases (expected behaviour)\n| # | Case | Expected | Test |\n|---|---|---|---|\n| E1 | Empty cart | Pay is disabled | `<test file>` |\n",
+    );
+    await git("add", ".");
+    await git("commit", "-qm", "edge case without its test");
+    expect(await prProblems(exec(root), pr)).toContain("PRD rule or edge case E1 has no test file");
   });
 });
 

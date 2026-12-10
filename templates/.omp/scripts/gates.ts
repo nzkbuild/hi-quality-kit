@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decisionIds, tables } from "./docs-check";
+import { decisionIds, tables, untestedSpecRows } from "./docs-check";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 export const UI_FILE = /\.(?:tsx|jsx|css|html|vue|svelte)$/u;
@@ -70,6 +70,7 @@ const LOCKED_KIT_FILES = [
 export const REVIEWED_PATHS = [".", ...RECORDED_EVIDENCE, ...LOCKED_KIT_FILES];
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";
+const PRD = "docs/PRD.md";
 export const KINDS = ["review", "verify", "ui", "security", "comments"] as const;
 export type Kind = (typeof KINDS)[number];
 export const REVIEW_AGENT: Record<Kind, string> = {
@@ -342,9 +343,10 @@ export const releaseProblems = async (exec: Exec, head: string): Promise<string[
     "refs/tags/v*",
   ]);
   const [tag = "", since = ""] = newest.trim().split(" ");
-  const [verification, decisions, counted] = await Promise.all([
+  const [verification, decisions, prd, counted] = await Promise.all([
     showAt(exec, head, VERIFICATION),
     showAt(exec, head, DECISIONS),
+    showAt(exec, head, PRD),
     tag === ""
       ? git(exec, ["ls-tree", "-r", "--name-only", head])
       : git(exec, ["diff", "--name-only", "--diff-filter=d", tag, head]),
@@ -364,6 +366,7 @@ export const releaseProblems = async (exec: Exec, head: string): Promise<string[
           ],
     ),
     ...assumedClaims(verification).map((claim) => `Assumed claim: ${claim}`),
+    ...untestedSpecRows(prd).map((row) => `PRD rule or edge case ${row}`),
   ];
 };
 

@@ -9,10 +9,12 @@ import {
   checkDecisionsAppendOnly,
   checkIpd,
   checkPrd,
+  checkPrdTests,
   checkProject,
   checkVersions,
   decisionIds,
   exactSpec,
+  untestedSpecRows,
 } from "../templates/.omp/scripts/docs-check";
 import { KIT_ROOT } from "../scripts/lib";
 
@@ -237,6 +239,35 @@ describe("checkCapabilities", () => {
     expect(checkCapabilities(caps(row), exists)).toEqual([
       { file: "docs/CAPABILITIES.md", line: 4, rule: "capability-test", message },
     ]);
+  });
+});
+
+const cases = (row: string): string =>
+  `## 6b. Edge cases (expected behaviour)\n| # | Case | Expected | Test |\n|---|---|---|---|\n${row}\n`;
+
+describe("checkPrdTests (rules and edge cases name the test that proves them)", () => {
+  test.each([
+    "| E1 | Empty cart | Pay is disabled | `tests/roles.test.ts` |",
+    "| E1 | Empty cart | Pay is disabled | `<test file>` |",
+  ])("passes %s", (row) => {
+    expect(checkPrdTests(cases(row), exists)).toEqual([]);
+  });
+  test.each([
+    [
+      "| E1 | Empty cart | Pay is disabled | `tests/cart.test.ts` |",
+      "E1: test file tests/cart.test.ts does not exist",
+    ],
+    ["| E1 | Empty cart | Pay is disabled |  |", "E1 names no test file"],
+  ])("reports %s", (row, message) => {
+    expect(checkPrdTests(cases(row), exists)).toEqual([
+      { file: "docs/PRD.md", line: 4, rule: "prd-test", message },
+    ]);
+  });
+  test("a release still waits for every placeholder or empty Test cell", () => {
+    const text = cases(
+      "| E1 | Empty cart | Pay is disabled | `<test file>` |\n| E2 | Expired card | Retry asked |  |\n| E3 | Two tabs | One order | `tests/roles.test.ts` |",
+    );
+    expect(untestedSpecRows(text)).toEqual(["E1 has no test file", "E2 has no test file"]);
   });
 });
 

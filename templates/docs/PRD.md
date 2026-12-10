@@ -63,6 +63,8 @@ The agent fills every row at intake. Each becomes a rule in §6 or a question in
 | # | Rule | Test |
 |---|---|---|
 ## 6b. Edge cases (expected behaviour)
+| # | Case | Expected | Test |
+|---|---|---|---|
 ## 7. Out of scope
 ## 8. Open decisions
 | # | Question | Default until answered | Answer by | Owner |
