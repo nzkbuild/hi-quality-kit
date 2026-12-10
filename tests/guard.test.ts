@@ -465,6 +465,7 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     "grep 'PATH=' docs/*.md",
     "grep -n 'foo()' docs/*.md",
     "grep -n 'end. ' docs/PRD.md",
+    "cd docs && grep -n 'mv ' PRD.md",
     "grep -n 'sd ' src/a.ts",
     "rg 'xargs sd' .",
     "grep -n 'xargs ed' src/a.ts",
