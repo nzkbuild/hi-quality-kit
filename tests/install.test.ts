@@ -16,8 +16,16 @@ import {
   duplicateMoves,
   roleModel,
   loadedSkillDirs,
+  run,
   skillDirs,
 } from "../scripts/lib";
+import {
+  cloneFiles,
+  freshCloneBuilds,
+  missingRouteTrees,
+  unignoreAndBuildRouteTrees,
+  unignoreRouteTrees,
+} from "../scripts/project-setup";
 
 test("every kit agent picks its model by role, never by provider", () => {
   const agents = join(KIT_ROOT, "agents");
@@ -136,4 +144,117 @@ test("install.ts hands off to the README step after Kit install", () => {
     readFileSync(join(KIT_ROOT, "README.md"), "utf8"),
   )?.[1];
   expect(Number(next)).toBe(Number(kitInstall) + 1);
+});
+
+test("a scaffold's routeTree.gen.ts ignore lines are removed, its other ignores kept", () => {
+  expect(
+    unignoreRouteTrees(
+      "# Generated files\napps/web/src/routeTree.gen.ts\n**/routeTree.gen.ts\n!apps/web/src/routeTree.gen.ts\n.env\n",
+    ),
+  ).toBe("# Generated files\n.env\n");
+});
+
+test("a workspace with routes but no generated tree needs one; a present tree does not", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-routes-"));
+  const file = (rel: string): void => {
+    mkdirSync(join(root, rel, ".."), { recursive: true });
+    writeFileSync(join(root, rel), "x\n");
+  };
+  file("apps/web/package.json");
+  file("apps/web/src/routes/__root.tsx");
+  file("apps/admin/package.json");
+  file("apps/admin/src/routes/__root.tsx");
+  file("apps/admin/src/routeTree.gen.ts");
+  file("packages/ui/package.json");
+  expect(missingRouteTrees(root)).toEqual(["apps/web"]);
+});
+
+test("a fresh clone gets every tracked and new file, never an ignored env or generated file", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-clone-files-"));
+  const git = (...args: string[]): void => {
+    const result = run(["git", "-C", root, ...args]);
+    expect(result.code).toBe(0);
+  };
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(root, ".gitignore"), "node_modules/\n.env\napps/web/src/routeTree.gen.ts\n");
+  writeFileSync(join(root, "tracked.ts"), "x\n");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "add", ".");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+  writeFileSync(join(root, "added.ts"), "x\n");
+  mkdirSync(join(root, "apps/web/src"), { recursive: true });
+  writeFileSync(join(root, "apps/web/src/routeTree.gen.ts"), "x\n");
+  writeFileSync(join(root, ".env"), "SECRET=1\n");
+  mkdirSync(join(root, "node_modules"), { recursive: true });
+  writeFileSync(join(root, "node_modules/pkg.ts"), "x\n");
+  expect(cloneFiles(root).toSorted()).toEqual([".gitignore", "added.ts", "tracked.ts"]);
+});
+
+const envRepo = (scripts: Record<string, string>): string => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-fresh-"));
+  writeFileSync(join(root, "package.json"), `${JSON.stringify({ name: "p", scripts })}\n`);
+  writeFileSync(join(root, ".gitignore"), "node_modules\n.env\n");
+  writeFileSync(join(root, ".env"), "SECRET=1\n");
+  expect(run(["git", "-C", root, "init", "-q"]).code).toBe(0);
+  expect(run(["bun", "install"], root).code).toBe(0);
+  return root;
+};
+
+test("a fresh clone that needs the ignored local .env fails setup with the build output", () => {
+  expect(() => freshCloneBuilds(envRepo({ build: "test -f .env" }))).toThrow(/does not build/u);
+});
+
+test("a fresh clone that builds without local-only files passes setup, run inside a git repo", () => {
+  expect(freshCloneBuilds(envRepo({ prepare: "git rev-parse --git-dir", build: "true" }))).toBe(
+    "a fresh clone installs and builds",
+  );
+});
+
+test("a project with no build script is reported as install-only, never as built", () => {
+  expect(freshCloneBuilds(envRepo({}))).toBe("a fresh clone installs; no build script to run");
+});
+
+const routeTreeRepo = (build: string): string => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-route-tree-"));
+  mkdirSync(join(root, "apps", "web", "src", "routes"), { recursive: true });
+  writeFileSync(
+    join(root, "apps", "web", "package.json"),
+    `${JSON.stringify({ name: "web", scripts: { build } })}\n`,
+  );
+  return root;
+};
+
+test("init un-ignores the route tree and builds it in each workspace that has routes but no tree", () => {
+  const root = routeTreeRepo("echo tree > src/routeTree.gen.ts");
+  writeFileSync(join(root, ".gitignore"), "node_modules\n**/routeTree.gen.ts\n");
+  unignoreAndBuildRouteTrees(root);
+  expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe("node_modules\n");
+  expect(readFileSync(join(root, "apps", "web", "src", "routeTree.gen.ts"), "utf8")).toBe("tree\n");
+});
+
+test("a route-tree ignore line in apps/.gitignore is removed too", () => {
+  const root = routeTreeRepo("echo tree > src/routeTree.gen.ts");
+  writeFileSync(join(root, "apps", ".gitignore"), "*/src/routeTree.gen.ts\n");
+  unignoreAndBuildRouteTrees(root);
+  expect(readFileSync(join(root, "apps", ".gitignore"), "utf8")).toBe("");
+});
+
+test("a workspace whose build leaves no route tree fails init with the build output", () => {
+  expect(() => unignoreAndBuildRouteTrees(routeTreeRepo("echo no tree here"))).toThrow(
+    /still missing[\s\S]*no tree here/u,
+  );
+});
+
+test("a single app with routes at the repo root gets its route tree built too", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-route-tree-root-"));
+  mkdirSync(join(root, "src", "routes"), { recursive: true });
+  writeFileSync(
+    join(root, "package.json"),
+    `${JSON.stringify({ name: "app", scripts: { build: "echo tree > src/routeTree.gen.ts" } })}\n`,
+  );
+  unignoreAndBuildRouteTrees(root);
+  expect(readFileSync(join(root, "src", "routeTree.gen.ts"), "utf8")).toBe("tree\n");
+});
+
+test("listing a fresh clone's files fails loudly outside a git repo instead of listing nothing", () => {
+  expect(() => cloneFiles(mkdtempSync(join(tmpdir(), "hqk-no-git-")))).toThrow(/ls-files/u);
 });

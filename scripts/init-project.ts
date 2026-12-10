@@ -13,6 +13,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
+import { freshCloneBuilds, unignoreAndBuildRouteTrees } from "./project-setup";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -121,6 +122,7 @@ console.log(
 mustRun(["bun", "install"], target);
 // oxfmt sorts package.json keys; formatting with the pinned oxfmt keeps `check` green after an init re-run.
 mustRun(["bun", "x", "oxfmt", "--write", "package.json"], target);
+unignoreAndBuildRouteTrees(target);
 if (!existsSync(join(target, JSCPD_BASELINE))) {
   mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
   console.log(`add  ${JSCPD_BASELINE} (clones already in the code recorded once; new ones fail)`);
@@ -132,6 +134,7 @@ if (
 ) {
   console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
 }
+console.log(`clone: ${freshCloneBuilds(target)}`);
 console.log(
   "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`.",
 );

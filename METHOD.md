@@ -52,14 +52,14 @@ A fresh agent is a `task` subagent given only what the gate names. Every run goe
 | Gate | When | Passes when |
 |---|---|---|
 | Docs audit | After the design gate, before `ready_for_dev`; before each phase | Reviewers (§6) report no High finding |
-| Design gate | Before `ready_for_dev` | A fresh agent with the PRD goal, one persona and the frame screenshots in row order names its next step at each frame with no stuck point; visual judge passes |
+| Design gate | Before `ready_for_dev` | A fresh agent with the PRD goal, one persona and the frame screenshots in row order names its next step at each frame with no stuck point; visual judge passes; at most 5 frames per run, a larger set splits across more runs and every frame is judged |
 | Task check | Every task | §2 step 5 green |
 | Review | Before merge | Every review agent the diff needs (§2 steps 5–6) ends `Verdict: clean` on the committed code, recorded in `.omp/evidence/`; the skills hook and CI (`.omp/scripts/gates.ts`) check the same files |
 | Persona usability | Phase end, on staging | Per PRD persona, a fresh agent completes every AFD main flow in a real browser at 390 and 1440; every stuck point is a defect fixed before the gate passes |
 | Accessibility | Phase end | `better-interface` on every main flow: no HIGH finding; axe-class scan: zero serious or critical on every screen and state; every main flow keyboard-only; contrast pairs pass (contrast MCP) |
 | Performance | Phase end | Core Web Vitals under throttled mobile network and CPU meet TRD §6 on every main screen; `fix-layout-shift` finds no shift; `animation-performance` finds no dropped frame |
 | Copy | Any user-facing text | Reading grade at or below DBD §6; a fresh agent shown one screen says what it is for and the next step, matching the AFD |
-| Visual judge | Design gate and phase end | A judge model that did not build it scores each screen at 390 and 1440 against its frame with the `VERIFICATION.md` rubric; every line 4 of 5 or more |
+| Visual judge | Design gate and phase end | A judge model that did not build it scores each screen at 390 and 1440 against its frame with the `VERIFICATION.md` rubric; every line 4 of 5 or more; at most 5 frames per run, a larger set splits across more runs and every frame is judged |
 | Honesty and trust | Before release | A `reviewer` finds no dark pattern; every destructive action has undo, or a confirmation where undo is impossible (`better-writing`); every error says what happened and what to do |
 | Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots and its top candidate is an IPD task; RISKS reviewed; IPD progress recorded |
 

@@ -125,7 +125,7 @@ flowchart TD
 | `rules/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
 | `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout, the checkout is behind its remote branch (fetched at most once a day) or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
 | `templates/` | What `init-project.ts` copies into a project |
-| `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `freshness.ts` (pins against the newest releases), `pipeline.ts` (the diagram above), `bench.ts` (kit-on against kit-off on the tasks in `bench/tasks`), `lib.ts` (shared by the scripts) |
+| `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts` (route-tree and fresh-clone steps of `init-project.ts`), `freshness.ts` (pins against the newest releases), `pipeline.ts` (the diagram above), `bench.ts` (kit-on against kit-off on the tasks in `bench/tasks`), `lib.ts` (shared by the scripts) |
 
 ## For maintainers
 
