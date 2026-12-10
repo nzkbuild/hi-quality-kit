@@ -157,7 +157,7 @@ const withoutLevel = (model: string | undefined): string | undefined =>
     ? undefined
     : splitThinkingSuffix(model, undefined, MAX_THINKING_SUFFIX_OPTIONS).base;
 
-/** True when the role is set to a model other than the default, compared without OMP's thinking suffix. Model IDs do not show price, so the owner picks the cheaper model. Without OMP's model registry, a literal ID ending in `:max` reads as the max level: a false warn, never a block. */
+/** Without OMP's model registry, a literal ID ending in `:max` reads as the max level. */
 export const differsFromDefault = (roles: Record<string, string>, role: string): boolean => {
   const base = withoutLevel(roles["default"]);
   const model = withoutLevel(roles[role]);
