@@ -66,6 +66,10 @@ test("pre-push judges the pushed branch, not the checked-out one", () => {
   expect(runOnPushedCommit(root, other)).not.toBe(0);
 });
 
+test("a check killed by a signal fails the push with a non-zero exit code", () => {
+  expect(runOnPushedCommit(repo("kill -9 $$"), "HEAD")).toBeGreaterThan(0);
+});
+
 test("pushed commits come from git's pre-push lines; a branch delete pushes none", () => {
   const zero = "0".repeat(40);
   const a = "a".repeat(40);

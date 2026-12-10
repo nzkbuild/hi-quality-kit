@@ -473,6 +473,9 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     "grep -n 'bash -c \"sd ' docs/*.md",
     "rg 'sudo sed -i' docs/*.md",
     "grep -n 'env FOO=1 sd ' src/a.ts",
+    "xargs grep -l 'sd ' src/a.ts",
+    "nohup grep -n 'writeFile' docs/PRD.md",
+    "git ls-files | xargs -0 grep -n 'ed '",
   ])("%s writes nothing", (command) => {
     expect(writtenPaths(command, "/repo")).toEqual([]);
     expect(unseenWrite(command, "/repo")).toBeUndefined();

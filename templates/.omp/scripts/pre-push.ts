@@ -28,8 +28,8 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
       stdout: "ignore",
       stderr: "inherit",
     });
-    if (added.exitCode !== 0) {
-      return added.exitCode;
+    if (!added.success) {
+      return added.exitCode || 1;
     }
     for (const step of [
       ["install", "--frozen-lockfile"],
@@ -42,8 +42,8 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
         stdout: "inherit",
         stderr: "inherit",
       });
-      if (ran.exitCode !== 0) {
-        return ran.exitCode;
+      if (!ran.success) {
+        return ran.exitCode || 1;
       }
     }
     return 0;
@@ -53,17 +53,25 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
       stdout: "ignore",
       stderr: "ignore",
     });
+    Bun.spawnSync(["git", "worktree", "prune"], { cwd: root, stdout: "ignore", stderr: "ignore" });
     rmSync(temp, { recursive: true, force: true });
   }
 };
 
+/** The first non-zero exit code across the pushed commits; later commits are not run once one fails. */
+export const runOnPushedCommits = (root: string, shas: string[]): number => {
+  for (const sha of shas) {
+    const code = runOnPushedCommit(root, sha);
+    if (code !== 0) {
+      return code;
+    }
+  }
+  return 0;
+};
+
 if (import.meta.main) {
   const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { stdout: "pipe" });
-  const root = top.stdout.toString().trim();
-  process.exitCode =
-    top.exitCode === 0
-      ? (pushedShas(await Bun.stdin.text())
-          .map((sha) => runOnPushedCommit(root, sha))
-          .find((code) => code !== 0) ?? 0)
-      : top.exitCode;
+  process.exitCode = top.success
+    ? runOnPushedCommits(top.stdout.toString().trim(), pushedShas(await Bun.stdin.text()))
+    : top.exitCode || 1;
 }

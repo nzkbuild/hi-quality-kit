@@ -14,7 +14,15 @@ export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_ed
 const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const IN_PLACE =
-  /\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:xargs|env|sudo|time|nohup|command)\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s/mu;
+  /\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
+const PREFIX_WORDS = String.raw`(?:(?:xargs|env|sudo|time|nohup|command)(?:\s+(?:-\S+|\w+=\S*))*\s+)+`;
+const LEADING_PREFIX = new RegExp(`^${PREFIX_WORDS}`, "u");
+const RUNS_ANOTHER = new RegExp(
+  String.raw`(?:^|[;&|(])\s*(?:${PREFIX_WORDS}|(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*)|\s-exec\s+`,
+  "gu",
+);
+/** The text with each command-running wrapper (`xargs`, `sudo`, `sh -c`, `find -exec`, …) cut to a command start. */
+const unwrapped = (text: string): string => text.replaceAll(RUNS_ANOTHER, "; ");
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
@@ -108,7 +116,9 @@ const readerText = (text: string): string | undefined => {
   );
   const reads = bare
     .split(PIPE_STAGE)
-    .every((stage) => READER.test(stage.trim()) && !READER_RUNS.test(stage));
+    .every(
+      (stage) => READER.test(stage.trim().replace(LEADING_PREFIX, "")) && !READER_RUNS.test(stage),
+    );
   return reads && !expands && !SHELL_SYNTAX.test(bare) ? bare : undefined;
 };
 
@@ -164,7 +174,7 @@ const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
     .flatMap((token) => segmentPath(token, dir, cwd) ?? []);
 
 const contentTargets = (text: string, dir: string, cwd: string): string[] =>
-  IN_PLACE.test(text)
+  IN_PLACE.test(unwrapped(text))
     ? text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? [])
     : redirectTargets(text, dir, cwd);
 
