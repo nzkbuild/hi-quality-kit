@@ -23,6 +23,7 @@ import {
   cloneFiles,
   freshCloneBuilds,
   missingRouteTrees,
+  unignoreAndBuildRouteTrees,
   unignoreRouteTrees,
 } from "../scripts/project-setup";
 
@@ -188,7 +189,6 @@ test("a fresh clone gets every tracked and new file, never an ignored env or gen
   expect(cloneFiles(root).toSorted()).toEqual([".gitignore", "added.ts", "tracked.ts"]);
 });
 
-/** A repo whose build passes only when `.env` exists; `.env` is local and git-ignored. */
 const envRepo = (scripts: Record<string, string>): string => {
   const root = mkdtempSync(join(tmpdir(), "hqk-fresh-"));
   writeFileSync(join(root, "package.json"), `${JSON.stringify({ name: "p", scripts })}\n`);
@@ -211,4 +211,27 @@ test("a fresh clone that builds without local-only files passes setup, git hooks
 
 test("a project with no build script is reported as install-only, never as built", () => {
   expect(freshCloneBuilds(envRepo({}))).toBe("a fresh clone installs; no build script to run");
+});
+
+test("init un-ignores the route tree and builds it in each workspace that has routes but no tree", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-route-tree-"));
+  mkdirSync(join(root, "apps", "web", "src", "routes"), { recursive: true });
+  writeFileSync(
+    join(root, "apps", "web", "package.json"),
+    `${JSON.stringify({ name: "web", scripts: { build: "echo tree > src/routeTree.gen.ts" } })}\n`,
+  );
+  writeFileSync(join(root, ".gitignore"), "node_modules\n**/routeTree.gen.ts\n");
+  unignoreAndBuildRouteTrees(root);
+  expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe("node_modules\n");
+  expect(readFileSync(join(root, "apps", "web", "src", "routeTree.gen.ts"), "utf8")).toBe("tree\n");
+});
+
+test("a workspace whose build leaves no route tree fails init with the build output", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-route-tree-"));
+  mkdirSync(join(root, "apps", "web", "src", "routes"), { recursive: true });
+  writeFileSync(
+    join(root, "apps", "web", "package.json"),
+    `${JSON.stringify({ name: "web", scripts: { build: "echo no tree here" } })}\n`,
+  );
+  expect(() => unignoreAndBuildRouteTrees(root)).toThrow(/still missing[\s\S]*no tree here/u);
 });

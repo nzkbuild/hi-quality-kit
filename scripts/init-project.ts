@@ -13,12 +13,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
-import {
-  freshCloneBuilds,
-  missingRouteTrees,
-  unignoreRouteTrees,
-  workspaces,
-} from "./project-setup";
+import { freshCloneBuilds, unignoreAndBuildRouteTrees } from "./project-setup";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -32,31 +27,6 @@ const walk = (dir: string): string[] =>
     const full = join(dir, name);
     return statSync(full).isDirectory() ? walk(full) : [full];
   });
-
-/** Commits the generated route tree: un-ignore it, then build every workspace that has routes but no tree. */
-const commitRouteTrees = (root: string): void => {
-  for (const file of [
-    join(root, ".gitignore"),
-    ...workspaces(root).map((workspace) => join(root, workspace, ".gitignore")),
-  ].filter((path) => existsSync(path))) {
-    const text = readFileSync(file, "utf8");
-    const next = unignoreRouteTrees(text);
-    if (next !== text) {
-      writeFileSync(file, next);
-      console.log(`edit ${relative(root, file)} (routeTree.gen.ts committed)`);
-    }
-  }
-  for (const workspace of missingRouteTrees(root)) {
-    const tree = join(workspace, "src", "routeTree.gen.ts");
-    console.log(`gen  ${tree}`);
-    const built = run(["bun", "run", "build"], join(root, workspace));
-    if (!existsSync(join(root, tree))) {
-      throw new Error(
-        `gen  ${tree} still missing after \`bun run build\` (knip names it as an entry):\n${`${built.stdout}${built.stderr}`.trim()}`,
-      );
-    }
-  }
-};
 
 // Files the gates depend on: a scaffold's own copy (Better-T-Stack ships lefthook.yml) would silently drop
 // the kit's hooks, so the kit's version wins and the old one is kept beside it as <name>.bak to merge by hand.
@@ -152,7 +122,7 @@ console.log(
 mustRun(["bun", "install"], target);
 // oxfmt sorts package.json keys; formatting with the pinned oxfmt keeps `check` green after an init re-run.
 mustRun(["bun", "x", "oxfmt", "--write", "package.json"], target);
-commitRouteTrees(target);
+unignoreAndBuildRouteTrees(target);
 if (!existsSync(join(target, JSCPD_BASELINE))) {
   mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
   console.log(`add  ${JSCPD_BASELINE} (clones already in the code recorded once; new ones fail)`);
