@@ -102,18 +102,21 @@ const trackedOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>):
     : [];
 };
 
+/** One approach verdict and when its session entry was written, in unix seconds. */
+export type ApproachVerdict = { approved: boolean; at: number };
+
 /** Clean review verdicts (agent, reviewed HEAD), judged kit rules flagged since the last clean thermo, and each branch's last approach verdict. */
 export type ReviewState = {
   clean: Array<{ agent: string; reviewed: string }>;
   flags: string[];
-  approaches: Map<string, boolean>;
+  approaches: Map<string, ApproachVerdict>;
 };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const jobs = new Map<string, string>();
   const clean: ReviewState["clean"] = [];
   const flags = new Set<string>();
-  const approaches = new Map<string, boolean>();
+  const approaches = new Map<string, ApproachVerdict>();
   for (const entry of entries) {
     for (const { id, agent } of trackedSpawns(entry)) {
       jobs.set(id, agent);
@@ -128,7 +131,10 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       }
       const approach = APPROACH_VERDICT.exec(linesBeforeHostNotes(output).at(-1) ?? "");
       if (agent === APPROACH_AGENT && approach !== null) {
-        approaches.set(approach[2] ?? "", approach[1] === "approved");
+        approaches.set(approach[2] ?? "", {
+          approved: approach[1] === "approved",
+          at: Date.parse(entry.timestamp) / 1000,
+        });
       }
     }
     if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
@@ -192,16 +198,16 @@ export const branchKey = async (exec: Exec): Promise<BranchKey | undefined> => {
 export const approachFile = ({ branch, born }: BranchKey): string =>
   `${EVIDENCE_DIR}/approach-${encodeURIComponent(branch)}@${born}`;
 
-/** Writes the checked-out branch's approval file when its last verdict approved, and deletes it after a rework. */
+/** Writes the checked-out branch's approval file when its last verdict approved this incarnation of the branch, and deletes it after a rework. */
 export const recordApproach = (
   root: string,
-  approaches: ReadonlyMap<string, boolean>,
+  approaches: ReadonlyMap<string, ApproachVerdict>,
   key: BranchKey,
 ): void => {
-  const approved = approaches.get(key.branch);
-  if (approved === true) {
+  const verdict = approaches.get(key.branch);
+  if (verdict?.approved === true && verdict.at >= Number(key.born)) {
     writeEvidenceFile(root, approachFile(key));
-  } else if (approved === false) {
+  } else if (verdict?.approved === false) {
     rmSync(join(root, approachFile(key)), { force: true });
   }
 };
