@@ -162,7 +162,7 @@ export const checkIpd = (text: string): Violation[] =>
 
 const PLACEHOLDER = /^`?<[^>]*>`?$/u;
 
-const capabilityRow = (row: Row, cell: string, exists: (path: string) => boolean): string[] => {
+const testRow = (row: Row, cell: string, exists: (path: string) => boolean): string[] => {
   const name = row.cells[0] ?? "";
   // A cell holding only `<...>` is a template placeholder, not a claim about a test.
   if (PLACEHOLDER.test(cell)) {
@@ -180,40 +180,27 @@ const capabilityRow = (row: Row, cell: string, exists: (path: string) => boolean
     .map((path) => `${name}: test file ${path} does not exist`);
 };
 
+const testCells = (text: string): Array<{ row: Row; cell: string }> =>
+  tables(text).flatMap((table) => {
+    const test = column(table, /^tests?$/iu);
+    return test === -1 ? [] : table.rows.map((row) => ({ row, cell: row.cells[test] ?? "" }));
+  });
+
 const testColumnViolations =
   (file: string, rule: string) =>
   (text: string, exists: (path: string) => boolean): Violation[] =>
-    tables(text).flatMap((table) => {
-      const test = column(table, /^tests?$/iu);
-      return test === -1
-        ? []
-        : table.rows.flatMap((row) =>
-            capabilityRow(row, row.cells[test] ?? "", exists).map((message) => ({
-              file,
-              line: row.line,
-              rule,
-              message,
-            })),
-          );
-    });
+    testCells(text).flatMap(({ row, cell }) =>
+      testRow(row, cell, exists).map((message) => ({ file, line: row.line, rule, message })),
+    );
 
 export const checkCapabilities = testColumnViolations("docs/CAPABILITIES.md", "capability-test");
 
 export const checkPrdTests = testColumnViolations("docs/PRD.md", "prd-test");
 
-/** PRD rules and edge cases whose Test cell is still empty or a `<…>` placeholder; a release waits for each. */
 export const untestedSpecRows = (prd: string): string[] =>
-  tables(prd).flatMap((table) => {
-    const test = column(table, /^tests?$/iu);
-    return test === -1
-      ? []
-      : table.rows
-          .filter((row) => {
-            const cell = (row.cells[test] ?? "").trim();
-            return cell === "" || PLACEHOLDER.test(cell);
-          })
-          .map((row) => `${row.cells[0] ?? ""} has no test file`);
-  });
+  testCells(prd)
+    .filter(({ cell }) => blank(cell))
+    .map(({ row }) => `${row.cells[0] ?? ""} has no test file`);
 
 const git = (root: string, args: string[]): string | undefined => {
   try {

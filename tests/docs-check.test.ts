@@ -265,9 +265,14 @@ describe("checkPrdTests (rules and edge cases name the test that proves them)", 
   });
   test("a release still waits for every placeholder or empty Test cell", () => {
     const text = cases(
-      "| E1 | Empty cart | Pay is disabled | `<test file>` |\n| E2 | Expired card | Retry asked |  |\n| E3 | Two tabs | One order | `tests/roles.test.ts` |",
+      "| E1 | Empty cart | Pay is disabled | `<test file>` |\n| E2 | Expired card | Retry asked |  |\n| E3 | Two tabs | One order | `tests/roles.test.ts` |\n| E4 | Offline | Queue the order | — |",
     );
-    expect(untestedSpecRows(text)).toEqual(["E1 has no test file", "E2 has no test file"]);
+    expect(untestedSpecRows(text)).toEqual([
+      "E1 has no test file",
+      "E2 has no test file",
+      "E4 has no test file",
+    ]);
+    expect(untestedSpecRows("## 6b. Edge cases\nAn empty cart disables Pay.\n")).toEqual([]);
   });
 });
 
