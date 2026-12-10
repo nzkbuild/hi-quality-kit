@@ -6,6 +6,7 @@ import {
   KIND_OF_AGENT,
   REVIEW_AGENT,
   evidenceFile,
+  git,
   writeEvidence,
   writeEvidenceFile,
 } from "./gates";
@@ -166,17 +167,41 @@ export const recordEvidence = async (
   );
 };
 
-/** The approval file of a branch: every agent on that branch reads it, no other branch does. */
-export const approachFile = (branch: string): string =>
-  `${EVIDENCE_DIR}/approach-${encodeURIComponent(branch)}`;
+/** A branch as checked out now: its name and when git created it, so a branch made again under the same name is a new one. */
+export type BranchKey = { branch: string; born: string };
 
-/** Writes each approved branch's approval file and deletes it for a branch sent back to rework. */
-export const recordApproach = (root: string, approaches: ReadonlyMap<string, boolean>): void => {
-  for (const [branch, approved] of approaches) {
-    if (approved) {
-      writeEvidenceFile(root, approachFile(branch));
-    } else {
-      rmSync(join(root, approachFile(branch)), { force: true });
-    }
+/** The checked-out branch's key; undefined on a detached HEAD or a branch without a reflog. */
+export const branchKey = async (exec: Exec): Promise<BranchKey | undefined> => {
+  const head = await git(exec, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const branch = head.trim();
+  if (branch === "HEAD") {
+    return undefined;
+  }
+  const log = await exec("git", [
+    "reflog",
+    "show",
+    "--date=unix",
+    "--format=%gd",
+    `refs/heads/${branch}`,
+  ]);
+  const born = /@\{(\d+)\}$/u.exec(log.stdout.trim().split("\n").at(-1) ?? "")?.[1];
+  return born === undefined ? undefined : { branch, born };
+};
+
+/** The local approval file of one branch incarnation; `templates/.gitignore` keeps it out of git. */
+export const approachFile = ({ branch, born }: BranchKey): string =>
+  `${EVIDENCE_DIR}/approach-${encodeURIComponent(branch)}@${born}`;
+
+/** Writes the checked-out branch's approval file when its last verdict approved, and deletes it after a rework. */
+export const recordApproach = (
+  root: string,
+  approaches: ReadonlyMap<string, boolean>,
+  key: BranchKey,
+): void => {
+  const approved = approaches.get(key.branch);
+  if (approved === true) {
+    writeEvidenceFile(root, approachFile(key));
+  } else if (approved === false) {
+    rmSync(join(root, approachFile(key)), { force: true });
   }
 };
