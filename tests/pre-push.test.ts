@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pushedShas, runOnPushedCommit } from "../templates/.omp/scripts/pre-push";
+import {
+  pushedShas,
+  runOnPushedCommit,
+  runOnPushedCommits,
+} from "../templates/.omp/scripts/pre-push";
 
 const committedLib = "module.exports = 'committed';\n";
 
@@ -68,6 +72,16 @@ test("pre-push judges the pushed branch, not the checked-out one", () => {
 
 test("a check killed by a signal fails the push with a non-zero exit code", () => {
   expect(runOnPushedCommit(repo("kill -9 $$"), "HEAD")).toBeGreaterThan(0);
+});
+
+test("pre-push stops at the first failing pushed commit and never runs the rest", () => {
+  const marker = join(mkdtempSync(join(tmpdir(), "hqk-marker-")), "ran");
+  const root = repo(`test ! -f broken.txt && touch ${marker}`);
+  writeFileSync(join(root, "broken.txt"), "x\n");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "break");
+  expect(runOnPushedCommits(root, ["HEAD", "HEAD~1"])).toBeGreaterThan(0);
+  expect(existsSync(marker)).toBe(false);
 });
 
 test("pushed commits come from git's pre-push lines; a branch delete pushes none", () => {
