@@ -154,10 +154,10 @@ const approachHold = async (
     : { block: true, reason: approachFirst(key?.branch) };
 };
 
-/** True when no tracked file differs from HEAD; the review and PR gates judge only committed work. */
-const committed = async (exec: Exec): Promise<boolean> => {
-  const status = await git(exec, ["status", "--porcelain", "--untracked-files=no"]);
-  return status.trim() === "";
+/** True when no tracked file differs from HEAD; a commit through another index leaves the real one stale. */
+export const committed = async (exec: Exec): Promise<boolean> => {
+  const diff = await git(exec, ["diff", "--name-only", "HEAD", "--"]);
+  return diff.trim() === "";
 };
 
 const touchesCode = async (exec: Exec): Promise<boolean> => {
