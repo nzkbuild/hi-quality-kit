@@ -156,8 +156,8 @@ const approachHold = async (
 
 /** True when no tracked file differs from HEAD; a commit through another index leaves the real one stale. */
 export const committed = async (exec: Exec): Promise<boolean> => {
-  const diff = await git(exec, ["diff", "--name-only", "HEAD", "--"]);
-  return diff.trim() === "";
+  const diff = await exec("git", ["diff", "--name-only", "HEAD", "--"]);
+  return diff.code === 0 && diff.stdout.trim() === "";
 };
 
 const touchesCode = async (exec: Exec): Promise<boolean> => {

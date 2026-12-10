@@ -274,6 +274,16 @@ test("a commit through another index leaves the real index stale but the work is
   expect(await committed(exec)).toBe(true);
 });
 
+test("a repo with no commit yet is not committed work, and the check does not crash", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-unborn-"));
+  const exec: Exec = async (cmd, args) => {
+    const proc = Bun.spawn([cmd, ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    return { code: await proc.exited, stdout: await new Response(proc.stdout).text() };
+  };
+  await exec("git", ["init", "-q", "-b", "main"]);
+  expect(await committed(exec)).toBe(false);
+});
+
 const execOf =
   (answers: Record<string, { code: number; stdout: string }>): Exec =>
   (cmd, args) =>

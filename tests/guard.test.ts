@@ -493,6 +493,11 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     ["grep -l x docs | xargs rm docs/a.md", "docs/a.md"],
     ["cat 'x' & rm b.md", "b.md"],
     ["cat () { rm .oxlintrc.json; }; cat x", ".oxlintrc.json"],
+    ["env -u cat cp /tmp/x src/a.ts", "src/a.ts"],
+    ["sudo -u cat rm src/a.ts", "src/a.ts"],
+    ["env -u cat sed -i s/a/b/ src/a.ts", "src/a.ts"],
+    ["ls src | xargs -I cat cp /tmp/x src/a.ts", "src/a.ts"],
+    ["env -u grep sd a b src/a.ts", "src/a.ts"],
   ])("%s still writes %s", (command, path) => {
     expect(writtenPaths(command, "/repo")).toContain(path);
   });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -84,14 +84,41 @@ test("pre-push stops at the first failing pushed commit and never runs the rest"
   expect(existsSync(marker)).toBe(false);
 });
 
-test("pushed commits come from git's pre-push lines; a branch delete pushes none", () => {
+test("pre-push judges the tip of each pushed branch; a branch delete pushes none", () => {
   const zero = "0".repeat(40);
   const a = "a".repeat(40);
   const b = "b".repeat(40);
   expect(
     pushedShas(
-      `refs/heads/main ${a} refs/heads/main ${zero}\nrefs/heads/x ${b} refs/heads/x ${a}\n(delete) ${zero} refs/heads/old ${b}\nrefs/tags/t ${a} refs/tags/t ${zero}\n`,
+      `refs/heads/main ${a} refs/heads/main ${b}\nrefs/heads/x ${b} refs/heads/x ${zero}\n(delete) ${zero} refs/heads/old ${b}\n`,
     ),
   ).toEqual([a, b]);
   expect(pushedShas("")).toEqual([]);
+});
+
+/** A repo whose coverage step raises `.omp/coverage.json` from `old` to `raised`, then fails. */
+const floorRepo = (): string => {
+  const root = repo("true");
+  writeFileSync(
+    join(root, "package.json"),
+    `${JSON.stringify({ name: "app", private: true, workspaces: ["packages/*"], dependencies: { lib: "workspace:*" }, scripts: { check: "true", coverage: "mkdir -p .omp && echo raised > .omp/coverage.json && exit 1" } }, null, 2)}\n`,
+  );
+  mkdirSync(join(root, ".omp"), { recursive: true });
+  writeFileSync(join(root, ".omp", "coverage.json"), "old\n");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "floor");
+  return root;
+};
+
+test("a gate file a failing step rewrites (a raised coverage floor) lands in the live tree to commit", () => {
+  const root = floorRepo();
+  expect(runOnPushedCommit(root, "HEAD")).toBeGreaterThan(0);
+  expect(readFileSync(join(root, ".omp", "coverage.json"), "utf8")).toBe("raised\n");
+});
+
+test("an uncommitted edit to that gate file in the live tree is never overwritten", () => {
+  const root = floorRepo();
+  writeFileSync(join(root, ".omp", "coverage.json"), "mine\n");
+  expect(runOnPushedCommit(root, "HEAD")).toBeGreaterThan(0);
+  expect(readFileSync(join(root, ".omp", "coverage.json"), "utf8")).toBe("mine\n");
 });

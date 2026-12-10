@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const NO_COMMIT = /^0+$/u;
 
-/** The local commits a push sends, from git's pre-push stdin (`<ref> <sha> <remote ref> <remote sha>`); deletes send none. */
+/** The tip of each ref a push sends, from git's pre-push stdin (`<ref> <sha> <remote ref> <remote sha>`); deletes send none. */
 export const pushedShas = (stdin: string): string[] => [
   ...new Set(
     stdin
@@ -15,7 +15,25 @@ export const pushedShas = (stdin: string): string[] => [
 ];
 
 /**
- * Runs check and coverage on one commit in a throwaway worktree with its own install, and returns the first
+ * Copies each tracked `.omp/` file a failed run rewrote (a raised coverage floor, a shrunk baseline) to the live
+ * tree, where the step's message tells the agent to commit it; a live copy with uncommitted edits is kept.
+ */
+const keepRewrittenGateFiles = (root: string, tree: string, sha: string): void => {
+  const rewritten = Bun.spawnSync(["git", "diff", "--name-only", "--", ".omp"], {
+    cwd: tree,
+    stdout: "pipe",
+  });
+  for (const file of rewritten.stdout.toString().split("\n").filter(Boolean)) {
+    if (Bun.spawnSync(["git", "diff", "--quiet", sha, "--", file], { cwd: root }).success) {
+      cpSync(join(tree, file), join(root, file));
+    } else {
+      console.error(`pre-push: ${file} has uncommitted edits here; kept them, not the run's copy`);
+    }
+  }
+};
+
+/**
+ * Runs check and coverage on one pushed tip in a throwaway worktree with its own install, and returns the first
  * failing exit code. Linking the live node_modules would resolve workspace packages back to the live, unfinished
  * files.
  */
@@ -43,6 +61,7 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
         stderr: "inherit",
       });
       if (!ran.success) {
+        keepRewrittenGateFiles(root, tree, sha);
         return ran.exitCode || 1;
       }
     }
@@ -58,7 +77,7 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
   }
 };
 
-/** The first non-zero exit code across the pushed commits; later commits are not run once one fails. */
+/** The first non-zero exit code across the pushed tips; later tips are not run once one fails. */
 export const runOnPushedCommits = (root: string, shas: string[]): number => {
   for (const sha of shas) {
     const code = runOnPushedCommit(root, sha);

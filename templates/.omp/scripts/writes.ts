@@ -13,9 +13,15 @@ export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_ed
 
 const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const IN_PLACE =
-  /\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:xargs|env|sudo|time|nohup|command)\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s/mu;
-const LEADING_PREFIX = /^(?:(?:xargs|env|sudo|time|nohup|command)(?:\s+(?:-\S+|\w+=\S*))*\s+)+/u;
+const WRAPPER = "xargs|env|sudo|time|nohup|command";
+const IN_PLACE = new RegExp(
+  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
+  "mu",
+);
+const LEADING_WRAPPER = new RegExp(
+  String.raw`^(?:(?:${WRAPPER})(?:\s+(?:-\S+|\w+=\S*))*\s+)+`,
+  "u",
+);
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
@@ -107,11 +113,15 @@ const readerText = (text: string): string | undefined => {
       return redirect === undefined ? " Q " : `${redirect}${single ?? double ?? ""}`;
     },
   );
-  const reads = bare
-    .split(PIPE_STAGE)
-    .every(
-      (stage) => READER.test(stage.trim().replace(LEADING_PREFIX, "")) && !READER_RUNS.test(stage),
+  const reads = bare.split(PIPE_STAGE).every((stage) => {
+    const command = stage.trim().replace(LEADING_WRAPPER, "");
+    const wrapped = command !== stage.trim();
+    return (
+      READER.test(command) &&
+      !READER_RUNS.test(stage) &&
+      !(wrapped && [PATH_WRITE, IN_PLACE, REWRITE, FILE_API].some((write) => write.test(stage)))
     );
+  });
   return reads && !expands && !SHELL_SYNTAX.test(bare) ? bare : undefined;
 };
 
