@@ -148,6 +148,13 @@ export const IGNORED_SKILLS = [
   "antislop-layoutmobile",
 ];
 
+/** A cost-saving role holds when it is set and differs from the default model; the `:effort` suffix costs about the same, so it is ignored. */
+export const cheaperThanDefault = (roles: Record<string, string>, role: string): boolean => {
+  const base = roles["default"]?.split(":")[0];
+  const model = roles[role]?.split(":")[0];
+  return base !== undefined && model !== undefined && model !== base;
+};
+
 /** OMP settings the installer writes and the doctor checks, as `omp config set` values. */
 export const SETTINGS: Record<string, string> = {
   "advisor.enabled": "true",

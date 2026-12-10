@@ -9,7 +9,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KIT_ROOT, duplicateMoves, loadedSkillDirs, skillDirs } from "../scripts/lib";
+import {
+  KIT_ROOT,
+  cheaperThanDefault,
+  duplicateMoves,
+  loadedSkillDirs,
+  skillDirs,
+} from "../scripts/lib";
 
 test("every kit agent picks its model by role, never by provider", () => {
   const agents = join(KIT_ROOT, "agents");
@@ -18,6 +24,13 @@ test("every kit agent picks its model by role, never by provider", () => {
       /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu,
     );
   }
+});
+
+test("a cost-saving role holds only on a set model other than the default", () => {
+  expect(cheaperThanDefault({ task: "a/x" }, "task")).toBe(false);
+  expect(cheaperThanDefault({ default: "a/x:high" }, "task")).toBe(false);
+  expect(cheaperThanDefault({ default: "a/x:high", task: "a/x:low" }, "task")).toBe(false);
+  expect(cheaperThanDefault({ default: "a/x:high", task: "b/y" }, "task")).toBe(true);
 });
 
 test("only loose copies of pinned skills move, each under its path from home", () => {

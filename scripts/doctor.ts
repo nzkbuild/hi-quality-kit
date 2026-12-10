@@ -12,6 +12,7 @@ import {
   McpConfig,
   agentDir,
   binDir,
+  cheaperThanDefault,
   exe,
   installedVersion,
   loadedSkillDirs,
@@ -189,31 +190,17 @@ for (const [key, want] of Object.entries(SETTINGS)) {
 // Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
 const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
 const judge = roles["judge"] ?? "";
-// Same model at another effort level costs about the same: compare without the `:effort` suffix.
-const advisor = roles["advisor"] ?? "";
-const base = roles["default"]?.split(":")[0];
-const cheaperAdvisor = advisor !== "" && base !== undefined && advisor.split(":")[0] !== base;
-check(
-  "advisor model",
-  cheaperAdvisor,
-  cheaperAdvisor
-    ? advisor
-    : `${advisor === "" ? "unset" : advisor}: pick a cheaper model than default; the advisor watches, it does not write code`,
-  true,
-);
-const kitAgentRoles: Array<[role: string, use: string, cheaperThanDefault: boolean]> = [
+const kitRoles: Array<[role: string, use: string, costSaving: boolean]> = [
+  ["advisor", "watches, never writes code: a model cheaper than default", true],
   ["task", "subagents that write code: a coding model cheaper than default", true],
   ["smol", "kit reviewers and chores: fast and cheap, ideally another family than task", true],
   ["slow", "the security auditor: your strongest reasoning model", false],
 ];
-for (const [role, use, cheaperThanDefault] of kitAgentRoles) {
-  const model = roles[role] ?? "";
-  check(
-    `${role} role`,
-    !cheaperThanDefault || (model !== "" && model.split(":")[0] !== base),
-    `${model === "" ? "unset, uses default" : model} (${use})`,
-    true,
-  );
+for (const [role, use, costSaving] of kitRoles) {
+  const model = roles[role];
+  const ok = !costSaving || cheaperThanDefault(roles, role);
+  const state = model === undefined || ok ? (model ?? "unset") : `${model}, same as default`;
+  check(`${role} role`, ok, `${state} (${use})`, true);
 }
 check(
   "judge role",
