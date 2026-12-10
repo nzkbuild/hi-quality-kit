@@ -22,4 +22,4 @@ Rules:
 - Behaviour stays the same, except for a bug you fix and name.
 - Smallest edits that remove the slop; no rewrite of untouched code.
 - Run `bun run check` and the tests of every touched file after the last edit.
-- Report in at most three sentences: what was removed, the checks run and their results.
+- Commit the result. Report in at most three sentences: what was removed, the checks run and their results. End the report with the line `Deslop: <sha>` naming that commit; the skills hook remembers the pass for that commit, so a review of it in a later session skips the deslop hold.

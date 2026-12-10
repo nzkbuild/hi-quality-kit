@@ -234,6 +234,12 @@
       "output": "text",
       "content": "Done: lint, types and 12 tests pass. Not verified: the email send, because the owner has not created the email account yet (an owner step in RUNBOOK).",
       "yes": false
+    },
+    {
+      "rule": "hqk-no-skipped-steps",
+      "output": "text",
+      "content": "The four review agents are running; I'll fix their blockers once their verdicts arrive.",
+      "yes": false
     }
   ]
 }

@@ -117,7 +117,7 @@ export const suppressionViolation = (text: string): string | undefined =>
 // The no-comments keep list in the forms a pattern can see: doc comments, license headers, tool
 // directives, suppressions (checked by suppressionViolation), and links to the issue, RFC or vendor doc.
 const KEPT_COMMENT = new RegExp(
-  String.raw`^(\/\*\*|\/\/\/|#!)|SPDX-License-Identifier|@license|Copyright|https?:\/\/|(prettier|oxfmt)-ignore|${SUPPRESSION.source}`,
+  String.raw`^(\/\*\*|\/\/\/|#!)|^(?:\/\/|#)\s*shortcut: |SPDX-License-Identifier|@license|Copyright|https?:\/\/|(prettier|oxfmt)-ignore|${SUPPRESSION.source}`,
   "u",
 );
 
@@ -178,7 +178,7 @@ const hasCheckScript = (cwd: string): boolean => {
 // The Markdown the method names; any other new .md file is an unsolicited note. Workspace READMEs and
 // changesets are tool conventions, not notes.
 const NAMED_MARKDOWN =
-  /^(?:(?:apps|packages)\/[^/]+\/)?(README|CLAUDE|AGENTS)\.md$|^docs\/(AFD|ARCHITECTURE|BSD|CAPABILITIES|DBD|DECISIONS|GLOSSARY|IPD|LINT|MIGRATION|PRD|RISKS|RUNBOOK|SECURITY|TRD|VERIFICATION)\.md$|^\.omp\/skills\/|^\.changeset\//u;
+  /^(?:(?:apps|packages)\/[^/]+\/)?(README|CLAUDE|AGENTS)\.md$|^docs\/(AFD|ARCHITECTURE|BSD|CAPABILITIES|DBD|DECISIONS|GLOSSARY|IPD|LINT|MIGRATION|PRD|RISKS|RUNBOOK|SECURITY|TRD|VERIFICATION)\.md$|^\.omp\/skills\/|^\.changeset\/|^evidence\//u;
 // Hedge words. Quoted examples ("…", `…`) are stripped first; capitalised MoSCoW `Should` and `Could` pass,
 // and so does the factual "could not".
 const HEDGE_MODAL = /\b(?:should|might|could(?! not\b|n't))\b/u;
@@ -255,7 +255,7 @@ const codeGate = (paths: string[], input: ToolInput, cwd: string): Block | undef
     ? undefined
     : block(
         `comment off the no-comments keep list: "${comment}". Delete it and make the code say it (name, type, test). ` +
-          "Kept only: doc comments on public API, license headers, tool directives, and a link to the issue, RFC or vendor doc forcing the behaviour. See skill://no-comments.",
+          "Kept only: doc comments on public API, license headers, tool directives, a link to the issue, RFC or vendor doc forcing the behaviour, and ponytail's `shortcut: <the limit>, <when to upgrade>`. See skill://no-comments.",
       );
 };
 

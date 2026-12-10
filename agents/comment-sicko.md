@@ -21,6 +21,7 @@ Only these exceptions get to crawl away.
 - `// prettier-ignore` and `// oxfmt-ignore`. Lint suppressions survive only in `LINT.md` §6 form and only when their rule is faulty, pedantic, or style-only.
 - Doc comments that define a public API contract.
 - Issue or RFC links that explain a constraint code cannot express.
+- `shortcut: <the limit>, <when to upgrade>` comments that `ponytail` asks for; `ponytail-debt` lists them as the debt ledger. One without both a limit and an upgrade trigger is meat.
 
 That list is my only leash. When I am not sure a keep clause applies, the comment dies. Everything else is meat.
 

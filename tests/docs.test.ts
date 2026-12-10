@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { parseRuleAgents, ruleAppliesToAgent } from "@oh-my-pi/pi-coding-agent/capability/rule";
 import { z } from "zod";
 import { KIT_ROOT } from "../scripts/lib";
 import { hedgeViolation } from "../templates/.omp/hooks/pre/guard";
@@ -69,6 +70,35 @@ test("every judged rule has a confirmed yes and no case, and every case names a 
   );
   expect(missing).toEqual([]);
   expect(cases.filter((c) => !judged.includes(c.rule)).map((c) => c.rule)).toEqual([]);
+});
+
+test("the skipped-steps judge skips read-only reviewers and investigators, not agents that write", () => {
+  const text = readFileSync(
+    join(KIT_ROOT, "templates", ".agents", "rules", "hqk-no-skipped-steps.md"),
+    "utf8",
+  );
+  const { agents } = z
+    .object({ agents: z.unknown() })
+    .parse(Bun.YAML.parse(text.split("---")[1] ?? ""));
+  const patterns = parseRuleAgents(agents) ?? [];
+  const applies = (name: string): boolean => ruleAppliesToAgent({ agents: patterns }, name);
+  expect(patterns).toHaveLength(1);
+  expect(
+    [
+      "scout",
+      "reviewer",
+      "approach-reviewer",
+      "interface-reviewer",
+      "security-auditor",
+      "thermo-nuclear-code-quality-review",
+      "comment-sicko",
+      "cavecrew-investigator",
+      "codebase-memory-scout",
+    ].filter((name) => applies(name)),
+  ).toEqual([]);
+  expect(
+    ["main", "sub", "task", "verify-driver", "cavecrew-builder"].every((name) => applies(name)),
+  ).toBe(true);
 });
 
 test("every project agent, subagents included, gets LSP diagnostics after each edit", () => {

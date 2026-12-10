@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
@@ -12,8 +12,11 @@ import skills, {
   mergeGate,
   createGate,
   committed,
+  deslopFile,
+  deslopShas,
   prBase,
   prFlag,
+  recordDeslop,
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
 import {
@@ -172,9 +175,16 @@ describe("reviewState flags (a judged kit rule flagged after the last clean revi
 
 const reason = (result: unknown): string => JSON.stringify(result ?? "");
 
-type Repo = { text: string; diff?: string; noBase?: boolean; diffFails?: boolean; born?: string };
+type Repo = {
+  text: string;
+  diff?: string;
+  noBase?: boolean;
+  diffFails?: boolean;
+  born?: string;
+  head?: string;
+};
 
-const hookEvents = (repo: Repo, cwd = "/tmp") => {
+const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
   const pi = {
     on: (name: string, handler: (event: unknown, ctx: unknown) => Promise<unknown>) => {
@@ -185,7 +195,11 @@ const hookEvents = (repo: Repo, cwd = "/tmp") => {
         (args[0] === "rev-parse" && repo.noBase === true) ||
         (args[0] === "diff" && repo.diffFails === true);
       const reflog = repo.born === undefined ? "" : `${repo.text.trim()}@{${repo.born}}\n`;
-      const answers: Record<string, string> = { diff: repo.diff ?? "src/a.ts\n", reflog };
+      const answers: Record<string, string> = {
+        diff: repo.diff ?? "src/a.ts\n",
+        reflog,
+        ...(repo.head === undefined ? {} : { "rev-parse": `${repo.head}\n` }),
+      };
       const stdout =
         (args[0] === "diff" && args[2] === "HEAD" ? repo.text : answers[args[0] ?? ""]) ??
         repo.text;
@@ -195,13 +209,14 @@ const hookEvents = (repo: Repo, cwd = "/tmp") => {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the hook reads only on() and exec(); a full HookAPI needs a live session
   skills(pi as unknown as HookAPI);
   const session = { id: "s1" };
-  const ctx = { cwd, sessionManager: { getSessionId: () => session.id, getBranch: () => [] } };
+  const ctx = { cwd, sessionManager: { getSessionId: () => session.id, getBranch: () => entries } };
   return {
     session,
     call: async (toolName: string, input: Record<string, unknown>): Promise<unknown> =>
       handlers.get("tool_call")?.({ toolName, input }, ctx),
     result: async (toolName: string, input: Record<string, unknown>, isError = false) =>
       handlers.get("tool_result")?.({ toolName, input, isError }, ctx),
+    turnEnd: async (): Promise<unknown> => handlers.get("turn_end")?.({}, ctx),
   };
 };
 
@@ -247,6 +262,80 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     expect(reason(await noBase(THERMO))).toContain("deslop pass");
     const diffFails = spawner({ text: "", diff: "docs/PRD.md\n", diffFails: true });
     expect(reason(await diffFails(THERMO))).toContain("deslop pass");
+  });
+});
+
+const said = (text: string): SessionEntry => ({
+  ...base,
+  type: "message",
+  message: {
+    role: "assistant",
+    content: [{ type: "text", text }],
+    api: "anthropic-messages",
+    provider: "anthropic",
+    model: "m",
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+    stopReason: "stop",
+    timestamp: 0,
+  },
+});
+
+describe("deslop pass remembered per commit", () => {
+  const sha = "a".repeat(40);
+  test("the agent's own `Deslop: <sha>` last line counts; tool output, mid-sentence or an earlier line does not", () => {
+    expect(deslopShas([said(`Removed two wrappers.\nDeslop: ${sha}\n`)])).toEqual([sha]);
+    expect(
+      deslopShas([
+        toolResult("bash", {}, `Deslop: ${sha}`),
+        said(`I will print Deslop: ${sha}`),
+        said(`\`\`\`\nDeslop: ${sha}\n\`\`\`\nThat line ends the report.`),
+      ]),
+    ).toEqual([]);
+  });
+  test("a pass recorded for HEAD skips the hold in a new session; another commit keeps it", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "hqk-deslop-"));
+    mkdirSync(join(cwd, ".omp", "evidence"), { recursive: true });
+    writeFileSync(join(cwd, deslopFile(sha)), "");
+    const spawnAt = async (head: string): Promise<unknown> =>
+      hookAt({ text: "", head }, cwd)("task", { tasks: [{ agent: THERMO, task: "x" }] });
+    expect(await spawnAt(sha)).toBeUndefined();
+    expect(reason(await spawnAt("b".repeat(40)))).toContain("deslop pass");
+  });
+  test("a `Deslop:` line is remembered only in a session that read the skill or was handed it", async () => {
+    const recorded = (cwd: string): boolean => existsSync(join(cwd, deslopFile(sha)));
+    const marker = [said(`Nothing to remove.\nDeslop: ${sha}`)];
+    const typed = mkdtempSync(join(tmpdir(), "hqk-deslop-typed-"));
+    const bare = hookEvents({ text: "", head: sha }, typed, marker);
+    await bare.turnEnd();
+    expect(recorded(typed)).toBe(false);
+    await bare.call("read", { path: "skill://deslop" });
+    await bare.turnEnd();
+    expect(recorded(typed)).toBe(true);
+    const held = mkdtempSync(join(tmpdir(), "hqk-deslop-held-"));
+    const hook = hookEvents({ text: "", head: sha }, held, marker);
+    expect(reason(await hook.call("task", { tasks: [{ agent: THERMO, task: "x" }] }))).toContain(
+      "deslop pass",
+    );
+    await hook.turnEnd();
+    expect(recorded(held)).toBe(true);
+  });
+  test("recording resolves the named commit and skips a name git does not know", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hqk-deslop-rec-"));
+    const exec: Exec = (_cmd, args) =>
+      Promise.resolve(
+        args.at(-1) === "abc1234^{commit}"
+          ? { code: 0, stdout: `${sha}\n` }
+          : { code: 128, stdout: "" },
+      );
+    await recordDeslop(exec, root, ["abc1234", "fffffff"]);
+    expect(readdirSync(join(root, ".omp", "evidence"))).toEqual([`deslop-${sha}`]);
   });
 });
 

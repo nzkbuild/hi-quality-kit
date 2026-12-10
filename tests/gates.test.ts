@@ -55,6 +55,8 @@ describe("editProblem (docs before code, design before screens)", () => {
       "vite.config.ts",
       "design/home.html",
       "apps/web/design/a.css",
+      "packages/ui/src/Button.tsx",
+      "packages/ui/src/theme.css",
     ]) {
       expect(editProblem(root, [file])).toBeUndefined();
     }
@@ -118,6 +120,8 @@ const record = (root: string, kind: Kind, reviewed: string): void => {
   writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
 };
 
+const kinds = (problems: string[]): string[] => problems.map((line) => line.split(":")[0] ?? "");
+
 const feature = { kind: "feature", base: "staging", branch: "feat/login", head: "HEAD" } as const;
 
 describe("prProblems on a feature PR (a clean verdict per required kind, added on the branch)", () => {
@@ -170,6 +174,31 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("add", ".");
     await git("commit", "-qm", "evidence and ledger");
     expect(await prProblems(exec(root), feature)).toEqual([]);
+  });
+  test("a later commit voids only the verdicts whose area it touches", async () => {
+    const { root, git } = await repo();
+    const head = await git("rev-parse", "HEAD");
+    for (const kind of ["review", "verify", "ui", "security", "comments"] as const) {
+      record(root, kind, head);
+    }
+    writeFileSync(join(root, "README.md"), "y\n");
+    await git("add", ".");
+    await git("commit", "-qm", "evidence and a doc");
+    expect(await prProblems(exec(root), feature)).toEqual([]);
+    mkdirSync(join(root, "src", "cart"), { recursive: true });
+    writeFileSync(join(root, "src", "cart", "total.ts"), "export const t = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "logic");
+    expect(kinds(await prProblems(exec(root), feature))).toEqual(["review", "verify"]);
+    writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 2; // more\n");
+    await git("commit", "-qam", "screen");
+    expect(kinds(await prProblems(exec(root), feature))).toEqual([
+      "review",
+      "verify",
+      "ui",
+      "security",
+      "comments",
+    ]);
   });
   test("adding or upgrading the kit's own files needs no review of kit code", async () => {
     const { root, git } = await repo();
