@@ -45,6 +45,8 @@ describe("unsolicited Markdown", () => {
     ".changeset/brave-cats.md",
     ".omp/skills/verify-app/SKILL.md",
     "docs/NOTES.md",
+    "evidence/persona-usability.md",
+    "evidence/phase-1/visual-judge.md",
   ])("allows %s (named, or already there)", (file) => {
     expect(unsolicitedMarkdown(file, cwd)).toBe(false);
   });
@@ -252,6 +254,7 @@ describe("commentViolation (no-comments keep list)", () => {
     "/* const old = compute(); */",
     "{/* old header */}",
     "// TODO: handle errors",
+    "// shortcut here",
   ])("refuses %s", (line) => {
     expect(commentViolation(line, false)).toBe(line.replace(/^\+/u, ""));
   });
@@ -263,6 +266,8 @@ describe("commentViolation (no-comments keep list)", () => {
     "// Safari drops the event: https://bugs.webkit.org/show_bug.cgi?id=1",
     "// oxlint-disable-next-line no-console -- CLI prints its report",
     "// prettier-ignore",
+    "// shortcut: one page of results, paginate past 1000 rows",
+    "return rows; // shortcut: no retry, add one when the API rate-limits",
     'const url = "https://example.com/a";',
     "#count = 0;",
     "const glob = 'src/**';",

@@ -137,10 +137,10 @@ const sensitive = (file: string): boolean =>
 export const riskyLogic = (file: string): boolean =>
   shipped(file) && !UI_FILE.test(file) && !file.endsWith(".d.ts") && sensitive(file);
 
-export const requiredKinds = ({ files, addsComment }: Diff): Kind[] => {
+const kindsIn = ({ files, addsComment }: Diff, review: boolean): Kind[] => {
   const code = files.filter((file) => productCode(file));
   const needs: Record<Kind, boolean> = {
-    review: files.length > 0,
+    review,
     verify: code.length > 0,
     ui: code.some((file) => UI_FILE.test(file)),
     security: files.some((file) => shipped(file) && sensitive(file)),
@@ -148,6 +148,15 @@ export const requiredKinds = ({ files, addsComment }: Diff): Kind[] => {
   };
   return KINDS.filter((kind) => needs[kind]);
 };
+
+export const requiredKinds = (diff: Diff): Kind[] => kindsIn(diff, diff.files.length > 0);
+
+/** The verdicts a change after them voids: each review whose area it touches; code quality covers any code. */
+const voidedKinds = (delta: Diff): Kind[] =>
+  kindsIn(
+    delta,
+    delta.files.some((file) => CODE_FILE.test(file) || UI_FILE.test(file)),
+  );
 
 /** Changed lines (added + deleted) in `git diff --numstat` output; binary files count 0. */
 export const changedLines = (numstat: string): number =>
@@ -169,12 +178,21 @@ export const git = async (exec: Exec, args: string[]): Promise<string> => {
 
 const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
 
-export const branchDiff = async (exec: Exec, base: string, head: string): Promise<Diff> => {
-  const range = `${base}...${head}`;
+const diffOf = async (exec: Exec, range: string): Promise<Diff> => {
   const files = lines(await git(exec, ["diff", "--name-only", range, "--", ...REVIEWED_PATHS]));
   const code = files.filter((file) => CODE_FILE.test(file));
   const patch = code.length === 0 ? "" : await git(exec, ["diff", "-U0", range, "--", ...code]);
   return { files, addsComment: patchAddsComment(patch) };
+};
+
+export const branchDiff = async (exec: Exec, base: string, head: string): Promise<Diff> =>
+  diffOf(exec, `${base}...${head}`);
+
+const verdictHolds = async (exec: Exec, kind: Kind, reviewed: string, head: string) => {
+  const known = await exec("git", ["cat-file", "-e", `${reviewed}^{commit}`]);
+  return (
+    known.code === 0 && !voidedKinds(await diffOf(exec, `${reviewed}..${head}`)).includes(kind)
+  );
 };
 
 /** Blocks a PR above PR_MAX_LINES changed lines unless a DECISIONS row added on the branch names the branch. */
@@ -211,7 +229,7 @@ export const writeEvidence = (root: string, kind: Kind, reviewed: string): void 
   writeEvidenceFile(root, evidenceFile(kind, reviewed));
 };
 
-/** Each kind the diff needs without an evidence file added on this branch for code unchanged since. */
+/** Each kind the diff needs without an evidence file added on this branch whose area is unchanged since. */
 export const evidenceProblems = async (
   exec: Exec,
   base: string,
@@ -227,14 +245,12 @@ export const evidenceProblems = async (
   });
   const problems = await Promise.all(
     requiredKinds(diff).map(async (kind) => {
-      const unchanged = await Promise.all(
+      const holds = await Promise.all(
         verdicts
           .filter((verdict) => verdict.kind === kind)
-          .map(async ({ reviewed }) =>
-            exec("git", ["diff", "--quiet", reviewed, head, "--", ...REVIEWED_PATHS]),
-          ),
+          .map(async ({ reviewed }) => verdictHolds(exec, kind, reviewed, head)),
       );
-      return unchanged.some((result) => result.code === 0)
+      return holds.includes(true)
         ? undefined
         : `${kind}: no clean ${REVIEW_AGENT[kind]} verdict on the committed code; spawn ${REVIEW_AGENT[kind]}, then commit ${EVIDENCE_DIR}/`;
     }),
@@ -328,7 +344,9 @@ export const editProblem = (
   if (spec !== undefined) {
     return { reason: spec, gate: "spec" };
   }
-  const design = code.some((file) => UI_FILE.test(file)) ? designProblem(root) : undefined;
+  const design = code.some((file) => UI_FILE.test(file) && !file.startsWith("packages/"))
+    ? designProblem(root)
+    : undefined;
   return design === undefined ? undefined : { reason: design, gate: "design" };
 };
 

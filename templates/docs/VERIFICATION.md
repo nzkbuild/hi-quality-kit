@@ -15,7 +15,7 @@ Visual judge rubric (score 1–5 each, judged as the persona would see it, not a
 4. It matches its `ready_for_dev` frame: layout, tokens, components, states.
 5. It looks trustworthy and finished; nothing feels broken or out of place.
 
-Date: `YYYY-MM-DD`. Result: `pass`, `fail`, or `n/a` for a gate the product has nothing for (a browser gate in an API with no screens). Evidence: one file under `evidence/` for `pass`, the DECISIONS D-id that records why for `n/a`. A release PR needs a `pass` or `n/a` row for every gate dated on or after the newest release tag, and a `pass` row's evidence file changed since that tag (`.omp/scripts/gates.ts`); screen code needs a `pass` Design gate row.
+Date: `YYYY-MM-DD`. Result: `pass`, `fail`, or `n/a` for a gate the product has nothing for (a browser gate in an API with no screens). Evidence: one file under `evidence/` for `pass` (a Markdown or text report, JSON or HTML scan output, a screenshot, or a recording), the DECISIONS D-id that records why for `n/a`. A release PR needs a `pass` or `n/a` row for every gate dated on or after the newest release tag, and a `pass` row's evidence file changed since that tag (`.omp/scripts/gates.ts`); screen code needs a `pass` Design gate row; shared parts under `packages/` do not.
 
 | # | Gate | Phase | Date | Result | Defects | Evidence |
 |---|---|---|---|---|---|---|
