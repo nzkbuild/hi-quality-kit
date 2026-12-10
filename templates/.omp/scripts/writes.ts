@@ -138,12 +138,15 @@ const segments = (command: string, cwd: string): Segment[] => {
 const TEST_RUNNER =
   /^(?:(?:uv|poetry|pipenv)\s+run\s+|python3?\s+-m\s+|(?:bunx|npx|pnpx)\s+|bun\s+x\s+)?(?:pytest|vitest|jest)\b|^(?:bun|npm|pnpm|yarn)\s+(?:run\s+)?(?:test|coverage)\b/u;
 
-/** True when the command's first segment past any `cd` starts a test runner, not when it only names one. */
+const LEADING_CD = /^\s*cd\s+(["']?)[^\s"';&|<>]+\1\s*&&/u;
+
+/** True when the command, past any leading `cd … &&`, starts a test runner, not when it only names one. */
 export const runsTests = (command: string): boolean => {
-  const first = segments(command, ".")
-    .map(({ text }) => text.trim())
-    .find((text) => text !== "" && !CD.test(text));
-  return first !== undefined && TEST_RUNNER.test(first);
+  let rest = command;
+  while (LEADING_CD.test(rest)) {
+    rest = rest.replace(LEADING_CD, "");
+  }
+  return TEST_RUNNER.test(rest.trim());
 };
 
 const segmentPath = (token: string, dir: string, cwd: string): string | undefined =>

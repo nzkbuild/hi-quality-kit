@@ -350,6 +350,7 @@ describe("test-first gate (a test before the product logic it proves)", () => {
     "git log --grep jest",
     "false && npm test",
     "true || bun test",
+    "cd app || npm test",
   ])("`%s` does not start a test run", async (command) => {
     const { call, result } = hookEvents({ text: "" }, specDone());
     await result("bash", { command });
