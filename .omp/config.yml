@@ -1,0 +1,4 @@
+lsp:
+  diagnosticsOnEdit: true
+task:
+  enableLsp: true
