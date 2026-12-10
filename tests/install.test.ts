@@ -12,6 +12,7 @@ import { join } from "node:path";
 import {
   KIT_ROOT,
   differsFromDefault,
+  modelRoles,
   duplicateMoves,
   loadedSkillDirs,
   skillDirs,
@@ -35,6 +36,10 @@ test("a role differs from the default only when set to another model", () => {
   expect(differsFromDefault({ default: "or/m:exacto:high", task: "or/m:exacto" }, "task")).toBe(
     false,
   );
+});
+
+test("a role saved as an empty string reads as unset", () => {
+  expect(modelRoles('{"default":"a/x","task":"","slow":""}')).toEqual({ default: "a/x" });
 });
 
 test("only loose copies of pinned skills move, each under its path from home", () => {

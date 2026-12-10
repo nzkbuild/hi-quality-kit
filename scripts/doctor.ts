@@ -13,6 +13,7 @@ import {
   agentDir,
   binDir,
   differsFromDefault,
+  modelRoles,
   exe,
   installedVersion,
   loadedSkillDirs,
@@ -188,7 +189,7 @@ for (const [key, want] of Object.entries(SETTINGS)) {
 }
 
 // Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
-const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
+const roles = modelRoles(config.get("modelRoles") ?? "{}");
 const judge = roles["judge"] ?? "";
 const ownModelRoles: Array<[role: string, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],

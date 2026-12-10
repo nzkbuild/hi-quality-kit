@@ -158,6 +158,14 @@ export const differsFromDefault = (roles: Record<string, string>, role: string):
   return base !== undefined && model !== undefined && model !== base;
 };
 
+/** `modelRoles` from `omp config get`; a role saved as an empty string reads as unset. */
+export const modelRoles = (json: string): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(z.record(z.string(), z.string()).parse(JSON.parse(json))).filter(
+      ([, model]) => model !== "",
+    ),
+  );
+
 /** OMP settings the installer writes and the doctor checks, as `omp config set` values. */
 export const SETTINGS: Record<string, string> = {
   "advisor.enabled": "true",
