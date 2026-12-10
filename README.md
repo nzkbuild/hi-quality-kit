@@ -18,7 +18,7 @@ You state goals and steer. The agent asks you only about money, steps that canno
 | Before risky code | Code for money, sign-in or permissions waits until a strong model has approved the plan for that branch: no trusting the browser with prices, no permission checks on screen only, no money without retry protection. |
 | Before app logic | An agent cannot change app logic until it has written or run a test in that session. |
 | After every edit | Every agent, subagents included, sees lint and type errors from the edit that caused them. |
-| Before a pull request | Review agents check the committed code: code quality, the app driven like a real user, screens, security and comments. Each clean verdict is saved as evidence the PR gate reads. |
+| Before a pull request | A code-quality review checks every PR. The diff decides the rest: app code gets driven like a real user, changed screens get a screen review, money, sign-in, permissions, secrets or webhooks get a security audit, and new comments get a comment review. Each clean verdict is saved as evidence the PR gate reads. |
 | Before a release | Every rule and edge case in the spec names the test that proves it, or the release waits. |
 
 Gates only get stricter. Loosening one needs your written decision in the project's `DECISIONS.md`, and a ratchet in CI fails any quiet loosening.
@@ -121,7 +121,7 @@ flowchart TD
 | `versions.json` | Every pinned version, commit and checksum |
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
-| `agents/` | the review agents, each picking its model by OMP role; the skills hook records the clean verdicts of all but the approach reviewer as PR evidence: `approach-reviewer` (the plan for money, sign-in or permissions code, before it is written, `@slow`), `thermo-nuclear-code-quality-review` (every PR, `@smol`), `verify-driver` (code, `@smol`), `interface-reviewer` (screens, `@smol`), `security-auditor` (money, auth, secrets, `@slow`), `comment-sicko` (added comments, spawned by `no-comments`, `@smol`) |
+| `agents/` | the review agents, each picking its model by OMP role; the skills hook records the clean verdicts of all but the approach reviewer as PR evidence: `approach-reviewer` (the plan for money, sign-in or permissions code, before it is written, `@slow`), `thermo-nuclear-code-quality-review` (every PR, `@smol`), `verify-driver` (code, `@smol`), `interface-reviewer` (screens, `@smol`), `security-auditor` (money, sign-in, permissions, secrets, webhooks, `@slow`), `comment-sicko` (added comments, spawned by `no-comments`, `@smol`) |
 | `rules/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
 | `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout, the checkout is behind its remote branch (fetched at most once a day) or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
 | `templates/` | What `init-project.ts` copies into a project |
