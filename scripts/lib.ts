@@ -166,6 +166,20 @@ export const modelRoles = (json: string): Record<string, string> =>
     ),
   );
 
+/** The model a role resolves to: its own, else OMP's fallback (an advisor never falls back to the default). */
+export const roleModel = (roles: Record<string, string>, role: string): string => {
+  const own = roles[role];
+  if (own !== undefined) {
+    return own;
+  }
+  if (role !== "advisor") {
+    return `unset, uses default ${roles["default"] ?? "unset"}`;
+  }
+  return roles["slow"] === undefined
+    ? "unset, uses OMP's built-in strong-model list"
+    : `unset, uses slow ${roles["slow"]}`;
+};
+
 /** OMP settings the installer writes and the doctor checks, as `omp config set` values. */
 export const SETTINGS: Record<string, string> = {
   "advisor.enabled": "true",

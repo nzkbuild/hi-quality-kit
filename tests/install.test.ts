@@ -14,6 +14,7 @@ import {
   differsFromDefault,
   modelRoles,
   duplicateMoves,
+  roleModel,
   loadedSkillDirs,
   skillDirs,
 } from "../scripts/lib";
@@ -40,6 +41,16 @@ test("a role differs from the default only when set to another model", () => {
 
 test("a role saved as an empty string reads as unset", () => {
   expect(modelRoles('{"default":"a/x","task":"","slow":""}')).toEqual({ default: "a/x" });
+});
+
+test("an unset role names the model OMP falls back to", () => {
+  const roles = { default: "a/x", slow: "b/y" };
+  expect(roleModel(roles, "task")).toBe("unset, uses default a/x");
+  expect(roleModel(roles, "advisor")).toBe("unset, uses slow b/y");
+  expect(roleModel({ default: "a/x" }, "advisor")).toBe(
+    "unset, uses OMP's built-in strong-model list",
+  );
+  expect(roleModel({ ...roles, task: "c/z" }, "task")).toBe("c/z");
 });
 
 test("only loose copies of pinned skills move, each under its path from home", () => {

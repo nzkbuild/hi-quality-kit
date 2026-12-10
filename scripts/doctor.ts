@@ -14,6 +14,7 @@ import {
   binDir,
   differsFromDefault,
   modelRoles,
+  roleModel,
   exe,
   installedVersion,
   loadedSkillDirs,
@@ -203,14 +204,14 @@ for (const [role, use] of ownModelRoles) {
   check(
     `${role} role`,
     differsFromDefault(roles, role),
-    `${roles[role] ?? "unset"} (${use})`,
+    `${roleModel(roles, role)} (${use})`,
     true,
   );
 }
 check(
   "slow role",
   roles["slow"] !== undefined,
-  `${roles["slow"] ?? "unset, uses default"} (the security auditor: your strongest reasoning model)`,
+  `${roleModel(roles, "slow")} (the security auditor: your strongest reasoning model)`,
   true,
 );
 check(
