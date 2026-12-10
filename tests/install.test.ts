@@ -37,6 +37,7 @@ test("a role differs from the default only when set to another model", () => {
   expect(differsFromDefault({ default: "or/m:exacto:high", task: "or/m:exacto" }, "task")).toBe(
     false,
   );
+  expect(differsFromDefault({ default: "a/x", task: "a/x:auto" }, "task")).toBe(false);
 });
 
 test("a role saved as an empty string reads as unset", () => {

@@ -29,6 +29,7 @@ import {
   versions,
   KIT_ROOT,
 } from "./lib";
+import type { FallbackRole } from "./lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 
@@ -192,7 +193,7 @@ for (const [key, want] of Object.entries(SETTINGS)) {
 // Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
 const roles = modelRoles(config.get("modelRoles") ?? "{}");
 const judge = roles["judge"] ?? "";
-const ownModelRoles: Array<[role: string, use: string]> = [
+const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],
   ["task", "subagents that write code: a coding model cheaper than default"],
   [
