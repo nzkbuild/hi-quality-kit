@@ -148,8 +148,8 @@ export const IGNORED_SKILLS = [
   "antislop-layoutmobile",
 ];
 
-/** A cost-saving role holds when it is set and differs from the default model; the `:effort` suffix costs about the same, so it is ignored. */
-export const cheaperThanDefault = (roles: Record<string, string>, role: string): boolean => {
+/** True when the role is set to a model other than the default; the `:effort` suffix is ignored. Model IDs do not show price, so the owner picks the cheaper model. */
+export const differsFromDefault = (roles: Record<string, string>, role: string): boolean => {
   const base = roles["default"]?.split(":")[0];
   const model = roles[role]?.split(":")[0];
   return base !== undefined && model !== undefined && model !== base;

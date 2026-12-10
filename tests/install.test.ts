@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   KIT_ROOT,
-  cheaperThanDefault,
+  differsFromDefault,
   duplicateMoves,
   loadedSkillDirs,
   skillDirs,
@@ -26,11 +26,11 @@ test("every kit agent picks its model by role, never by provider", () => {
   }
 });
 
-test("a cost-saving role holds only on a set model other than the default", () => {
-  expect(cheaperThanDefault({ task: "a/x" }, "task")).toBe(false);
-  expect(cheaperThanDefault({ default: "a/x:high" }, "task")).toBe(false);
-  expect(cheaperThanDefault({ default: "a/x:high", task: "a/x:low" }, "task")).toBe(false);
-  expect(cheaperThanDefault({ default: "a/x:high", task: "b/y" }, "task")).toBe(true);
+test("a role differs from the default only when set to another model", () => {
+  expect(differsFromDefault({ task: "a/x" }, "task")).toBe(false);
+  expect(differsFromDefault({ default: "a/x:high" }, "task")).toBe(false);
+  expect(differsFromDefault({ default: "a/x:high", task: "a/x:low" }, "task")).toBe(false);
+  expect(differsFromDefault({ default: "a/x:high", task: "b/y" }, "task")).toBe(true);
 });
 
 test("only loose copies of pinned skills move, each under its path from home", () => {

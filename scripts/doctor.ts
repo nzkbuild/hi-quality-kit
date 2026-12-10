@@ -12,7 +12,7 @@ import {
   McpConfig,
   agentDir,
   binDir,
-  cheaperThanDefault,
+  differsFromDefault,
   exe,
   installedVersion,
   loadedSkillDirs,
@@ -190,7 +190,7 @@ for (const [key, want] of Object.entries(SETTINGS)) {
 // Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
 const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
 const judge = roles["judge"] ?? "";
-const cheaperRoles: Array<[role: string, use: string]> = [
+const ownModelRoles: Array<[role: string, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],
   ["task", "subagents that write code: a coding model cheaper than default"],
   [
@@ -198,10 +198,10 @@ const cheaperRoles: Array<[role: string, use: string]> = [
     "kit reviewers and chores: fast, cheaper than default, ideally another family than task",
   ],
 ];
-for (const [role, use] of cheaperRoles) {
+for (const [role, use] of ownModelRoles) {
   check(
     `${role} role`,
-    cheaperThanDefault(roles, role),
+    differsFromDefault(roles, role),
     `${roles[role] ?? "unset"} (${use})`,
     true,
   );
