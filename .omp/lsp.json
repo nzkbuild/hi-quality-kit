@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "oxlint": {
+      "command": "oxlint",
+      "args": ["--lsp"],
+      "fileTypes": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
+      "rootMarkers": [".oxlintrc.json"],
+      "isLinter": true
+    }
+  }
+}

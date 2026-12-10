@@ -70,3 +70,10 @@ test("every judged rule has a confirmed yes and no case, and every case names a 
   expect(missing).toEqual([]);
   expect(cases.filter((c) => !judged.includes(c.rule)).map((c) => c.rule)).toEqual([]);
 });
+
+test("every project agent, subagents included, gets LSP diagnostics after each edit", () => {
+  const config = Bun.YAML.parse(
+    readFileSync(join(KIT_ROOT, "templates", ".omp", "config.yml"), "utf8"),
+  );
+  expect(config).toMatchObject({ lsp: { diagnosticsOnEdit: true }, task: { enableLsp: true } });
+});
