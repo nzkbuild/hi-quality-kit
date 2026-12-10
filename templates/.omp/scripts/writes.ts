@@ -135,6 +135,13 @@ const segments = (command: string, cwd: string): Segment[] => {
   }));
 };
 
+const TEST_RUNNER =
+  /^(?:(?:uv|poetry|pipenv)\s+run\s+|python3?\s+-m\s+|(?:bunx|npx|pnpx)\s+|bun\s+x\s+)?(?:pytest|vitest|jest)\b|^(?:bun|npm|pnpm|yarn)\s+(?:run\s+)?(?:test|coverage)\b/u;
+
+/** True when a segment of the command starts a test runner, not when it only names one. */
+export const runsTests = (command: string): boolean =>
+  segments(command, ".").some(({ text }) => TEST_RUNNER.test(text.trim()));
+
 const segmentPath = (token: string, dir: string, cwd: string): string | undefined =>
   token === "" || token.includes("://") ? undefined : repoPath(resolve(dir, tilde(token)), cwd);
 

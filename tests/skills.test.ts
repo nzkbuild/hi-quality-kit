@@ -186,8 +186,10 @@ const hookEvents = (repo: Repo, cwd = "/tmp") => {
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the hook reads only on() and exec(); a full HookAPI needs a live session
   skills(pi as unknown as HookAPI);
-  const ctx = { cwd, sessionManager: { getSessionId: () => "s1", getBranch: () => [] } };
+  const session = { id: "s1" };
+  const ctx = { cwd, sessionManager: { getSessionId: () => session.id, getBranch: () => [] } };
   return {
+    session,
     call: async (toolName: string, input: Record<string, unknown>): Promise<unknown> =>
       handlers.get("tool_call")?.({ toolName, input }, ctx),
     result: async (toolName: string, input: Record<string, unknown>, isError = false) =>
@@ -334,9 +336,39 @@ describe("test-first gate (a test before the product logic it proves)", () => {
     await result("bash", { command: "bun run test src/a.test.ts" }, true);
     expect(await call("write", { path: "src/a.ts", content: "x" })).toBeUndefined();
   });
-  test("tests, config, screens and docs are never held by it", async () => {
+  test.each(["npm test", "cd app && pnpm run test", "uv run pytest -q", "bunx vitest run | tail"])(
+    "`%s` runs the tests",
+    async (command) => {
+      const { call, result } = hookEvents({ text: "" }, specDone());
+      await result("bash", { command });
+      expect(await call("write", { path: "src/a.ts", content: "x" })).toBeUndefined();
+    },
+  );
+  test.each(["cat vitest.config.ts", "rg pytest docs/", "git log --grep jest"])(
+    "`%s` only names a runner",
+    async (command) => {
+      const { call, result } = hookEvents({ text: "" }, specDone());
+      await result("bash", { command });
+      expect(await call("write", { path: "src/a.ts", content: "x" })).toBeDefined();
+    },
+  );
+  test("each agent session clears its own hold", async () => {
+    const { call, result, session } = hookEvents({ text: "" }, specDone());
+    await result("bash", { command: "bun test" });
+    session.id = "subagent";
+    expect(await call("write", { path: "src/a.ts", content: "x" })).toBeDefined();
+  });
+  test("tests, config, declarations, screens and docs are never held by it", async () => {
     const call = hookAt({ text: "" }, specDone());
-    for (const path of ["src/a.test.ts", "tests/b.ts", "vite.config.ts", "docs/x.md"]) {
+    for (const path of [
+      "src/a.test.ts",
+      "tests/b.ts",
+      "src/pkg/test_cart.py",
+      "src/pkg/cart_test.py",
+      "src/types.d.ts",
+      "vite.config.ts",
+      "docs/x.md",
+    ]) {
       expect(await call("write", { path, content: "x" })).toBeUndefined();
     }
     expect(reason(await call("write", { path: "src/app/Home.tsx", content: "x" }))).not.toContain(

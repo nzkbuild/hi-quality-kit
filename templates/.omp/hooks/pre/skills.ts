@@ -13,7 +13,6 @@ import {
   EVIDENCE_DIR,
   KIND_OF_AGENT,
   REVIEW_AGENT,
-  TEST_RUN,
   UI_FILE,
   branchDiff,
   editProblem,
@@ -27,7 +26,14 @@ import {
   writeEvidence,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
-import { EDIT_TOOLS, strings, toolInput, touchedPaths, writtenBy } from "../../scripts/writes";
+import {
+  EDIT_TOOLS,
+  runsTests,
+  strings,
+  toolInput,
+  touchedPaths,
+  writtenBy,
+} from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
 
 /** Skills the hook injects; doctor checks each resolves. */
@@ -421,7 +427,7 @@ export default function skills(pi: HookAPI): void {
   pi.on("tool_result", (event, ctx): ToolResultEventResult | undefined => {
     const session = ctx.sessionManager.getSessionId();
     const input = toolInput(event.input);
-    if (event.toolName === "bash" && TEST_RUN.test(strings(input, ["command"])[0] ?? "")) {
+    if (event.toolName === "bash" && runsTests(strings(input, ["command"])[0] ?? "")) {
       sessionsWithTests.add(session);
     }
     if (event.isError === true || !EDIT_TOOLS.has(event.toolName)) {
