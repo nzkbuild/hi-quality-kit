@@ -190,18 +190,28 @@ for (const [key, want] of Object.entries(SETTINGS)) {
 // Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
 const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
 const judge = roles["judge"] ?? "";
-const kitRoles: Array<[role: string, use: string, costSaving: boolean]> = [
-  ["advisor", "watches, never writes code: a model cheaper than default", true],
-  ["task", "subagents that write code: a coding model cheaper than default", true],
-  ["smol", "kit reviewers and chores: fast and cheap, ideally another family than task", true],
-  ["slow", "the security auditor: your strongest reasoning model", false],
+const cheaperRoles: Array<[role: string, use: string]> = [
+  ["advisor", "watches, never writes code: a model cheaper than default"],
+  ["task", "subagents that write code: a coding model cheaper than default"],
+  [
+    "smol",
+    "kit reviewers and chores: fast, cheaper than default, ideally another family than task",
+  ],
 ];
-for (const [role, use, costSaving] of kitRoles) {
-  const model = roles[role];
-  const ok = !costSaving || cheaperThanDefault(roles, role);
-  const state = model === undefined || ok ? (model ?? "unset") : `${model}, same as default`;
-  check(`${role} role`, ok, `${state} (${use})`, true);
+for (const [role, use] of cheaperRoles) {
+  check(
+    `${role} role`,
+    cheaperThanDefault(roles, role),
+    `${roles[role] ?? "unset"} (${use})`,
+    true,
+  );
 }
+check(
+  "slow role",
+  roles["slow"] !== undefined,
+  `${roles["slow"] ?? "unset, uses default"} (the security auditor: your strongest reasoning model)`,
+  true,
+);
 check(
   "judge role",
   judge.startsWith("typesafe/jev"),
