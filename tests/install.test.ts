@@ -16,12 +16,15 @@ import {
   duplicateMoves,
   roleModel,
   loadedSkillDirs,
-  cloneFiles,
-  missingRouteTrees,
   run,
   skillDirs,
-  unignoreRouteTrees,
 } from "../scripts/lib";
+import {
+  cloneFiles,
+  freshCloneBuilds,
+  missingRouteTrees,
+  unignoreRouteTrees,
+} from "../scripts/project-setup";
 
 test("every kit agent picks its model by role, never by provider", () => {
   const agents = join(KIT_ROOT, "agents");
@@ -183,4 +186,29 @@ test("a fresh clone gets every tracked and new file, never an ignored env or gen
   mkdirSync(join(root, "node_modules"), { recursive: true });
   writeFileSync(join(root, "node_modules/pkg.ts"), "x\n");
   expect(cloneFiles(root).toSorted()).toEqual([".gitignore", "added.ts", "tracked.ts"]);
+});
+
+/** A repo whose build passes only when `.env` exists; `.env` is local and git-ignored. */
+const envRepo = (scripts: Record<string, string>): string => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-fresh-"));
+  writeFileSync(join(root, "package.json"), `${JSON.stringify({ name: "p", scripts })}\n`);
+  writeFileSync(join(root, ".gitignore"), "node_modules\n.env\n");
+  writeFileSync(join(root, ".env"), "SECRET=1\n");
+  expect(run(["git", "-C", root, "init", "-q"]).code).toBe(0);
+  expect(run(["bun", "install"], root).code).toBe(0);
+  return root;
+};
+
+test("a fresh clone that needs the ignored local .env fails setup with the build output", () => {
+  expect(() => freshCloneBuilds(envRepo({ build: "test -f .env" }))).toThrow(/does not build/u);
+});
+
+test("a fresh clone that builds without local-only files passes setup, git hooks installed first", () => {
+  expect(freshCloneBuilds(envRepo({ prepare: "git rev-parse --git-dir", build: "true" }))).toBe(
+    "a fresh clone installs and builds",
+  );
+});
+
+test("a project with no build script is reported as install-only, never as built", () => {
+  expect(freshCloneBuilds(envRepo({}))).toBe("a fresh clone installs; no build script to run");
 });

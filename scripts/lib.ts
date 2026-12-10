@@ -348,36 +348,6 @@ export const mustRun = (cmd: string[], cwd?: string): string => {
   return result.stdout;
 };
 
-/** The scaffold's `.gitignore` without its routeTree.gen.ts lines: a fresh clone needs the tree committed. */
-export const unignoreRouteTrees = (text: string): string =>
-  text
-    .split("\n")
-    .filter((line) => !/(?:^|\/)routeTree[.]gen[.]ts$/u.test(line.trim().replace(/^!/u, "")))
-    .join("\n");
-
-export const workspaces = (root: string): string[] =>
-  ["apps", "packages"].flatMap((dir) =>
-    existsSync(join(root, dir))
-      ? readdirSync(join(root, dir))
-          .filter((name) => existsSync(join(root, dir, name, "package.json")))
-          .map((name) => join(dir, name))
-      : [],
-  );
-
-/** Workspaces that have routes but no generated tree yet (knip names it as an entry). */
-export const missingRouteTrees = (root: string): string[] =>
-  workspaces(root).filter(
-    (workspace) =>
-      existsSync(join(root, workspace, "src", "routes")) &&
-      !existsSync(join(root, workspace, "src", "routeTree.gen.ts")),
-  );
-
-/** Repo-relative files a commit of the current tree would hold: tracked and new, never ignored. */
-export const cloneFiles = (root: string): string[] =>
-  run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
-    .stdout.split("\0")
-    .filter((file) => file !== "");
-
 const ConfigList = z.record(z.string(), z.looseObject({ value: z.unknown().optional() }));
 
 /**

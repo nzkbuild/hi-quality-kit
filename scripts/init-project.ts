@@ -4,31 +4,21 @@ import {
   appendFileSync,
   cpSync,
   existsSync,
-  mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { z } from "zod";
+import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
 import {
-  KIT_ROOT,
-  cloneFiles,
+  freshCloneBuilds,
   missingRouteTrees,
-  mustRun,
-  readJsonFile,
-  run,
-  sha256,
   unignoreRouteTrees,
-  versions,
   workspaces,
-  writeJson,
-} from "./lib";
+} from "./project-setup";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -65,31 +55,6 @@ const commitRouteTrees = (root: string): void => {
         `gen  ${tree} still missing after \`bun run build\` (knip names it as an entry):\n${`${built.stdout}${built.stderr}`.trim()}`,
       );
     }
-  }
-};
-
-/**
- * Copies the files a commit would hold (tracked and new, never ignored) into an empty dir, then installs and
- * builds there. Ignored files (a filled .env, an ignored generated tree) stay behind, so a fresh clone breaks at
- * setup, not in CI.
- */
-const freshCloneBuilds = (root: string): void => {
-  const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
-  try {
-    for (const file of cloneFiles(root).filter((path) => existsSync(join(root, path)))) {
-      mkdirSync(dirname(join(clone, file)), { recursive: true });
-      cpSync(join(root, file), join(clone, file));
-    }
-    mustRun(["bun", "install", "--frozen-lockfile"], clone);
-    const built = run(["bun", "run", "--if-present", "build"], clone);
-    if (built.code !== 0) {
-      throw new Error(
-        `clone: a fresh clone does not build (a required env var with no default, or a generated file git ignores):\n${`${built.stdout}${built.stderr}`.trim()}`,
-      );
-    }
-    console.log("clone: a fresh clone builds");
-  } finally {
-    rmSync(clone, { recursive: true, force: true });
   }
 };
 
@@ -199,7 +164,7 @@ if (
 ) {
   console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
 }
-freshCloneBuilds(target);
+console.log(`clone: ${freshCloneBuilds(target)}`);
 console.log(
   "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`.",
 );
