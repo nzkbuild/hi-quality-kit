@@ -5,7 +5,8 @@ import { decisionIds, tables } from "./docs-check";
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 export const UI_FILE = /\.(?:tsx|jsx|css|html|vue|svelte)$/u;
 const PRODUCT_ROOT = /(?:^|\/)(?:src|app|pages|components|lib|server|api)\//u;
-const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)(?:tests?|__tests__|e2e)\//u;
+const TEST_FILE =
+  /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)(?:tests?|__tests__|e2e)\/|(?:^|\/)test_[^/]*\.py$|_test\.py$/u;
 const DESIGN_DRAFT = /(?:^|\/)design\//u;
 const SENSITIVE_WORDS = new Set([
   "auth",
@@ -121,6 +122,11 @@ const shipped = (file: string): boolean =>
 
 const productCode = (file: string): boolean =>
   shipped(file) && PRODUCT_ROOT.test(file) && !DESIGN_DRAFT.test(file);
+
+export const testFile = (file: string): boolean => CODE_FILE.test(file) && TEST_FILE.test(file);
+
+export const productLogic = (file: string): boolean =>
+  productCode(file) && !UI_FILE.test(file) && !file.endsWith(".d.ts");
 
 const sensitive = (file: string): boolean =>
   [file, file.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")]
