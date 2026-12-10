@@ -159,7 +159,7 @@ What the families are for: `S` security (SQL built from strings, hard-coded secr
 ## 8. Where it runs (the single definition; other docs point here)
 | When | What |
 |---|---|
-| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`), for subagents too (`task.enableLsp`); the guard hook refuses suppressions not in §6 form and gate config edits without a new DECISIONS row naming the file |
+| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`), for subagents too (`task.enableLsp`); the skills hook holds product logic until the session edited a test file or ran the tests; the guard hook refuses suppressions not in §6 form and gate config edits without a new DECISIONS row naming the file |
 | Agent stops (OMP `agent_end`) | the guard hook re-runs `bun run check` until it passes, up to 3 rounds |
 | Commit (lefthook `pre-commit`, staged files) | lint baseline (`.omp/scripts/baseline.ts`) when code is staged · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
 | Push (lefthook `pre-push`) | `bun run check` · `bun run coverage`: vitest with line coverage, held at the `.omp/coverage.json` floor (`.omp/scripts/coverage.ts`; a gain of a whole point raises the floor as a committed change) |

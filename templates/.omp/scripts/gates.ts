@@ -122,6 +122,15 @@ const shipped = (file: string): boolean =>
 const productCode = (file: string): boolean =>
   shipped(file) && PRODUCT_ROOT.test(file) && !DESIGN_DRAFT.test(file);
 
+/** Test files: edited in a session, they clear the test-first hold. */
+export const testFile = (file: string): boolean => CODE_FILE.test(file) && TEST_FILE.test(file);
+
+/** Product logic the test-first hold covers; screens keep the design gate instead. */
+export const productLogic = (file: string): boolean => productCode(file) && !UI_FILE.test(file);
+
+/** A command that runs the project's tests. */
+export const TEST_RUN = /\b(?:bun\s+(?:run\s+)?test|bun\s+run\s+coverage|vitest|jest|pytest)\b/u;
+
 const sensitive = (file: string): boolean =>
   [file, file.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")]
     .flatMap((text) => text.toLowerCase().split(/[^a-z0-9]+/u))

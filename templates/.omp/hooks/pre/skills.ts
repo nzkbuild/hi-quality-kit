@@ -13,6 +13,7 @@ import {
   EVIDENCE_DIR,
   KIND_OF_AGENT,
   REVIEW_AGENT,
+  TEST_RUN,
   UI_FILE,
   branchDiff,
   editProblem,
@@ -20,7 +21,9 @@ import {
   git,
   prKind,
   prProblems,
+  productLogic,
   resolveRef,
+  testFile,
   writeEvidence,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
@@ -57,6 +60,8 @@ const COMMIT_ALL =
   "hi-quality-kit: `gh pr create` needs every change committed; the gates judge the committed code. Commit, then create the PR.";
 const COMMIT_FIRST =
   "hi-quality-kit: commit your changes first, then spawn the review again; reviews judge the committed HEAD.";
+const TEST_FIRST =
+  "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
 const judgeFlagsOpen = (flags: string[]): string =>
   `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the ${THERMO} review again; its clean verdict closes the flags.`;
 
@@ -329,6 +334,7 @@ export default function skills(pi: HookAPI): void {
   // Session id + skill name: one hand-over per skill per session, also when the hook outlives a /new.
   const handedOver = new Set<string>();
   const readSkills = new Set<string>();
+  const sessionsWithTests = new Set<string>();
 
   const firstHandOver = (session: string, skill: string): boolean => {
     const key = `${session}:${skill}`;
@@ -342,6 +348,29 @@ export default function skills(pi: HookAPI): void {
   const unreadSkillBody = (session: string, skill: string): string =>
     readSkills.has(`${session}:${skill}`) ? "" : `\n\n${skillBlock(skill)}`;
 
+  const handedOverReason = (
+    session: string,
+    reason: string,
+    skill: string,
+  ): ToolCallEventResult => ({
+    block: true,
+    reason: `${reason}${firstHandOver(session, skill) ? unreadSkillBody(session, skill) : ""}`,
+  });
+
+  const editHold = (
+    session: string,
+    cwd: string,
+    written: string[],
+  ): ToolCallEventResult | undefined => {
+    const held = editProblem(cwd, written);
+    if (held !== undefined) {
+      return handedOverReason(session, `hi-quality-kit: ${held.reason}`, HOOK_SKILLS[held.gate]);
+    }
+    return !sessionsWithTests.has(session) && written.some((file) => productLogic(file))
+      ? handedOverReason(session, TEST_FIRST, HOOK_SKILLS.code)
+      : undefined;
+  };
+
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
     const input = toolInput(event.input);
     const session = ctx.sessionManager.getSessionId();
@@ -351,11 +380,9 @@ export default function skills(pi: HookAPI): void {
       return undefined;
     }
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const held = editProblem(ctx.cwd, writtenBy(event.toolName, input, ctx.cwd).written);
-    if (held !== undefined) {
-      const skill = HOOK_SKILLS[held.gate];
-      const handOver = firstHandOver(session, skill) ? unreadSkillBody(session, skill) : "";
-      return { block: true, reason: `hi-quality-kit: ${held.reason}${handOver}` };
+    const hold = editHold(session, ctx.cwd, writtenBy(event.toolName, input, ctx.cwd).written);
+    if (hold !== undefined) {
+      return hold;
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
     if (event.toolName === "task") {
@@ -392,11 +419,19 @@ export default function skills(pi: HookAPI): void {
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
   pi.on("tool_result", (event, ctx): ToolResultEventResult | undefined => {
+    const session = ctx.sessionManager.getSessionId();
+    const input = toolInput(event.input);
+    if (event.toolName === "bash" && TEST_RUN.test(strings(input, ["command"])[0] ?? "")) {
+      sessionsWithTests.add(session);
+    }
     if (event.isError === true || !EDIT_TOOLS.has(event.toolName)) {
       return undefined;
     }
-    const session = ctx.sessionManager.getSessionId();
-    const skill = touchedPaths(toolInput(event.input), ctx.cwd)
+    const paths = touchedPaths(input, ctx.cwd);
+    if (paths.some((file) => testFile(file))) {
+      sessionsWithTests.add(session);
+    }
+    const skill = paths
       .map((file) => leadSkill(file))
       .find(
         (name) =>

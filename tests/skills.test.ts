@@ -170,7 +170,7 @@ const reason = (result: unknown): string => JSON.stringify(result ?? "");
 
 type Repo = { text: string; diff?: string; noBase?: boolean; diffFails?: boolean };
 
-const hookAt = (repo: Repo, cwd = "/tmp") => {
+const hookEvents = (repo: Repo, cwd = "/tmp") => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
   const pi = {
     on: (name: string, handler: (event: unknown, ctx: unknown) => Promise<unknown>) => {
@@ -187,9 +187,15 @@ const hookAt = (repo: Repo, cwd = "/tmp") => {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the hook reads only on() and exec(); a full HookAPI needs a live session
   skills(pi as unknown as HookAPI);
   const ctx = { cwd, sessionManager: { getSessionId: () => "s1", getBranch: () => [] } };
-  return async (toolName: string, input: Record<string, unknown>): Promise<unknown> =>
-    handlers.get("tool_call")?.({ toolName, input }, ctx);
+  return {
+    call: async (toolName: string, input: Record<string, unknown>): Promise<unknown> =>
+      handlers.get("tool_call")?.({ toolName, input }, ctx),
+    result: async (toolName: string, input: Record<string, unknown>, isError = false) =>
+      handlers.get("tool_result")?.({ toolName, input, isError }, ctx),
+  };
 };
+
+const hookAt = (repo: Repo, cwd = "/tmp") => hookEvents(repo, cwd).call;
 
 const spawner = (status: Repo) => {
   const call = hookAt(status);
@@ -301,6 +307,41 @@ describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", 
       code: "write('src/app.css', 'a {}')",
     });
     expect(reason(write)).toContain("product-spec");
+  });
+});
+
+const specDone = (): string => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-tdd-"));
+  mkdirSync(join(root, "docs"));
+  writeFileSync(join(root, "docs", "PRD.md"), "# PRD — Shop\n");
+  writeFileSync(join(root, "docs", "IPD.md"), "# IPD — Shop\n");
+  return root;
+};
+
+describe("test-first gate (a test before the product logic it proves)", () => {
+  test("product logic waits for a test edit in the session, and the hold hands over tdd", async () => {
+    const { call, result } = hookEvents({ text: "" }, specDone());
+    const held = reason(await call("edit", { path: "src/modules/cart/total.ts" }));
+    expect(held).toContain("test");
+    expect(held).toContain("skill://tdd/<file>");
+    await result("write", { path: "src/modules/cart/total.test.ts", content: "x" });
+    expect(await call("edit", { path: "src/modules/cart/total.ts" })).toBeUndefined();
+  });
+  test("a test run clears the hold; a failed tool call does not", async () => {
+    const { call, result } = hookEvents({ text: "" }, specDone());
+    await result("write", { path: "src/a.test.ts", content: "x" }, true);
+    expect(await call("write", { path: "src/a.ts", content: "x" })).toBeDefined();
+    await result("bash", { command: "bun run test src/a.test.ts" }, true);
+    expect(await call("write", { path: "src/a.ts", content: "x" })).toBeUndefined();
+  });
+  test("tests, config, screens and docs are never held by it", async () => {
+    const call = hookAt({ text: "" }, specDone());
+    for (const path of ["src/a.test.ts", "tests/b.ts", "vite.config.ts", "docs/x.md"]) {
+      expect(await call("write", { path, content: "x" })).toBeUndefined();
+    }
+    expect(reason(await call("write", { path: "src/app/Home.tsx", content: "x" }))).not.toContain(
+      "tdd",
+    );
   });
 });
 
