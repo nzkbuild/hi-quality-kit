@@ -12,6 +12,9 @@ import {
   McpConfig,
   agentDir,
   binDir,
+  differsFromDefault,
+  modelRoles,
+  roleModel,
   exe,
   installedVersion,
   loadedSkillDirs,
@@ -26,6 +29,7 @@ import {
   versions,
   KIT_ROOT,
 } from "./lib";
+import type { FallbackRole } from "./lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 
@@ -187,18 +191,28 @@ for (const [key, want] of Object.entries(SETTINGS)) {
 }
 
 // Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
-const roles = z.record(z.string(), z.string()).parse(JSON.parse(config.get("modelRoles") ?? "{}"));
+const roles = modelRoles(config.get("modelRoles") ?? "{}");
 const judge = roles["judge"] ?? "";
-// Same model at another effort level costs about the same: compare without the `:effort` suffix.
-const advisor = roles["advisor"] ?? "";
-const base = roles["default"]?.split(":")[0];
-const cheaperAdvisor = advisor !== "" && base !== undefined && advisor.split(":")[0] !== base;
+const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
+  ["advisor", "watches, never writes code: a model cheaper than default"],
+  ["task", "subagents that write code: a coding model cheaper than default"],
+  [
+    "smol",
+    "kit reviewers and chores: fast, cheaper than default, ideally another family than task",
+  ],
+];
+for (const [role, use] of ownModelRoles) {
+  check(
+    `${role} role`,
+    differsFromDefault(roles, role),
+    `${roleModel(roles, role)} (${use})`,
+    true,
+  );
+}
 check(
-  "advisor model",
-  cheaperAdvisor,
-  cheaperAdvisor
-    ? advisor
-    : `${advisor === "" ? "unset" : advisor}: pick a cheaper model than default; the advisor watches, it does not write code`,
+  "slow role",
+  roles["slow"] !== undefined,
+  `${roleModel(roles, "slow")} (the security auditor: your strongest reasoning model)`,
   true,
 );
 check(

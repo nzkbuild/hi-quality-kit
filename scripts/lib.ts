@@ -12,6 +12,10 @@ import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import pinned from "../versions.json" with { type: "json" };
 import { z } from "zod";
+import {
+  MAX_THINKING_SUFFIX_OPTIONS,
+  splitThinkingSuffix,
+} from "@oh-my-pi/pi-coding-agent/config/model-selector";
 
 export const KIT_ROOT = join(import.meta.dir, "..");
 export type Asset = { file: string; sha256: string };
@@ -147,6 +151,43 @@ export const IGNORED_SKILLS = [
   "antislop-human",
   "antislop-layoutmobile",
 ];
+
+const withoutLevel = (model: string | undefined): string | undefined =>
+  model === undefined
+    ? undefined
+    : splitThinkingSuffix(model, undefined, MAX_THINKING_SUFFIX_OPTIONS).base;
+
+/** Without OMP's model registry, a literal ID ending in `:max` reads as the max level. */
+export const differsFromDefault = (roles: Record<string, string>, role: string): boolean => {
+  const base = withoutLevel(roles["default"]);
+  const model = withoutLevel(roles[role]);
+  return base !== undefined && model !== undefined && model !== base;
+};
+
+/** `modelRoles` from `omp config get`; a role saved as an empty string reads as unset. */
+export const modelRoles = (json: string): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(z.record(z.string(), z.string()).parse(JSON.parse(json))).filter(
+      ([, model]) => model !== "",
+    ),
+  );
+
+/** The roles kit agents and the advisor use; `judge` has no fallback and stays out. */
+export type FallbackRole = "advisor" | "task" | "smol" | "slow";
+
+/** The model a role resolves to: its own, else OMP's fallback (an advisor never falls back to the default). */
+export const roleModel = (roles: Record<string, string>, role: FallbackRole): string => {
+  const own = roles[role];
+  if (own !== undefined) {
+    return own;
+  }
+  if (role !== "advisor") {
+    return `unset, uses default ${roles["default"] ?? "unset"}`;
+  }
+  return roles["slow"] === undefined
+    ? "unset, uses OMP's built-in strong-model list"
+    : `unset, uses slow ${roles["slow"]}`;
+};
 
 /** OMP settings the installer writes and the doctor checks, as `omp config set` values. */
 export const SETTINGS: Record<string, string> = {

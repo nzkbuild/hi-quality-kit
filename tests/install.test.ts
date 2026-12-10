@@ -9,7 +9,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KIT_ROOT, duplicateMoves, loadedSkillDirs, skillDirs } from "../scripts/lib";
+import {
+  KIT_ROOT,
+  differsFromDefault,
+  modelRoles,
+  duplicateMoves,
+  roleModel,
+  loadedSkillDirs,
+  skillDirs,
+} from "../scripts/lib";
 
 test("every kit agent picks its model by role, never by provider", () => {
   const agents = join(KIT_ROOT, "agents");
@@ -18,6 +26,32 @@ test("every kit agent picks its model by role, never by provider", () => {
       /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu,
     );
   }
+});
+
+test("a role differs from the default only when set to another model", () => {
+  expect(differsFromDefault({ task: "a/x" }, "task")).toBe(false);
+  expect(differsFromDefault({ default: "a/x:high" }, "task")).toBe(false);
+  expect(differsFromDefault({ default: "a/x:high", task: "a/x:low" }, "task")).toBe(false);
+  expect(differsFromDefault({ default: "a/x:high", task: "b/y" }, "task")).toBe(true);
+  expect(differsFromDefault({ default: "or/m:exacto", task: "or/m:free" }, "task")).toBe(true);
+  expect(differsFromDefault({ default: "or/m:exacto:high", task: "or/m:exacto" }, "task")).toBe(
+    false,
+  );
+  expect(differsFromDefault({ default: "a/x", task: "a/x:auto" }, "task")).toBe(false);
+});
+
+test("a role saved as an empty string reads as unset", () => {
+  expect(modelRoles('{"default":"a/x","task":"","slow":""}')).toEqual({ default: "a/x" });
+});
+
+test("an unset role names the model OMP falls back to", () => {
+  const roles = { default: "a/x", slow: "b/y" };
+  expect(roleModel(roles, "task")).toBe("unset, uses default a/x");
+  expect(roleModel(roles, "advisor")).toBe("unset, uses slow b/y");
+  expect(roleModel({ default: "a/x" }, "advisor")).toBe(
+    "unset, uses OMP's built-in strong-model list",
+  );
+  expect(roleModel({ ...roles, task: "c/z" }, "task")).toBe("c/z");
 });
 
 test("only loose copies of pinned skills move, each under its path from home", () => {
