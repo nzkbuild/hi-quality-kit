@@ -143,6 +143,11 @@ const git = (args: string[]): string | undefined => {
   return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
 };
 
+/** True when the working tree matches HEAD and has no untracked files; the index may be stale. */
+export const treeClean = (runGit: (args: string[]) => string | undefined): boolean =>
+  runGit(["diff", "--name-only", "HEAD", "--"]) === "" &&
+  runGit(["ls-files", "--others", "--exclude-standard"]) === "";
+
 /** `[old, new]` paths git sees as moved between `ref` and the working tree (staged moves included). */
 export const gitRenames = (ref: string): Array<[string, string]> =>
   (git(["diff", "-M", "--name-status", "--diff-filter=R", ref]) ?? "")
@@ -163,7 +168,7 @@ const baseRef = (): string | undefined => {
   }
   const head = git(["rev-parse", "HEAD"])?.trim();
   const merge = git(["merge-base", "HEAD", "origin/staging"])?.trim() ?? head;
-  const clean = git(["status", "--porcelain"])?.trim() === "";
+  const clean = treeClean(git);
   return merge === head && clean ? (git(["rev-parse", "HEAD^"])?.trim() ?? head) : merge;
 };
 

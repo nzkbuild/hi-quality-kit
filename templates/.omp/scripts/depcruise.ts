@@ -4,7 +4,8 @@
 // fails; a known edge the code no longer has is pruned from the file and fails until the file is committed.
 // gate-ratchet fails any entry added to it, so it only shrinks.
 // Usage: bun .omp/scripts/depcruise.ts [--baseline]   (--baseline records today's violations, once)
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitRenames, knownEdges } from "./gate-ratchet";
 
@@ -20,35 +21,39 @@ const workspaces =
           .filter((path) => existsSync(join(path, "package.json"))),
       );
 
+const thisRunsParts = mkdtempSync(join(tmpdir(), "depcruise-"));
 const current: unknown[] = [];
-for (const [index, workspace] of workspaces.entries()) {
-  const tsconfig = existsSync(join(workspace, "tsconfig.json"))
-    ? join(workspace, "tsconfig.json")
-    : "tsconfig.json";
-  const part = `${KNOWN}.${index}`;
-  const proc = Bun.spawnSync(
-    [
-      "bun",
-      "x",
-      "depcruise",
-      "--config",
-      ".dependency-cruiser.mjs",
-      "--ts-config",
-      tsconfig,
-      "--baseline",
-      part,
-      workspace,
-    ],
-    { stdout: "ignore", stderr: "inherit" },
-  );
-  if (proc.exitCode !== 0 || !existsSync(part)) {
-    throw new Error(`dependency-cruiser failed on ${workspace} (exit ${String(proc.exitCode)})`);
+try {
+  for (const [index, workspace] of workspaces.entries()) {
+    const tsconfig = existsSync(join(workspace, "tsconfig.json"))
+      ? join(workspace, "tsconfig.json")
+      : "tsconfig.json";
+    const part = join(thisRunsParts, `${index}.json`);
+    const proc = Bun.spawnSync(
+      [
+        "bun",
+        "x",
+        "depcruise",
+        "--config",
+        ".dependency-cruiser.mjs",
+        "--ts-config",
+        tsconfig,
+        "--baseline",
+        part,
+        workspace,
+      ],
+      { stdout: "ignore", stderr: "inherit" },
+    );
+    if (proc.exitCode !== 0 || !existsSync(part)) {
+      throw new Error(`dependency-cruiser failed on ${workspace} (exit ${String(proc.exitCode)})`);
+    }
+    const edges: unknown = JSON.parse(readFileSync(part, "utf8"));
+    if (Array.isArray(edges)) {
+      current.push(...(edges as unknown[]));
+    }
   }
-  const edges: unknown = JSON.parse(readFileSync(part, "utf8"));
-  if (Array.isArray(edges)) {
-    current.push(...(edges as unknown[]));
-  }
-  rmSync(part);
+} finally {
+  rmSync(thisRunsParts, { recursive: true, force: true });
 }
 
 const write = (edges: unknown[]): void => {

@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   lockMismatches,
   loosenings as ratchet,
   agentApproved,
   ownerApproved,
+  treeClean,
 } from "../templates/.omp/scripts/gate-ratchet";
 import type { Gate } from "../templates/.omp/scripts/gate-ratchet";
 import type { Json } from "../templates/.omp/scripts/json";
@@ -255,4 +259,30 @@ describe("lockMismatches", () => {
       "kit-managed c differs from .omp/kit-lock.json",
     ]);
   });
+});
+
+test("the tree counts as clean when a commit through another index left the real index stale", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-ratchet-index-"));
+  const git = (args: string[], env = Bun.env): string | undefined => {
+    const proc = Bun.spawnSync(["git", ...args], {
+      cwd: root,
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
+  };
+  const identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
+  expect(git(["init", "-q", "-b", "main"])).toBe("");
+  writeFileSync(join(root, "a.ts"), "base\n");
+  git([...identity, "add", "."]);
+  git([...identity, "commit", "-qm", "base"]);
+  writeFileSync(join(root, "a.ts"), "next\n");
+  const index = join(root, ".git", "other-index");
+  cpSync(join(root, ".git", "index"), index);
+  const env = { ...Bun.env, GIT_INDEX_FILE: index };
+  git(["add", "a.ts"], env);
+  git([...identity, "commit", "-qm", "next"], env);
+  expect(git(["status", "--porcelain"])?.trim()).not.toBe("");
+  expect(treeClean(git)).toBe(true);
 });

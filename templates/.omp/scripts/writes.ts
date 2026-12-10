@@ -13,8 +13,15 @@ export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_ed
 
 const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const IN_PLACE =
-  /\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|(?:^|[;&|(])\s*(?:sd|ed)\s/mu;
+const WRAPPER = "xargs|env|sudo|time|nohup|command";
+const IN_PLACE = new RegExp(
+  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
+  "mu",
+);
+const LEADING_WRAPPER = new RegExp(
+  String.raw`^(?:(?:${WRAPPER})(?:\s+(?:-\S+|\w+=\S*))*\s+)+`,
+  "u",
+);
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
@@ -27,6 +34,7 @@ const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
 const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
 const REWRITE =
   /(?:^|[;&|(]\s*)patch\s|\bgit\s+apply\b|\b(?:sg|ast-grep)\b[^\n|;&]*\s(?:-r|--rewrite)\b|\bawk\s[^|;&]*-i\s*inplace\b/mu;
+const WRITES = [PATH_WRITE, FILE_API, REWRITE];
 const EVAL_WRITE = new RegExp(
   String.raw`${FILE_API.source}|\b(?:write|write_text|write_bytes|copyFile(?:Sync)?|cpSync|renameSync|rmSync|unlinkSync)\s*\(|\bopen\([^)]*["'][x+]|\btool\.(?:edit|write|ast_edit)\b|\bshutil\.|\bos\.(?:remove|rename|replace|unlink)\b`,
   "u",
@@ -106,9 +114,15 @@ const readerText = (text: string): string | undefined => {
       return redirect === undefined ? " Q " : `${redirect}${single ?? double ?? ""}`;
     },
   );
-  const reads = bare
-    .split(PIPE_STAGE)
-    .every((stage) => READER.test(stage.trim()) && !READER_RUNS.test(stage));
+  const reads = bare.split(PIPE_STAGE).every((stage) => {
+    const command = stage.trim().replace(LEADING_WRAPPER, "");
+    const wrapped = command !== stage.trim();
+    return (
+      READER.test(command) &&
+      !READER_RUNS.test(stage) &&
+      !(wrapped && [...WRITES, IN_PLACE].some((write) => write.test(stage)))
+    );
+  });
   return reads && !expands && !SHELL_SYNTAX.test(bare) ? bare : undefined;
 };
 
@@ -184,7 +198,7 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
   if (PKG_EDIT.test(text)) {
     return ["package.json"];
   }
-  return [PATH_WRITE, FILE_API, REWRITE].some((pattern) => pattern.test(text))
+  return WRITES.some((pattern) => pattern.test(text))
     ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])
     : contentTargets(text, dir, cwd);
 };

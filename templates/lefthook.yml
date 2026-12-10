@@ -18,7 +18,6 @@ commit-msg:
 
 pre-push:
   jobs:
-    - name: check
-      run: bun run check
-    - name: tests and coverage floor
-      run: bun run coverage
+    - name: check and coverage on the tip of each pushed ref
+      run: bun .omp/scripts/pre-push.ts
+      use_stdin: true

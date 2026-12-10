@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
@@ -11,6 +11,7 @@ import skills, {
   leadSkill,
   mergeGate,
   createGate,
+  committed,
   prBase,
   prFlag,
   skillBody,
@@ -185,7 +186,9 @@ const hookEvents = (repo: Repo, cwd = "/tmp") => {
         (args[0] === "diff" && repo.diffFails === true);
       const reflog = repo.born === undefined ? "" : `${repo.text.trim()}@{${repo.born}}\n`;
       const answers: Record<string, string> = { diff: repo.diff ?? "src/a.ts\n", reflog };
-      const stdout = answers[args[0] ?? ""] ?? repo.text;
+      const stdout =
+        (args[0] === "diff" && args[2] === "HEAD" ? repo.text : answers[args[0] ?? ""]) ??
+        repo.text;
       return Promise.resolve({ code: failed ? 1 : 0, stdout: failed ? "" : stdout, stderr: "" });
     },
   };
@@ -216,7 +219,7 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     expect(reason(await spawnTask(THERMO))).toContain("deslop");
   });
   test("after deslop, a spawn waits for a committed tree", async () => {
-    const status = { text: " M src/money.ts" };
+    const status = { text: "src/money.ts\n" };
     const spawnTask = spawner(status);
     await spawnTask(THERMO);
     expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
@@ -235,7 +238,7 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     expect(await spawnTask(THERMO)).toBeUndefined();
   });
   test("uncommitted code waits for its commit, then gets the deslop pass; an unknown base keeps it", async () => {
-    const repo: Repo = { text: "?? src/a.ts\n", diff: "docs/PRD.md\n" };
+    const repo: Repo = { text: "src/a.ts\n", diff: "docs/PRD.md\n" };
     const spawnTask = spawner(repo);
     expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
     Object.assign(repo, { text: "", diff: "docs/PRD.md\nsrc/a.ts\n" });
@@ -245,6 +248,40 @@ describe("thermo spawn gate (deslop first, then a committed tree)", () => {
     const diffFails = spawner({ text: "", diff: "docs/PRD.md\n", diffFails: true });
     expect(reason(await diffFails(THERMO))).toContain("deslop pass");
   });
+});
+
+test("a commit through another index leaves the real index stale but the work is committed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-index-"));
+  const exec: Exec = async (cmd, args) => {
+    const proc = Bun.spawn([cmd, ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    return { code: await proc.exited, stdout: await new Response(proc.stdout).text() };
+  };
+  const identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
+  await exec("git", ["init", "-q", "-b", "main"]);
+  writeFileSync(join(root, "a.ts"), "base\n");
+  await exec("git", [...identity, "add", "."]);
+  await exec("git", [...identity, "commit", "-qm", "base"]);
+  writeFileSync(join(root, "a.ts"), "next\n");
+  const index = join(root, ".git", "other-index");
+  cpSync(join(root, ".git", "index"), index);
+  const env = { ...Bun.env, GIT_INDEX_FILE: index };
+  const staged = Bun.spawnSync(["git", "add", "a.ts"], { cwd: root, env });
+  expect(staged.exitCode).toBe(0);
+  const commit = Bun.spawnSync(["git", ...identity, "commit", "-qm", "next"], { cwd: root, env });
+  expect(commit.exitCode).toBe(0);
+  const status = await exec("git", ["status", "--porcelain"]);
+  expect(status.stdout.trim()).not.toBe("");
+  expect(await committed(exec)).toBe(true);
+});
+
+test("a repo with no commit yet is not committed work, and the check does not crash", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-unborn-"));
+  const exec: Exec = async (cmd, args) => {
+    const proc = Bun.spawn([cmd, ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    return { code: await proc.exited, stdout: await new Response(proc.stdout).text() };
+  };
+  await exec("git", ["init", "-q", "-b", "main"]);
+  expect(await committed(exec)).toBe(false);
 });
 
 const execOf =
@@ -273,7 +310,7 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
     expect(readdirSync(join(root, ".omp", "evidence"))).toEqual(["verify-aaaaaaa"]);
   });
   test("every review agent waits for a committed tree; other agents do not", async () => {
-    const spawnTask = spawner({ text: " M src/a.ts" });
+    const spawnTask = spawner({ text: "src/a.ts\n" });
     expect(reason(await spawnTask("comment-sicko"))).toContain("commit your changes first");
     expect(reason(await spawnTask("security-auditor"))).toContain("commit your changes first");
     expect(await spawnTask("scout")).toBeUndefined();
