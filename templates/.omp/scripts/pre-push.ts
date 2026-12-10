@@ -62,7 +62,6 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
   }
 };
 
-/** The first non-zero exit code across the pushed tips; later tips are not run once one fails. */
 export const runOnPushedCommits = (root: string, shas: string[]): number => {
   for (const sha of shas) {
     const code = runOnPushedCommit(root, sha);

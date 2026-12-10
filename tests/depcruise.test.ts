@@ -6,7 +6,6 @@ import { KIT_ROOT } from "../scripts/lib";
 
 const SCRIPT = join(KIT_ROOT, "templates", ".omp", "scripts", "depcruise.ts");
 
-/** A repo whose `depcruise` writes its --baseline file, then holds it a second before exiting. */
 const fixture = (): string => {
   const root = mkdtempSync(join(tmpdir(), "hqk-depcruise-"));
   mkdirSync(join(root, "src"));

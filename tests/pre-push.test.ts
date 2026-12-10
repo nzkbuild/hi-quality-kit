@@ -19,7 +19,6 @@ const git = (root: string, ...args: string[]): void => {
   expect(result.exitCode).toBe(0);
 };
 
-/** A bun workspace repo whose check script fails unless the workspace package holds its committed code. */
 const repo = (check: string): string => {
   const root = mkdtempSync(join(tmpdir(), "hqk-pre-push-"));
   git(root, "init", "-q", "-b", "main");
