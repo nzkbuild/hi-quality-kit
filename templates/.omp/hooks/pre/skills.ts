@@ -12,20 +12,27 @@ import {
   CODE_FILE,
   EVIDENCE_DIR,
   KIND_OF_AGENT,
-  REVIEW_AGENT,
   UI_FILE,
   branchDiff,
   editProblem,
-  evidenceFile,
   git,
   prKind,
   prProblems,
   productLogic,
   resolveRef,
+  riskyLogic,
   testFile,
-  writeEvidence,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
+import {
+  APPROACH_AGENT,
+  THERMO,
+  approachFile,
+  branchKey,
+  recordApproach,
+  recordEvidence,
+  reviewState,
+} from "../../scripts/reviews";
 import {
   EDIT_TOOLS,
   runsTests,
@@ -51,10 +58,6 @@ export const HOOK_SKILLS = {
 const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
 const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
-const THERMO = REVIEW_AGENT.review;
-// Closing tags and fences the host adds after a subagent's own last line.
-const TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
-const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
@@ -70,6 +73,10 @@ const TEST_FIRST =
   "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
 const judgeFlagsOpen = (flags: string[]): string =>
   `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the ${THERMO} review again; its clean verdict closes the flags.`;
+const approachFirst = (branch: string | undefined): string =>
+  branch === undefined
+    ? "hi-quality-kit: this code handles money, sign-in or permissions, and an approach is approved per branch. Check out a branch (with its git reflog) first."
+    : `hi-quality-kit: this code handles money, sign-in or permissions. Before writing it, spawn the ${APPROACH_AGENT} agent with the branch \`${branch}\` and your plan (what changes, the data it touches, how it fails, the tests); its \`Approach: approved ${branch}\` clears this for the branch.`;
 
 /** `gh pr checks` arguments for a `gh pr merge` command: its PR selector and `-R/--repo`, if given. */
 export const checksArgs = (mergeArgs: string): string[] => {
@@ -133,145 +140,18 @@ export const skillBody = (name: string, root = PLUGIN_CACHE): string | undefined
 const skillBlock = (name: string): string =>
   `<skill name="${name}" files="skill://${name}/<file>">\n${skillBody(name) ?? `Read skill://${name}.`}\n</skill>`;
 
-const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>): string =>
-  typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
-
-/** The string fields of one task run or job the host records in a tool result's details. */
-type Run = { id: string; jobId: string; agent: string; output: string; resultText: string };
-
-const toRun = (item: unknown): Run => {
-  const fields = new Map(typeof item === "object" && item !== null ? Object.entries(item) : []);
-  const text = (key: string): string => {
-    const value: unknown = fields.get(key);
-    return typeof value === "string" ? value : "";
-  };
-  return {
-    id: text("id"),
-    jobId: text("jobId"),
-    agent: text("agent"),
-    output: text("output"),
-    resultText: text("resultText"),
-  };
-};
-
-/** The runs listed under `key` (progress, results, jobs) in a details object. */
-const runsOf = (details: unknown, key: string): Run[] => {
-  if (typeof details !== "object" || details === null) {
-    return [];
-  }
-  const items: unknown = Object.entries(details).find(([name]) => name === key)?.[1];
-  return Array.isArray(items) ? items.map((item: unknown) => toRun(item)) : [];
-};
-
-/** The reviewed sha when an output's last lines are `Reviewed: <sha>` then `Verdict: clean`. */
-export const verdictSha = (output: string): string | undefined => {
-  // The host closes a job's output with the last </task-result>, then may append its own notes.
-  const close = output.lastIndexOf("</task-result>");
-  const lines = (close === -1 ? output : output.slice(0, close))
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !TRAILER.test(line));
-  const [reviewed = "", verdict] = lines.slice(-2);
-  return verdict === "Verdict: clean" ? REVIEWED.exec(reviewed)?.[1] : undefined;
-};
-
-/** Review jobs (id, agent) the host's task details name: progress before the run, results after a sync run. */
-const reviewSpawns = (entry: SessionEntry): Run[] => {
-  if (
-    entry.type !== "message" ||
-    entry.message.role !== "toolResult" ||
-    entry.message.toolName !== "task"
-  ) {
-    return [];
-  }
-  const { details } = entry.message;
-  return [...runsOf(details, "progress"), ...runsOf(details, "results")].filter((run) =>
-    KIND_OF_AGENT.has(run.agent),
-  );
-};
-
-type Output = { agent: string; output: string };
-
-const reviewOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>): Output[] => {
-  if (entry.type === "custom_message") {
-    const listed = runsOf(entry.details, "jobs");
-    const agent = listed.length === 1 ? jobs.get(listed[0]?.jobId ?? "") : undefined;
-    return entry.customType === "async-result" && agent !== undefined
-      ? [{ agent, output: textOf(entry.content) }]
-      : [];
-  }
-  if (entry.type !== "message" || entry.message.role !== "toolResult") {
-    return [];
-  }
-  const { details, toolName } = entry.message;
-  if (toolName === "wait") {
-    return runsOf(details, "jobs").flatMap((job): Output[] => {
-      const agent = jobs.get(job.id);
-      return agent === undefined ? [] : [{ agent, output: job.resultText }];
-    });
-  }
-  return toolName === "task"
-    ? runsOf(details, "results").filter((run) => KIND_OF_AGENT.has(run.agent))
-    : [];
-};
-
-const JUDGE_FLAG =
-  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
-
-/** Every clean review verdict (agent, reviewed HEAD) and the judged kit rules flagged since the last clean thermo. */
-export type ReviewState = { clean: Array<{ agent: string; reviewed: string }>; flags: string[] };
-
-export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
-  const jobs = new Map<string, string>();
-  const clean: ReviewState["clean"] = [];
-  const flags = new Set<string>();
-  for (const entry of entries) {
-    for (const { id, agent } of reviewSpawns(entry)) {
-      jobs.set(id, agent);
-    }
-    for (const { agent, output } of reviewOutputs(entry, jobs)) {
-      const reviewed = verdictSha(output);
-      if (reviewed !== undefined) {
-        clean.push({ agent, reviewed });
-      }
-      if (reviewed !== undefined && agent === THERMO) {
-        flags.clear();
-      }
-    }
-    if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
-      for (const [, rule = ""] of textOf(entry.content).matchAll(JUDGE_FLAG)) {
-        flags.add(rule);
-      }
-    }
-  }
-  return { clean, flags: [...flags] };
-};
-
-/** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */
-export const recordEvidence = async (
+const approachHold = async (
   exec: Exec,
-  root: string,
-  clean: ReviewState["clean"],
-): Promise<void> => {
-  const records = new Map(
-    clean.flatMap(({ agent, reviewed }) => {
-      const kind = KIND_OF_AGENT.get(agent);
-      return kind === undefined
-        ? []
-        : [[evidenceFile(kind, reviewed), { kind, reviewed }] as const];
-    }),
-  );
-  await Promise.all(
-    [...records].map(async ([file, { kind, reviewed }]) => {
-      if (existsSync(join(root, file))) {
-        return;
-      }
-      const onBranch = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
-      if (onBranch.code === 0) {
-        writeEvidence(root, kind, reviewed);
-      }
-    }),
-  );
+  cwd: string,
+  written: string[],
+): Promise<ToolCallEventResult | undefined> => {
+  if (!written.some((file) => riskyLogic(file))) {
+    return undefined;
+  }
+  const key = await branchKey(exec);
+  return key !== undefined && existsSync(join(cwd, approachFile(key)))
+    ? undefined
+    : { block: true, reason: approachFirst(key?.branch) };
 };
 
 /** True when no tracked file differs from HEAD; the review and PR gates judge only committed work. */
@@ -386,7 +266,9 @@ export default function skills(pi: HookAPI): void {
       return undefined;
     }
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const hold = editHold(session, ctx.cwd, writtenBy(event.toolName, input, ctx.cwd).written);
+    const written = writtenBy(event.toolName, input, ctx.cwd).written;
+    const hold =
+      editHold(session, ctx.cwd, written) ?? (await approachHold(exec, ctx.cwd, written));
     if (hold !== undefined) {
       return hold;
     }
@@ -420,7 +302,12 @@ export default function skills(pi: HookAPI): void {
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
   pi.on("turn_end", async (_event, ctx) => {
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    await recordEvidence(exec, ctx.cwd, reviewState(ctx.sessionManager.getBranch()).clean);
+    const state = reviewState(ctx.sessionManager.getBranch());
+    await recordEvidence(exec, ctx.cwd, state.clean);
+    const key = state.approaches.size > 0 ? await branchKey(exec) : undefined;
+    if (key !== undefined) {
+      recordApproach(ctx.cwd, state.approaches, key);
+    }
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
