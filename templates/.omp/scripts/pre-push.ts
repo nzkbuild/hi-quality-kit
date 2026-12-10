@@ -17,8 +17,7 @@ export const pushedShas = (stdin: string): string[] => [
 /**
  * Runs check and coverage on one pushed tip in a throwaway worktree with its own install, and returns the first
  * failing exit code. Linking the live node_modules would resolve workspace packages back to the live, unfinished
- * files. Nothing is written back: a file a failing step rewrites (a raised coverage floor) is rewritten again when
- * the printed command runs in the working tree.
+ * files.
  */
 export const runOnPushedCommit = (root: string, sha: string): number => {
   const temp = mkdtempSync(join(tmpdir(), "hqk-pre-push-"));
