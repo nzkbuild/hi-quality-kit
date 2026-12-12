@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { HookAPI, ToolResultEvent } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import type {
+  BashToolResultEvent,
+  HookAPI,
+  ToolResultEvent,
+} from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { CODE_FILE, lineComment } from "../../scripts/gates";
 import {
   EDIT_TOOLS,
@@ -352,6 +356,9 @@ const editGate = async (
   return refused ?? markdownGate(paths, input, cwd) ?? codeGate(paths, input, cwd);
 };
 
+const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>
+  event.toolName === "bash";
+
 export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">): void {
   let rounds = 0;
   let changed = false;
@@ -383,18 +390,15 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
   });
 
   const clearAfterOwnGreenCheck = (event: ToolResultEvent): void => {
-    const details: unknown = event.details;
-    // A failed run sets exitCode, a deadline sets timedOut, a backgrounded run sets async.
-    const ran = new Map(
-      typeof details === "object" && details !== null ? Object.entries(details) : [],
-    );
+    if (!isBashResult(event) || event.isError === true) {
+      return;
+    }
+    const { details } = event;
     if (
-      event.toolName === "bash" &&
-      event.isError !== true &&
-      ran.size > 0 &&
-      !ran.has("exitCode") &&
-      ran.get("timedOut") !== true &&
-      !ran.has("async") &&
+      details !== undefined &&
+      details.exitCode === undefined &&
+      details.timedOut !== true &&
+      details.async === undefined &&
       OWN_CHECK.test(strings(toolInput(event.input), ["command"])[0] ?? "")
     ) {
       changed = false;

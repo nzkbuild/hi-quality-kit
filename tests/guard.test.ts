@@ -25,33 +25,43 @@ import {
 } from "../templates/.omp/scripts/writes";
 
 type GuardPi = Pick<HookAPI, "on" | "exec" | "sendMessage">;
-// Method signatures check parameters bivariantly, so the guard's handlers take the test's fake payloads.
 declare class BivariantHandler {
   call(event: unknown, ctx: unknown): unknown;
 }
 type Handler = BivariantHandler["call"];
 
-const run = async (checkResult?: Record<string, unknown>): Promise<number> => {
-  const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-"));
-  writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "true" } }\n');
+const fakePi = (exec: GuardPi["exec"]): { handlers: Map<string, Handler>; pi: GuardPi } => {
   const handlers = new Map<string, Handler>();
-  let checks = 0;
-  const pi: GuardPi = {
-    on: <E, R>(name: string, handler: HookHandler<E, R>): void => {
-      handlers.set(name, handler);
+  return {
+    handlers,
+    pi: {
+      on: <E, R>(name: string, handler: HookHandler<E, R>): void => {
+        handlers.set(name, handler);
+      },
+      exec,
+      sendMessage: () => {},
     },
-    exec: (cmd: string, args: string[]) => {
-      checks += cmd === "bun" && args.join(" ") === "run check" ? 1 : 0;
-      return Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false });
-    },
-    sendMessage: () => {},
   };
-  guard(pi);
-  const ctx = { cwd, ui: { notify: () => true } };
+};
+
+const writesSrc = async (handlers: Map<string, Handler>, ctx: unknown): Promise<void> => {
   await handlers.get("tool_call")?.(
     { toolName: "write", input: { path: "src/a.ts", content: "x" } },
     ctx,
   );
+};
+
+const run = async (checkResult?: Record<string, unknown>): Promise<number> => {
+  const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-"));
+  writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "true" } }\n');
+  let checks = 0;
+  const { handlers, pi } = fakePi((cmd, args) => {
+    checks += cmd === "bun" && args.join(" ") === "run check" ? 1 : 0;
+    return Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false });
+  });
+  guard(pi);
+  const ctx = { cwd, ui: { notify: () => true } };
+  await writesSrc(handlers, ctx);
   if (checkResult !== undefined) {
     await handlers.get("tool_result")?.(
       { toolName: "bash", input: { command: "bun run check && bun test" }, ...checkResult },
@@ -72,29 +82,19 @@ describe("end-of-run check (agent_end)", () => {
   test("after a failed end-of-run check, only a changed tree runs it again", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-tree-"));
     writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "false" } }\n');
-    const handlers = new Map<string, Handler>();
     let checks = 0;
     let hash = "aaa\n";
     const answers = (args: string[]): string =>
       ({ "ls-files": "src/new.ts\n", "hash-object": hash })[args[0] ?? ""] ?? "";
-    const pi: GuardPi = {
-      on: <E, R>(name: string, handler: HookHandler<E, R>): void => {
-        handlers.set(name, handler);
-      },
-      exec: (cmd: string, args: string[]) => {
-        const check = cmd === "bun";
-        checks += check ? 1 : 0;
-        const stdout = answers(args);
-        return Promise.resolve({ code: check ? 1 : 0, stdout, stderr: "", killed: false });
-      },
-      sendMessage: () => {},
-    };
+    const { handlers, pi } = fakePi((cmd, args) => {
+      const check = cmd === "bun";
+      checks += check ? 1 : 0;
+      const stdout = answers(args);
+      return Promise.resolve({ code: check ? 1 : 0, stdout, stderr: "", killed: false });
+    });
     guard(pi);
     const ctx = { cwd, ui: { notify: () => true } };
-    await handlers.get("tool_call")?.(
-      { toolName: "write", input: { path: "src/a.ts", content: "x" } },
-      ctx,
-    );
+    await writesSrc(handlers, ctx);
     await handlers.get("agent_end")?.({}, ctx);
     await handlers.get("agent_end")?.({}, ctx);
     expect(checks).toBe(1);

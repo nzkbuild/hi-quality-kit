@@ -8,11 +8,11 @@ rm -rf "$P" && mkdir -p "$P/src" && cd "$P" || exit 1
 fail=0
 expect() { # expect <name> <want: 0|nonzero> <cmd...>
   local name="$1" want="$2"; shift 2
-  "$@" > "$P.$name.log" 2>&1; local got=$?
+  "$@" > "$P/$name.log" 2>&1; local got=$?
   if { [ "$want" = 0 ] && [ $got -eq 0 ]; } || { [ "$want" != 0 ] && [ $got -ne 0 ]; }; then
     echo "ok   $name (exit $got)"
   else
-    echo "FAIL $name (exit $got, want $want; log $P.$name.log)"; fail=1
+    echo "FAIL $name (exit $got, want $want; log $P/$name.log)"; fail=1
   fi
 }
 commit() { git -c user.email=t@t -c user.name=t commit -q "$@"; }
@@ -57,7 +57,7 @@ omp ttsr list 2>/dev/null | grep -q hqk-no-gaming-checks && echo "ok   project r
 # expect_rule <name> <text>: `bun run check` fails, and its log names the reason.
 expect_rule() {
   expect "$1" nonzero bun run check
-  grep -q "$2" "$P.$1.log" && echo "ok   $1 names $2" || { echo "FAIL $1 log lacks $2"; fail=1; }
+  grep -q "$2" "$P/$1.log" && echo "ok   $1 names $2" || { echo "FAIL $1 log lacks $2"; fail=1; }
 }
 printf '| D1 | 2026-01-01 | Use Bun | Node | Speed | agent |\n' >> docs/DECISIONS.md
 git add docs/DECISIONS.md
@@ -140,27 +140,27 @@ printf 'export const secret = 1;\n' > src/modules/a/internal.ts
 printf 'export { secret } from "./internal";\n' > src/modules/a/index.ts
 deep() { # deep <name> <file> <import>
   printf 'import { secret } from "%s";\n\nexport const v = (): number => secret;\n' "$3" > "$2"
-  bun .omp/scripts/depcruise.ts > "$P.$1.log" 2>&1
-  grep -q front-door "$P.$1.log" && echo "ok   $1 refused" || { echo "FAIL $1 allowed"; fail=1; }
+  bun .omp/scripts/depcruise.ts > "$P/$1.log" 2>&1
+  grep -q front-door "$P/$1.log" && echo "ok   $1 refused" || { echo "FAIL $1 allowed"; fail=1; }
 }
 deep deep-import src/modules/b/index.ts ../a/internal
 deep alias-deep-import src/modules/b/index.ts @/modules/a/internal
 deep app-deep-import src/app/main.ts ../modules/a/internal
 printf 'import { secret } from "../a";\n\nexport const v = (): number => secret;\n' > src/modules/b/index.ts
 rm src/app/main.ts
-bun .omp/scripts/depcruise.ts > "$P.front-door.log" 2>&1
-grep -q front-door "$P.front-door.log" && { echo "FAIL front-door import refused"; fail=1; } || echo "ok   front-door import allowed"
+bun .omp/scripts/depcruise.ts > "$P/front-door.log" 2>&1
+grep -q front-door "$P/front-door.log" && { echo "FAIL front-door import refused"; fail=1; } || echo "ok   front-door import allowed"
 # Brownfield: known edges are recorded once and ignored; a new one still fails.
 printf 'import { secret } from "../a/internal";\n\nexport const v = (): number => secret;\n' > src/modules/b/index.ts
 bun .omp/scripts/depcruise.ts --baseline > /dev/null 2>&1
 grep -q module-front-door .omp/depcruise-known.json && echo "ok   known edge recorded" || { echo "FAIL known edge not recorded"; fail=1; }
-bun .omp/scripts/depcruise.ts > "$P.known.log" 2>&1
-grep -q 'module-front-door' "$P.known.log" && { echo "FAIL known edge not ignored"; fail=1; } || echo "ok   known edge ignored"
+bun .omp/scripts/depcruise.ts > "$P/known.log" 2>&1
+grep -q 'module-front-door' "$P/known.log" && { echo "FAIL known edge not ignored"; fail=1; } || echo "ok   known edge ignored"
 deep new-edge-after-baseline src/app/main.ts ../modules/a/internal
 rm src/app/main.ts
 # A fixed known edge is pruned from the file, and check fails until the pruned file is committed.
 printf 'import { secret } from "../a";\n\nexport const v = (): number => secret;\n' > src/modules/b/index.ts
-bun .omp/scripts/depcruise.ts > "$P.prune.log" 2>&1 && { echo "FAIL fixed edge not reported"; fail=1; } || { grep -q pruned "$P.prune.log" && echo "ok   fixed edge pruned" || { echo "FAIL prune message missing"; fail=1; }; }
+bun .omp/scripts/depcruise.ts > "$P/prune.log" 2>&1 && { echo "FAIL fixed edge not reported"; fail=1; } || { grep -q pruned "$P/prune.log" && echo "ok   fixed edge pruned" || { echo "FAIL prune message missing"; fail=1; }; }
 grep -q module-front-door .omp/depcruise-known.json && { echo "FAIL known file not pruned"; fail=1; } || echo "ok   known file shrank"
 expect depcruise-after-prune 0 bun .omp/scripts/depcruise.ts
 rm -rf src/modules src/app .omp/depcruise-known.json
