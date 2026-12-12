@@ -29,7 +29,7 @@ Order of change: PRD feature → DECISIONS row → CAPABILITIES → BSD → code
 
 | Size | When | Docs | Budget |
 |---|---|---|---|
-| small | One user or a small trusted group; no money, no sign-in for others, no other people's personal data | CLAUDE.md, PRD (folds in flows, screens, risks, privacy), DECISIONS, TRD (folds in architecture), DBD, IPD, VERIFICATION, LINT | 4,000 words |
+| small | One user or a small trusted group; no money, no sign-in for others, no other people's personal data | CLAUDE.md, PRD (folds in flows, screens, risks, privacy), DECISIONS, TRD (folds in architecture), DBD, IPD, VERIFICATION | 4,000 words |
 | medium | Sign-in, roles, or other people's personal data | small + CAPABILITIES, SECURITY, BSD, AFD, RUNBOOK | 12,000 words |
 | large | Money, regulated data, several services or teams | every template | none |
 
@@ -58,7 +58,7 @@ A fresh agent is a `task` subagent given only what the gate names. Every run goe
 | Copy | Any user-facing text | Reading grade at or below DBD §6; a fresh agent shown one screen says what it is for and the next step, matching the AFD |
 | Visual judge | Design gate and phase end | A judge model that did not build it scores each screen at 390 and 1440 against its frame with the `VERIFICATION.md` rubric; every line 4 of 5 or more |
 | Honesty and trust | Before release | A `reviewer` finds no dark pattern; every destructive action has undo, or a confirmation where undo is impossible (`better-writing`); every error says what happened and what to do |
-| Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots (its ADRs are DECISIONS rows, its glossary `docs/GLOSSARY.md`; it asks the owner nothing) and its top candidate is an IPD task; RISKS reviewed; IPD progress recorded |
+| Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots (its ADRs are DECISIONS rows, its glossary `docs/GLOSSARY.md`; it asks the owner nothing) and its top candidate is an IPD task; PRD §9 risks reviewed; IPD progress recorded |
 
 Design gate and visual judge take at most 5 frames per run; a larger set splits across more runs and every frame is judged.
 
@@ -95,3 +95,4 @@ Machine setup: `README.md` "Install", every step in order. Kit maintenance: `CLA
 2. `create-verification-skill` before changing anything; `create-formal-verification-skill` on the riskiest promise where code holds money, permissions, retries or concurrency.
 3. Write the missing docs from the code (`product-spec`: what exists, then what the owner wants). Screens: run the design gate (§5) on screenshots of the existing screens and record it.
 4. Clear what no baseline covers (knip, docs check) until `bun run check` passes; each kept exception gets a DECISIONS row. Then the task loop (§2).
+5. Upgrading from kit 2.1.0: re-run `init-project.ts`; it deletes retired kit scripts and unedited retired docs and names the edited ones to clear by hand (risks move to PRD §9). If it skipped `lefthook.yml`, delete its `pre-push` job by hand. Either way the owner adds a DECISIONS row naming `lefthook.yml`: dropping the job removes a hook command.

@@ -225,7 +225,7 @@ const listDir = (root: string, dir: string): string[] =>
   existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : [];
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
-// docs/*.md (LINT.md, copied from the kit, is not counted). A placeholder size is a fresh template: skipped.
+// docs/*.md. A placeholder size is a fresh template: skipped.
 const BUDGET = new Map([
   ["small", 4000],
   ["medium", 12_000],
@@ -244,9 +244,7 @@ export const checkDocsSize = (prd: string, words: Record<string, number>): Viola
     ];
   }
   const budget = BUDGET.get(size);
-  const total = Object.entries(words)
-    .filter(([file]) => file !== "docs/LINT.md")
-    .reduce((sum, [, count]) => sum + count, 0);
+  const total = Object.values(words).reduce((sum, count) => sum + count, 0);
   if (budget === undefined || total <= budget) {
     return [];
   }

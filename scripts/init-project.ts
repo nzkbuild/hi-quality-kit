@@ -13,7 +13,12 @@ import {
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
-import { freshCloneBuilds, showStackSkills, unignoreAndBuildRouteTrees } from "./project-setup";
+import {
+  freshCloneBuilds,
+  removeRetired,
+  showStackSkills,
+  unignoreAndBuildRouteTrees,
+} from "./project-setup";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -75,6 +80,9 @@ for (const file of walk(templates).filter(
     console.log(`skip ${rel} (exists; merge by hand)`);
   }
 }
+for (const line of removeRetired(target, KIT_ROOT)) {
+  console.log(line);
+}
 const kitSha = run(["git", "-C", KIT_ROOT, "rev-parse", "HEAD"]).stdout.trim();
 writeFileSync(
   join(target, ".omp", "kit-lock.json"),
@@ -113,7 +121,7 @@ const jscpd = ["jscpd", ...roots, "--baseline", JSCPD_BASELINE];
 pkg.scripts = {
   ...pkg.scripts,
   check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && ${jscpd.join(" ")} --fail-on-new-clones && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
-  // Tests plus the line-coverage floor; pre-push and CI run it.
+  // Tests plus the line-coverage floor; CI runs it.
   coverage:
     "vitest run --passWithNoTests --coverage.enabled --coverage.reporter=json-summary --coverage.reporter=text-summary && bun .omp/scripts/coverage.ts",
   prepare: "lefthook install",

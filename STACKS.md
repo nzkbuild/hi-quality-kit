@@ -13,7 +13,7 @@ This file names tools, never versions. Versions are found and pinned per project
 | Command-line tool | TypeScript on Bun, compiled to one binary (`bun build --compile`) | Not yet proven | GitHub release with binaries per OS; npm when users install with a package manager |
 | Data or AI pipeline | Python (the data and model libraries live there) | Partly: ruff only (`LINT.md` §7); type checking and tests need `LINT-PLAYBOOK.md` work first | Scheduled job on a managed container host; data in managed PostgreSQL or object storage |
 
-"Covered" means the kit's gates (`init-project.ts`, `bun run check`, CI) work for this stack today. "Partly" means the kit cannot yet call the project high quality: build the missing lint pack with `LINT-PLAYBOOK.md`, record it in the project's `LINT.md`, and only then start feature work.
+"Covered" means the kit's gates (`init-project.ts`, `bun run check`, CI) work for this stack today. "Partly" means the kit cannot yet call the project high quality: build the missing lint pack with `LINT-PLAYBOOK.md`, record it in the project's lint config with a DECISIONS row, and only then start feature work.
 
 ## Pinning
 1. `research` checks each package in the default stack: latest stable release, release date, open issues, maintained or not. A package that fails this is replaced, with a DECISIONS row.

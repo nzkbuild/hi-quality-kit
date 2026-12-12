@@ -71,3 +71,6 @@ Every §6 rule and §6b edge case names, in its Test column, the test file that 
 ## 8. Open decisions
 | # | Question | Default until answered | Answer by | Owner |
 |---|---|---|---|---|
+## 9. Risks (reviewed at every phase exit; score = likelihood 1–3 × impact 1–3)
+| # | Risk | Score | Mitigation | Trigger to act |
+|---|---|---|---|---|

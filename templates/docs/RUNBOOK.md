@@ -6,10 +6,7 @@ Steps marked **`wizard`** can only be done by the owner (accounts, payments, leg
 `bun install` · `bun dev` · `bun run check` · `bun x vitest run`
 
 ## Branches
-- `staging` is the default. Work on a short branch (`feat/…`, `fix/…`), pull request into `staging`; CI must be green; each merge deploys to staging. Every PR title is a conventional commit header (`type(scope)!: subject`); CI's `version` job checks it, and it becomes the squash commit.
-- `main` is production. Never push to it. It takes only a release pull request from `staging`.
-- Hotfix: `fix/…` from `main` with the next patch version in `package.json`, pull request into `main`, release, then pull request from the same branch into `staging`.
-- Only `main` and `staging` live on. Delete a branch on GitHub and locally after its last merge.
+`~/hi-quality-kit/METHOD.md` §2 and §8.2: `staging` is the default and deploys on each merge; `main` is production and takes only release PRs. Every PR title is a conventional commit header (`type(scope)!: subject`); CI checks it.
 
 ## Provisioning
 | Service | Purpose | Plan and monthly cost | Account holder | Set up by |
@@ -26,8 +23,8 @@ Secrets go into the host's secret store, never the repo. List each secret's name
 No host account yet (an owner `wizard` step): still release. Merge the release PR into `main`; CI tags `vX.Y.Z` and publishes the GitHub release; attach the built bundle (`gh release upload vX.Y.Z <file>`), so the owner can deploy it the moment the account exists. Tell the owner the one step left in plain words.
 1. The phase's IPD tasks are done, CI is green, and every stand-in gate in `VERIFICATION.md` passed on staging.
 2. The agent sends the owner a plain summary (what is new, what it costs, anything risky). Default is go ahead unless the owner said to wait.
-3. Version: `git log --no-merges --format=%s origin/main..origin/staging | bun .omp/scripts/release.ts check origin/main` names the version the changes call for (`feat` → minor, `fix`/`perf`/`revert` → patch, `type!:` → major). Set it in `package.json` through a `chore(release): vX.Y.Z` PR into `staging`.
-4. Release pull request `staging` → `main` (CI's `version` job checks the version); merge; CI tags `vX.Y.Z` and publishes the release → build → deploy. Never tag or release by hand.
+3. Version: `git log --no-merges --format=%s origin/main..origin/staging | bun .omp/scripts/release.ts check origin/main` names it; set it in `package.json` through a `chore(release): vX.Y.Z` PR into `staging`.
+4. Release PR `staging` → `main`; on merge CI tags and publishes the release. Never tag or release by hand.
 5. Check production with the main flows; watch alerts for one hour.
 
 ## Monitoring and alerts

@@ -132,8 +132,8 @@ Read `references/requirements.md` §Non-functional. Answer all nine ISO/IEC 2501
    - TRD: stack and why, context and constraints, assumptions marked, layers, integrations (system, direction, trigger, source of truth, failure handling), environments and deployment, non-functional answers.
    - AFD: every screen and route; main flow per role from start to outcome; branches; empty, loading, error and success state per screen; who may open each screen (`ux-ui` Parts 3C, 3D).
    - DBD: brand, tokens, components with states, motion level and concept; "feedback only" and "none" are valid levels (`ux-ui` Part 1, `ux-motion` sections 1, 2).
-   - BSD: entities, fields with types and constraints, relations, indexes, permissions per entity, endpoints with request, response and errors, background jobs.
-   - IPD: phases as vertical slices; each task has an ID, the requirement IDs it covers, files touched, a "Done when" test, and a checkbox; done criteria per phase. Risks go to `RISKS.md`.
+   - BSD: entities, fields with types and constraints, relations, indexes, permissions per entity, endpoints with request and response (refusal codes in CAPABILITIES §5), background jobs.
+   - IPD: phases as vertical slices; each task has an ID, the requirement IDs it covers, files touched, a "Done when" test, and a checkbox; done criteria per phase. Risks go to the PRD Risks table.
 4. Trace IDs across docs: F → R → screen → table or endpoint → T → test.
 5. Cross-check before any code; each miss is a gap to close first:
    - Every Must feature has an AFD flow, BSD data and IPD tasks.

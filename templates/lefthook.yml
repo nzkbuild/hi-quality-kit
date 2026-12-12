@@ -1,4 +1,4 @@
-# What runs where is defined once in docs/LINT.md §8.
+# What runs where is defined once in ~/hi-quality-kit/LINT.md §8.
 pre-commit:
   parallel: true
   jobs:
@@ -15,9 +15,3 @@ commit-msg:
   jobs:
     - name: commitlint
       run: bun x commitlint --edit {1}
-
-pre-push:
-  jobs:
-    - name: check and coverage on the tip of each pushed ref
-      run: bun .omp/scripts/pre-push.ts
-      use_stdin: true

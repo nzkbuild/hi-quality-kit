@@ -1,6 +1,6 @@
 # Lint playbook: build a strict lint pack for a new language or stack
 
-Run this for a `STACKS.md` row marked "Partly" before feature work. The reference result is [`templates/docs/LINT.md`](templates/docs/LINT.md) and [`templates/.oxlintrc.json`](templates/.oxlintrc.json); the new pack goes into the project's `LINT.md`.
+Run this for a `STACKS.md` row marked "Partly" before feature work. The reference result is [`LINT.md`](LINT.md) and [`templates/.oxlintrc.json`](templates/.oxlintrc.json); the new pack goes into the project's lint config, with a DECISIONS row.
 
 ## 1. Steps (in order)
 | Step | Do |
@@ -18,7 +18,7 @@ Run this for a `STACKS.md` row marked "Partly" before feature work. The referenc
 | 10. Prove house rules | A tiny fixture that breaks each house rule and the key type-aware rules; the linter must report each. |
 | 11. Cross-check async rules | Run the promise rules in a second engine: zero hits can mean the rule is not running. |
 | 12. Re-measure | Numbers in the doc come from the final config, not a draft. |
-| 13. Enforce in layers | One `bun run check`, used by the agent hook, the push hook and CI (`LINT.md` §8). |
+| 13. Enforce in layers | One `bun run check`, used by the agent hook and CI (`LINT.md` §8). |
 | 14. Record | One DECISIONS row; pin every new tool version in TRD §3 (the stack table) and `package.json`. Turning a rule off later is a new row. |
 | 15. Existing code | New project: everything on, no baseline. Existing project: a per-file baseline that only shrinks. |
 
