@@ -149,24 +149,10 @@ for (const [name, { version }] of Object.entries(versions.plugins)) {
   }
 }
 
-step(`caveman ${versions.caveman.version}`);
-const cavemanAt = readJsonFile(
-  join(pluginsDir, "node_modules", "caveman", "package.json"),
-  z.looseObject({ version: z.string().optional() }),
-).version;
-if (cavemanAt === versions.caveman.version) {
-  console.log(`caveman: already ${cavemanAt}`);
-} else {
-  // caveman's own OMP installer needs Node 22.13+; installed from the pinned commit, not the movable tag.
-  mustRun([
-    "npx",
-    "-y",
-    `github:${versions.caveman.repo}#${versions.caveman.sha}`,
-    "--",
-    "--only",
-    "omp",
-    "--non-interactive",
-  ]);
+// caveman's hook forces its own reply voice in every session; the kit voice is ASD-STE100 (D68).
+if (existsSync(join(pluginsDir, "node_modules", "caveman"))) {
+  step("caveman (removed)");
+  mustRun(["omp", "plugin", "uninstall", "caveman"]);
 }
 
 const agent = agentDir();

@@ -89,38 +89,40 @@ describe("pluginGaps (pinned plugins against installed_plugins.json)", () => {
   });
 });
 
-const git = (cwd: string, ...args: string[]): void => {
-  const run = Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", ...args], {
+const git = async (cwd: string, ...args: string[]): Promise<void> => {
+  const run = Bun.spawn(["git", "-c", "user.email=t@t", "-c", "user.name=t", ...args], {
     cwd,
+    stdout: "ignore",
+    stderr: "ignore",
   });
-  expect(run.exitCode).toBe(0);
+  expect(await run.exited).toBe(0);
 };
 
-const clones = (): { mine: string; theirs: string } => {
+const clones = async (): Promise<{ mine: string; theirs: string }> => {
   const root = tree({});
-  git(root, "init", "-q", "--bare", "-b", "main", "origin.git");
-  git(root, "clone", "-q", "origin.git", "mine");
+  await git(root, "init", "-q", "--bare", "-b", "main", "origin.git");
+  await git(root, "clone", "-q", "origin.git", "mine");
   const mine = join(root, "mine");
-  git(mine, "commit", "-q", "--allow-empty", "-m", "one");
-  git(mine, "push", "-q", "-u", "origin", "HEAD:main");
-  git(root, "clone", "-q", "origin.git", "theirs");
+  await git(mine, "commit", "-q", "--allow-empty", "-m", "one");
+  await git(mine, "push", "-q", "-u", "origin", "HEAD:main");
+  await git(root, "clone", "-q", "origin.git", "theirs");
   return { mine, theirs: join(root, "theirs") };
 };
 
 describe("commitsBehind (checkout against its upstream branch)", () => {
-  test("a merge pushed elsewhere shows as behind after a fetch", () => {
-    const { mine, theirs } = clones();
-    git(theirs, "commit", "-q", "--allow-empty", "-m", "two");
-    git(theirs, "push", "-q", "origin", "HEAD:main");
+  test("a merge pushed elsewhere shows as behind after a fetch", async () => {
+    const { mine, theirs } = await clones();
+    await git(theirs, "commit", "-q", "--allow-empty", "-m", "two");
+    await git(theirs, "push", "-q", "origin", "HEAD:main");
     expect(commitsBehind(mine)).toBe(0);
-    git(mine, "fetch", "-q");
+    await git(mine, "fetch", "-q");
     expect(commitsBehind(mine)).toBe(1);
   });
-  test("an up-to-date checkout, or one with no upstream, is not behind", () => {
-    const { mine } = clones();
-    git(mine, "fetch", "-q");
+  test("an up-to-date checkout, or one with no upstream, is not behind", async () => {
+    const { mine } = await clones();
+    await git(mine, "fetch", "-q");
     expect(commitsBehind(mine)).toBe(0);
-    git(mine, "switch", "-q", "-c", "local-only");
+    await git(mine, "switch", "-q", "-c", "local-only");
     expect(commitsBehind(mine)).toBe(0);
   });
 });

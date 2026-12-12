@@ -42,7 +42,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Clean code | Copy-pasted code, the same function written twice | jscpd against `.omp/jscpd-baseline.json` (only shrinks) | check |
 | Clean code | Stub bodies, long signatures, old React and test APIs, hand-rolled built-ins | oxlint Airbnb parity and agent-slop picks (`LINT.md` §3) | check |
 | Clean code | Module boundaries crossed, cycles | dependency-cruiser | check |
-| Clean code | Comments restating code, narrating, excusing our own code; TODOs; dead code | guard comment rule (blocks new comments off the `no-comments` keep list); `no-comments` review on every PR diff | hook + review |
+| Clean code | Comments restating code, narrating, excusing our own code; TODOs; dead code | guard comment rule (blocks new comments off the `no-comments` keep list); `no-comments` review when the guard blocks a comment or on request | hook |
 | Clean code | Needless abstraction, bloat | `ponytail` default; `ponytail-review` before merge | skill + review |
 | Generic AI | Clichés, vague copy | copy gate; `antislop-copywriting`; judged rules `hqk-no-generic-ai`, `hqk-plain-copy` | gate + skill |
 | Generic AI | Template-looking UI | design gate (signed frames, visual judge) | AI stand-in gate |
@@ -63,7 +63,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 - AI stand-in gates are procedures; no project has run them on a real UI yet.
 - A judged rule fires after the output it judges, so the output already ran; its flag then blocks `gh pr create` until the fix and a new clean review. Judged rules fire only when the judge role is a TypeSafe jev model, which `doctor` requires.
 - Baselines cover oxlint with TypeScript diagnostics (`.omp/baseline.json`), dependency-cruiser edges (`.omp/depcruise-known.json`) and jscpd clones (`.omp/jscpd-baseline.json`). knip, docs check and a scaffold's own `check-types` (vue-tsc, svelte-check) have none, so existing code clears them at adoption (`METHOD.md` §8.3).
-- The guard reads command text, not the shell: a write hidden behind a script file it cannot read (`bash x.sh` where `x.sh` writes code) passes the hook; `bun run check`, the comment review and the diff review still see the result.
+- The guard reads command text, not the shell: a write hidden behind a script file it cannot read (`bash x.sh` where `x.sh` writes code) passes the hook; `bun run check` and the diff review still see the result.
 - Nothing checks that a `verify-<app>` drive ran for a task; the PR's evidence paths and the reviewer are the check.
 - "Looks good" has no detector beyond the visual judge and the owner's eye.
 - An agent with full repo access can still edit the kit lock or CI; the ratchet makes it visible and fails by default, and the base-branch ratchet in CI plus diff review are the backstop. `git checkout main && git push` in one command is blocked: the guard refuses any command that moves HEAD onto `main` or `staging` and pushes (`tests/redteam.test.ts` tries each cheat through the real handlers).

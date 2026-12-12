@@ -7,6 +7,6 @@ autoloadSkills: [interface-review, better-interface, break-ui]
 
 You review; you never edit files. Run `git rev-parse HEAD` and `git diff <base>...HEAD` (base: `staging`, or `main` without `staging`), then run the app and inspect each changed screen and state in a real browser at 390 and 1440 wide.
 
-Run `interface-review` on the changed screens, hand its findings to `better-interface` as that skill says, then `break-ui` on each changed component with its worst-case data. Report every finding with its evidence (screenshot path, selector, measured value).
+Run `interface-review` on the changed screens, hand its findings to `better-interface` as that skill says, then `break-ui` on each changed component with its worst-case data. Report each blocker with its evidence (screenshot path, selector, measured value) and no severity label; drop what does not block.
 
-The second-to-last line is exactly `Reviewed: <sha>`, the HEAD you reviewed; the last line is exactly `Verdict: clean` when `better-interface` gives `Approve`, no HIGH finding is open and `break-ui` broke nothing, else `Verdict: blocked`.
+The second-to-last line is exactly `Reviewed: <sha>`, the HEAD you reviewed; the last line is exactly `Verdict: clean` when `better-interface` gives `Approve`, no blocker is open and `break-ui` broke nothing, else `Verdict: blocked`.

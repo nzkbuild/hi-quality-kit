@@ -6,6 +6,7 @@ tools:
   - read
   - grep
   - glob
+  - find
   - bash
   - lsp
   - mcp__codebase_memory_mcp_search_graph

@@ -41,13 +41,13 @@ const repo = (check: string): string => {
   return root;
 };
 
-test("pre-push judges the commit: uncommitted files, even in a workspace package, stay out", () => {
+test("pre-push judges the commit: uncommitted files, even in a workspace package, stay out", async () => {
   const root = repo(
     `test ! -f only-uncommitted.txt && test "$(bun -e 'console.log(require("lib"))')" = committed`,
   );
   writeFileSync(join(root, "only-uncommitted.txt"), "x\n");
   writeFileSync(join(root, "packages", "lib", "index.js"), "module.exports = 'half-written';\n");
-  expect(runOnPushedCommit(root, "HEAD")).toBe(0);
+  expect(await runOnPushedCommit(root, "HEAD")).toBe(0);
   const worktrees = Bun.spawnSync(["git", "worktree", "list", "--porcelain"], {
     cwd: root,
     stdout: "pipe",
@@ -55,7 +55,7 @@ test("pre-push judges the commit: uncommitted files, even in a workspace package
   expect(worktrees.match(/^worktree /gmu)?.length).toBe(1);
 });
 
-test("pre-push judges the pushed branch, not the checked-out one", () => {
+test("pre-push judges the pushed branch, not the checked-out one", async () => {
   const root = repo("test ! -f broken.txt");
   git(root, "checkout", "-q", "-b", "other");
   writeFileSync(join(root, "broken.txt"), "x\n");
@@ -65,21 +65,43 @@ test("pre-push judges the pushed branch, not the checked-out one", () => {
   const other = Bun.spawnSync(["git", "rev-parse", "other"], { cwd: root, stdout: "pipe" })
     .stdout.toString()
     .trim();
-  expect(runOnPushedCommit(root, "HEAD")).toBe(0);
-  expect(runOnPushedCommit(root, other)).not.toBe(0);
+  expect(await runOnPushedCommit(root, "HEAD")).toBe(0);
+  expect(await runOnPushedCommit(root, other)).not.toBe(0);
 });
 
-test("a check killed by a signal fails the push with a non-zero exit code", () => {
-  expect(runOnPushedCommit(repo("kill -9 $$"), "HEAD")).toBeGreaterThan(0);
+test("a check killed by a signal fails the push with a non-zero exit code", async () => {
+  expect(await runOnPushedCommit(repo("kill -9 $$"), "HEAD")).toBeGreaterThan(0);
 });
 
-test("pre-push stops at the first failing pushed tip and never runs the rest", () => {
+test("check and coverage run together, not one after the other", async () => {
+  const root = repo("true");
+  writeFileSync(
+    join(root, "package.json"),
+    `${JSON.stringify({ name: "app", private: true, workspaces: ["packages/*"], dependencies: { lib: "workspace:*" }, scripts: { check: "for i in $(seq 50); do test -f coverage-started && exit 0; sleep 0.1; done; exit 1", coverage: "touch coverage-started" } }, null, 2)}\n`,
+  );
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "concurrent");
+  expect(await runOnPushedCommit(root, "HEAD")).toBe(0);
+}, 30_000);
+
+test("both failing steps return the first exit code", async () => {
+  const root = repo("true");
+  writeFileSync(
+    join(root, "package.json"),
+    `${JSON.stringify({ name: "app", private: true, workspaces: ["packages/*"], dependencies: { lib: "workspace:*" }, scripts: { check: "exit 3", coverage: "exit 1" } }, null, 2)}\n`,
+  );
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "both-fail");
+  expect(await runOnPushedCommit(root, "HEAD")).toBe(3);
+});
+
+test("pre-push stops at the first failing pushed tip and never runs the rest", async () => {
   const marker = join(mkdtempSync(join(tmpdir(), "hqk-marker-")), "ran");
   const root = repo(`test ! -f broken.txt && touch ${marker}`);
   writeFileSync(join(root, "broken.txt"), "x\n");
   git(root, "add", ".");
   git(root, "commit", "-qm", "break");
-  expect(runOnPushedCommits(root, ["HEAD", "HEAD~1"])).toBeGreaterThan(0);
+  expect(await runOnPushedCommits(root, ["HEAD", "HEAD~1"])).toBeGreaterThan(0);
   expect(existsSync(marker)).toBe(false);
 });
 
@@ -95,7 +117,7 @@ test("pre-push judges the tip of each pushed branch; a branch delete pushes none
   expect(pushedShas("")).toEqual([]);
 });
 
-test("a failing run writes nothing back to the working tree", () => {
+test("a failing run writes nothing back to the working tree", async () => {
   const root = repo("true");
   writeFileSync(
     join(root, "package.json"),
@@ -103,6 +125,6 @@ test("a failing run writes nothing back to the working tree", () => {
   );
   git(root, "add", ".");
   git(root, "commit", "-qm", "floor");
-  expect(runOnPushedCommit(root, "HEAD")).toBeGreaterThan(0);
+  expect(await runOnPushedCommit(root, "HEAD")).toBeGreaterThan(0);
   expect(existsSync(join(root, ".omp", "coverage.json"))).toBe(false);
 });

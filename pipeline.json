@@ -46,13 +46,13 @@
       "step": "Drive it",
       "lead": "verify-driver",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: a diff touching auth screens with a comment needs all five; added verdicts satisfy it",
+      "proof": "tests/gates.test.ts: a diff touching auth screens needs all four; added verdicts satisfy it",
       "evidence": ".omp/evidence/verify-<sha>"
     },
     {
       "id": "review",
       "step": "Code review",
-      "lead": "deslop, thermo-nuclear-code-quality-review",
+      "lead": "thermo-nuclear-code-quality-review",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
       "proof": "tests/gates.test.ts: code changed after a verdict, a ref instead of a sha, or a verdict not added on the branch is stale",
       "evidence": ".omp/evidence/review-<sha>, no open judge flag"
@@ -62,7 +62,7 @@
       "step": "Screen review",
       "lead": "interface-reviewer",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: a diff touching auth screens with a comment needs all five; added verdicts satisfy it",
+      "proof": "tests/gates.test.ts: a diff touching auth screens needs all four; added verdicts satisfy it",
       "evidence": ".omp/evidence/ui-<sha> when screen code changed"
     },
     {
@@ -70,16 +70,8 @@
       "step": "Security review",
       "lead": "security-auditor",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: a diff touching auth screens with a comment needs all five; added verdicts satisfy it",
+      "proof": "tests/gates.test.ts: a diff touching auth screens needs all four; added verdicts satisfy it",
       "evidence": ".omp/evidence/security-<sha> when money, auth or secrets paths changed"
-    },
-    {
-      "id": "comments",
-      "step": "Comment review",
-      "lead": "no-comments",
-      "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: a diff touching auth screens with a comment needs all five; added verdicts satisfy it",
-      "evidence": ".omp/evidence/comments-<sha> when comment lines are added"
     },
     {
       "id": "pr",

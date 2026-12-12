@@ -75,7 +75,7 @@ const node = run(["node", "--version"]).stdout.trim().replace(/^v/u, "");
 check(
   "node",
   semverAtLeast(node, "22.13.0"),
-  `${node || "missing"} (want >= 22.13.0 for caveman; pinned ${versions.runtime.node})`,
+  `${node || "missing"} (want >= 22.13.0; pinned ${versions.runtime.node})`,
 );
 
 const listed = PluginList.parse(
@@ -92,9 +92,9 @@ for (const [name, want] of Object.entries(pinned)) {
 }
 const caveman = listed.npm?.find((plugin) => plugin.name === "caveman");
 check(
-  "plugin caveman",
-  caveman?.version === versions.caveman.version && caveman.enabled,
-  `${caveman?.version ?? "missing"} (want ${versions.caveman.version})`,
+  "plugin caveman absent",
+  caveman === undefined,
+  caveman === undefined ? "absent" : "installed: its hook overrides the kit voice; run install.ts",
 );
 
 for (const [name, pin] of Object.entries(versions.binaries)) {

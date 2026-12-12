@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import type { HookAPI, HookHandler } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
+import guard, {
   addedText,
   commentViolation,
   decisionCovers,
@@ -22,6 +23,91 @@ import {
   unseenWrite,
   writtenPaths,
 } from "../templates/.omp/scripts/writes";
+
+type GuardPi = Pick<HookAPI, "on" | "exec" | "sendMessage">;
+declare class BivariantHandler {
+  call(event: unknown, ctx: unknown): unknown;
+}
+type Handler = BivariantHandler["call"];
+
+const fakePi = (exec: GuardPi["exec"]): { handlers: Map<string, Handler>; pi: GuardPi } => {
+  const handlers = new Map<string, Handler>();
+  return {
+    handlers,
+    pi: {
+      on: <E, R>(name: string, handler: HookHandler<E, R>): void => {
+        handlers.set(name, handler);
+      },
+      exec,
+      sendMessage: () => {},
+    },
+  };
+};
+
+const writesSrc = async (handlers: Map<string, Handler>, ctx: unknown): Promise<void> => {
+  await handlers.get("tool_call")?.(
+    { toolName: "write", input: { path: "src/a.ts", content: "x" } },
+    ctx,
+  );
+};
+
+const run = async (checkResult?: Record<string, unknown>): Promise<number> => {
+  const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-"));
+  writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "true" } }\n');
+  let checks = 0;
+  const { handlers, pi } = fakePi((cmd, args) => {
+    checks += cmd === "bun" && args.join(" ") === "run check" ? 1 : 0;
+    return Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false });
+  });
+  guard(pi);
+  const ctx = { cwd, ui: { notify: () => true } };
+  await writesSrc(handlers, ctx);
+  if (checkResult !== undefined) {
+    await handlers.get("tool_result")?.(
+      { toolName: "bash", input: { command: "bun run check && bun test" }, ...checkResult },
+      ctx,
+    );
+  }
+  await handlers.get("agent_end")?.({}, ctx);
+  return checks;
+};
+
+describe("end-of-run check (agent_end)", () => {
+  test("a write with no check of its own gets the end-of-run check", async () => {
+    expect(await run()).toBe(1);
+  });
+  test("the agent's own green check after its last write skips it", async () => {
+    expect(await run({ isError: false, details: { wallTimeMs: 5 } })).toBe(0);
+  });
+  test("after a failed end-of-run check, only a changed tree runs it again", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-tree-"));
+    writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "false" } }\n');
+    let checks = 0;
+    let hash = "aaa\n";
+    const answers = (args: string[]): string =>
+      ({ "ls-files": "src/new.ts\n", "hash-object": hash })[args[0] ?? ""] ?? "";
+    const { handlers, pi } = fakePi((cmd, args) => {
+      const check = cmd === "bun";
+      checks += check ? 1 : 0;
+      const stdout = answers(args);
+      return Promise.resolve({ code: check ? 1 : 0, stdout, stderr: "", killed: false });
+    });
+    guard(pi);
+    const ctx = { cwd, ui: { notify: () => true } };
+    await writesSrc(handlers, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
+    expect(checks).toBe(1);
+    hash = "bbb\n";
+    await handlers.get("agent_end")?.({}, ctx);
+    expect(checks).toBe(2);
+  });
+  test("a failed, timed-out or backgrounded check does not count", async () => {
+    expect(await run({ isError: true, details: { exitCode: 1 } })).toBe(1);
+    expect(await run({ isError: false, details: { timedOut: true } })).toBe(1);
+    expect(await run({ isError: false, details: { async: { state: "running" } } })).toBe(1);
+  });
+});
 
 const newMarkdown = (command: string, cwd: string): string | undefined =>
   writtenPaths(command, cwd).find((file) => unsolicitedMarkdown(file, cwd));

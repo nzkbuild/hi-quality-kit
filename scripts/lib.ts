@@ -27,7 +27,6 @@ export type Versions = {
     string,
     { repo: string; path?: string; ref: string; sha: string; version: string }
   >;
-  caveman: { repo: string; ref: string; sha: string; version: string };
   binaries: Record<string, Binary>;
   mcp: Record<string, { type: string; url: string }>;
   projectSkills: Record<string, string>;
@@ -198,7 +197,7 @@ export const SETTINGS: Record<string, string> = {
 };
 
 export const binDir = join(homedir(), ".local", "bin");
-/** OMP's plugin root: the plugin cache and npm-installed plugins (caveman). */
+/** OMP's plugin root: the plugin cache and npm-installed plugins. */
 export const pluginsDir = join(homedir(), ".omp", "plugins");
 
 /** Read a JSON file through its schema; a missing file reads as `{}`. */
@@ -269,7 +268,7 @@ export const loadedSkillDirs = (root: string): SkillDir[] => {
   return skillDirs(existsSync(join(root, "skills")) ? join(root, "skills") : root);
 };
 
-/** Folders holding the pinned skills: the installed copy of each pinned plugin, and caveman. */
+/** Folders holding the pinned skills: the installed copy of each pinned plugin. */
 export const pinnedSkillRoots = (): string[] => {
   const kitVersion = readJsonFile(
     join(KIT_ROOT, ".omp-plugin", "plugin.json"),
@@ -282,14 +281,11 @@ export const pinnedSkillRoots = (): string[] => {
     `${MARKETPLACE}___hi-quality-kit___${kitVersion ?? ""}`,
   ]);
   const cache = join(pluginsDir, "cache", "plugins");
-  return [
-    ...(existsSync(cache)
-      ? readdirSync(cache)
-          .filter((name) => expected.has(name))
-          .map((name) => join(cache, name))
-      : []),
-    join(pluginsDir, "node_modules", "caveman", "skills"),
-  ];
+  return existsSync(cache)
+    ? readdirSync(cache)
+        .filter((name) => expected.has(name))
+        .map((name) => join(cache, name))
+    : [];
 };
 
 export const pinnedSkillNames = (): Set<string> =>

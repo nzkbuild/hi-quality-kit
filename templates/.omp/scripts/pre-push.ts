@@ -14,12 +14,28 @@ export const pushedShas = (stdin: string): string[] => [
   ),
 ];
 
+const run = async (tree: string, step: string[]): Promise<number> => {
+  const ran = Bun.spawn(["bun", ...step], {
+    cwd: tree,
+    stdin: "ignore",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  await ran.exited;
+  return ran.exitCode ?? 1;
+};
+
+const report = (sha: string, step: string[]): void =>
+  console.error(
+    `pre-push: \`bun ${step.join(" ")}\` failed on ${sha.slice(0, 7)}. Run it in your working tree, fix or commit what it reports, then push again.`,
+  );
+
 /**
- * Runs check and coverage on one pushed tip in a throwaway worktree with its own install, and returns the first
- * failing exit code. Linking the live node_modules would resolve workspace packages back to the live, unfinished
- * files.
+ * Runs install, then check and coverage together in a throwaway worktree with its own install, and returns the
+ * first failing exit code. Linking the live node_modules would resolve workspace packages back to the live,
+ * unfinished files.
  */
-export const runOnPushedCommit = (root: string, sha: string): number => {
+export const runOnPushedCommit = async (root: string, sha: string): Promise<number> => {
   const temp = mkdtempSync(join(tmpdir(), "hqk-pre-push-"));
   const tree = join(temp, "worktree");
   try {
@@ -31,25 +47,28 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
     if (!added.success) {
       return added.exitCode || 1;
     }
-    for (const step of [
-      ["install", "--frozen-lockfile"],
+    const install = ["install", "--frozen-lockfile"];
+    const installed = await run(tree, install);
+    if (installed !== 0) {
+      report(sha, install);
+      return installed;
+    }
+    const steps = [
       ["run", "check"],
       ["run", "coverage"],
-    ]) {
-      const ran = Bun.spawnSync(["bun", ...step], {
-        cwd: tree,
-        stdin: "ignore",
-        stdout: "inherit",
-        stderr: "inherit",
-      });
-      if (!ran.success) {
-        console.error(
-          `pre-push: \`bun ${step.join(" ")}\` failed on ${sha.slice(0, 7)}. Run it in your working tree, fix or commit what it reports, then push again.`,
-        );
-        return ran.exitCode || 1;
+    ];
+    const results = await Promise.all(
+      steps.map(async (step) => [step, await run(tree, step)] as const),
+    );
+    let failed = 0;
+    for (const [step, code] of results) {
+      if (code === 0) {
+        continue;
       }
+      failed ||= code;
+      report(sha, step);
     }
-    return 0;
+    return failed;
   } finally {
     Bun.spawnSync(["git", "worktree", "remove", "--force", tree], {
       cwd: root,
@@ -61,9 +80,10 @@ export const runOnPushedCommit = (root: string, sha: string): number => {
   }
 };
 
-export const runOnPushedCommits = (root: string, shas: string[]): number => {
+export const runOnPushedCommits = async (root: string, shas: string[]): Promise<number> => {
   for (const sha of shas) {
-    const code = runOnPushedCommit(root, sha);
+    // oxlint-disable-next-line no-await-in-loop -- each tip must pass before the next runs
+    const code = await runOnPushedCommit(root, sha);
     if (code !== 0) {
       return code;
     }
@@ -74,6 +94,6 @@ export const runOnPushedCommits = (root: string, shas: string[]): number => {
 if (import.meta.main) {
   const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { stdout: "pipe" });
   process.exitCode = top.success
-    ? runOnPushedCommits(top.stdout.toString().trim(), pushedShas(await Bun.stdin.text()))
+    ? await runOnPushedCommits(top.stdout.toString().trim(), pushedShas(await Bun.stdin.text()))
     : top.exitCode || 1;
 }

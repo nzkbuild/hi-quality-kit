@@ -91,9 +91,6 @@ const collect = (): Row[] => [
       stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
   }),
-  pinRow("caveman", versions.caveman.version, () =>
-    ghLatestLike(versions.caveman.repo, versions.caveman.ref),
-  ),
   ...Object.entries(versions.binaries).map(([name, pin]) => {
     const repo = /github\.com\/([^/]+\/[^/]+)\//u.exec(pin.url)?.[1] ?? "";
     return pinRow(name, pin.version, () => (repo === "" ? "" : ghLatest(repo)));

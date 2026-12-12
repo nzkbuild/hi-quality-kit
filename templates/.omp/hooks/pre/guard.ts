@@ -1,15 +1,10 @@
-// Project guard for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
-// 1. Gate config (lint, format, types, package.json, CI, ...) may change only when docs/DECISIONS.md has a
-//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json) never.
-//    Applies to edit tools and to bash commands that write. Loosening is caught later by gate-ratchet.
-// 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
-// 3. New comments in code only on the no-comments keep list (skill://no-comments).
-// 4. Blocks pushes to main or from main, force pushes, history rewrites and hook bypasses.
-// 5. After a run that changed files, or while the last check failed, runs `bun run check` and hands any
-//    failure back (max 3 rounds).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import type {
+  BashToolResultEvent,
+  HookAPI,
+  ToolResultEvent,
+} from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { CODE_FILE, lineComment } from "../../scripts/gates";
 import {
   EDIT_TOOLS,
@@ -52,6 +47,7 @@ const BLOCKED_GIT = [
 ];
 const PUSH = new RegExp(String.raw`${GIT}push\b`, "u");
 const MAX_ROUNDS = 3;
+const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 type Block = { block: true; reason: string };
 
@@ -360,14 +356,24 @@ const editGate = async (
   return refused ?? markdownGate(paths, input, cwd) ?? codeGate(paths, input, cwd);
 };
 
+const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>
+  event.toolName === "bash";
+
 export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">): void {
   let rounds = 0;
   let changed = false;
   let lastFailed = false;
+  let failedTree = "";
 
   const git: GitOut = async (cwd, args) => {
     const result = await pi.exec("git", args, { cwd, timeout: 10_000 });
     return result.code === 0 ? result.stdout : "";
+  };
+  const tree = async (cwd: string): Promise<string> => {
+    const listed = await git(cwd, ["ls-files", "--others", "--exclude-standard"]);
+    const untracked = listed.split("\n").filter((file) => file !== "");
+    const contents = untracked.length === 0 ? "" : await git(cwd, ["hash-object", ...untracked]);
+    return (await git(cwd, ["diff", "HEAD"])) + untracked.join("\n") + contents;
   };
 
   pi.on("tool_call", async (event, ctx): Promise<Block | undefined> => {
@@ -383,9 +389,28 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
     return EDIT_TOOLS.has(event.toolName) ? editGate(input, written, ctx.cwd, git) : undefined;
   });
 
+  const clearAfterOwnGreenCheck = (event: ToolResultEvent): void => {
+    if (!isBashResult(event) || event.isError === true) {
+      return;
+    }
+    const { details } = event;
+    if (
+      details !== undefined &&
+      details.exitCode === undefined &&
+      details.timedOut !== true &&
+      details.async === undefined &&
+      OWN_CHECK.test(strings(toolInput(event.input), ["command"])[0] ?? "")
+    ) {
+      changed = false;
+      lastFailed = false;
+      rounds = 0;
+    }
+  };
+
+  pi.on("tool_result", clearAfterOwnGreenCheck);
+
   pi.on("agent_end", async (_event, ctx) => {
-    // Re-check while the last check failed: a fix through a formatter or script is not seen as a write.
-    if (!changed && !lastFailed) {
+    if (!changed && (!lastFailed || (await tree(ctx.cwd)) === failedTree)) {
       return;
     }
     changed = false;
@@ -413,6 +438,7 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
       return;
     }
     lastFailed = true;
+    failedTree = await tree(ctx.cwd);
     const output = `${result.stdout}\n${result.stderr}`.trim().slice(-6000);
     pi.sendMessage(
       {

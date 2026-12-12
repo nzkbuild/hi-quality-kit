@@ -18,7 +18,7 @@ You state goals and steer. The agent asks you only about money, steps that canno
 | Before risky code | Code for money, sign-in or permissions waits until a strong model has approved the plan for that branch: no trusting the browser with prices, no permission checks on screen only, no money without retry protection. |
 | Before app logic | An agent cannot change app logic until it has written or run a test in that session. |
 | After every edit | Every agent, subagents included, sees lint and type errors from the edit that caused them. |
-| Before a pull request | A code-quality review checks every PR. The diff decides the rest: app code gets driven like a real user, changed screens get a screen review, money, sign-in, permissions, secrets or webhooks get a security audit, and new comments get a comment review. Each clean verdict is saved as evidence the PR gate reads. |
+| Before a pull request | The diff decides the reviews: changed code gets a code-quality review, app code gets driven like a real user, changed screens get a screen review, and money, sign-in, permissions, secrets or webhooks get a security audit. A docs-only PR needs none. Each clean verdict is saved as evidence the PR gate reads. New comments are checked by the guard as they are written. |
 | Before a release | Every rule and edge case in the spec names the test that proves it, or the release waits. |
 
 Gates only get stricter. Loosening one needs your written decision in the project's `DECISIONS.md`, and a ratchet in CI fails any quiet loosening.
@@ -52,7 +52,7 @@ The owner gave you this repository and asked you to install it. Do every step be
 2. **Bun and Node.** Run `bun --version` and `node --version`. Done when Bun prints `1.4.5` and Node prints `v22.13.0` or later. Bun differs: `curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"`. Node missing or older: install Node 22.13 or later with the system's package manager; **owner** types the password it asks for.
 3. **Clone.** Folder `~/hi-quality-kit` missing: `git clone https://github.com/nzkbuild/hi-quality-kit ~/hi-quality-kit`. Folder present: `git -C ~/hi-quality-kit pull --ff-only`. Done when `~/hi-quality-kit/.omp-plugin/plugin.json` exists.
 4. **Packages.** In `~/hi-quality-kit` run `bun install --frozen-lockfile`. Done when it exits 0.
-5. **Kit install.** In `~/hi-quality-kit` run `bun scripts/install.ts`. It installs the pinned plugins, caveman, codebase-memory-mcp, gitleaks, the MCP servers and the settings. Done when it prints `Done.` It stops when plugins from other marketplaces are installed, or when loose skill folders share a pinned skill's name: **owner** decides whether the kit replaces them (pinned plugin copies; loose skills move to `~/.omp/agent/skills-moved-by-hqk/<time>/`); on yes, run `bun scripts/install.ts --yes`; on no, stop and report that the kit cannot install beside them.
+5. **Kit install.** In `~/hi-quality-kit` run `bun scripts/install.ts`. It installs the pinned plugins, codebase-memory-mcp, gitleaks, the MCP servers and the settings. Done when it prints `Done.` It stops when plugins from other marketplaces are installed, or when loose skill folders share a pinned skill's name: **owner** decides whether the kit replaces them (pinned plugin copies; loose skills move to `~/.omp/agent/skills-moved-by-hqk/<time>/`); on yes, run `bun scripts/install.ts --yes`; on no, stop and report that the kit cannot install beside them.
 6. **PATH.** Run `command -v gitleaks`. Done when it prints `$HOME/.local/bin/gitleaks` (the kit's pinned copy). Anything else, or nothing: add `export PATH="$HOME/.local/bin:$PATH"` to the end of the owner's shell profile; step 7 checks it.
 7. **Restart.** **owner** quits OMP (`/exit`), opens a new terminal, goes back to the same folder and runs `omp --continue`: plugins, rules, MCP servers, the kit's health check and the new `PATH` load only at start, and `--continue` keeps this conversation. Done when the owner reports the status line shows `✔ hi-quality-kit <version>` and `command -v gitleaks` prints `$HOME/.local/bin/gitleaks`.
 8. **Models and sign-ins.** **owner**, in OMP: `/model` sets the default model; the advisor, the `task` role (subagents that write code) and the `smol` role (the kit's reviewers and mechanical agents) each on a model cheaper than the default; the `slow` role (the security auditor) on the strongest reasoning model; and the judge role on a TypeSafe `jev` model. An unset `task`, `smol` or `slow` role falls back to the default; an unset advisor uses `slow`, then OMP's built-in strong-model list. Then ask the **owner** whether to sign in to Doop and Mobbin now or at the first project (`METHOD.md` §8.2). Now: you call one Doop tool and one Mobbin tool once each; each opens a sign-in page, and the **owner** signs in. Done when the roles are set and, for a sign-in now, both tools answer.
@@ -87,14 +87,13 @@ flowchart TD
   setup["4. Scaffold and kit<br/>create-verification-skill<br/>gate: lockMismatches"]
   test["5. Test first<br/>tdd<br/>gate: judge"]
   verify["6. Drive it<br/>verify-driver<br/>gate: prProblems"]
-  review["7. Code review<br/>deslop, thermo-nuclear-code-quality-review<br/>gate: prProblems"]
+  review["7. Code review<br/>thermo-nuclear-code-quality-review<br/>gate: prProblems"]
   ui["8. Screen review<br/>interface-reviewer<br/>gate: prProblems"]
   security["9. Security review<br/>security-auditor<br/>gate: prProblems"]
-  comments["10. Comment review<br/>no-comments<br/>gate: prProblems"]
-  pr["11. PR<br/>pr<br/>gate: sizeGate"]
-  merge["12. Merge<br/>pr<br/>gate: mergeGate"]
-  phase["13. Phase exit<br/>ponytail-audit, burn-down<br/>gate: prProblems"]
-  release["14. Release<br/>wizard<br/>gate: versionError"]
+  pr["10. PR<br/>pr<br/>gate: sizeGate"]
+  merge["11. Merge<br/>pr<br/>gate: mergeGate"]
+  phase["12. Phase exit<br/>ponytail-audit, burn-down<br/>gate: prProblems"]
+  release["13. Release<br/>wizard<br/>gate: versionError"]
   intake --> stack
   stack --> design
   design --> setup
@@ -103,8 +102,7 @@ flowchart TD
   verify --> review
   review --> ui
   ui --> security
-  security --> comments
-  comments --> pr
+  security --> pr
   pr --> merge
   merge --> phase
   phase --> release
@@ -121,20 +119,20 @@ flowchart TD
 | `versions.json` | Every pinned version, commit and checksum |
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
-| `agents/` | the review agents, each picking its model by OMP role; the skills hook records the clean verdicts of all but the approach reviewer as PR evidence: `approach-reviewer` (the plan for money, sign-in or permissions code, before it is written, `@slow`), `thermo-nuclear-code-quality-review` (every PR, `@smol`), `verify-driver` (code, `@smol`), `interface-reviewer` (screens, `@smol`), `security-auditor` (money, sign-in, permissions, secrets, webhooks, `@slow`), `comment-sicko` (added comments, spawned by `no-comments`, `@smol`) |
-| `rules/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
+| `agents/` | the review agents, each picking its model by OMP role; the skills hook records the clean verdicts of all but the approach reviewer and comment-sicko as PR evidence: `approach-reviewer` (the plan for money, sign-in or permissions code, before it is written, `@slow`), `thermo-nuclear-code-quality-review` (code, `@smol`), `verify-driver` (code, `@smol`), `interface-reviewer` (screens, `@smol`), `security-auditor` (money, sign-in, permissions, secrets, webhooks, `@slow`), `comment-sicko` (spawned by `no-comments` when the guard blocks a comment; not PR evidence, `@smol`) |
+| `rules/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job), `hqk-agent-economy` (voice, tool and subagent choice, checks, token and time budgets) and `hqk-ui-profile` load in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
 | `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout, the checkout is behind its remote branch (fetched at most once a day) or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
 | `templates/` | What `init-project.ts` copies into a project |
-| `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts` (route-tree and fresh-clone steps of `init-project.ts`), `freshness.ts` (pins against the newest releases), `pipeline.ts` (the diagram above), `bench.ts` (kit-on against kit-off on the tasks in `bench/tasks`), `lib.ts` (shared by the scripts) |
+| `scripts/` | `check.ts` (the `bun run check` runner), `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts` (route-tree and fresh-clone steps of `init-project.ts`), `freshness.ts` (pins against the newest releases), `pipeline.ts` (the diagram above), `bench.ts` (kit-on against kit-off on the tasks in `bench/tasks`), `lib.ts` (shared by the scripts) |
 
 ## For maintainers
 
-**Updating a pin.** Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`. Every Monday the `freshness` workflow runs `scripts/freshness.ts` and keeps one open issue, "Freshness report", listing the pins behind their newest release; it closes the issue when none are.
+**Updating a pin.** Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun run test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`. Every Monday the `freshness` workflow runs `scripts/freshness.ts` and keeps one open issue, "Freshness report", listing the pins behind their newest release; it closes the issue when none are.
 
 **Releasing.** Every merged `feat`, `fix`, `perf`, `revert` or breaking PR is a release (`HARNESS.md`). CI checks the PR title and the version it sets; merging tags `vX.Y.Z` and publishes the GitHub release with notes from the merged PRs.
 
 ## Credits
 
-Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [impeccable](https://github.com/pbakaus/impeccable), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [interfaces](https://github.com/jakubkrehel/skills), [emil](https://github.com/emilkowalski/skills), [database-skills](https://github.com/planetscale/database-skills), [hono](https://github.com/honojs/skills), [vercel agent-skills](https://github.com/vercel-labs/agent-skills), [expo](https://github.com/expo/skills), [stripe](https://github.com/stripe/ai), [docker](https://github.com/docker/skills), [antfu](https://github.com/antfu/skills), [playwright-best-practices](https://github.com/currents-dev/playwright-best-practices-skill), [supabase agent-skills](https://github.com/supabase/agent-skills), [opentelemetry-agent-skills](https://github.com/ollygarden/opentelemetry-agent-skills), [web-quality-skills](https://github.com/addyosmani/web-quality-skills), [resend-skills](https://github.com/resend/resend-skills), [trailofbits/skills](https://github.com/trailofbits/skills), [caveman](https://github.com/JuliusBrussee/caveman), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
+Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [impeccable](https://github.com/pbakaus/impeccable), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [interfaces](https://github.com/jakubkrehel/skills), [emil](https://github.com/emilkowalski/skills), [database-skills](https://github.com/planetscale/database-skills), [hono](https://github.com/honojs/skills), [vercel agent-skills](https://github.com/vercel-labs/agent-skills), [expo](https://github.com/expo/skills), [stripe](https://github.com/stripe/ai), [docker](https://github.com/docker/skills), [antfu](https://github.com/antfu/skills), [playwright-best-practices](https://github.com/currents-dev/playwright-best-practices-skill), [supabase agent-skills](https://github.com/supabase/agent-skills), [opentelemetry-agent-skills](https://github.com/ollygarden/opentelemetry-agent-skills), [web-quality-skills](https://github.com/addyosmani/web-quality-skills), [resend-skills](https://github.com/resend/resend-skills), [trailofbits/skills](https://github.com/trailofbits/skills), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
 `skills/no-comments`, `agents/comment-sicko.md`, `skills/create-verification-skill` and `skills/create-formal-verification-skill` are adapted from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, Lauren Tan; `LICENSE` in each skill folder).
 `skills/deslop`, `skills/thermo-nuclear-code-quality-review` and `agents/thermo-nuclear-code-quality-review.md` are adapted from [cursor/plugins cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) (MIT, Cursor). The lint template's Cloudflare-parity rules follow [cloudflare/oxlint-config](https://github.com/cloudflare/oxlint-config) (Apache-2.0) and load [@nkzw/oxlint-config](https://github.com/nkzw-tech/oxlint-config) (MIT) plugins.

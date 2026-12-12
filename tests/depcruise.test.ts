@@ -14,7 +14,7 @@ const fixture = (): string => {
   const stub = join(root, "node_modules", ".bin", "depcruise");
   writeFileSync(
     stub,
-    '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\necho "[]" > "$2"\nsleep 1\n',
+    '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\necho "[]" > "$2"\nsleep 0.3\n',
   );
   chmodSync(stub, 0o755);
   Bun.spawnSync(["git", "init", "-q"], { cwd: root });

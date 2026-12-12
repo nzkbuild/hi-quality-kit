@@ -142,12 +142,6 @@
       "version": "main.149d7b2"
     }
   },
-  "caveman": {
-    "repo": "JuliusBrussee/caveman",
-    "ref": "v5.1.0",
-    "sha": "10715b5f423f79393c5a4b34730d6ba4b34003e8",
-    "version": "5.1.0"
-  },
   "binaries": {
     "codebase-memory-mcp": {
       "version": "0.12.1",

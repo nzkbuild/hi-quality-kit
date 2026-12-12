@@ -13,7 +13,6 @@ import {
   EVIDENCE_DIR,
   KIND_OF_AGENT,
   UI_FILE,
-  branchDiff,
   editProblem,
   git,
   prKind,
@@ -22,7 +21,6 @@ import {
   resolveRef,
   riskyLogic,
   testFile,
-  writeEvidenceFile,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
 import {
@@ -33,7 +31,6 @@ import {
   recordApproach,
   recordEvidence,
   reviewState,
-  textOf,
 } from "../../scripts/reviews";
 import {
   EDIT_TOOLS,
@@ -49,7 +46,6 @@ import type { ToolInput } from "../../scripts/writes";
 export const HOOK_SKILLS = {
   ui: "ux-ui",
   code: "tdd",
-  merge: "deslop",
   spec: "product-spec",
   design: "ux-ui",
   audit: "ponytail-audit",
@@ -60,14 +56,12 @@ export const HOOK_SKILLS = {
 const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
 const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
-const DESLOPPED = /^Deslop: ([0-9a-f]{7,40})$/u;
 
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
     ? /^skill:\/\/([\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.[1]
     : undefined;
 
-const DESLOP_FIRST = `hi-quality-kit: run the deslop pass (skill://deslop) on the branch diff first, then spawn the ${THERMO} review again.`;
 const COMMIT_ALL =
   "hi-quality-kit: `gh pr create` needs every change committed; the gates judge the committed code. Commit, then create the PR.";
 const COMMIT_FIRST =
@@ -161,56 +155,6 @@ const approachHold = async (
 export const committed = async (exec: Exec): Promise<boolean> => {
   const diff = await exec("git", ["diff", "--name-only", "HEAD", "--"]);
   return diff.code === 0 && diff.stdout.trim() === "";
-};
-
-/** Commits named by a `Deslop: <sha>` last line of the agent's own replies, the deslop skill's report ending. */
-export const deslopShas = (entries: readonly SessionEntry[]): string[] => [
-  ...new Set(
-    entries.flatMap((entry) => {
-      if (entry.type !== "message" || entry.message.role !== "assistant") {
-        return [];
-      }
-      const last = textOf(entry.message.content).trim().split("\n").at(-1) ?? "";
-      const sha = DESLOPPED.exec(last.trim())?.[1];
-      return sha === undefined ? [] : [sha];
-    }),
-  ),
-];
-
-/** The local file that remembers a deslop pass on commit `sha`; `templates/.gitignore` keeps it out of git. */
-export const deslopFile = (sha: string): string => `${EVIDENCE_DIR}/deslop-${sha}`;
-
-export const recordDeslop = async (
-  exec: Exec,
-  root: string,
-  shas: readonly string[],
-): Promise<void> => {
-  await Promise.all(
-    shas.map(async (sha) => {
-      const commit = await exec("git", ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);
-      if (commit.code === 0) {
-        writeEvidenceFile(root, deslopFile(commit.stdout.trim()));
-      }
-    }),
-  );
-};
-
-const deslopRan = async (exec: Exec, cwd: string): Promise<boolean> => {
-  const head = await exec("git", ["rev-parse", "HEAD"]);
-  return head.code === 0 && existsSync(join(cwd, deslopFile(head.stdout.trim())));
-};
-
-const touchesCode = async (exec: Exec): Promise<boolean> => {
-  const base = (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
-  if (base === undefined) {
-    return true;
-  }
-  try {
-    const { files } = await branchDiff(exec, base, "HEAD");
-    return files.some((file) => CODE_FILE.test(file));
-  } catch {
-    return true;
-  }
 };
 
 /** Blocks `gh pr create` on an open judge flag, uncommitted work, an oversized feature PR, or the pipeline gates. */
@@ -318,17 +262,6 @@ export default function skills(pi: HookAPI): void {
       if (!agents.some((agent) => KIND_OF_AGENT.has(agent))) {
         return undefined;
       }
-      if (
-        agents.includes(THERMO) &&
-        (await touchesCode(exec)) &&
-        !(await deslopRan(exec, ctx.cwd)) &&
-        firstHandOver(session, HOOK_SKILLS.merge)
-      ) {
-        return {
-          block: true,
-          reason: `${DESLOP_FIRST}${unreadSkillBody(session, HOOK_SKILLS.merge)}`,
-        };
-      }
       return (await committed(exec)) ? undefined : { block: true, reason: COMMIT_FIRST };
     }
     if (typeof command !== "string") {
@@ -344,12 +277,7 @@ export default function skills(pi: HookAPI): void {
   pi.on("turn_end", async (_event, ctx) => {
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
     const state = reviewState(ctx.sessionManager.getBranch());
-    const deslopKey = `${ctx.sessionManager.getSessionId()}:${HOOK_SKILLS.merge}`;
-    const hadDeslop = readSkills.has(deslopKey) || handedOver.has(deslopKey);
-    await Promise.all([
-      recordEvidence(exec, ctx.cwd, state.clean),
-      recordDeslop(exec, ctx.cwd, hadDeslop ? deslopShas(ctx.sessionManager.getBranch()) : []),
-    ]);
+    await recordEvidence(exec, ctx.cwd, state.clean);
     const key = state.approaches.size > 0 ? await branchKey(exec) : undefined;
     if (key !== undefined) {
       recordApproach(ctx.cwd, state.approaches, key);

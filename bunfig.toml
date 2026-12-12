@@ -1,2 +1,3 @@
 [test]
 root = "tests"
+concurrentTestGlob = ["**/gates.test.ts", "**/skills.test.ts", "**/kit-health.test.ts"]

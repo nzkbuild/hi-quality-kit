@@ -58,7 +58,7 @@ Existing products:
 
 - Change review (uncommitted work, branch, pull request): run `interface-review`; it hands the review to `better-interface`.
 - Screen, flow or app review with no change scope: `better-interface`. More than one screen: `references/overhaul.md` steps 1–5 as well.
-- Merge needs the `better-interface` verdict `Approve`; fix every HIGH finding first.
+- Merge needs the `better-interface` verdict `Approve`; fix every blocker first.
 - Stress every changed component with emil `break-ui` as `<component> + fix`; decide its "Decisions for you" items yourself and fix them.
 - Small requests: report only the decisions that changed the result.
 
@@ -140,5 +140,5 @@ Answer yes to each; a no is a fix:
 - Every action has feedback, every flow an exit, every state designed?
 - A first-time user understands it without explanation?
 - `break-ui` ran on each changed component and every break is fixed?
-- `better-interface` verdict `Approve`, every HIGH finding fixed?
+- `better-interface` verdict `Approve`, every blocker fixed?
 - `verify-<app>` drive of the changed screens passed, evidence saved (`METHOD.md` §2 step 5)?
