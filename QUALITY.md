@@ -34,7 +34,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Access | Slow on a cheap phone | Core Web Vitals under throttling (TRD budgets) | AI stand-in gate |
 | Current | Pinned tools or plugins fall behind | `bun scripts/freshness.ts` (fails a major behind or a failed lookup) | check (kit) |
 | Current | Project dependencies fall behind | `bun outdated` at every phase exit (RUNBOOK) | procedure |
-| Current | Old web patterns (custom modals, JS for what CSS does) | `hqk-ui-profile` makes the agent search `modern-web-guidance` first | rule + skill |
+| Current | Old web patterns (custom modals, JS for what CSS does) | the skills hook hands over `ux-ui` on the first UI edit; it makes the agent search `modern-web-guidance` first | rule + skill |
 | Current | Deprecated language APIs | OMP built-in rules (`ts-*`, `go-*`, `rs-*`) | rule |
 | Current | Unproven library claims in the design | `VERIFICATION.md`: nothing builds on Assumed | procedure |
 | Clean code | Lint, type, format errors; suppressions | oxlint (all categories) with TypeScript diagnostics, oxfmt; guard suppression rule | check + hook |

@@ -4,13 +4,16 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import {
   KIT_ROOT,
+  MANUAL_SKILLS,
   differsFromDefault,
   modelRoles,
   duplicateMoves,
@@ -23,6 +26,7 @@ import {
   cloneFiles,
   freshCloneBuilds,
   missingRouteTrees,
+  showStackSkills,
   unignoreAndBuildRouteTrees,
   unignoreRouteTrees,
 } from "../scripts/project-setup";
@@ -46,6 +50,36 @@ test("a role differs from the default only when set to another model", () => {
     false,
   );
   expect(differsFromDefault({ default: "a/x", task: "a/x:auto" }, "task")).toBe(false);
+});
+
+test("init lists the skills of the stacks a project uses and keeps its other settings", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-stacks-"));
+  mkdirSync(join(root, ".omp"));
+  mkdirSync(join(root, "apps", "mobile"), { recursive: true });
+  const config = join(root, ".omp", "config.yml");
+  writeFileSync(config, "lsp:\n  diagnosticsOnEdit: true\n");
+  writeFileSync(join(root, "package.json"), '{"dependencies":{"@stripe/stripe-js":"1"}}');
+  writeFileSync(join(root, "apps", "mobile", "package.json"), '{"dependencies":{"expo":"1"}}');
+  writeFileSync(join(root, "Dockerfile"), "FROM scratch\n");
+  expect(showStackSkills(root)).toEqual(["mobile", "stripe", "docker"]);
+  const written = z
+    .object({
+      lsp: z.object({ diagnosticsOnEdit: z.boolean() }),
+      skills: z.object({ manualSkills: z.array(z.string()) }),
+    })
+    .parse(Bun.YAML.parse(readFileSync(config, "utf8")));
+  expect(written.lsp.diagnosticsOnEdit).toBe(true);
+  expect(written.skills.manualSkills).toContain("modern-python");
+  expect(written.skills.manualSkills).toContain("handoff");
+  for (const shown of ["expo-*", "stripe-*", "docker-docs"]) {
+    expect(MANUAL_SKILLS).toContain(shown);
+    expect(written.skills.manualSkills).not.toContain(shown);
+  }
+  writeFileSync(join(root, "package.json"), "{}");
+  rmSync(join(root, "apps"), { recursive: true });
+  rmSync(join(root, "Dockerfile"));
+  expect(showStackSkills(root)).toEqual([]);
+  expect(readFileSync(config, "utf8")).not.toContain("skills");
 });
 
 test("a role saved as an empty string reads as unset", () => {

@@ -3,12 +3,12 @@
 	"owner": { "name": "nzkbuild", "url": "https://github.com/nzkbuild" },
 	"metadata": {
 		"description": "Every OMP plugin the hi-quality-kit method uses, each pinned to an exact commit.",
-		"version": "2.0.1"
+		"version": "2.1.0"
 	},
 	"plugins": [
 		{
 			"name": "hi-quality-kit",
-			"version": "2.0.1",
+			"version": "2.1.0",
 			"description": "The kit's own skills (skills/), task agents (agents/), rules (rules/) and session health check (extensions/).",
 			"source": "./"
 		},
@@ -37,12 +37,6 @@
 			"source": { "source": "github", "repo": "miqdadbadjuber/anti-slop", "ref": "v4.0.1", "sha": "6437589dbe16b664f2f4e09ec93d66ab3452b3b5" }
 		},
 		{
-			"name": "impeccable",
-			"version": "4.13.2",
-			"homepage": "https://github.com/pbakaus/impeccable",
-			"source": { "source": "git-subdir", "url": "pbakaus/impeccable", "path": "plugin", "ref": "skill-v4.13.2", "sha": "179c3919db60d1b097268e241c96cd198698a929" }
-		},
-		{
 			"name": "security-audit",
 			"version": "main.c1c8a8c",
 			"homepage": "https://github.com/cloudflare/security-audit-skill",
@@ -59,12 +53,6 @@
 			"version": "main.f2a50de",
 			"homepage": "https://github.com/emilkowalski/skills",
 			"source": { "source": "github", "repo": "emilkowalski/skills", "ref": "main", "sha": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf" }
-		},
-		{
-			"name": "database-skills",
-			"version": "main.f6ed002",
-			"homepage": "https://github.com/planetscale/database-skills",
-			"source": { "source": "github", "repo": "planetscale/database-skills", "ref": "main", "sha": "f6ed002d03084cb39c01d1d58904d47a36f5322a" }
 		},
 		{
 			"name": "hono",

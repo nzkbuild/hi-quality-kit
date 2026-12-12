@@ -171,6 +171,12 @@ const depcruiseLoosened = (base: string, now: string): string[] => [
   ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
 ];
 
+// Which skills are listed (init-project's stack profile) gates nothing.
+const ompGates = (text: string): string => {
+  const config = Bun.YAML.parse(text);
+  return JSON.stringify(isObj(config) ? { ...config, skills: undefined } : config);
+};
+
 // Every gate file without a dedicated check above (.gitleaks.toml, .oxfmtrc.json, commitlint, ruff, .omp
 // config and lsp, non-workflow .github files): any change needs an owner row.
 export const configLoosenings = (
@@ -203,6 +209,11 @@ export const configLoosenings = (
   }
   if (file.startsWith(".github/workflows/")) {
     return workflowLoosened(base, now);
+  }
+  if (file === ".omp/config.yml") {
+    return ompGates(base) === ompGates(now)
+      ? []
+      : [`${file} changed (direction cannot be checked)`];
   }
   return base === now ? [] : [`${file} changed (direction cannot be checked)`];
 };

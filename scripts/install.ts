@@ -149,6 +149,15 @@ for (const [name, { version }] of Object.entries(versions.plugins)) {
   }
 }
 
+// A plugin the kit stopped pinning (impeccable, database-skills) would keep its skills in every session.
+for (const id of installedIds) {
+  const [name, market] = id.split("@");
+  if (market === MARKETPLACE && name !== undefined && !kitPlugins.has(name)) {
+    mustRun(["omp", "plugin", "uninstall", id]);
+    console.log(`${id}: uninstalled (no longer pinned)`);
+  }
+}
+
 // caveman's hook forces its own reply voice in every session; the kit voice is ASD-STE100 (D68).
 if (existsSync(join(pluginsDir, "node_modules", "caveman"))) {
   step("caveman (removed)");

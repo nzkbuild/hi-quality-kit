@@ -102,7 +102,7 @@ export const prFlag = (command: string, names: string[]): string | undefined => 
 /** The PR base: `--base`/`-B` of the `gh pr create` command, else staging. */
 export const prBase = (command: string): string => prFlag(command, ["--base", "-B"]) ?? "staging";
 
-/** The lead skill (AGENTS.md §4) of the job a file edit belongs to. */
+/** The lead skill of the job a file edit belongs to. */
 export const leadSkill = (file: string): string | undefined => {
   if (UI_FILE.test(file)) {
     return HOOK_SKILLS.ui;
@@ -277,7 +277,7 @@ export default function skills(pi: HookAPI): void {
       return undefined;
     }
     return {
-      additionalContext: `hi-quality-kit: this edit starts a job whose lead skill is ${skill} (AGENTS.md §4). Follow it from now on.\n\n${skillBlock(skill)}`,
+      additionalContext: `hi-quality-kit: this edit starts a job whose lead skill is ${skill}. Follow it from now on.\n\n${skillBlock(skill)}`,
     };
   });
 }

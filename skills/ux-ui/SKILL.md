@@ -23,16 +23,17 @@ Pick the branch yourself. Never ask the user which part applies; name parts only
 - Button fix or one small change: Part 1 only; no brief, no persona.
 - Broad request: overhaul in full. A handful of fixes or a short findings list fails it.
 
-## Kit tools (app UI job profile, `AGENTS.md` §4)
+## Kit tools (app UI job profile)
 
 - Search `modern-web-guidance` before writing any HTML, CSS or client JS.
 - Code no screen whose Doop frames are not `ready_for_dev`; frame protocol, states as frames and the no-Doop fallback: `METHOD.md` §4.
 - Build each screen to match its `ready_for_dev` frame.
 - Measure every text, button and icon color pair with the contrast MCP; `better-accessibility` sets the required ratio.
 - Render every changed screen in the browser at 390 and 1440 wide; judge the render and compare it with the frame. No render possible: report the check as code-only.
-- Review checks and skills to leave off: `AGENTS.md` §4, App UI row. Gates: `METHOD.md` §5.
+- Companion skills: the `better-*` skill that owns each domain (accessibility, layout, writing, typography, colors, ui, motion); `ux-motion` when an interaction or state change is added, at the DBD §5 motion level; `state-machine` to build every state; `build-design` to code a screen from its frame; `vercel-react-best-practices` and `vercel-composition-patterns` for React, `vite` for the build; `product-spec` Step 5 when logic changes.
+- Review: the `interface-reviewer` agent at the end of the PR. Gates: `METHOD.md` §5.
 
-Shared work rules: `AGENTS.md` §3. Companion skills per job: `AGENTS.md` §4.
+Shared work rules: `rules/hqk-core.md`.
 
 ## Before building
 

@@ -17,7 +17,7 @@ Motion layer on top of `ux-ui`, built in GSAP. You choose the motion; never ask 
 3. Small change: build it; report in a few lines what you added and why.
 4. Build with sections 3-5; pass section 6 before done.
 
-Shared work rules: `AGENTS.md` §3. Companion skills per job: `AGENTS.md` §4.
+Shared work rules: `rules/hqk-core.md`.
 
 ## 1. Motion level
 | Product | Level | Allowed |
