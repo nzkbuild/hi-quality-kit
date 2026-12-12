@@ -261,6 +261,57 @@ describe("lockMismatches", () => {
   });
 });
 
+const SCRIPT = join(import.meta.dir, "../templates/.omp/scripts/gate-ratchet.ts");
+
+const baseRepo = (): string => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-ratchet-base-"));
+  const git = (args: string[]): void => {
+    const proc = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (proc.exitCode !== 0) {
+      throw new Error(proc.stderr.toString());
+    }
+  };
+  git(["init", "-q", "-b", "main"]);
+  writeFileSync(join(root, "a.ts"), "base\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "base"]);
+  return root;
+};
+
+const runScript = (set: Record<string, string>) => {
+  const env: Record<string, string | undefined> = { ...Bun.env };
+  delete env["GATE_BASE"];
+  delete env["GITHUB_BASE_REF"];
+  return Bun.spawnSync([process.execPath, SCRIPT], {
+    cwd: baseRepo(),
+    env: { ...env, ...set },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+};
+
+describe("base ref", () => {
+  test.each([
+    [{ GITHUB_BASE_REF: "main" }, "origin/main"],
+    [{ GATE_BASE: "origin/gone" }, "origin/gone"],
+  ])("a set base ref that does not resolve fails closed: %p", (set, ref) => {
+    const proc = runScript(set);
+    expect(proc.exitCode).not.toBe(0);
+    expect(proc.stderr.toString()).toContain(
+      `gate-ratchet: cannot resolve base ${ref}; fetch it (actions/checkout fetch-depth: 0) and run again.`,
+    );
+  });
+  test("a base ref that resolves still runs", () => {
+    const proc = runScript({ GATE_BASE: "HEAD" });
+    expect(proc.exitCode).toBe(0);
+    expect(proc.stderr.toString()).toBe("");
+  });
+});
+
 test("the tree counts as clean when a commit through another index left the real index stale", () => {
   const root = mkdtempSync(join(tmpdir(), "hqk-ratchet-index-"));
   const git = (args: string[], env = Bun.env): string | undefined => {
