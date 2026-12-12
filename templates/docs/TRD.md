@@ -15,7 +15,7 @@ Version 0.1 · <date> · Depends on: PRD, DECISIONS. Stack from hi-quality-kit `
 |---|---|---|
 | Runtime | Bun | 1.4.5 |
 | Language | typescript | 7.0.2 |
-| Lint | oxlint + oxlint-tsgolint | 1.96.0 / 7.0.2009 (`LINT.md`) |
+| Lint | oxlint + oxlint-tsgolint | 1.96.0 / 7.0.2009 (`~/hi-quality-kit/LINT.md`) |
 | Format | oxfmt | 0.81.0 |
 | Git hooks | lefthook | 2.2.4 |
 | Module boundaries | dependency-cruiser | 18.9.0 |

@@ -40,7 +40,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Clean code | Lint, type, format errors; suppressions | oxlint (all categories) with TypeScript diagnostics, oxfmt; guard suppression rule | check + hook |
 | Clean code | Dead files, exports, dependencies | knip, depcruise no-orphans | check |
 | Clean code | Copy-pasted code, the same function written twice | jscpd against `.omp/jscpd-baseline.json` (only shrinks) | check |
-| Clean code | Stub bodies, long signatures, old React and test APIs, hand-rolled built-ins | oxlint Airbnb parity and agent-slop picks (`LINT.md` §3) | check |
+| Clean code | Stub bodies, long signatures, old React and test APIs, hand-rolled built-ins | oxlint Airbnb parity and agent-slop picks (`templates/.oxlintrc.json`) | check |
 | Clean code | Module boundaries crossed, cycles | dependency-cruiser | check |
 | Clean code | Comments restating code, narrating, excusing our own code; TODOs; dead code | `deslop` on request; `ponytail-review` before merge | skill + review |
 | Clean code | Needless abstraction, bloat | `ponytail` default; `ponytail-review` before merge | skill + review |
@@ -48,7 +48,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Generic AI | Template-looking UI | design gate (signed frames, visual judge) | AI stand-in gate |
 | Process | Gates quietly loosened | gate-ratchet, kit-lock, base-branch ratchet in CI | check |
 | Process | Docs and code drift | docs-check; change sweep rule; audit | check + procedure |
-| Process | Pushes to main, force pushes, hook bypass | guard (agent pushes to `main`, force pushes, history rewrites, `--no-verify`); local pre-push hook (lefthook in projects runs the checks; `.githooks/pre-push` in the kit also refuses `main`); GitHub branch protection only where the repo's plan allows it | hook |
+| Process | Pushes to main, force pushes, hook bypass | guard (agent pushes to `main`, force pushes, history rewrites, `--no-verify`); `.githooks/pre-push` in the kit refuses `main`; GitHub branch protection only where the repo's plan allows it | hook |
 | Process | Code or kit files written through bash or eval to skip the guard | guard: no code content from bash or eval (redirects, `tee`, in-place edits, file APIs, patches, copies from outside the repo); kit-file, owner-row and git rules on both; every file of a multi-file edit checked | hook |
 | Access | Controls without names, images without alt, clickable divs, unlabeled fields | judged rule `hqk-a11y-markup`; axe-class scan at phase end | judged rule + AI stand-in gate |
 | Safety | Untrusted input reaches SQL, shell, HTML, paths, eval or redirects unchecked | judged rule `hqk-untrusted-input`; `security-audit` | judged rule + review |

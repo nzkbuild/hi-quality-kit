@@ -20,7 +20,7 @@ test.each(["AGENTS.md", "rules/hqk-core.md", "README.md", "METHOD.md"])(
     expect(paths.length).toBeGreaterThan(0);
     const missing = paths.filter((path) => {
       const inKit = existsSync(join(KIT_ROOT, path));
-      // Project docs (PRD.md, LINT.md …) live in templates/docs.
+      // Project docs (PRD.md, TRD.md …) live in templates/docs.
       return (
         !inKit &&
         !existsSync(join(KIT_ROOT, "templates", "docs", path)) &&

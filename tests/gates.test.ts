@@ -26,7 +26,7 @@ describe("CODE_FILE (suppressions and gates apply to code only)", () => {
       expect(CODE_FILE.test(file)).toBe(true);
     },
   );
-  test.each(["docs/LINT.md", "README.md", "notes.txt", ".oxlintrc.json"])("%s is not", (file) => {
+  test.each(["docs/TRD.md", "README.md", "notes.txt", ".oxlintrc.json"])("%s is not", (file) => {
     expect(CODE_FILE.test(file)).toBe(false);
   });
 });

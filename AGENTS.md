@@ -11,7 +11,7 @@ The kit's core rules (`rules/hqk-core.md`) load in every session. This file adds
 
 ## Project rules
 1. A hand-built part instead of a proven library needs a DECISIONS row.
-2. Code lives in `src/modules/<name>/` (front door `index.ts`, tests beside the code), `src/shared/` and `src/app/` (`ARCHITECTURE.md` §4).
+2. Code lives in `src/modules/<name>/` (front door `index.ts`, tests beside the code), `src/shared/` and `src/app/`, as `.dependency-cruiser.mjs` enforces.
 3. Nothing builds on an Assumed row in `VERIFICATION.md`.
 
 Stacks: `STACKS.md`. Pins: `versions.json`; `bun <kit>/scripts/freshness.ts` at the start of each project.

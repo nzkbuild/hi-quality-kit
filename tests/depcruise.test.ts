@@ -21,7 +21,7 @@ const fixture = (): string => {
   return root;
 };
 
-test("two depcruise runs at once (pre-push and an agent's check) both pass and leave no part files", async () => {
+test("two depcruise runs at once (two agents' checks) both pass and leave no part files", async () => {
   const root = fixture();
   const runs = [0, 1].map(() =>
     Bun.spawn(["bun", SCRIPT], { cwd: root, stdout: "pipe", stderr: "pipe" }),
