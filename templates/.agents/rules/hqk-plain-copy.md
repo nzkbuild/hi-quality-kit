@@ -4,4 +4,4 @@ question: "Does user-facing text written in this change (labels, messages, email
 scope: "tool:edit(*.tsx), tool:write(*.tsx), tool:edit(*.jsx), tool:write(*.jsx), tool:edit(*.html), tool:write(*.html)"
 repeatMode: after-gap
 ---
-Terse chat style (caveman mode) is for talking to the developer only. Rewrite user-facing text as plain, complete, friendly sentences a first-time user understands, at reading grade 8 or lower.
+Chat replies to the developer use ASD-STE100 short sentences; user-facing text never copies that style. Rewrite user-facing text as plain, complete, friendly sentences a first-time user understands, at reading grade 8 or lower.

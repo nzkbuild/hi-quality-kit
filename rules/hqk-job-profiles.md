@@ -22,4 +22,4 @@ Every job starts with its lead skill: read `skill://<lead>` before the job's fir
 | Release and operations | `wizard` | `pr`, `diagnosing-bugs`; containers: `docker-project-foundations`, `docker-build-strategies`, `docker-compose-patterns`, `docker-destructive-guardrails`, `docker-docs`; mobile: `eas-app-stores`, `eas-update`, `eas-workflows`; `otel-js` for production telemetry | RUNBOOK drills |
 | Agent docs (CLAUDE.md, AGENTS.md, skills) | `writing-for-agents` | — | — |
 
-Helpers: `pr` (PR body), `caveman-commit` (commit subject), `variant` (UI options to pick from), `handoff` (hand work to another agent), `no-comments` (when the guard blocks a comment), `deslop` (on request).
+Helpers: `pr` (PR body and title), `variant` (UI options to pick from), `handoff` (hand work to another agent), `no-comments` (when the guard blocks a comment), `deslop` (on request).

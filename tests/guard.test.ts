@@ -60,6 +60,38 @@ describe("end-of-run check (agent_end)", () => {
   test("the agent's own green check after its last write skips it", async () => {
     expect(await run({ isError: false, details: { wallTimeMs: 5 } })).toBe(0);
   });
+  test("after a failed end-of-run check, only a changed tree runs it again", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-tree-"));
+    writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "false" } }\n');
+    const handlers = new Map<string, Handler>();
+    let checks = 0;
+    let hash = "aaa\n";
+    const answers = (args: string[]): string =>
+      ({ "ls-files": "src/new.ts\n", "hash-object": hash })[args[0] ?? ""] ?? "";
+    const pi = {
+      on: (name: string, handler: Handler) => handlers.set(name, handler),
+      exec: (cmd: string, args: string[]) => {
+        const check = cmd === "bun";
+        checks += check ? 1 : 0;
+        const stdout = answers(args);
+        return Promise.resolve({ code: check ? 1 : 0, stdout, stderr: "", killed: false });
+      },
+      sendMessage: () => true,
+    };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the guard reads only on(), exec() and sendMessage(); a full HookAPI needs a live session
+    guard(pi as unknown as Parameters<typeof guard>[0]);
+    const ctx = { cwd, ui: { notify: () => true } };
+    await handlers.get("tool_call")?.(
+      { toolName: "write", input: { path: "src/a.ts", content: "x" } },
+      ctx,
+    );
+    await handlers.get("agent_end")?.({}, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
+    expect(checks).toBe(1);
+    hash = "bbb\n";
+    await handlers.get("agent_end")?.({}, ctx);
+    expect(checks).toBe(2);
+  });
   test("a failed, timed-out or backgrounded check does not count", async () => {
     expect(await run({ isError: true, details: { exitCode: 1 } })).toBe(1);
     expect(await run({ isError: false, details: { timedOut: true } })).toBe(1);

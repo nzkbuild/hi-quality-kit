@@ -5,8 +5,8 @@
 // 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
 // 3. New comments in code only on the no-comments keep list (skill://no-comments).
 // 4. Blocks pushes to main or from main, force pushes, history rewrites and hook bypasses.
-// 5. After a run that changed files since the last green `bun run check`, or while the last check failed,
-//    runs `bun run check` and hands any failure back (max 3 rounds).
+// 5. After a run that changed files since the last green `bun run check`, or after a failed check once the
+//    tree changed, runs `bun run check` and hands any failure back (max 3 rounds).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
@@ -366,10 +366,17 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
   let rounds = 0;
   let changed = false;
   let lastFailed = false;
+  let failedTree = "";
 
   const git: GitOut = async (cwd, args) => {
     const result = await pi.exec("git", args, { cwd, timeout: 10_000 });
     return result.code === 0 ? result.stdout : "";
+  };
+  const tree = async (cwd: string): Promise<string> => {
+    const listed = await git(cwd, ["ls-files", "--others", "--exclude-standard"]);
+    const untracked = listed.split("\n").filter((file) => file !== "");
+    const contents = untracked.length === 0 ? "" : await git(cwd, ["hash-object", ...untracked]);
+    return (await git(cwd, ["diff", "HEAD"])) + untracked.join("\n") + contents;
   };
 
   pi.on("tool_call", async (event, ctx): Promise<Block | undefined> => {
@@ -408,8 +415,8 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
   });
 
   pi.on("agent_end", async (_event, ctx) => {
-    // Re-check while the last check failed: a fix through a formatter or script is not seen as a write.
-    if (!changed && !lastFailed) {
+    // After a failed check, a fix through a formatter or script is not seen as a write; the tree shows it.
+    if (!changed && (!lastFailed || (await tree(ctx.cwd)) === failedTree)) {
       return;
     }
     changed = false;
@@ -437,6 +444,7 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
       return;
     }
     lastFailed = true;
+    failedTree = await tree(ctx.cwd);
     const output = `${result.stdout}\n${result.stderr}`.trim().slice(-6000);
     pi.sendMessage(
       {
