@@ -61,6 +61,10 @@ jobs:
       - name: Judge role for doctor (setting it needs no credentials)
         run: omp config set modelRoles '{"judge":"typesafe/jev-1.14.0"}'
       - run: bun scripts/doctor.ts
+      - name: End-to-end on a throwaway project
+        run: |
+          dir="$(mktemp -d)"
+          bash tests/e2e/single-src.sh "$dir/p" || { ls "$dir"/p.*.log >/dev/null 2>&1 && tail -n 40 "$dir"/p.*.log || echo "e2e died before its first case; see the output above"; exit 1; }
 
   release:
     needs: [check, clean-install]

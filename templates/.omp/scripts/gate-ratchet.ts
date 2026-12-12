@@ -4,7 +4,8 @@
 // longer matches .omp/kit-lock.json.
 // A loosening passes only with a new docs/DECISIONS.md row naming the file whose Who column is `owner`.
 // Base: GATE_BASE, else origin/$GITHUB_BASE_REF, else merge-base with origin/staging, else HEAD (HEAD^ when
-// the tree is clean and HEAD is the base, so a push to staging checks its last commit).
+// the tree is clean and HEAD is the base, so a push to staging checks its last commit). A set GATE_BASE or
+// GITHUB_BASE_REF that does not resolve is an error: a missing base must not pass a loosening.
 // Usage: bun .omp/scripts/gate-ratchet.ts
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -157,14 +158,28 @@ export const gitRenames = (ref: string): Array<[string, string]> =>
       return from !== undefined && to !== undefined ? [[from, to]] : [];
     });
 
+const cannotResolve = (ref: string): never => {
+  console.error(
+    `gate-ratchet: cannot resolve base ${ref}; fetch it (actions/checkout fetch-depth: 0) and run again.`,
+  );
+  process.exit(1);
+};
+
 const baseRef = (): string | undefined => {
   const explicit = process.env["GATE_BASE"];
   if (explicit !== undefined && explicit !== "") {
+    if (git(["rev-parse", "--verify", `${explicit}^{commit}`]) === undefined) {
+      cannotResolve(explicit);
+    }
     return explicit;
   }
   const ci = process.env["GITHUB_BASE_REF"];
   if (ci !== undefined && ci !== "") {
-    return git(["merge-base", "HEAD", `origin/${ci}`])?.trim();
+    const merge = git(["merge-base", "HEAD", `origin/${ci}`])?.trim();
+    if (merge === undefined) {
+      cannotResolve(`origin/${ci}`);
+    }
+    return merge;
   }
   const head = git(["rev-parse", "HEAD"])?.trim();
   const merge = git(["merge-base", "HEAD", "origin/staging"])?.trim() ?? head;

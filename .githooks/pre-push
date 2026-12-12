@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The kit follows its own pipeline: main takes merged PRs only, and every push carries the local proof CI cannot run
-# (the end-to-end run needs omp on this machine).
+# CI runs check, tests and e2e on the PR.
 set -euo pipefail
 while read -r _local _sha remote _rsha; do
   if [ "$remote" = "refs/heads/main" ]; then
@@ -8,12 +7,3 @@ while read -r _local _sha remote _rsha; do
     exit 1
   fi
 done
-# The e2e reads rules from the installed plugin, so a stale install would fail it, or pass it, falsely.
-version="$(jq -r .version .omp-plugin/plugin.json)"
-[ -d "$HOME/.omp/plugins/cache/plugins/hi-quality-kit___hi-quality-kit___$version" ] || { echo "pre-push: installed kit is not $version; run bun scripts/install.ts first" >&2; exit 1; }
-bun run check
-bun run test
-dir="$(mktemp -d /tmp/hqk-prepush-XXXXXX)"
-bash tests/e2e/single-src.sh "$dir/p" > "$dir/e2e.log" 2>&1 || { grep -v '^ok' "$dir/e2e.log" >&2; echo "pre-push: e2e failed, logs in $dir" >&2; exit 1; }
-echo "pre-push: check, tests and e2e ($(grep -c '^ok' "$dir/e2e.log") ok) passed"
-rm -rf "$dir"
