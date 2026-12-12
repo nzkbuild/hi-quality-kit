@@ -3,7 +3,7 @@
 # Usage: bash tests/e2e/single-src.sh <empty temp dir>
 set -u
 # The fixture is its own repo: a CI base ref would make the ratchet compare against nothing.
-unset GITHUB_BASE_REF GITHUB_HEAD_REF GATE_BASE
+unset GITHUB_BASE_REF GATE_BASE
 KIT="$(cd "$(dirname "$0")/../.." && pwd)"
 P="${1:?temp dir}"
 rm -rf "$P" && mkdir -p "$P/src" && cd "$P" || exit 1

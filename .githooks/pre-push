@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CI runs check, tests and e2e.
+# CI runs check, tests and e2e on the PR.
 set -euo pipefail
 while read -r _local _sha remote _rsha; do
   if [ "$remote" = "refs/heads/main" ]; then
