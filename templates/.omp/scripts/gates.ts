@@ -124,7 +124,7 @@ const sensitive = (file: string): boolean =>
 export const requiredKinds = (files: string[]): Kind[] => {
   const needs: Record<Kind, boolean> = {
     review: files.some((file) => CODE_FILE.test(file) || UI_FILE.test(file)),
-    ui: files.some((file) => UI_FILE.test(file)),
+    ui: files.some((file) => productCode(file) && UI_FILE.test(file)),
     security: files.some((file) => shipped(file) && sensitive(file)),
   };
   return KINDS.filter((kind) => needs[kind]);

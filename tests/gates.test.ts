@@ -85,6 +85,8 @@ describe("requiredKinds (the reviews a diff needs)", () => {
     [["src/app/signIn.tsx"], ["review", "ui", "security"]],
     [["src/modules/oauth/callback.ts"], ["review", "security"]],
     [["src/modules/authors/list.ts", "src/lib/tokenizer.ts"], ["review"]],
+    [["src/app/Home.test.tsx"], ["review"]],
+    [["design/login.html"], ["review", "security"]],
     [[], []],
   ])("%j needs %j", (files, kinds) => {
     expect<string[]>(requiredKinds(files)).toEqual(kinds);
