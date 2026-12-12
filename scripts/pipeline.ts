@@ -18,17 +18,3 @@ export const Pipeline = z.object({
 
 export const pipeline = (): z.infer<typeof Pipeline> =>
   Pipeline.parse(JSON.parse(readFileSync(join(KIT_ROOT, "pipeline.json"), "utf8")));
-
-export const pipelineDiagram = (): string => {
-  const { steps } = pipeline();
-  const nodes = steps.map(
-    ({ id, step, lead, gate }, index) =>
-      `  ${id}["${index + 1}. ${step}<br/>${lead}<br/>gate: ${gate.split("#")[1] ?? ""}"]`,
-  );
-  const edges = steps.slice(1).map((next, index) => `  ${steps[index]?.id ?? ""} --> ${next.id}`);
-  return ["```mermaid", "flowchart TD", ...nodes, ...edges, "```"].join("\n");
-};
-
-if (import.meta.main) {
-  console.log(pipelineDiagram());
-}

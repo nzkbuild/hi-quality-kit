@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
-import { pipeline, pipelineDiagram } from "../scripts/pipeline";
+import { pipeline } from "../scripts/pipeline";
 
 test.each(pipeline().steps)(
   "step $id is blocked by a machine gate a named test proves",
@@ -16,7 +16,3 @@ test.each(pipeline().steps)(
     expect(source).toContain(JSON.stringify(title));
   },
 );
-
-test("the README shows the diagram generated from pipeline.json", () => {
-  expect(readFileSync(join(KIT_ROOT, "README.md"), "utf8")).toContain(pipelineDiagram());
-});

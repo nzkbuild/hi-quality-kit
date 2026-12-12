@@ -1,5 +1,5 @@
 {
-  "note": "Every step of METHOD §1 and §2 in order: its lead skill or agent, the machine gate that blocks it (file#export), the test that proves the block (file: title), and the evidence it leaves. tests/pipeline.test.ts fails on a step whose gate or proof is missing; the README diagram is `bun scripts/pipeline.ts`.",
+  "note": "Every step of METHOD §1 and §2 in order: its lead skill or agent, the machine gate that blocks it (file#export), the test that proves the block (file: title), and the evidence it leaves. tests/pipeline.test.ts fails on a step whose gate or proof is missing.",
   "steps": [
     {
       "id": "intake",
@@ -15,7 +15,7 @@
       "lead": "research",
       "gate": "templates/.omp/scripts/docs-check.ts#checkVersions",
       "proof": "tests/docs-check.test.ts: reports a range with its line and skips peerDependencies",
-      "evidence": "exact pins in package.json and TRD §3"
+      "evidence": "exact pins in package.json"
     },
     {
       "id": "design",

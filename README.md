@@ -24,12 +24,12 @@ Gates only get stricter. Loosening one needs your written decision in the projec
 
 ## What is packed in
 
-- **8 kit skills** for spec, UI, motion, test design, code cleanup and review.
-- **3 review agents** on the strong model: code quality, screens, and security.
-- **21 skill plugins** from the people who build the tools, pinned to exact commits: Stripe, Supabase, Vercel, Expo, Docker, Cloudflare security audit, Trail of Bits, Hono, PlanetScale and more (full list under Credits).
+- **Kit skills** for spec, UI, motion, test design, code cleanup and review.
+- **Review agents** on the strong model: code quality, screens, and security.
+- **Skill plugins** from the people who build the tools, pinned to exact commits: Stripe, Supabase, Vercel, Expo, Docker, Cloudflare security audit, Trail of Bits, Hono, PlanetScale and more (full list under Credits).
 - **Design tools**: Doop for drawing and checking screens, Mobbin for real app references.
 - **A pinned lint and test stack**: oxlint with type-aware rules, oxfmt, TypeScript, Vitest with a coverage floor, dependency-cruiser, jscpd, knip, gitleaks, commitlint and lefthook.
-- **Project templates**: 16 project docs (spec, flows, data, security, runbook and more), git hooks, CI, and the kit's guard and gate scripts.
+- **Project templates**: project docs (spec, flows, data, security, runbook and more), git hooks, CI, and the kit's guard and gate scripts.
 - **codebase-memory-mcp**, so agents look up code structure instead of guessing.
 
 ## What sets it apart
@@ -74,59 +74,34 @@ You can look at the designs and the staging site at any time and say what looks 
 
 For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. Add the kit to this project." The agent records today's lint and type problems as a baseline, so new code must be clean while old problems get cleared phase by phase (`METHOD.md` §8.3).
 
-## Pipeline
-
-Each step, its lead skill or agent, and the machine gate that holds it (`pipeline.json`; the diagram is `bun scripts/pipeline.ts`).
-
-```mermaid
-flowchart TD
-  intake["1. Docs<br/>product-spec<br/>gate: editProblem"]
-  stack["2. Stack<br/>research<br/>gate: checkVersions"]
-  design["3. Design gate<br/>ux-ui<br/>gate: editProblem"]
-  setup["4. Scaffold and kit<br/>create-verification-skill<br/>gate: lockMismatches"]
-  test["5. Test first<br/>tdd<br/>gate: judge"]
-  review["6. Code review<br/>thermo-nuclear-code-quality-review<br/>gate: prProblems"]
-  ui["7. Screen review<br/>interface-reviewer<br/>gate: prProblems"]
-  security["8. Security review<br/>security-auditor<br/>gate: prProblems"]
-  pr["9. PR<br/>pr<br/>gate: sizeGate"]
-  merge["10. Merge<br/>pr<br/>gate: mergeGate"]
-  phase["11. Phase exit<br/>ponytail-audit, burn-down<br/>gate: prProblems"]
-  release["12. Release<br/>wizard<br/>gate: versionError"]
-  intake --> stack
-  stack --> design
-  design --> setup
-  setup --> test
-  test --> review
-  review --> ui
-  ui --> security
-  security --> pr
-  pr --> merge
-  merge --> phase
-  phase --> release
-```
-
 ## What is in here
+
+Process: `METHOD.md`. Each pipeline step, its lead skill and the machine gate that holds it: `pipeline.json`. Pins: `versions.json` and `.omp-plugin/marketplace.json`. Project files: `templates/`.
 
 | Path | What |
 |---|---|
-| `AGENTS.md` | Job routing and kit-project rules, imported by each project's `CLAUDE.md`; the core rules every session loads are in `rules/hqk-core.md` |
-| `METHOD.md` | Pipeline, docs set, Doop protocol, quality gates, audit, setup |
-| `STACKS.md` | Default stack per project type |
-| `LINT-PLAYBOOK.md` | How the lint stack was built and how to build one for a new language |
-| `versions.json` | Every pinned version, commit and checksum |
-| `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
-| `agents/` | the review agents, each on the `slow` role, whose clean verdicts the skills hook records as PR evidence: `thermo-nuclear-code-quality-review` (code), `interface-reviewer` (screens), `security-auditor` (money, sign-in, permissions, secrets, webhooks) |
-| `rules/`, `templates/.agents/rules/` | `hqk-core` (the one-page core rules: owner, checks, reviews, budgets, lead skills, reports) loads in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
-| `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout, the checkout is behind its remote branch (fetched at most once a day) or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
-| `templates/` | What `init-project.ts` copies into a project |
-| `scripts/` | `check.ts` (the `bun run check` runner), `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts` (route-tree and fresh-clone steps of `init-project.ts`), `freshness.ts` (pins against the newest releases), `pipeline.ts` (the diagram above), `bench.ts` (kit-on against kit-off on the tasks in `bench/tasks`), `lib.ts` (shared by the scripts) |
+| `agents/` | the review agents, whose clean verdicts the skills hook records as PR evidence: `thermo-nuclear-code-quality-review` (code), `interface-reviewer` (screens), `security-auditor` (money, sign-in, permissions, secrets, webhooks) |
+| `extensions/` | `kit-health`: shows `✔ hi-quality-kit <version>` in the OMP status line, or `⚠ hi-quality-kit out of date (N)` with the fix command |
+| `scripts/` | `check.ts` (the `bun run check` runner), `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts`, `freshness.ts`, `pipeline.ts` (reads `pipeline.json`), `bench.ts` (kit-on against kit-off on `bench/tasks`), `lib.ts` |
+
+## Gaps (named, not hidden)
+- Stacks other than plain TypeScript/Bun are not yet proven (`STACKS.md`).
+- AI stand-in gates are procedures; no project has run them on a real UI yet.
+- A judged rule fires after the output it judges, so the output already ran; its flag then blocks `gh pr create` until the fix and a new clean review. Judged rules fire only when the judge role is a TypeSafe jev model, which `doctor` requires.
+- Baselines cover oxlint with TypeScript diagnostics, dependency-cruiser edges and jscpd clones. knip, docs check and a scaffold's own `check-types` (vue-tsc, svelte-check) have none, so existing code clears them at adoption (`METHOD.md` §8.3).
+- The guard reads command text, not the shell: a write hidden behind a script file it cannot read (`bash x.sh` where `x.sh` writes code) passes the hook; `bun run check` and the diff review still see the result.
+- Nothing checks that a `verify-<app>` drive ran for a task beyond CI's `bun run journeys` when the project defines it; the PR's evidence paths and the reviewer are the check.
+- "Looks good" has no detector beyond the visual judge and the owner's eye.
+- An agent with full repo access can still edit the kit lock or CI; the ratchet makes it visible and fails by default, and the base-branch ratchet in CI plus diff review are the backstop.
+- Steps, docs or text that change nothing, and paid-for text that does nothing, have no detector.
+- `bun scripts/bench.ts` measures kit-on against kit-off on five tasks; the first run passed 5 of 5 both ways, so it does not yet separate them (D10). It does not measure cost.
 
 ## For maintainers
 
 **Updating a pin.** Change `versions.json` and `.omp-plugin/marketplace.json` together (a test fails when they disagree), run `bun run test`, then `bun scripts/install.ts` and `bun scripts/doctor.ts`. Every Monday the `freshness` workflow runs `scripts/freshness.ts` and keeps one open issue, "Freshness report", listing the pins behind their newest release; it closes the issue when none are.
 
-**Releasing.** Every merged `feat`, `fix`, `perf`, `revert` or breaking PR is a release (`HARNESS.md`). CI checks the PR title and the version it sets; merging tags `vX.Y.Z` and publishes the GitHub release with notes from the merged PRs.
+**Changing the kit and releasing:** `CLAUDE.md`.
 
 ## Credits
 
