@@ -206,7 +206,7 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
 export const writtenPaths = (command: string, cwd: string): string[] =>
   segments(command, cwd).flatMap((segment) => segmentWrites(segment, cwd));
 
-const checkedText = (file: string): boolean => CODE_FILE.test(file) || file.endsWith(".md");
+const checkedText = (file: string): boolean => CODE_FILE.test(file);
 
 type CopyWord =
   | { kind: "repo"; path: string }

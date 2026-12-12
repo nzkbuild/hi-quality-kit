@@ -18,7 +18,7 @@ You state goals and steer. The agent asks you only about money, steps that canno
 | Before risky code | Code for money, sign-in or permissions waits until a strong model has approved the plan for that branch: no trusting the browser with prices, no permission checks on screen only, no money without retry protection. |
 | Before app logic | An agent cannot change app logic until it has written or run a test in that session. |
 | After every edit | Every agent, subagents included, sees lint and type errors from the edit that caused them. |
-| Before a pull request | The diff decides the reviews: changed code gets a code-quality review, app code gets driven like a real user, changed screens get a screen review, and money, sign-in, permissions, secrets or webhooks get a security audit. A docs-only PR needs none. Each clean verdict is saved as evidence the PR gate reads. New comments are checked by the guard as they are written. |
+| Before a pull request | The diff decides the reviews: changed code gets a code-quality review, app code gets driven like a real user, changed screens get a screen review, and money, sign-in, permissions, secrets or webhooks get a security audit. A docs-only PR needs none. Each clean verdict is saved as evidence the PR gate reads. |
 | Before a release | Every rule and edge case in the spec names the test that proves it, or the release waits. |
 
 Gates only get stricter. Loosening one needs your written decision in the project's `DECISIONS.md`, and a ratchet in CI fails any quiet loosening.

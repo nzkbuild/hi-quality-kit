@@ -127,7 +127,7 @@ The preset's looser test overrides (unsafe-any rules off in tests) are not taken
 | `eslint/require-unicode-regexp` | Thousands of hits, no bug class behind it for ASCII codes |
 | `eslint/require-await`, `eslint/no-negated-condition` | Duplicates of `typescript/require-await` and `unicorn/no-negated-condition` |
 | `typescript/no-unnecessary-condition` | `nursery` in oxlint 1.96.0 (unstable, category off) |
-| `eslint/no-inline-comments` | Where a comment sits is taste; whether it may exist is the guard's `no-comments` rule |
+| `eslint/no-inline-comments` | Where a comment sits is taste; whether it may exist is the `no-comments` review's call |
 | react-perf plugin | Memoise after profiling, not by rule |
 | `style`: `no-magic-numbers`, `no-ternary`, `sort-keys`, `id-length`, `unicorn/no-null`, `func-style`, `jsx-props-no-spreading` | Taste, not faults. `null` is a real value in SQL and JSON |
 | Airbnb taste: `no-plusplus`, `no-continue`, `prefer-destructuring`, `class-methods-use-this`, `no-void`, `one-var`, `vars-on-top`, `import/extensions`, `import/prefer-default-export`, `react/function-component-definition` | Taste or fights the stack: `void` marks a promise handled on purpose; default exports are banned here; `Bundler` resolution needs no extensions |
@@ -138,7 +138,7 @@ The preset's looser test overrides (unsafe-any rules off in tests) are not taken
 - Write `// oxlint-disable-next-line <rule> -- <why>` on the line itself. No file-wide or blanket disables.
 - `reportUnusedDisableDirectives: error` removes a suppression once its reason is gone.
 - `@ts-ignore` and `@ts-nocheck` are banned; `@ts-expect-error` needs a description.
-- The OMP guard hook (`.omp/hooks/pre/guard.ts`) refuses any suppression not in the forms above. It allows a gate config edit (lint, format and type config, `package.json`, `.omp/`, `.github/`, by an edit tool or a bash command that writes) only when `docs/DECISIONS.md` has a new uncommitted row naming the file.
+- The OMP guard hook (`.omp/hooks/pre/guard.ts`) refuses any suppression not in the forms above.
 - Gate config only gets stricter. The gate ratchet (`.omp/scripts/gate-ratchet.ts`, in `bun run check`) fails when, against the base commit, a rule is removed or demoted, an ignore or allowlist entry is added, a `check` step is removed, a strict compiler option is turned off, or a kit-managed file no longer matches `.omp/kit-lock.json`. Loosening passes only with a DECISIONS row naming the file whose Who cell is `owner`, written by the owner; the guard refuses that row from an agent. The ratchet makes tampering visible and fails by default; it is not unforgeable.
 
 ## 7. Python (only if the project has Python)
@@ -159,8 +159,8 @@ What the families are for: `S` security (SQL built from strings, hard-coded secr
 ## 8. Where it runs (the single definition; other docs point here)
 | When | What |
 |---|---|
-| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`), for subagents too (`task.enableLsp`); the skills hook holds product logic until the session edited a test file or ran the tests; the guard hook refuses suppressions not in §6 form and gate config edits without a new DECISIONS row naming the file |
-| Agent stops (OMP `agent_end`) | the guard hook re-runs `bun run check` until it passes, up to 3 rounds, unless the agent's own green run came after its last write or the tree is unchanged since the failed run |
+| Agent edit (OMP) | `lsp.diagnosticsOnEdit` with `oxlint --lsp` (`.omp/lsp.json`, `.omp/config.yml`), for subagents too (`task.enableLsp`); the skills hook holds product logic until the session edited a test file or ran the tests; the guard hook refuses suppressions not in §6 form and edits to kit-managed files |
+| Agent stops (OMP `agent_end`, main session only) | the guard hook runs `bun run check` once, unless the agent's own green run came after its last write or the tree is unchanged since the failed run |
 | Commit (lefthook `pre-commit`, staged files) | lint baseline (`.omp/scripts/baseline.ts`) when code is staged · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
 | Push (lefthook `pre-push`, `.omp/scripts/pre-push.ts`) | for the tip of each pushed ref until one fails: a throwaway worktree with its own `bun install --frozen-lockfile`, then `bun run check` and `bun run coverage` together (vitest with line coverage, held at the `.omp/coverage.json` floor by `.omp/scripts/coverage.ts`; a gain of a whole point raises the floor as a committed change, made by running `bun run coverage` in the working tree) |
 | `bun run check` | lint baseline (`oxlint --type-aware --type-check`, fails on any file/rule count above `.omp/baseline.json`, shrinks it when lower) · `oxfmt --check` · `check-types` if the scaffold has it · `tsc -p .omp` (the guard hook) · dependency-cruiser (folder convention and module edges; ignores the edges in `.omp/depcruise-known.json`) · jscpd (clones not in `.omp/jscpd-baseline.json`) · knip · `gitleaks git` · docs check (`.omp/scripts/docs-check.ts`) · gate ratchet (`.omp/scripts/gate-ratchet.ts`; fails when a baseline grows or the coverage floor drops) |

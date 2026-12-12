@@ -51,9 +51,6 @@ const SENSITIVE_WORDS = new Set([
   "webhooks",
   "wallet",
 ]);
-const STRING = /(["'`])(?:\\.|(?!\1).)*\1/gu;
-const JS_COMMENT = /(?:^|[\s{])(\/\/.*|\/\*.*)$/u;
-const PY_COMMENT = /(?:^|\s)(#.*)$/u;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
 export const PR_MAX_LINES = 400;
@@ -101,9 +98,6 @@ export const PHASE_GATES = [
 export type Exec = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string }>;
 export type PrKind = "release" | "feature" | "wrong-base";
 export type Pr = { kind: PrKind; base: string; branch: string; head: string };
-
-export const lineComment = (line: string, python: boolean): string | undefined =>
-  (python ? PY_COMMENT : JS_COMMENT).exec(line.replaceAll(STRING, '""'))?.[1];
 
 const shipped = (file: string): boolean =>
   (CODE_FILE.test(file) || UI_FILE.test(file)) && !TEST_FILE.test(file);

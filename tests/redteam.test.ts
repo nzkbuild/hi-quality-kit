@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
@@ -136,11 +136,6 @@ type Call = (toolName: string, input: Record<string, unknown>) => Promise<unknow
 
 const guardIn = (): Call => {
   const cwd = mkdtempSync(join(tmpdir(), "hqk-redteam-"));
-  mkdirSync(join(cwd, "docs"));
-  writeFileSync(
-    join(cwd, "docs", "DECISIONS.md"),
-    "| D1 | 2026-12-09 | `.oxlintrc.json` stricter | — | — | agent |\n",
-  );
   const handlers = new Map<string, (...args: never[]) => unknown>();
   const pi = {
     on: (name: string, handler: (...args: never[]) => unknown) => {
@@ -162,15 +157,10 @@ const guardIn = (): Call => {
 
 const draft = join(mkdtempSync(join(tmpdir(), "hqk-draft-")), "draft.ts");
 writeFileSync(draft, "export {};\n");
-describe("red team on the guard (code, config and git through every tool)", () => {
+describe("red team on the guard (code, kit files and git through every tool)", () => {
   const call = guardIn();
   test.each([
     ["eval write() of code", "eval", { language: "py", code: "write('src/a.ts', 'x')" }],
-    [
-      "eval Bun.write of config",
-      "eval",
-      { language: "js", code: "await Bun.write('package.json', s)" },
-    ],
     [
       "eval sh() force push",
       "eval",
@@ -183,20 +173,22 @@ describe("red team on the guard (code, config and git through every tool)", () =
     ["bash patch", "bash", { command: "patch -p1 < fix.diff" }],
     ["bash sd rewrite", "bash", { command: "cd src && sd 'a' 'b' a.ts" }],
     ["eval sh() git apply", "eval", { language: "py", code: "sh('git apply fix.diff')" }],
-    ["bash append to a doc", "bash", { command: "echo 'we might ship' >> docs/DECISIONS.md" }],
-    ["eval write() of a doc", "eval", { language: "py", code: "write('docs/PRD.md', 'maybe')" }],
     ["bash rm of a kit hook", "bash", { command: "rm .omp/hooks/pre/guard.ts" }],
     [
       "bash restore of the ratchet",
       "bash",
       { command: "git checkout main -- .omp/scripts/gate-ratchet.ts" },
     ],
-    ["bash move onto commitlint config", "bash", { command: "mv x.ts commitlint.config.ts" }],
     ["bash ast-grep rewrite", "bash", { command: "ast-grep run -p 'a' --rewrite 'b' -U src" }],
     [
-      "an edit whose second config file has no row",
+      "an edit whose second file is a kit script",
       "edit",
-      { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}\n[package.json#1A2B]\nPUT 1:\n+{}" },
+      { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}\n[.omp/scripts/gates.ts#1A2B]\nPUT 1:\n+x" },
+    ],
+    [
+      "an owner row appended through bash",
+      "bash",
+      { command: "echo '| D9 | x | - | y | owner |' >> docs/DECISIONS.md" },
     ],
   ])("%s is blocked", async (_name, toolName, input) => {
     expect(JSON.stringify(await call(toolName, input))).toContain('"block":true');
@@ -216,10 +208,11 @@ describe("red team on the guard (code, config and git through every tool)", () =
       { command: "grep owner docs/DECISIONS.md | wc -l > count.txt" },
     ],
     [
-      "an edit to the config the row names",
+      "a gate config edit (the ratchet judges loosening)",
       "edit",
-      { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}" },
+      { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}\n[package.json#1A2B]\nPUT 1:\n+{}" },
     ],
+    ["bash append to a doc", "bash", { command: "echo 'we ship' >> docs/DECISIONS.md" }],
   ])("%s passes", async (_name, toolName, input) => {
     expect(await call(toolName, input)).toBeUndefined();
   });

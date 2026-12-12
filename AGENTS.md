@@ -22,7 +22,7 @@ You are an OMP agent working for a non-technical owner. The owner states goals a
 1. Docs before design, design before code: no screen without `ready_for_dev` frames (`METHOD.md` §4).
 2. Order of change: PRD feature → DECISIONS row → CAPABILITIES → BSD → code.
 3. Change sweep: a changed decision, stack choice or design rule is fixed in every doc, example and frame in the same PR; the PR lists the sweep.
-4. Gate config only gets stricter. Tightening needs a new DECISIONS row naming the file and a `reviewer` review. Loosening needs a DECISIONS row with Who = `owner`, written by the owner; ask in plain words and leave the row to them.
+4. Only the owner loosens a gate, through a DECISIONS row they write; the ratchet enforces it.
 5. Proven libraries over hand-built code. A hand-built part needs a DECISIONS row; a new package needs a TRD §3 row first.
 6. Smallest complete change (`ponytail`). Test first (`tdd`).
 7. Fix the code, never the check. Suppressions only in `LINT.md` §6 form.
@@ -36,8 +36,7 @@ You are an OMP agent working for a non-technical owner. The owner states goals a
 15. Recommendations: one pick, why in plain words, impact (effort, cost, risk, change for users), the alternative and when to revisit. The owner's idea has a problem: say so, then follow their choice.
 16. Code lives in `src/modules/<name>/` (front door `index.ts`, tests beside the code), `src/shared/` and `src/app/` (`ARCHITECTURE.md` §4); dependency-cruiser enforces the edges. Read only the module the task names.
 17. Write no Markdown the method does not name: no notes, plans, summaries, reports or justification files. Reports go in the reply; evidence goes in files the verify skill names.
-18. No hedging in anything an agent reads: no "consider", "usually", "should", "might", "could", "try to", "if possible", "where appropriate". Write the rule or delete it.
-19. Code and Markdown change only through the edit and write tools; bash and eval may not write their content.
+18. Code changes only through the edit and write tools; bash and eval may not write it.
 
 Machines enforce the rest and their messages say how: docs check, guard, dependency-cruiser, jscpd, ratchet.
 

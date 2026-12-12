@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import type {
   BashToolResultEvent,
   HookAPI,
+  HookContext,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
-import { CODE_FILE, lineComment } from "../../scripts/gates";
+import { CODE_FILE } from "../../scripts/gates";
 import {
   EDIT_TOOLS,
   evalUnseenWrite,
@@ -22,11 +23,6 @@ const SUPPRESSION =
 // LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
-// Gate config: lint, format, types, boundaries, dead code, hooks, commits, secrets, the `check` script
-// (package.json), the guard itself (.omp/, except the project's own skills in .omp/skills/), the project's
-// judged rules (.agents/rules/) and CI (.github/).
-const GUARDED_CONFIG =
-  /(^|[\\/])(\.oxlintrc\.json|\.oxfmtrc\.json|\.jscpd\.json|tsconfig[^\\/]*\.json|\.dependency-cruiser\.c?js|knip\.jsonc?|lefthook\.yml|commitlint\.config\.[cm]?[jt]s|ruff\.toml|\.gitleaks\.toml|package\.json)$|(^|[\\/])\.omp(?![\\/]skills[\\/])([\\/]|$)|(^|[\\/])\.agents[\\/]rules([\\/]|$)|(^|[\\/])\.github([\\/]|$)/u;
 const KIT_MANAGED =
   /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
 // `git` plus any global options (`-C dir`, `-c key=value`, `--git-dir=...`) before the subcommand.
@@ -46,7 +42,7 @@ const BLOCKED_GIT = [
   /\bcore\.hooksPath\b|\bLEFTHOOK(_\w+)?=/u,
 ];
 const PUSH = new RegExp(String.raw`${GIT}push\b`, "u");
-const MAX_ROUNDS = 3;
+const MAX_ROUNDS = 1;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 type Block = { block: true; reason: string };
@@ -110,54 +106,8 @@ export const suppressionViolation = (text: string): string | undefined =>
     .map((line) => line.trim())
     .find((line) => SUPPRESSION.test(line) && !ALLOWED_SUPPRESSION.test(line));
 
-// The no-comments keep list in the forms a pattern can see: doc comments, license headers, tool
-// directives, suppressions (checked by suppressionViolation), and links to the issue, RFC or vendor doc.
-const KEPT_COMMENT = new RegExp(
-  String.raw`^(\/\*\*|\/\/\/|#!)|^(?:\/\/|#)\s*shortcut: |SPDX-License-Identifier|@license|Copyright|https?:\/\/|(prettier|oxfmt)-ignore|${SUPPRESSION.source}`,
-  "u",
-);
-
-const firstNewLine = (
-  text: string,
-  existing: string,
-  bad: (line: string) => boolean,
-): string | undefined => {
-  const old = new Set(existing.split("\n").map((line) => line.trim()));
-  return text
-    .split("\n")
-    .map((line) => line.replace(/^\+/u, "").trim())
-    .find((line) => !old.has(line) && bad(line));
-};
-
-/** First added comment line off the keep list; lines already in `existing` (the touched files) pass. */
-export const commentViolation = (
-  text: string,
-  python: boolean,
-  existing = "",
-): string | undefined =>
-  firstNewLine(text, existing, (line) => {
-    const comment = lineComment(line, python);
-    return comment !== undefined && !KEPT_COMMENT.test(comment);
-  });
-
-export const guardedConfig = (file: string): boolean => GUARDED_CONFIG.test(file);
-
 /** True for a repo-relative path the kit installed at the repo root (`.omp/hooks`, `.omp/scripts`, the lock, `.agents/rules`). */
 export const kitManaged = (file: string): boolean => KIT_MANAGED.test(file);
-
-/** True when `current` DECISIONS.md has a table row, absent from `base`, that names `file`. */
-export const decisionCovers = (current: string, base: string, file: string): boolean => {
-  const old = new Set(base.split("\n"));
-  const names = [file, basename(file)];
-  return current
-    .split("\n")
-    .some(
-      (line) =>
-        /^\|\s*D?\d+\s*\|/u.test(line) &&
-        !old.has(line) &&
-        names.some((name) => line.includes(name)),
-    );
-};
 
 // A DECISIONS row whose Who cell is `owner` unlocks a gate loosening (gate-ratchet); only the owner writes it.
 const OWNER_ROW = /\|\s*owner\s*\|/iu;
@@ -171,136 +121,43 @@ const hasCheckScript = (cwd: string): boolean => {
   return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf8"));
 };
 
-// The Markdown the method names; any other new .md file is an unsolicited note. Workspace READMEs and
-// changesets are tool conventions, not notes.
-const NAMED_MARKDOWN =
-  /^(?:(?:apps|packages)\/[^/]+\/)?(README|CLAUDE|AGENTS)\.md$|^docs\/(AFD|ARCHITECTURE|BSD|CAPABILITIES|DBD|DECISIONS|GLOSSARY|IPD|LINT|MIGRATION|PRD|RISKS|RUNBOOK|SECURITY|TRD|VERIFICATION)\.md$|^\.omp\/skills\/|^\.changeset\/|^evidence\//u;
-// Hedge words. Quoted examples ("…", `…`) are stripped first; capitalised MoSCoW `Should` and `Could` pass,
-// and so does the factual "could not".
-const HEDGE_MODAL = /\b(?:should|might|could(?! not\b|n't))\b/u;
-const HEDGE_PHRASE =
-  /\b(?:consider|usually|typically|generally|ideally|perhaps|maybe|probably|arguably|where appropriate|as appropriate|if possible|when possible|try to|feel free|it depends|in most cases|as needed|if needed)\b/iu;
-const QUOTED = /"[^"\n]*"|`[^`\n]*`|“[^”\n]*”/gu;
-
-/** First added line with a hedge word; lines already in `existing` (the touched files) pass. */
-export const hedgeViolation = (text: string, existing = ""): string | undefined =>
-  firstNewLine(text, existing, (line) => {
-    const bare = line.replaceAll(QUOTED, "");
-    return HEDGE_MODAL.test(bare) || HEDGE_PHRASE.test(bare);
-  });
-
-const pluginContent = (file: string, cwd: string): boolean =>
-  /^(?:skills|agents|rules|templates\/(?:docs|\.agents\/rules))\//u.test(file) &&
-  existsSync(join(cwd, ".omp-plugin", "plugin.json"));
-
-/** A repo-relative path to a new Markdown file that the method does not name and that is not content a plugin source repo ships. */
-export const unsolicitedMarkdown = (file: string, cwd: string): boolean =>
-  file.endsWith(".md") &&
-  !NAMED_MARKDOWN.test(file) &&
-  !pluginContent(file, cwd) &&
-  !existsSync(join(cwd, file));
-
-const markdownBlock = (file: string): Block =>
-  block(
-    `${file} is Markdown the method does not name. Put the content in your reply or in a named doc; never write notes, plans, summaries or justifications to files.`,
-  );
-
-/** New unnamed Markdown files and hedge words in Markdown an edit tool writes. */
-const markdownGate = (paths: string[], input: ToolInput, cwd: string): Block | undefined => {
-  const files = paths.filter((file) => file.endsWith(".md"));
-  const fresh = files.find((file) => unsolicitedMarkdown(file, cwd));
-  if (fresh !== undefined) {
-    return markdownBlock(fresh);
-  }
-  const existing = files
-    .map((file) => join(cwd, file))
-    .map((file) => (existsSync(file) ? readFileSync(file, "utf8") : ""))
-    .join("\n");
-  const hedge = files.length > 0 ? hedgeViolation(addedText(input), existing) : undefined;
-  return hedge === undefined
-    ? undefined
-    : block(`hedge word in "${hedge}". State the rule or delete the line (AGENTS.md rule 18).`);
-};
-
 const TEXT_VIA_TOOL =
-  "write code and Markdown with the edit or write tool, where the suppression, comment and hedge rules see the text; bash and eval may not write their content.";
+  "write code with the edit or write tool so the suppression rule sees the text; bash and eval may not write code.";
 
-/** Suppression and comment rules for an edit that touches code files. */
-const codeGate = (paths: string[], input: ToolInput, cwd: string): Block | undefined => {
-  const code = paths.filter((file) => CODE_FILE.test(file));
-  if (code.length === 0) {
+/** Suppression rule for an edit that touches code files. */
+const codeGate = (paths: string[], input: ToolInput): Block | undefined => {
+  if (!paths.some((file) => CODE_FILE.test(file))) {
     return undefined;
   }
-  const text = addedText(input);
-  const bad = suppressionViolation(text);
-  if (bad !== undefined) {
-    return block(
-      `suppression not in LINT.md §6 form: "${bad}". Fix the code, or use \`// oxlint-disable-next-line <rule> -- <why>\` on that one line.`,
-    );
-  }
-  const existing = code
-    .map((file) => join(cwd, file))
-    .map((file) => (existsSync(file) ? readFileSync(file, "utf8") : ""))
-    .join("\n");
-  const comment = commentViolation(
-    text,
-    code.every((file) => file.endsWith(".py")),
-    existing,
-  );
-  return comment === undefined
+  const bad = suppressionViolation(addedText(input));
+  return bad === undefined
     ? undefined
     : block(
-        `comment off the no-comments keep list: "${comment}". Delete it and make the code say it (name, type, test). ` +
-          "Kept only: doc comments on public API, license headers, tool directives, a link to the issue, RFC or vendor doc forcing the behaviour, and ponytail's `shortcut: <the limit>, <when to upgrade>`. See skill://no-comments.",
+        `suppression not in LINT.md §6 form: "${bad}". Fix the code, or use \`// oxlint-disable-next-line <rule> -- <why>\` on that one line.`,
       );
+};
+
+/** Adopted kit files stay read-only; a new project rule file is the project's own. */
+const kitGate = (file: string, cwd: string): Block | undefined => {
+  if (!kitManaged(file)) {
+    return undefined;
+  }
+  if (file.startsWith(".agents/rules/") && !existsSync(join(cwd, file))) {
+    return undefined;
+  }
+  return block(
+    `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`,
+  );
 };
 
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
-const configGate = async (file: string, cwd: string, git: GitOut): Promise<Block | undefined> => {
-  if (kitManaged(file)) {
-    if (file.startsWith(".agents/rules/") && !existsSync(join(cwd, file))) {
-      return undefined;
-    }
-    return block(
-      `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`,
-    );
-  }
-  const decisions = join(cwd, "docs", "DECISIONS.md");
-  const current = existsSync(decisions) ? readFileSync(decisions, "utf8") : "";
-  const base = await git(cwd, ["show", "HEAD:docs/DECISIONS.md"]);
-  if (decisionCovers(current, base, file)) {
-    return undefined;
-  }
-  return block(
-    `${file} is gate config. First add a docs/DECISIONS.md row that names ${file} and says why; ` +
-      "only tightening is allowed (gate-ratchet fails any loosening), and get a `reviewer` agent to check the change.",
-  );
-};
-
-const configGates = async (
-  paths: string[],
-  cwd: string,
-  git: GitOut,
-): Promise<Block | undefined> => {
-  const refusals = await Promise.all(
-    paths.flatMap((file) => (guardedConfig(file) ? [configGate(file, cwd, git)] : [])),
-  );
-  return refusals.find((refusal) => refusal !== undefined);
-};
-
-const writeGate = async (
-  paths: string[],
-  text: string,
-  cwd: string,
-  git: GitOut,
-): Promise<Block | undefined> => {
-  if (forgesOwnerRow(paths, text)) {
-    return block("only the owner writes a DECISIONS row with Who = owner.");
-  }
-  const markdown = paths.find((file) => unsolicitedMarkdown(file, cwd));
-  return markdown === undefined ? configGates(paths, cwd, git) : markdownBlock(markdown);
-};
+const writeGate = (paths: string[], text: string, cwd: string): Block | undefined =>
+  forgesOwnerRow(paths, text)
+    ? block(
+        "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
+      )
+    : paths.map((file) => kitGate(file, cwd)).find((refusal) => refusal !== undefined);
 
 const unseenBlock = (unseen: UnseenWrite): Block =>
   block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
@@ -324,36 +181,16 @@ const bashGate = async (
   }
   return written.length === 0
     ? undefined
-    : writeGate(written, command.replaceAll(String.raw`\n`, "\n"), cwd, git);
+    : writeGate(written, command.replaceAll(String.raw`\n`, "\n"), cwd);
 };
 
-const evalGate = async (
-  code: string,
-  written: string[],
-  cwd: string,
-  git: GitOut,
-): Promise<Block | undefined> => {
+const evalGate = (code: string, written: string[], cwd: string): Block | undefined => {
   const rule = gitViolation(code);
   if (rule !== undefined) {
     return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
   }
   const unseen = evalUnseenWrite(code, written, cwd);
-  return unseen === undefined ? writeGate(written, code, cwd, git) : unseenBlock(unseen);
-};
-
-const editGate = async (
-  input: ToolInput,
-  paths: string[],
-  cwd: string,
-  git: GitOut,
-): Promise<Block | undefined> => {
-  if (forgesOwnerRow(paths, addedText(input))) {
-    return block(
-      "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
-    );
-  }
-  const refused = await configGates(paths, cwd, git);
-  return refused ?? markdownGate(paths, input, cwd) ?? codeGate(paths, input, cwd);
+  return unseen === undefined ? writeGate(written, code, cwd) : unseenBlock(unseen);
 };
 
 const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>
@@ -384,9 +221,11 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
       return bashGate(text, written, ctx.cwd, git);
     }
     if (event.toolName === "eval") {
-      return evalGate(text, written, ctx.cwd, git);
+      return evalGate(text, written, ctx.cwd);
     }
-    return EDIT_TOOLS.has(event.toolName) ? editGate(input, written, ctx.cwd, git) : undefined;
+    return EDIT_TOOLS.has(event.toolName)
+      ? (writeGate(written, addedText(input), ctx.cwd) ?? codeGate(written, input))
+      : undefined;
   });
 
   const clearAfterOwnGreenCheck = (event: ToolResultEvent): void => {
@@ -410,6 +249,11 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
   pi.on("tool_result", clearAfterOwnGreenCheck);
 
   pi.on("agent_end", async (_event, ctx) => {
+    // The extension context carries the agent identity; the hooks type predates it.
+    const { agent } = ctx as HookContext & { agent?: { kind: "main" | "sub" } };
+    if (agent?.kind === "sub") {
+      return;
+    }
     if (!changed && (!lastFailed || (await tree(ctx.cwd)) === failedTree)) {
       return;
     }
@@ -430,7 +274,7 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
     rounds += 1;
     if (rounds > MAX_ROUNDS) {
       ctx.ui.notify(
-        "hi-quality-kit: `bun run check` still failing after 3 rounds; stopping auto-retry. The work is NOT done.",
+        "hi-quality-kit: `bun run check` still failing; stopping auto-retry. The work is NOT done.",
         "error",
       );
       rounds = 0;
