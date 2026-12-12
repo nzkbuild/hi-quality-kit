@@ -16,12 +16,7 @@ import skills, {
   prFlag,
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
-import {
-  recordApproach,
-  recordEvidence,
-  reviewState,
-  verdictSha,
-} from "../templates/.omp/scripts/reviews";
+import { recordEvidence, reviewState, verdictSha } from "../templates/.omp/scripts/reviews";
 
 describe("leadSkill (AGENTS.md §4 lead per edited file)", () => {
   test.each([
@@ -177,7 +172,6 @@ type Repo = {
   diff?: string;
   noBase?: boolean;
   diffFails?: boolean;
-  born?: string;
   head?: string;
 };
 
@@ -191,10 +185,8 @@ const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
       const failed =
         (args[0] === "rev-parse" && repo.noBase === true) ||
         (args[0] === "diff" && repo.diffFails === true);
-      const reflog = repo.born === undefined ? "" : `${repo.text.trim()}@{${repo.born}}\n`;
       const answers: Record<string, string> = {
         diff: repo.diff ?? "src/a.ts\n",
-        reflog,
         ...(repo.head === undefined ? {} : { "rev-parse": `${repo.head}\n` }),
       };
       const stdout =
@@ -277,26 +269,26 @@ const execOf =
 describe("review agents (verdicts by host identity, evidence the PR gate reads)", () => {
   test("each review agent keeps its own last verdict; other agents are ignored", () => {
     const state = reviewState([
-      spawn("V", "verify-driver"),
+      spawn("V", "security-auditor"),
       waited("V", output("Verdict: clean", "aaaaaaa")),
       spawn("U", "interface-reviewer"),
       waited("U", output("Verdict: blocked", "aaaaaaa")),
       spawn("F", "reviewer"),
       waited("F", output("Verdict: clean", "bbbbbbb")),
     ]);
-    expect(state.clean).toEqual([{ agent: "verify-driver", reviewed: "aaaaaaa" }]);
+    expect(state.clean).toEqual([{ agent: "security-auditor", reviewed: "aaaaaaa" }]);
   });
   test("a clean verdict on the branch adds one evidence file; verdicts off the branch add none", async () => {
     const root = mkdtempSync(join(tmpdir(), "hqk-evidence-"));
     const onBranch = execOf({ "git merge-base --is-ancestor": { code: 0, stdout: "" } });
-    await recordEvidence(onBranch, root, [{ agent: "verify-driver", reviewed: "aaaaaaa" }]);
+    await recordEvidence(onBranch, root, [{ agent: "security-auditor", reviewed: "aaaaaaa" }]);
     const elsewhere = execOf({ "git merge-base --is-ancestor": { code: 1, stdout: "" } });
-    await recordEvidence(elsewhere, root, [{ agent: "security-auditor", reviewed: "bbbbbbb" }]);
-    expect(readdirSync(join(root, ".omp", "evidence"))).toEqual(["verify-aaaaaaa"]);
+    await recordEvidence(elsewhere, root, [{ agent: "interface-reviewer", reviewed: "bbbbbbb" }]);
+    expect(readdirSync(join(root, ".omp", "evidence"))).toEqual(["security-aaaaaaa"]);
   });
   test("every review agent waits for a committed tree; other agents do not", async () => {
     const spawnTask = spawner({ text: "src/a.ts\n" });
-    expect(await spawnTask("comment-sicko")).toBeUndefined();
+    expect(await spawnTask("reviewer")).toBeUndefined();
     expect(reason(await spawnTask("security-auditor"))).toContain("commit your changes first");
     expect(await spawnTask("scout")).toBeUndefined();
   });
@@ -405,84 +397,6 @@ describe("test-first gate (a test before the product logic it proves)", () => {
     expect(reason(await call("write", { path: "src/app/Home.tsx", content: "x" }))).not.toContain(
       "tdd",
     );
-  });
-});
-
-const approachOutput = (verdict: string): string =>
-  `<task-result id="A" agent="approach-reviewer" status="completed">\n<output>\nPlan holds.\n\n${verdict}\n</output>\n</task-result>`;
-const verdicts = (
-  ...runs: Array<[agent: string, verdict: string]>
-): Map<string, { approved: boolean; at: number }> =>
-  reviewState(
-    runs.flatMap(([agent, verdict], index) => [
-      spawn(`A${index}`, agent),
-      waited(`A${index}`, approachOutput(verdict)),
-    ]),
-  ).approaches;
-const AT = Date.parse(base.timestamp) / 1000;
-const verdict = (approved: boolean, at = AT): { approved: boolean; at: number } => ({
-  approved,
-  at,
-});
-
-describe("approach check (money, sign-in and permissions code waits for an approved plan)", () => {
-  test("each branch keeps the last approach-reviewer verdict that names it, with its time", () => {
-    expect(
-      verdicts(
-        ["approach-reviewer", "Approach: approved feat/a"],
-        ["approach-reviewer", "Approach: approved feat/b"],
-        ["approach-reviewer", "Approach: rework feat/b"],
-        ["reviewer", "Approach: approved feat/c"],
-        ["approach-reviewer", "Approach: approved"],
-      ),
-    ).toEqual(
-      new Map([
-        ["feat/a", verdict(true)],
-        ["feat/b", verdict(false)],
-      ]),
-    );
-  });
-  test("an approval clears only its own branch, a rework puts the hold back", async () => {
-    const root = specDone();
-    const on = async (branch: string, path: string, born = "100"): Promise<unknown> => {
-      const { call, result } = hookEvents({ text: `${branch}\n`, born }, root);
-      await result("bash", { command: "bun test" });
-      return call("write", { path, content: "x" });
-    };
-    const payKey = { branch: "feat/pay", born: "100" };
-    expect(await on("feat/pay", "src/modules/cart/total.ts")).toBeUndefined();
-    expect(reason(await on("feat/pay", "functions/billing/charge.ts"))).toContain("feat/pay");
-    recordApproach(root, new Map([["feat/pay", verdict(true)]]), payKey);
-    expect(await on("feat/pay", "functions/billing/charge.ts")).toBeUndefined();
-    expect(await on("feat-pay", "functions/billing/charge.ts")).toBeDefined();
-    expect(await on("HEAD", "functions/billing/charge.ts")).toBeDefined();
-    expect(await on("feat/pay", "functions/billing/charge.ts", "200")).toBeDefined();
-    recordApproach(root, new Map([["feat/pay", verdict(false)]]), payKey);
-    expect(await on("feat/pay", "functions/billing/charge.ts")).toBeDefined();
-  });
-  test("a verdict for another branch, or a branch without a reflog, clears nothing", async () => {
-    const root = specDone();
-    recordApproach(root, new Map([["feat/old", verdict(true)]]), {
-      branch: "feat/new",
-      born: "100",
-    });
-    const held = async (repo: Repo): Promise<string> => {
-      const { call, result } = hookEvents(repo, root);
-      await result("bash", { command: "bun test" });
-      return reason(await call("write", { path: "functions/billing/charge.ts", content: "x" }));
-    };
-    expect(await held({ text: "feat/old\n", born: "100" })).toContain("approach-reviewer");
-    expect(await held({ text: "feat/new\n" })).toContain("hi-quality-kit");
-  });
-  test("a branch made again after the verdict, in the same session, stays held", async () => {
-    const root = specDone();
-    const remade = { branch: "feat/pay", born: String(AT + 60) };
-    recordApproach(root, new Map([["feat/pay", verdict(true)]]), remade);
-    const { call, result } = hookEvents({ text: "feat/pay\n", born: remade.born }, root);
-    await result("bash", { command: "bun test" });
-    expect(
-      reason(await call("write", { path: "functions/billing/charge.ts", content: "x" })),
-    ).toContain("approach-reviewer");
   });
 });
 

@@ -250,8 +250,8 @@ const codeGate = (paths: string[], input: ToolInput, cwd: string): Block | undef
   return comment === undefined
     ? undefined
     : block(
-        `comment off the no-comments keep list: "${comment}". Delete it and make the code say it (name, type, test). ` +
-          "Kept only: doc comments on public API, license headers, tool directives, a link to the issue, RFC or vendor doc forcing the behaviour, and ponytail's `shortcut: <the limit>, <when to upgrade>`. See skill://no-comments.",
+        `comment off the no-comments keep list: "${comment}". Delete the comment and make the code say it (name, type, test). ` +
+          "Kept only: doc comments on public API, license headers, tool directives, a link to the issue, RFC or vendor doc forcing the behaviour, and ponytail's `shortcut: <the limit>, <when to upgrade>`.",
       );
 };
 

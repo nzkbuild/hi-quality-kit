@@ -141,4 +141,4 @@ Answer yes to each; a no is a fix:
 - A first-time user understands it without explanation?
 - `break-ui` ran on each changed component and every break is fixed?
 - `better-interface` verdict `Approve`, every blocker fixed?
-- `verify-<app>` drive of the changed screens passed, evidence saved (`METHOD.md` §2 step 5)?
+- `verify-<app>` drive of the changed screens passed, evidence saved (`METHOD.md` §2 step 4)?

@@ -1,21 +1,11 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import {
-  EVIDENCE_DIR,
-  KIND_OF_AGENT,
-  REVIEW_AGENT,
-  evidenceFile,
-  git,
-  writeEvidence,
-  writeEvidenceFile,
-} from "./gates";
+import { KIND_OF_AGENT, REVIEW_AGENT, evidenceFile, writeEvidence } from "./gates";
 import type { Exec } from "./gates";
 
-const APPROACH_VERDICT = /^Approach: (approved|rework) (\S+)$/u;
 export const THERMO = REVIEW_AGENT.review;
-export const APPROACH_AGENT = "approach-reviewer";
-const TRACKED: ReadonlySet<string> = new Set([...KIND_OF_AGENT.keys(), APPROACH_AGENT]);
+const TRACKED: ReadonlySet<string> = new Set(KIND_OF_AGENT.keys());
 const HOST_TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 const JUDGE_FLAG =
@@ -102,21 +92,16 @@ const trackedOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>):
     : [];
 };
 
-/** One approach verdict and when its session entry was written, in unix seconds. */
-export type ApproachVerdict = { approved: boolean; at: number };
-
-/** Clean review verdicts (agent, reviewed HEAD), judged kit rules flagged since the last clean thermo, and each branch's last approach verdict. */
+/** Clean review verdicts (agent, reviewed HEAD) and judged kit rules flagged since the last clean thermo. */
 export type ReviewState = {
   clean: Array<{ agent: string; reviewed: string }>;
   flags: string[];
-  approaches: Map<string, ApproachVerdict>;
 };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const jobs = new Map<string, string>();
   const clean: ReviewState["clean"] = [];
   const flags = new Set<string>();
-  const approaches = new Map<string, ApproachVerdict>();
   for (const entry of entries) {
     for (const { id, agent } of trackedSpawns(entry)) {
       jobs.set(id, agent);
@@ -129,13 +114,6 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       if (reviewed !== undefined && agent === THERMO) {
         flags.clear();
       }
-      const approach = APPROACH_VERDICT.exec(linesBeforeHostNotes(output).at(-1) ?? "");
-      if (agent === APPROACH_AGENT && approach !== null) {
-        approaches.set(approach[2] ?? "", {
-          approved: approach[1] === "approved",
-          at: Date.parse(entry.timestamp) / 1000,
-        });
-      }
     }
     if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
       for (const [, rule = ""] of textOf(entry.content).matchAll(JUDGE_FLAG)) {
@@ -143,7 +121,7 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       }
     }
   }
-  return { clean, flags: [...flags], approaches };
+  return { clean, flags: [...flags] };
 };
 
 /** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */
@@ -171,43 +149,4 @@ export const recordEvidence = async (
       }
     }),
   );
-};
-
-/** A branch as checked out now: its name and when git created it, so a branch made again under the same name is a new one. */
-export type BranchKey = { branch: string; born: string };
-
-/** The checked-out branch's key; undefined on a detached HEAD or a branch without a reflog. */
-export const branchKey = async (exec: Exec): Promise<BranchKey | undefined> => {
-  const head = await git(exec, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const branch = head.trim();
-  if (branch === "HEAD") {
-    return undefined;
-  }
-  const log = await exec("git", [
-    "reflog",
-    "show",
-    "--date=unix",
-    "--format=%gd",
-    `refs/heads/${branch}`,
-  ]);
-  const born = /@\{(\d+)\}$/u.exec(log.stdout.trim().split("\n").at(-1) ?? "")?.[1];
-  return born === undefined ? undefined : { branch, born };
-};
-
-/** The local approval file of one branch incarnation; `templates/.gitignore` keeps it out of git. */
-export const approachFile = ({ branch, born }: BranchKey): string =>
-  `${EVIDENCE_DIR}/approach-${encodeURIComponent(branch)}@${born}`;
-
-/** Writes the checked-out branch's approval file when its last verdict approved this incarnation of the branch, and deletes it after a rework. */
-export const recordApproach = (
-  root: string,
-  approaches: ReadonlyMap<string, ApproachVerdict>,
-  key: BranchKey,
-): void => {
-  const verdict = approaches.get(key.branch);
-  if (verdict?.approved === true && verdict.at >= Number(key.born)) {
-    writeEvidenceFile(root, approachFile(key));
-  } else if (verdict?.approved === false) {
-    rmSync(join(root, approachFile(key)), { force: true });
-  }
 };

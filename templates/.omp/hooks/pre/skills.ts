@@ -19,19 +19,10 @@ import {
   prProblems,
   productLogic,
   resolveRef,
-  riskyLogic,
   testFile,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
-import {
-  APPROACH_AGENT,
-  THERMO,
-  approachFile,
-  branchKey,
-  recordApproach,
-  recordEvidence,
-  reviewState,
-} from "../../scripts/reviews";
+import { THERMO, recordEvidence, reviewState } from "../../scripts/reviews";
 import {
   EDIT_TOOLS,
   runsTests,
@@ -70,11 +61,6 @@ const TEST_FIRST =
   "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
 const judgeFlagsOpen = (flags: string[]): string =>
   `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the ${THERMO} review again; its clean verdict closes the flags.`;
-const approachFirst = (branch: string | undefined): string =>
-  branch === undefined
-    ? "hi-quality-kit: this code handles money, sign-in or permissions, and an approach is approved per branch. Check out a branch (with its git reflog) first."
-    : `hi-quality-kit: this code handles money, sign-in or permissions. Before writing it, spawn the ${APPROACH_AGENT} agent with the branch \`${branch}\` and your plan (what changes, the data it touches, how it fails, the tests); its \`Approach: approved ${branch}\` clears this for the branch.`;
-
 /** `gh pr checks` arguments for a `gh pr merge` command: its PR selector and `-R/--repo`, if given. */
 export const checksArgs = (mergeArgs: string): string[] => {
   // Only this command's own arguments: stop at the first shell operator.
@@ -136,20 +122,6 @@ export const skillBody = (name: string, root = PLUGIN_CACHE): string | undefined
 
 const skillBlock = (name: string): string =>
   `<skill name="${name}" files="skill://${name}/<file>">\n${skillBody(name) ?? `Read skill://${name}.`}\n</skill>`;
-
-const approachHold = async (
-  exec: Exec,
-  cwd: string,
-  written: string[],
-): Promise<ToolCallEventResult | undefined> => {
-  if (!written.some((file) => riskyLogic(file))) {
-    return undefined;
-  }
-  const key = await branchKey(exec);
-  return key !== undefined && existsSync(join(cwd, approachFile(key)))
-    ? undefined
-    : { block: true, reason: approachFirst(key?.branch) };
-};
 
 /** True when no tracked file differs from HEAD; a commit through another index leaves the real one stale. */
 export const committed = async (exec: Exec): Promise<boolean> => {
@@ -251,8 +223,7 @@ export default function skills(pi: HookAPI): void {
     }
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
     const written = writtenBy(event.toolName, input, ctx.cwd).written;
-    const hold =
-      editHold(session, ctx.cwd, written) ?? (await approachHold(exec, ctx.cwd, written));
+    const hold = editHold(session, ctx.cwd, written);
     if (hold !== undefined) {
       return hold;
     }
@@ -278,10 +249,6 @@ export default function skills(pi: HookAPI): void {
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
     const state = reviewState(ctx.sessionManager.getBranch());
     await recordEvidence(exec, ctx.cwd, state.clean);
-    const key = state.approaches.size > 0 ? await branchKey(exec) : undefined;
-    if (key !== undefined) {
-      recordApproach(ctx.cwd, state.approaches, key);
-    }
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.

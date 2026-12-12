@@ -87,17 +87,15 @@ test("the skipped-steps judge skips read-only reviewers and investigators, not a
     [
       "scout",
       "reviewer",
-      "approach-reviewer",
       "interface-reviewer",
       "security-auditor",
       "thermo-nuclear-code-quality-review",
-      "comment-sicko",
       "cavecrew-investigator",
       "codebase-memory-scout",
     ].filter((name) => applies(name)),
   ).toEqual([]);
   expect(
-    ["main", "sub", "task", "verify-driver", "cavecrew-builder"].every((name) => applies(name)),
+    ["main", "sub", "task", "builder", "cavecrew-builder"].every((name) => applies(name)),
   ).toBe(true);
 });
 

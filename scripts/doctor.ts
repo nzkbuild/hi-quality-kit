@@ -196,10 +196,6 @@ const judge = roles["judge"] ?? "";
 const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],
   ["task", "subagents that write code: a coding model cheaper than default"],
-  [
-    "smol",
-    "kit reviewers and chores: fast, cheaper than default, ideally another family than task",
-  ],
 ];
 for (const [role, use] of ownModelRoles) {
   check(
@@ -212,7 +208,7 @@ for (const [role, use] of ownModelRoles) {
 check(
   "slow role",
   roles["slow"] !== undefined,
-  `${roleModel(roles, "slow")} (the security auditor: your strongest reasoning model)`,
+  `${roleModel(roles, "slow")} (the kit's review agents: your strongest reasoning model)`,
   true,
 );
 check(
