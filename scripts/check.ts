@@ -39,7 +39,7 @@ const steps = [
 
 const runStep = async ({ name, cmd }: (typeof steps)[number]) => {
   const started = performance.now();
-  const proc = Bun.spawn(cmd, { cwd: ROOT, stdout: "pipe", stderr: "pipe", env: process.env });
+  const proc = Bun.spawn(cmd, { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -53,15 +53,22 @@ const runStep = async ({ name, cmd }: (typeof steps)[number]) => {
   };
 };
 
-const results = await Promise.all(steps.map(async (step) => runStep(step)));
-const failed = results.filter(({ code }) => code !== 0);
-for (const { name, code, output, seconds } of results) {
-  console.log(`${code === 0 ? "ok" : "FAIL"} ${seconds.toFixed(1)}s ${name}`);
-  if (code !== 0) {
-    console.log(output);
+const main = async (): Promise<void> => {
+  const results = await Promise.all(steps.map(async (step) => runStep(step)));
+  for (const { name, code, output, seconds } of results) {
+    console.log(`${code === 0 ? "ok" : "FAIL"} ${seconds.toFixed(1)}s ${name}`);
+    if (code !== 0) {
+      console.log(output);
+    }
   }
-}
-if (failed.length > 0) {
-  console.error(`check: ${failed.map(({ name }) => name).join(", ")} failed`);
-  process.exitCode = 1;
+  const failed = results.filter(({ code }) => code !== 0);
+  const first = failed.at(0);
+  if (first !== undefined) {
+    console.error(`check: ${failed.map(({ name }) => name).join(", ")} failed`);
+    process.exitCode = first.code;
+  }
+};
+
+if (import.meta.main) {
+  await main();
 }

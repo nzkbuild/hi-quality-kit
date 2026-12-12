@@ -60,12 +60,15 @@ export const runOnPushedCommit = async (root: string, sha: string): Promise<numb
     const results = await Promise.all(
       steps.map(async (step) => [step, await run(tree, step)] as const),
     );
+    let failed = 0;
     for (const [step, code] of results) {
-      if (code !== 0) {
-        report(sha, step);
+      if (code === 0) {
+        continue;
       }
+      failed ||= code;
+      report(sha, step);
     }
-    return results.find(([, code]) => code !== 0)?.[1] ?? 0;
+    return failed;
   } finally {
     Bun.spawnSync(["git", "worktree", "remove", "--force", tree], {
       cwd: root,
@@ -78,12 +81,14 @@ export const runOnPushedCommit = async (root: string, sha: string): Promise<numb
 };
 
 export const runOnPushedCommits = async (root: string, shas: string[]): Promise<number> => {
-  const [sha, ...rest] = shas;
-  if (sha === undefined) {
-    return 0;
+  for (const sha of shas) {
+    // oxlint-disable-next-line no-await-in-loop -- each tip must pass before the next runs
+    const code = await runOnPushedCommit(root, sha);
+    if (code !== 0) {
+      return code;
+    }
   }
-  const code = await runOnPushedCommit(root, sha);
-  return code === 0 ? runOnPushedCommits(root, rest) : code;
+  return 0;
 };
 
 if (import.meta.main) {
