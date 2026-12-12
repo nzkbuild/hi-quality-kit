@@ -136,15 +136,12 @@ export const requiredKinds = (files: string[]): Kind[] => {
   return KINDS.filter((kind) => needs[kind]);
 };
 
-/** Changed lines (added + deleted) in `git diff --numstat` output; binary files count 0. */
-export const changedLines = (numstat: string): number =>
+/** Added lines in `git diff --numstat` output; binary files count 0. */
+export const addedLines = (numstat: string): number =>
   numstat
     .split("\n")
     .map((line) => line.split("\t"))
-    .reduce(
-      (sum, [added = "", deleted = ""]) => sum + (Number(added) || 0) + (Number(deleted) || 0),
-      0,
-    );
+    .reduce((sum, [added = ""]) => sum + (Number(added) || 0), 0);
 
 export const git = async (exec: Exec, args: string[]): Promise<string> => {
   const result = await exec("git", args);
@@ -169,7 +166,7 @@ const verdictHolds = async (exec: Exec, kind: Kind, reviewed: string, head: stri
   );
 };
 
-/** Blocks a PR above PR_MAX_LINES changed lines unless a DECISIONS row added on the branch names the branch. */
+/** Blocks a PR above PR_MAX_LINES added lines unless a DECISIONS row added on the branch names the branch. */
 export const sizeGate = async (
   exec: Exec,
   pr: { base: string; branch: string; head: string },
@@ -179,15 +176,15 @@ export const sizeGate = async (
     git(exec, ["diff", "--numstat", `${base}...${head}`, "--", ".", ...SIZE_EXEMPT]),
     git(exec, ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
   ]);
-  const changed = changedLines(numstat);
+  const added = addedLines(numstat);
   // A detached HEAD has no branch to name, so no row can approve it.
   const approved =
     branch !== "" &&
     branch !== "HEAD" &&
     decisions.split("\n").some((line) => line.startsWith("+|") && line.includes(`\`${branch}\``));
-  return changed <= PR_MAX_LINES || approved
+  return added <= PR_MAX_LINES || approved
     ? undefined
-    : `size: this PR changes ${changed} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
+    : `size: this PR adds ${added} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
 };
 
 /** The empty file whose name records a clean verdict of the kind's agent on commit `reviewed`. */
