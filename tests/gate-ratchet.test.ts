@@ -187,6 +187,19 @@ describe("loosenings: other gate files", () => {
       "knip.json deleted",
     ]);
   });
+  test("an .oxfmtrc.json change fails until a new owner row names it", () => {
+    const decisions = "| # | Date | Decision | Options | Why | Who |";
+    const unapproved = (now: string): string[] =>
+      loosenings({
+        file: ".oxfmtrc.json",
+        base: "{}",
+        now: '{ "ignorePatterns": ["src"] }',
+      }).filter(() => !ownerApproved(decisions, now, ".oxfmtrc.json"));
+    expect(unapproved(decisions).length).toBe(1);
+    expect(
+      unapproved(`${decisions}\n| D3 | 2026-12-13 | .oxfmtrc.json: ignore src | - | x | owner |`),
+    ).toEqual([]);
+  });
   test("a file new at this commit has no base to loosen", () => {
     expect(loosenings({ file: ".oxlintrc.json", base: undefined, now: "{}" })).toEqual([]);
   });

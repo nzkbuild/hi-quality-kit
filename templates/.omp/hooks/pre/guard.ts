@@ -2,10 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type {
   BashToolResultEvent,
-  HookAPI,
-  HookContext,
+  ExtensionAPI,
   ToolResultEvent,
-} from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+} from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { CODE_FILE } from "../../scripts/gates";
 import {
   EDIT_TOOLS,
@@ -42,7 +41,6 @@ const BLOCKED_GIT = [
   /\bcore\.hooksPath\b|\bLEFTHOOK(_\w+)?=/u,
 ];
 const PUSH = new RegExp(String.raw`${GIT}push\b`, "u");
-const MAX_ROUNDS = 1;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 type Block = { block: true; reason: string };
@@ -196,8 +194,8 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
 const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>
   event.toolName === "bash";
 
-export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">): void {
-  let rounds = 0;
+export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessage">): void {
+  let fixTurnSent = false;
   let changed = false;
   let lastFailed = false;
   let failedTree = "";
@@ -229,7 +227,7 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
   });
 
   const clearAfterOwnGreenCheck = (event: ToolResultEvent): void => {
-    if (!isBashResult(event) || event.isError === true) {
+    if (!isBashResult(event) || event.isError) {
       return;
     }
     const { details } = event;
@@ -242,16 +240,19 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
     ) {
       changed = false;
       lastFailed = false;
-      rounds = 0;
+      fixTurnSent = false;
     }
   };
 
   pi.on("tool_result", clearAfterOwnGreenCheck);
 
   pi.on("agent_end", async (_event, ctx) => {
-    // The extension context carries the agent identity; the hooks type predates it.
-    const { agent } = ctx as HookContext & { agent?: { kind: "main" | "sub" } };
-    if (agent?.kind === "sub") {
+    if (ctx.agent.kind === "sub") {
+      return;
+    }
+    // The stop after the one fix turn is not re-checked.
+    if (fixTurnSent) {
+      fixTurnSent = false;
       return;
     }
     if (!changed && (!lastFailed || (await tree(ctx.cwd)) === failedTree)) {
@@ -267,27 +268,17 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
     }
     const result = await pi.exec("bun", ["run", "check"], { cwd: ctx.cwd, timeout: 600_000 });
     if (result.code === 0) {
-      rounds = 0;
       lastFailed = false;
       return;
     }
-    rounds += 1;
-    if (rounds > MAX_ROUNDS) {
-      ctx.ui.notify(
-        "hi-quality-kit: `bun run check` still failing; stopping auto-retry. The work is NOT done.",
-        "error",
-      );
-      rounds = 0;
-      lastFailed = false;
-      return;
-    }
+    fixTurnSent = true;
     lastFailed = true;
     failedTree = await tree(ctx.cwd);
     const output = `${result.stdout}\n${result.stderr}`.trim().slice(-6000);
     pi.sendMessage(
       {
         customType: "hi-quality-kit-check",
-        content: `\`bun run check\` failed (round ${rounds}/${MAX_ROUNDS}). Fix the root cause; never suppress. The work is done only when \`bun run check\` exits 0; report its result, not partial checks.\n\n\`\`\`\n${output}\n\`\`\``,
+        content: `\`bun run check\` failed. You get this one fix turn; no re-check follows. Fix the root cause; never suppress. The work is done only when \`bun run check\` exits 0; report its result, not partial checks.\n\n\`\`\`\n${output}\n\`\`\``,
         display: true,
       },
       { triggerTurn: true, deliverAs: "followUp" },

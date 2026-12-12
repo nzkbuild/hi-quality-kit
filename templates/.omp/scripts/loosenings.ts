@@ -171,6 +171,8 @@ const depcruiseLoosened = (base: string, now: string): string[] => [
   ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
 ];
 
+// Every gate file without a dedicated check above (.gitleaks.toml, .oxfmtrc.json, commitlint, ruff, .omp
+// config and lsp, non-workflow .github files): any change needs an owner row.
 export const configLoosenings = (
   file: string,
   base: string,
@@ -199,8 +201,8 @@ export const configLoosenings = (
   if (name === ".dependency-cruiser.mjs") {
     return depcruiseLoosened(base, now);
   }
-  if (name === ".gitleaks.toml") {
-    return base === now ? [] : [".gitleaks.toml changed (direction cannot be checked)"];
+  if (file.startsWith(".github/workflows/")) {
+    return workflowLoosened(base, now);
   }
-  return file.startsWith(".github/workflows/") ? workflowLoosened(base, now) : [];
+  return base === now ? [] : [`${file} changed (direction cannot be checked)`];
 };

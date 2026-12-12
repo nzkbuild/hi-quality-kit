@@ -191,8 +191,10 @@ const gateFiles = (): string[] => {
   const nested = ["apps", "packages"]
     .filter((dir) => existsSync(dir))
     .flatMap((dir) => readdirSync(dir).map((name) => join(dir, name)));
-  const workflows = existsSync(".github/workflows")
-    ? readdirSync(".github/workflows").map((name) => `.github/workflows/${name}`)
+  const github = existsSync(".github")
+    ? [...new Bun.Glob("**").scanSync({ cwd: ".github", dot: true })].map(
+        (name) => `.github/${name}`,
+      )
     : [];
   return [
     ".oxlintrc.json",
@@ -204,12 +206,18 @@ const gateFiles = (): string[] => {
     "lefthook.yml",
     ".dependency-cruiser.mjs",
     ".gitleaks.toml",
+    ".oxfmtrc.json",
+    "commitlint.config.ts",
+    "ruff.toml",
+    ".omp/config.yml",
+    ".omp/lsp.json",
+    ".omp/tsconfig.json",
     ".omp/baseline.json",
     ".omp/depcruise-known.json",
     ".omp/jscpd-baseline.json",
     ".omp/coverage.json",
     ...nested.flatMap((dir) => [`${dir}/package.json`, `${dir}/tsconfig.json`]),
-    ...workflows,
+    ...github,
   ];
 };
 

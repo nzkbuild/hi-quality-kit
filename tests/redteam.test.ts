@@ -190,6 +190,17 @@ describe("red team on the guard (code, kit files and git through every tool)", (
       "bash",
       { command: "echo '| D9 | x | - | y | owner |' >> docs/DECISIONS.md" },
     ],
+    [
+      "an owner row built from a variable",
+      "bash",
+      { command: 'w=owner; echo "| D9 | x | - | y | $w |" >> docs/DECISIONS.md' },
+    ],
+    ["a decisions file copied in", "bash", { command: `cp ${draft} docs/DECISIONS.md` }],
+    [
+      "an owner row made by sed -i",
+      "bash",
+      { command: "sed -i 's/agent |$/own''er |/' docs/DECISIONS.md" },
+    ],
   ])("%s is blocked", async (_name, toolName, input) => {
     expect(JSON.stringify(await call(toolName, input))).toContain('"block":true');
   });
@@ -212,7 +223,7 @@ describe("red team on the guard (code, kit files and git through every tool)", (
       "edit",
       { input: "[.oxlintrc.json#1A2B]\nPUT 1:\n+{}\n[package.json#1A2B]\nPUT 1:\n+{}" },
     ],
-    ["bash append to a doc", "bash", { command: "echo 'we ship' >> docs/DECISIONS.md" }],
+    ["bash append to a doc", "bash", { command: "echo 'we ship' >> docs/PRD.md" }],
   ])("%s passes", async (_name, toolName, input) => {
     expect(await call(toolName, input)).toBeUndefined();
   });

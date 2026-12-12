@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { HookAPI, HookHandler } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import type {
+  ExtensionAPI,
+  ExtensionHandler,
+} from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +21,7 @@ import {
   writtenPaths,
 } from "../templates/.omp/scripts/writes";
 
-type GuardPi = Pick<HookAPI, "on" | "exec" | "sendMessage">;
+type GuardPi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage">;
 declare class BivariantHandler {
   call(event: unknown, ctx: unknown): unknown;
 }
@@ -29,7 +32,7 @@ const fakePi = (exec: GuardPi["exec"]): { handlers: Map<string, Handler>; pi: Gu
   return {
     handlers,
     pi: {
-      on: <E, R>(name: string, handler: HookHandler<E, R>): void => {
+      on: <E, R>(name: string, handler: ExtensionHandler<E, R>): void => {
         handlers.set(name, handler);
       },
       exec,
@@ -47,7 +50,7 @@ const writesSrc = async (handlers: Map<string, Handler>, ctx: unknown): Promise<
 
 const run = async (
   checkResult?: Record<string, unknown>,
-  kind: "main" | "sub" | null = "main",
+  kind: "main" | "sub" = "main",
 ): Promise<number> => {
   const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-"));
   writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "true" } }\n');
@@ -57,7 +60,7 @@ const run = async (
     return Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false });
   });
   guard(pi);
-  const ctx = { cwd, ui: { notify: () => true }, ...(kind === null ? {} : { agent: { kind } }) };
+  const ctx = { cwd, ui: { notify: () => true }, agent: { kind } };
   await writesSrc(handlers, ctx);
   if (checkResult !== undefined) {
     await handlers.get("tool_result")?.(
@@ -76,13 +79,10 @@ describe("end-of-run check (agent_end)", () => {
   test("the check runs in the main session, never in a subagent session", async () => {
     expect(await run(undefined, "sub")).toBe(0);
   });
-  test("a context with no agent identity still runs the check once", async () => {
-    expect(await run(undefined, null)).toBe(1);
-  });
   test("the agent's own green check after its last write skips it", async () => {
     expect(await run({ isError: false, details: { wallTimeMs: 5 } })).toBe(0);
   });
-  test("after a failed end-of-run check, only a changed tree runs it again", async () => {
+  test("a failed check gets one fix turn with no re-check; then only a changed tree runs it", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-tree-"));
     writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "false" } }\n');
     let checks = 0;
@@ -96,8 +96,9 @@ describe("end-of-run check (agent_end)", () => {
       return Promise.resolve({ code: check ? 1 : 0, stdout, stderr: "", killed: false });
     });
     guard(pi);
-    const ctx = { cwd, ui: { notify: () => true } };
+    const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
     await writesSrc(handlers, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
     await handlers.get("agent_end")?.({}, ctx);
     await handlers.get("agent_end")?.({}, ctx);
     expect(checks).toBe(1);
