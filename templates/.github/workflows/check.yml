@@ -50,6 +50,12 @@ jobs:
       - name: tests and coverage floor
         run: bun run coverage
       - run: bun run build
+      - name: journeys (verify-<app> drives, headless)
+        run: |
+          if jq -e '.devDependencies["@playwright/test"]' package.json >/dev/null; then
+            bunx playwright install --with-deps chromium
+          fi
+          bun run --if-present journeys
 
   release:
     needs: check
