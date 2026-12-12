@@ -290,6 +290,19 @@ test("a single app with routes at the repo root gets its route tree built too", 
   expect(readFileSync(join(root, "src", "routeTree.gen.ts"), "utf8")).toBe("tree\n");
 });
 
+const upgradeProject = (): string => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-upgrade-"));
+  mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
+  mkdirSync(join(root, ".omp", "hooks", "pre"), { recursive: true });
+  mkdirSync(join(root, "docs"), { recursive: true });
+  writeFileSync(join(root, ".omp", "scripts", "baseline.ts"), "x\n");
+  writeFileSync(join(root, ".omp", "scripts", "pre-push.ts"), "x\n");
+  writeFileSync(join(root, ".omp", "hooks", "pre", "foo.ts"), "x\n");
+  writeFileSync(join(root, "docs", "RISKS.md"), "# Risks\n");
+  writeFileSync(join(root, "docs", "MIGRATION.md"), "# Our real cut-over\n");
+  return root;
+};
+
 test("an upgrade removes retired kit scripts and unedited retired docs; edited docs stay", () => {
   const kit = mkdtempSync(join(tmpdir(), "hqk-kit-"));
   const git = (...args: string[]): void => {
@@ -307,21 +320,28 @@ test("an upgrade removes retired kit scripts and unedited retired docs; edited d
   git("rm", "-q", "templates/docs/RISKS.md");
   git("commit", "-qm", "retire");
 
-  const root = mkdtempSync(join(tmpdir(), "hqk-upgrade-"));
-  mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
-  mkdirSync(join(root, "docs"), { recursive: true });
-  writeFileSync(join(root, ".omp", "scripts", "baseline.ts"), "x\n");
-  writeFileSync(join(root, ".omp", "scripts", "pre-push.ts"), "x\n");
-  writeFileSync(join(root, "docs", "RISKS.md"), "# Risks\n");
-  writeFileSync(join(root, "docs", "MIGRATION.md"), "# Our real cut-over\n");
-
-  expect(removeRetired(root, kit)).toEqual([
-    "gone .omp/scripts/pre-push.ts (no longer in the kit)",
+  const docs = [
     "KEEP docs/MIGRATION.md (edited): delete it by hand unless it holds a real migration",
     "gone docs/RISKS.md (unchanged kit template)",
+  ];
+
+  const locked = upgradeProject();
+  const files = { ".omp/scripts/baseline.ts": "a", ".omp/scripts/pre-push.ts": "b", "../x": "c" };
+  writeFileSync(join(locked, ".omp", "kit-lock.json"), JSON.stringify({ kit: "k", files }));
+  expect(removeRetired(locked, kit)).toEqual([
+    "gone .omp/scripts/pre-push.ts (no longer in the kit)",
+    ...docs,
   ]);
-  expect(readdirSync(join(root, ".omp", "scripts"))).toEqual(["baseline.ts"]);
-  expect(readdirSync(join(root, "docs"))).toEqual(["MIGRATION.md"]);
+  expect(readdirSync(join(locked, ".omp", "scripts"))).toEqual(["baseline.ts"]);
+  expect(readdirSync(join(locked, ".omp", "hooks", "pre"))).toEqual(["foo.ts"]);
+  expect(readdirSync(join(locked, "docs"))).toEqual(["MIGRATION.md"]);
+
+  const unlocked = upgradeProject();
+  expect(removeRetired(unlocked, kit)).toEqual(docs);
+  expect(readdirSync(join(unlocked, ".omp", "scripts")).toSorted()).toEqual([
+    "baseline.ts",
+    "pre-push.ts",
+  ]);
 });
 
 test("listing a fresh clone's files fails loudly outside a git repo instead of listing nothing", () => {
