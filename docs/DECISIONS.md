@@ -1,8 +1,6 @@
 # Decisions
 
-Rows removed on 2026-12-13 are in git history at tag `v2.1.0`; ids are never reused.
-
-One row per decision about the kit repo itself that is hard to reverse or easy to forget. Ids are `D<number>`, counting up from 1. Add new rows at the bottom; never edit an old one. To change a decision, add a row that supersedes it. A gate loosening in this repo (`package.json`, `.oxlintrc.json`, `tsconfig.json`, `.github/`, `.omp/`, and the gate templates under `templates/`) needs a row naming the file with Who = `owner`, written by the owner. No machine checks this in the kit repo (gate-ratchet skips a repo without `.omp/kit-lock.json`); the end-of-PR review checks it.
+One row per decision about the kit repo itself that is hard to reverse or easy to forget, still in force. Ids are `D<number>`, counting up from 1, never reused. Add new rows at the bottom; never edit a row in force. To change a decision, add a row that supersedes it. Rows superseded or carried out were pruned on 2026-12-13; they live in git history at tag `v2.1.0`. A gate loosening in this repo (`package.json`, `.oxlintrc.json`, `tsconfig.json`, `.github/`, `.omp/`, and the gate templates under `templates/`) needs a row naming the file with Who = `owner`, written by the owner. No machine checks this in the kit repo (gate-ratchet skips a repo without `.omp/kit-lock.json`); the end-of-PR review checks it.
 
 | # | Date | Decision | Options weighed | Why | Who |
 |---|---|---|---|---|---|

@@ -4,7 +4,7 @@ The owner states goals and steers. The agent does everything else and proves qua
 
 ## 1. Pipeline
 1. Intake: `product-spec` writes the docs (§3) and a plain summary for the owner.
-2. Stack from `STACKS.md`, versions verified and pinned in `package.json`.
+2. Stack from `STACKS.md`, versions verified and pinned in TRD §3 (`package.json` holds the same exact pins).
 3. Design in Doop (§4), design gate (§5), audit (§6), frames `ready_for_dev`. No screen code before the design gate passes.
 4. Scaffold, `init-project.ts`, IPD 0.x until `bun run check` passes and `verify-<app>` exists.
 5. IPD task loop (§2) per task; phase exit (§5) per phase.
@@ -16,7 +16,7 @@ Each step's lead skill and the machine gate that holds it: `pipeline.json`. The 
 1. Read the task and the AFD, BSD, CAPABILITIES, DBD parts and Doop frames it names. A `draft` frame blocks the task.
 2. Branch from `staging`: `feat/<task>` or `fix/<thing>`.
 3. Write the test from "Done when" and watch it fail (`tdd`), then the smallest code that passes (`ponytail`). UI parts from the registry; screens follow the frame.
-4. Tick the IPD task, put its minutes and tokens in the progress table, and commit; then prove it: `bun run check`, the task's tests, and a `verify-<app>` drive of every feature the task touched (feature file added or updated in the same PR), evidence saved. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check. Money, permissions, retries or concurrency without one: run `create-formal-verification-skill` first.
+4. Tick the IPD task, put its minutes and tokens in the progress table, and commit; then prove it: `bun run check`, the task's tests, and a `verify-<app>` drive of every feature the task touched (feature file added or updated in the same PR), evidence saved. CI runs `bun run journeys` when the project defines it. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check. Money, permissions, retries or concurrency without one: run `create-formal-verification-skill` first.
 5. Review the final committed HEAD once with the agents `rules/hqk-core.md` "Reviews" names; a docs-only diff needs none. Commit `.omp/evidence/`, where the hook records each clean verdict. At most 2 rounds; after the second, report the open findings to the owner (D81).
 6. Every issue from step 4, and every behaviour bug a step 5 review finds: failing test, journey or property first, then the fix, then step 4 again.
 7. PR into `staging` (`pr`): task id, checks run, evidence paths, docs touched, sweep. CI green → merge → delete the branch.
@@ -85,7 +85,7 @@ Machine setup: `README.md` "Install", every step in order. Kit maintenance: `CLA
 
 ### 8.2 New project
 1. Repo with `staging` (default) and `main` (release PRs only, `vX.Y.Z` tags). Hotfix: `fix/…` from `main`, merged into both.
-2. Copy `templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`; run `product-spec`; pick the stack from `STACKS.md`. No code yet.
+2. Copy `templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`; run `product-spec`; pick the stack from `STACKS.md`, pinned in TRD §3. No code yet.
 3. Before the design step, the owner signs in to Doop and Mobbin: call one tool of each once; `bun <kit>/scripts/doctor.ts` warns until both are signed in.
 4. Doop (§4), design gate and audit until clean.
 5. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`; 0.1–0.3 ship as one branch and one PR, opened after 0.3. No other branch starts until that PR is merged into `staging`: a branch without the kit commit runs no hooks and formats with oxfmt defaults. Then the task loop (§2).

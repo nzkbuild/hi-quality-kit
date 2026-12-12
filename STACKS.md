@@ -18,7 +18,8 @@ This file names tools, never versions. Versions are found and pinned per project
 ## Pinning
 1. `research` checks each package in the default stack: latest stable release, release date, open issues, maintained or not. A package that fails this is replaced, with a DECISIONS row.
 2. Scaffold with the exact versions found. Run the dev server and `bun run check`.
-3. Write the scaffold command into TRD §2 and a VERIFICATION row marked Verified with the evidence (the registry page and the passing check). The exact versions live in `package.json` only; `bun run check` refuses a range (`^`, `~`) there.
+3. Write every version into TRD §2 (scaffold command) and TRD §3 (stack table) with the date read, and a VERIFICATION row marked Verified with the evidence (the registry page and the passing check). `package.json` holds the same exact pins.
+4. From then on `bun run check` refuses a range (`^`, `~`) in any `package.json`, and a new package needs a TRD §3 row first.
 
 ## Adding a project type
 Add a row here only after one real project of that type has passed every gate in `METHOD.md` §5. Until then, treat it as "Partly" and say so to the owner.

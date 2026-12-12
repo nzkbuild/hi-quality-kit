@@ -10,7 +10,7 @@ Run this for a `STACKS.md` row marked "Partly" before feature work. The referenc
 | 2. Baseline | Run the checks that already exist before adding anything, and report their errors apart from the new rules' counts. |
 | 3. Catalogue | Get the rule list from the tool itself (`oxlint --rules --format=json`, the package's `configuration_schema.json`, `ruff rule --all`), not from the website. Check each rule's real category there. |
 | 4. Check the presets | For each preset named (Airbnb, typescript-eslint, XO, Biome), read its npm publish date and open issues. Take the good rules of a dead preset, not the package. |
-| 5. Measure all-on | Turn every category on, run on real code, count per rule (`--format=json` piped to `jq 'group_by(.code)'`; ruff `--select ALL --statistics`). Run trial configs from inside the project folder: some tools resolve override globs relative to the config file. |
+| 5. Measure all-on | Turn every category on, run on real code, count per rule (`--format=json` piped to `jq '.diagnostics \| group_by(.code)'`; ruff `--select ALL --statistics`). Run trial configs from inside the project folder: some tools resolve override globs relative to the config file. |
 | 6. Classify every rule | Put each rule in one bucket: bug, async/type safety, banned feature, consistency, or noise, with one line on what it prevents. The bug class decides, not the count. |
 | 7. Check intent before banning | Sample the hits of any rule you plan to ban; a mass of hits can be a deliberate house convention. |
 | 8. Find conflicts and duplicates | The same rule in two plugins, and rules that fight the architecture (barrel files vs module front doors, default exports in config and route files). |
@@ -19,7 +19,7 @@ Run this for a `STACKS.md` row marked "Partly" before feature work. The referenc
 | 11. Cross-check async rules | Run the promise rules in a second engine: zero hits can mean the rule is not running. |
 | 12. Re-measure | Numbers in the doc come from the final config, not a draft. |
 | 13. Enforce in layers | One `bun run check`, used by the agent hook, the push hook and CI (`LINT.md` §8). |
-| 14. Record | One DECISIONS row; exact pins in `package.json`. Turning a rule off later is a new row. |
+| 14. Record | One DECISIONS row; pin every new tool version in TRD §3 (the stack table) and `package.json`. Turning a rule off later is a new row. |
 | 15. Existing code | New project: everything on, no baseline. Existing project: a per-file baseline that only shrinks. |
 
 ## 2. How to decide on a rule
