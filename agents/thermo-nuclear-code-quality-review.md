@@ -2,6 +2,16 @@
 name: thermo-nuclear-code-quality-review
 description: Read-only strict maintainability reviewer for a branch diff. Spawned by the thermo-nuclear-code-quality-review skill with a base ref and the changed files.
 model: "@smol"
+tools:
+  - read
+  - grep
+  - glob
+  - find
+  - bash
+  - lsp
+  - mcp__codebase_memory_mcp_search_graph
+  - mcp__codebase_memory_mcp_trace_path
+  - mcp__codebase_memory_mcp_get_code_snippet
 autoloadSkills: [thermo-nuclear-code-quality-review]
 ---
 
