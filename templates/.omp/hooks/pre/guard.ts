@@ -1,15 +1,6 @@
-// Project guard for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
-// 1. Gate config (lint, format, types, package.json, CI, ...) may change only when docs/DECISIONS.md has a
-//    new row naming the file; kit-managed files (.omp/hooks, .omp/scripts, .omp/kit-lock.json) never.
-//    Applies to edit tools and to bash commands that write. Loosening is caught later by gate-ratchet.
-// 2. Suppressions only in the LINT.md §6 form: `oxlint-disable-next-line <rule> -- <why>`.
-// 3. New comments in code only on the no-comments keep list (skill://no-comments).
-// 4. Blocks pushes to main or from main, force pushes, history rewrites and hook bypasses.
-// 5. After a run that changed files since the last green `bun run check`, or after a failed check once the
-//    tree changed, runs `bun run check` and hands any failure back (max 3 rounds).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import type { HookAPI, ToolResultEvent } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import { CODE_FILE, lineComment } from "../../scripts/gates";
 import {
   EDIT_TOOLS,
@@ -52,7 +43,6 @@ const BLOCKED_GIT = [
 ];
 const PUSH = new RegExp(String.raw`${GIT}push\b`, "u");
 const MAX_ROUNDS = 3;
-// `bun run check` alone or first in an `&&` chain: a zero exit proves the check passed.
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 type Block = { block: true; reason: string };
@@ -392,8 +382,7 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
     return EDIT_TOOLS.has(event.toolName) ? editGate(input, written, ctx.cwd, git) : undefined;
   });
 
-  // The agent's own green `bun run check` after its last write makes the end-of-run check a repeat.
-  pi.on("tool_result", (event) => {
+  const clearAfterOwnGreenCheck = (event: ToolResultEvent): void => {
     const details: unknown = event.details;
     // A failed run sets exitCode, a deadline sets timedOut, a backgrounded run sets async.
     const ran = new Map(
@@ -412,10 +401,11 @@ export default function guard(pi: Pick<HookAPI, "on" | "exec" | "sendMessage">):
       lastFailed = false;
       rounds = 0;
     }
-  });
+  };
+
+  pi.on("tool_result", clearAfterOwnGreenCheck);
 
   pi.on("agent_end", async (_event, ctx) => {
-    // After a failed check, a fix through a formatter or script is not seen as a write; the tree shows it.
     if (!changed && (!lastFailed || (await tree(ctx.cwd)) === failedTree)) {
       return;
     }
