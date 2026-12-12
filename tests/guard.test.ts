@@ -1,30 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import type { HookAPI, HookHandler } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+import type {
+  ExtensionAPI,
+  ExtensionHandler,
+} from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import guard, {
   addedText,
-  commentViolation,
-  decisionCovers,
   forgesOwnerRow,
-  guardedConfig,
-  hedgeViolation,
-  kitManaged,
   gitViolation,
+  kitManaged,
   suppressionViolation,
-  unsolicitedMarkdown,
 } from "../templates/.omp/hooks/pre/guard";
 import {
   bashPaths,
-  repoPath,
   toolInput,
   touchedPaths,
   unseenWrite,
   writtenPaths,
 } from "../templates/.omp/scripts/writes";
 
-type GuardPi = Pick<HookAPI, "on" | "exec" | "sendMessage">;
+type GuardPi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage">;
 declare class BivariantHandler {
   call(event: unknown, ctx: unknown): unknown;
 }
@@ -35,7 +32,7 @@ const fakePi = (exec: GuardPi["exec"]): { handlers: Map<string, Handler>; pi: Gu
   return {
     handlers,
     pi: {
-      on: <E, R>(name: string, handler: HookHandler<E, R>): void => {
+      on: <E, R>(name: string, handler: ExtensionHandler<E, R>): void => {
         handlers.set(name, handler);
       },
       exec,
@@ -51,7 +48,10 @@ const writesSrc = async (handlers: Map<string, Handler>, ctx: unknown): Promise<
   );
 };
 
-const run = async (checkResult?: Record<string, unknown>): Promise<number> => {
+const run = async (
+  checkResult?: Record<string, unknown>,
+  kind: "main" | "sub" = "main",
+): Promise<number> => {
   const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-"));
   writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "true" } }\n');
   let checks = 0;
@@ -60,7 +60,7 @@ const run = async (checkResult?: Record<string, unknown>): Promise<number> => {
     return Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false });
   });
   guard(pi);
-  const ctx = { cwd, ui: { notify: () => true } };
+  const ctx = { cwd, ui: { notify: () => true }, agent: { kind } };
   await writesSrc(handlers, ctx);
   if (checkResult !== undefined) {
     await handlers.get("tool_result")?.(
@@ -76,10 +76,13 @@ describe("end-of-run check (agent_end)", () => {
   test("a write with no check of its own gets the end-of-run check", async () => {
     expect(await run()).toBe(1);
   });
+  test("the check runs in the main session, never in a subagent session", async () => {
+    expect(await run(undefined, "sub")).toBe(0);
+  });
   test("the agent's own green check after its last write skips it", async () => {
     expect(await run({ isError: false, details: { wallTimeMs: 5 } })).toBe(0);
   });
-  test("after a failed end-of-run check, only a changed tree runs it again", async () => {
+  test("a failed check gets one fix turn with no re-check; then only a changed tree runs it", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-tree-"));
     writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "false" } }\n');
     let checks = 0;
@@ -93,8 +96,9 @@ describe("end-of-run check (agent_end)", () => {
       return Promise.resolve({ code: check ? 1 : 0, stdout, stderr: "", killed: false });
     });
     guard(pi);
-    const ctx = { cwd, ui: { notify: () => true } };
+    const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
     await writesSrc(handlers, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
     await handlers.get("agent_end")?.({}, ctx);
     await handlers.get("agent_end")?.({}, ctx);
     expect(checks).toBe(1);
@@ -109,72 +113,8 @@ describe("end-of-run check (agent_end)", () => {
   });
 });
 
-const newMarkdown = (command: string, cwd: string): string | undefined =>
-  writtenPaths(command, cwd).find((file) => unsolicitedMarkdown(file, cwd));
-const writes = (command: string): boolean => writtenPaths(command, "/repo").length > 0;
-
-describe("unsolicited Markdown", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "hqk-md-"));
-  mkdirSync(join(cwd, "docs"));
-  writeFileSync(join(cwd, "docs", "NOTES.md"), "old\n");
-
-  test.each(["PLAN.md", "docs/SUMMARY.md", "src/modules/a/README.md", "CHANGELOG.md"])(
-    "blocks new %s",
-    (file) => {
-      expect(unsolicitedMarkdown(file, cwd)).toBe(true);
-    },
-  );
-  test.each([
-    "docs/PRD.md",
-    "README.md",
-    "packages/ui/README.md",
-    ".changeset/brave-cats.md",
-    ".omp/skills/verify-app/SKILL.md",
-    "docs/NOTES.md",
-    "evidence/persona-usability.md",
-    "evidence/phase-1/visual-judge.md",
-  ])("allows %s (named, or already there)", (file) => {
-    expect(unsolicitedMarkdown(file, cwd)).toBe(false);
-  });
-  test("bash writes are caught; internal URLs and paths outside the repo are not the repo", () => {
-    expect(newMarkdown("cat > notes.md <<EOF", cwd)).toBe("notes.md");
-    expect(newMarkdown("echo x | tee docs/WHY.md", cwd)).toBe("docs/WHY.md");
-    expect(newMarkdown("grep x docs/NOTES.md > out.txt", cwd)).toBeUndefined();
-    expect(newMarkdown("find . -name SKILL.md > /tmp/skills.txt", cwd)).toBeUndefined();
-    expect(repoPath("local://plan.md", cwd)).toBeUndefined();
-    expect(repoPath("/tmp/elsewhere/plan.md", cwd)).toBeUndefined();
-  });
-});
-
-describe("unsolicited Markdown in an OMP plugin source repo", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "hqk-plugin-md-"));
-  mkdirSync(join(cwd, ".omp-plugin"));
-  writeFileSync(join(cwd, ".omp-plugin", "plugin.json"), "{}\n");
-
-  test.each([
-    "skills/new-skill/SKILL.md",
-    "agents/new-agent.md",
-    "rules/hqk-new.md",
-    "templates/.agents/rules/hqk-new.md",
-    "templates/docs/NEW.md",
-  ])("allows the plugin content %s", (file) => {
-    expect(unsolicitedMarkdown(file, cwd)).toBe(false);
-  });
-  test.each(["PLAN.md", "docs/SUMMARY.md", "scripts/NOTES.md", "templates/NOTES.md"])(
-    "still blocks %s",
-    (file) => {
-      expect(unsolicitedMarkdown(file, cwd)).toBe(true);
-    },
-  );
-  test("a repo that is not a plugin source gets no plugin allowance", () => {
-    const project = mkdtempSync(join(tmpdir(), "hqk-project-md-"));
-    expect(unsolicitedMarkdown("skills/new-skill/SKILL.md", project)).toBe(true);
-  });
-});
-
 describe("project rules (.agents/rules)", () => {
-  test("edits are kit-managed gate config", () => {
-    expect(guardedConfig(".agents/rules/hqk-no-gaming-checks.md")).toBe(true);
+  test("adopted rules are kit-managed", () => {
     expect(kitManaged(".agents/rules/hqk-no-gaming-checks.md")).toBe(true);
     expect(kitManaged(".agents/rules/whatever.md")).toBe(true);
     expect(kitManaged("src/a.ts")).toBe(false);
@@ -186,37 +126,6 @@ describe("project rules (.agents/rules)", () => {
       ".omp/evidence/review-3dfcc0c",
     );
     expect(writtenPaths("mkdir -p .omp/evidence", "/repo")).toContain(".omp/evidence");
-  });
-});
-
-describe("hedgeViolation", () => {
-  test.each([
-    "+You should run the tests first.",
-    "Consider adding a cache.",
-    "Usually the API returns 200.",
-    "Try to keep it short.",
-    "Add retries if possible.",
-  ])("refuses %s", (line) => {
-    expect(hedgeViolation(line)).toBeDefined();
-  });
-  test.each([
-    "Run the tests first.",
-    "### Should (after MVP)",
-    'Ask "How might we help?" in the interview.',
-    "Ban `should` in rules.",
-    "Could not render: mark the audit code-only.",
-    "The job could not connect to the database.",
-  ])("allows %s", (line) => {
-    expect(hedgeViolation(line)).toBeUndefined();
-  });
-  test("lines already in a brownfield file pass", () => {
-    const existing = "You should back up nightly.\n";
-    expect(
-      hedgeViolation("+You should back up nightly.\n+Restore weekly.", existing),
-    ).toBeUndefined();
-    expect(hedgeViolation("+You should restore weekly.", existing)).toBe(
-      "You should restore weekly.",
-    );
   });
 });
 
@@ -332,116 +241,7 @@ describe("suppressionViolation (LINT.md §6)", () => {
   });
 });
 
-describe("commentViolation (no-comments keep list)", () => {
-  test.each([
-    "// added helper for the bug",
-    "+// increment i by one",
-    "i += 1; // make test pass",
-    "/* const old = compute(); */",
-    "{/* old header */}",
-    "// TODO: handle errors",
-    "// shortcut here",
-  ])("refuses %s", (line) => {
-    expect(commentViolation(line, false)).toBe(line.replace(/^\+/u, ""));
-  });
-
-  test.each([
-    "/** Parses `30m` into milliseconds. */",
-    "/// Rust-style doc line",
-    "// SPDX-License-Identifier: MIT",
-    "// Safari drops the event: https://bugs.webkit.org/show_bug.cgi?id=1",
-    "// oxlint-disable-next-line no-console -- CLI prints its report",
-    "// prettier-ignore",
-    "// shortcut: one page of results, paginate past 1000 rows",
-    "return rows; // shortcut: no retry, add one when the API rate-limits",
-    'const url = "https://example.com/a";',
-    "#count = 0;",
-    "const glob = 'src/**';",
-    'const note = "see // docs";',
-    "const t = `a /* b */ c`;",
-  ])("allows %s", (line) => {
-    expect(commentViolation(line, false)).toBeUndefined();
-  });
-
-  test("python uses #, keeps shebangs", () => {
-    expect(commentViolation("x = 1  # bump x", true)).toBe("x = 1  # bump x");
-    expect(commentViolation("#!/usr/bin/env python3", true)).toBeUndefined();
-    expect(commentViolation('color = "#fff"', true)).toBeUndefined();
-    expect(commentViolation('print("Item #1")', true)).toBeUndefined();
-    expect(commentViolation('print("x")  # log it', true)).toBe('print("x")  # log it');
-  });
-
-  test("comments already in the file pass, so re-emitted lines do not block", () => {
-    const existing = "  // legacy note\nconst a = 1;";
-    expect(commentViolation("+// legacy note\n+const a = 2;", false, existing)).toBeUndefined();
-    expect(commentViolation("+// legacy note\n+// new note", false, existing)).toBe("// new note");
-  });
-});
-
-describe("guardedConfig (owner approves gate config edits)", () => {
-  test.each([
-    ".oxlintrc.json",
-    ".oxfmtrc.json",
-    "package.json",
-    "apps/web/package.json",
-    ".gitleaks.toml",
-    ".omp/hooks/pre/guard.ts",
-    ".omp/config.yml",
-    ".github/workflows/check.yml",
-    "tsconfig.base.json",
-  ])("guards %s", (file) => {
-    expect(guardedConfig(file)).toBe(true);
-  });
-  test.each([
-    "src/a.ts",
-    "docs/LINT.md",
-    "src/omp/x.ts",
-    "package.json.bak",
-    ".omp/skills/verify-app/SKILL.md",
-  ])("skips %s", (file) => {
-    expect(guardedConfig(file)).toBe(false);
-  });
-});
-
-describe("written config paths (bash cannot dodge the config guard)", () => {
-  test.each([
-    ["sed -i 's/error/off/' .oxlintrc.json", ".oxlintrc.json"],
-    ["perl -pi -e 's/x/y/' .oxfmtrc.json", ".oxfmtrc.json"],
-    ["jq '.scripts.check=\"true\"' package.json > p && mv p package.json", "package.json"],
-    ["echo '{}' >.oxlintrc.json", ".oxlintrc.json"],
-    ["cat <<'X' > .omp/hooks/pre/guard.ts", ".omp/hooks/pre/guard.ts"],
-    ["rm -rf .omp", ".omp"],
-    ["npm pkg set scripts.check=true", "package.json"],
-    ["bun pm pkg set scripts.check=true", "package.json"],
-    ["git checkout -- .github/workflows/check.yml", ".github/workflows/check.yml"],
-    ["bun -e 'await Bun.write(\"package.json\", s)'", "package.json"],
-    ["cd .github && echo x > workflows/check.yml", ".github/workflows/check.yml"],
-  ])("%s → %s", (command, want) => {
-    expect(writes(command)).toBe(true);
-    expect(writtenPaths(command, "/repo").find((file) => guardedConfig(file))).toBe(want);
-  });
-  test.each([
-    "cat templates/.agents/rules/*.md | wc -c",
-    "sed 's/<[^>]*>//g' .oxlintrc.json > /tmp/rules.txt",
-    "jq .rules .oxlintrc.json > /tmp/rules.json",
-  ])("%s writes no config (reads it, writes elsewhere)", (command) => {
-    expect(writtenPaths(command, "/repo").filter((file) => guardedConfig(file))).toEqual([]);
-  });
-  test.each([
-    "cat package.json",
-    "jq .scripts package.json",
-    "bun run check 2>&1 | tail -5",
-    "grep -n rules .oxlintrc.json",
-    "bun -e 'const f = (x) => x' package.json",
-  ])("allows %s (reads, never writes)", (command) => {
-    expect(writes(command)).toBe(false);
-  });
-  test("npm pkg set still counts as a write", () => {
-    expect(writes("npm pkg set scripts.check=true")).toBe(true);
-  });
-});
-
-describe("unseenWrite (code and Markdown text only through the edit tools)", () => {
+describe("unseenWrite (code text only through the edit tools)", () => {
   test.each([
     ["cat > src/a.ts <<'EOF'", { path: "src/a.ts" }],
     ["echo 'x' >> src/a.ts", { path: "src/a.ts" }],
@@ -476,7 +276,6 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     ["node -e \"require('fs').appendFileSync('src/a.ts', s)\"", { path: "src/a.ts" }],
     ["git apply fix.diff", { reason: "a patch or rewrite" } as const],
     ["cd src; patch -p1 < ../fix.diff", { reason: "a patch or rewrite" } as const],
-    ["echo 'x' >> docs/PRD.md", { path: "docs/PRD.md" }],
     ["sg run -p 'a' -r 'b' -U src", { reason: "a patch or rewrite" } as const],
   ])("%s → %s", (command, want) => {
     expect(unseenWrite(command, "/repo")).toEqual(want);
@@ -492,6 +291,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     "mkdir -p /tmp/x && bun test tests/guard.test.ts",
     "cp src/a.ts /tmp/hqk-new-export.ts",
     "npm pkg set scripts.check=true",
+    "echo 'x' >> docs/PRD.md",
   ])("allows %s", (command) => {
     expect(unseenWrite(command, "/repo")).toBeUndefined();
   });
@@ -525,7 +325,6 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
       `dd if="${out}/a.ts" of="src/a.ts"`,
       `/usr/bin/dd if=${out}/a.ts of=src/a.ts`,
       `if dd if=${out}/a.ts of=src/a.ts; then true; fi`,
-      `cp ${out}/logo.png src/notes.md`,
       "cp $SRC/a.ts src/a.ts",
       "mv ~/*.ts src/",
       `cp README.md ${out}/`,
@@ -536,6 +335,7 @@ describe("unseenWrite (code and Markdown text only through the edit tools)", () 
     });
     test.each([
       `cp ${out}/logo.png public/logo.png`,
+      `cp ${out}/logo.png src/notes.md`,
       "cp src/a.ts /tmp/hqk-new-export.ts",
       "cp src/a.ts src/b.ts",
       `dd if=${out}/a.ts of=${out}/b.ts bs=4M`,
@@ -640,13 +440,6 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
   ])("%s writes %s", (command, path) => {
     expect(writtenPaths(command, "/repo")).toContain(path);
   });
-  test.each([
-    "jq . a.json > $HOME/.omp/agent/mcp.json",
-    `jq . a.json > "${["$", "{HOME}"].join("")}/.omp/agent/mcp.json"`,
-    "touch ~/.omp/agent/mcp.json",
-  ])("%s writes no repo config", (command) => {
-    expect(writtenPaths(command, "/repo").filter((file) => guardedConfig(file))).toEqual([]);
-  });
   test("an edit of ~/.omp/agent/mcp.json is outside the repo; $HOME in an edit path is a literal folder", () => {
     expect(touchedPaths(toolInput({ path: "~/.omp/agent/mcp.json" }), "/repo")).toEqual([]);
     expect(touchedPaths(toolInput({ path: "$HOME/NOTES.md" }), "/repo")).toEqual([
@@ -704,25 +497,6 @@ describe("kitManaged (never edited by the agent)", () => {
     "templates/.omp/scripts/baseline.ts",
   ])("not managed %s (only the repo root's .omp is the installed copy)", (file) => {
     expect(kitManaged(file)).toBe(false);
-  });
-});
-
-describe("decisionCovers (gate config needs a new DECISIONS row naming the file)", () => {
-  const head = "| # | Date | Decision |\n|---|---|---|\n| D1 | 2026-12-01 | use oxlint |";
-  test("a new row naming the file covers it", () => {
-    const now = `${head}\n| D2 | 2026-12-06 | enable eslint/no-console in .oxlintrc.json |`;
-    expect(decisionCovers(now, head, ".oxlintrc.json")).toBe(true);
-    expect(decisionCovers(now, head, "./.oxlintrc.json")).toBe(true);
-  });
-  test("an old row, another file, or prose does not", () => {
-    expect(decisionCovers(head, head, "use oxlint")).toBe(false);
-    const other = `${head}\n| D2 | 2026-12-06 | tighten knip.json |`;
-    expect(decisionCovers(other, head, ".oxlintrc.json")).toBe(false);
-    expect(decisionCovers(`${head}\nnote: .oxlintrc.json`, head, ".oxlintrc.json")).toBe(false);
-  });
-  test("a nested path matches its row by base name", () => {
-    const now = `${head}\n| D2 | 2026-12-06 | apps/web tsconfig.json: strict on |`;
-    expect(decisionCovers(now, head, "apps/web/tsconfig.json")).toBe(true);
   });
 });
 

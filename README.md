@@ -17,7 +17,7 @@ You state goals and steer. The agent asks you only about money, steps that canno
 | Before any code | The agent writes the spec with you: features, rules, edge cases, screens. Code stays blocked until `PRD.md` and `IPD.md` are filled, and screens stay blocked until their design passes. |
 | Before app logic | An agent cannot change app logic until it has written or run a test in that session. |
 | After every edit | Every agent, subagents included, sees lint and type errors from the edit that caused them. |
-| Before a pull request | The diff decides the single review: changed code gets a code-quality review, changed screens get a screen review, and money, sign-in, permissions, secrets or webhooks get a security audit. The agent drives `verify-<app>` itself. A docs-only PR needs none. Each clean verdict is saved as evidence the PR gate reads. New comments are checked by the guard as they are written. |
+| Before a pull request | The diff decides the single review: changed code gets a code-quality review, changed screens get a screen review, and money, sign-in, permissions, secrets or webhooks get a security audit. The agent drives `verify-<app>` itself. A docs-only PR needs none. Each clean verdict is saved as evidence the PR gate reads. |
 | Before a release | Every rule and edge case in the spec names the test that proves it, or the release waits. |
 
 Gates only get stricter. Loosening one needs your written decision in the project's `DECISIONS.md`, and a ratchet in CI fails any quiet loosening.

@@ -8,8 +8,7 @@
 // GITHUB_BASE_REF that does not resolve is an error: a missing base must not pass a loosening.
 // Usage: bun .omp/scripts/gate-ratchet.ts
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { isObj, parse } from "./json";
 import type { Json, Obj } from "./json";
 import { configLoosenings } from "./loosenings";
@@ -187,31 +186,31 @@ const baseRef = (): string | undefined => {
   return merge === head && clean ? (git(["rev-parse", "HEAD^"])?.trim() ?? head) : merge;
 };
 
-const gateFiles = (): string[] => {
-  const nested = ["apps", "packages"]
-    .filter((dir) => existsSync(dir))
-    .flatMap((dir) => readdirSync(dir).map((name) => join(dir, name)));
-  const workflows = existsSync(".github/workflows")
-    ? readdirSync(".github/workflows").map((name) => `.github/workflows/${name}`)
-    : [];
-  return [
-    ".oxlintrc.json",
-    "package.json",
-    "tsconfig.json",
-    "tsconfig.base.json",
-    "knip.json",
-    ".jscpd.json",
-    "lefthook.yml",
-    ".dependency-cruiser.mjs",
-    ".gitleaks.toml",
-    ".omp/baseline.json",
-    ".omp/depcruise-known.json",
-    ".omp/jscpd-baseline.json",
-    ".omp/coverage.json",
-    ...nested.flatMap((dir) => [`${dir}/package.json`, `${dir}/tsconfig.json`]),
-    ...workflows,
-  ];
-};
+const NESTED_GATE = /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$/u;
+
+/** Gate files; `baseFiles` lists `.github`, `apps` and `packages` at the base, so a deleted one still fails. A file absent at the base has nothing to loosen. */
+export const gateFiles = (baseFiles: string[]): string[] => [
+  ".oxlintrc.json",
+  "package.json",
+  "tsconfig.json",
+  "tsconfig.base.json",
+  "knip.json",
+  ".jscpd.json",
+  "lefthook.yml",
+  ".dependency-cruiser.mjs",
+  ".gitleaks.toml",
+  ".oxfmtrc.json",
+  "commitlint.config.ts",
+  "ruff.toml",
+  ".omp/config.yml",
+  ".omp/lsp.json",
+  ".omp/tsconfig.json",
+  ".omp/baseline.json",
+  ".omp/depcruise-known.json",
+  ".omp/jscpd-baseline.json",
+  ".omp/coverage.json",
+  ...baseFiles.filter((file) => file.startsWith(".github/") || NESTED_GATE.test(file)),
+];
 
 const ruleCategory = (): RuleCategory => {
   const proc = Bun.spawnSync(["bun", "x", "oxlint", "--rules", "--format=json"], {
@@ -250,7 +249,17 @@ const main = (): void => {
   const decisionsNow = read("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base);
   const category = ruleCategory();
-  const findings = gateFiles().flatMap((file) =>
+  const baseFiles = git([
+    "ls-tree",
+    "-r",
+    "--name-only",
+    base,
+    "--",
+    ".github",
+    "apps",
+    "packages",
+  ]);
+  const findings = gateFiles((baseFiles ?? "").split("\n")).flatMap((file) =>
     loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file), renames, category })
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),
