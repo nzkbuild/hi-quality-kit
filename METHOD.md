@@ -4,28 +4,28 @@ The owner states goals and steers. The agent does everything else and proves qua
 
 ## 1. Pipeline
 1. Intake: `product-spec` writes the docs (§3) and a plain summary for the owner.
-2. Stack from `STACKS.md`, versions verified and pinned in TRD §3.
-3. Design in Doop (§4), design gate (§5), audit (§6), frames `ready_for_dev`. No code yet: the skills hook holds screen code until the design gate passed.
+2. Stack from `STACKS.md`, versions verified and pinned in `package.json`.
+3. Design in Doop (§4), design gate (§5), audit (§6), frames `ready_for_dev`. No screen code before the design gate passes.
 4. Scaffold, `init-project.ts`, IPD 0.x until `bun run check` passes and `verify-<app>` exists.
 5. IPD task loop (§2) per task; phase exit (§5) per phase.
 6. Release: plain summary; owner-only steps as `wizard`. Operate per RUNBOOK. A new idea goes back to step 1.
 
-Every step, its lead skill or agent and the machine gate that holds it: `pipeline.json` (diagram in `README.md`). The owner is asked only at the points `rules/hqk-core.md` lists.
+Each step's lead skill and the machine gate that holds it: `pipeline.json`. The owner is asked only at the points `rules/hqk-core.md` lists.
 
 ## 2. IPD task loop (every task)
 1. Read the task and the AFD, BSD, CAPABILITIES, DBD parts and Doop frames it names. A `draft` frame blocks the task.
 2. Branch from `staging`: `feat/<task>` or `fix/<thing>`.
 3. Write the test from "Done when" and watch it fail (`tdd`), then the smallest code that passes (`ponytail`). UI parts from the registry; screens follow the frame.
-4. Tick the IPD task, put its minutes and tokens in the progress table, and commit; then prove it: `bun run check`, the task's tests, and a `verify-<app>` drive of every feature the task touched (feature file added or updated in the same PR), evidence saved. CI runs `bun run journeys` when the project defines it. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check. Money, permissions, retries or concurrency without one: run `create-formal-verification-skill` first.
-5. Review the final committed HEAD once, the agent the diff needs: `thermo-nuclear-code-quality-review` for code; `interface-reviewer` when screens change (`interface-review`, `better-interface` `Approve`, `break-ui` on each changed component); `security-auditor` when money, sign-in, permissions, secrets or webhook paths change. A docs-only diff needs no review agent. Fix every finding in one commit, then re-run the reviewer that blocked and any reviewer whose area the fix touched. The skills hook records each clean verdict as `.omp/evidence/<kind>-<sha>` and a later commit voids only the verdicts whose area it touches; commit that folder. At most 2 rounds; after the second, report the open findings to the owner (D81).
+4. Tick the IPD task, put its minutes and tokens in the progress table, and commit; then prove it: `bun run check`, the task's tests, and a `verify-<app>` drive of every feature the task touched (feature file added or updated in the same PR), evidence saved. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check. Money, permissions, retries or concurrency without one: run `create-formal-verification-skill` first.
+5. Review the final committed HEAD once with the agents `rules/hqk-core.md` "Reviews" names; a docs-only diff needs none. Commit `.omp/evidence/`, where the hook records each clean verdict. At most 2 rounds; after the second, report the open findings to the owner (D81).
 6. Every issue from step 4, and every behaviour bug a step 5 review finds: failing test, journey or property first, then the fix, then step 4 again.
 7. PR into `staging` (`pr`): task id, checks run, evidence paths, docs touched, sweep. CI green → merge → delete the branch.
 8. Tell the owner in one plain line what changed for them.
 
-Estimates: tasks sized S/M/L; expected tokens and minutes from the budgets in `rules/hqk-core.md` (say "uncalibrated" until a phase records actuals); owner-only steps. Format: "Phase 1: 14 tasks (9 S, 4 M, 1 L), about 4.4M tokens and 12 hours (uncalibrated), 2 owner steps."
+Estimates: tasks sized S/M/L; tokens and minutes from the budgets in `rules/hqk-core.md` (say "uncalibrated" until a phase records actuals); owner-only steps. Format: "Phase 1: 14 tasks (9 S, 4 M, 1 L), about 4.4M tokens and 12 hours (uncalibrated), 2 owner steps."
 
 ## 3. Docs
-Order of change: PRD feature → DECISIONS row → CAPABILITIES → BSD → code. Templates: `templates/docs/`. `Size:` near the top of the PRD sets the doc set; the docs check enforces the budget and the shapes (D-ids, Q-ids with a default and an "answer by", "Done when" on every IPD task, a test on every CAPABILITIES row).
+Order of change: PRD feature → DECISIONS row → CAPABILITIES → BSD → code. Templates: `templates/docs/`. `Size:` near the top of the PRD sets the doc set; the docs check enforces the budget and the shapes.
 
 | Size | When | Docs | Budget |
 |---|---|---|---|
@@ -46,24 +46,24 @@ A doc the size does not list is not written; a reference to it reads its host (f
 8. Doop not signed in: draw each screen and state as static HTML in `design/`, screenshot at 390 and 1440 into `design/frames/`, run the design gate on those. Import into Doop when the owner signs in. Mobbin unavailable: use Doop inspiration or `web_search` and note it in VERIFICATION.
 
 ## 5. Gates
-A fresh agent is a `task` subagent given only what the gate names. Every run goes in `VERIFICATION.md` with its evidence file under `evidence/`.
+A fresh agent is a `task` subagent given only what the gate names. Every run goes in `VERIFICATION.md` with its evidence file under `evidence/`. The task check (§2 step 4) and review (§2 step 5) run on every task; the rest:
 
 | Gate | When | Passes when |
 |---|---|---|
 | Docs audit | After the design gate, before `ready_for_dev`; before each phase | Reviewers (§6) report no blocker |
-| Design gate | Before `ready_for_dev` | A fresh agent with the PRD goal, one persona and the frame screenshots in row order names its next step at each frame with no stuck point; visual judge passes; at most 5 frames per run, a larger set splits across more runs and every frame is judged |
-| Task check | Every task | §2 step 4 green |
-| Review | Before merge | The review agent the diff needs (§2 step 5) ends `Verdict: clean` on the final committed HEAD, recorded in `.omp/evidence/`; the skills hook and CI (`.omp/scripts/gates.ts`) check the same files |
+| Design gate | Before `ready_for_dev` | A fresh agent with the PRD goal, one persona and the frame screenshots in row order names its next step at each frame with no stuck point; visual judge passes |
 | Persona usability | Phase end, on staging | Per PRD persona, a fresh agent completes every AFD main flow in a real browser at 390 and 1440; every stuck point is a defect fixed before the gate passes |
 | Accessibility | Phase end | `better-interface` on every main flow: no blocker; axe-class scan: zero serious or critical on every screen and state; every main flow keyboard-only; contrast pairs pass (contrast MCP) |
 | Performance | Phase end | Core Web Vitals under throttled mobile network and CPU meet TRD §6 on every main screen; `fix-layout-shift` finds no shift; `animation-performance` finds no dropped frame |
 | Copy | Any user-facing text | Reading grade at or below DBD §6; a fresh agent shown one screen says what it is for and the next step, matching the AFD |
-| Visual judge | Design gate and phase end | A judge model that did not build it scores each screen at 390 and 1440 against its frame with the `VERIFICATION.md` rubric; every line 4 of 5 or more; at most 5 frames per run, a larger set splits across more runs and every frame is judged |
+| Visual judge | Design gate and phase end | A judge model that did not build it scores each screen at 390 and 1440 against its frame with the `VERIFICATION.md` rubric; every line 4 of 5 or more |
 | Honesty and trust | Before release | A `reviewer` finds no dark pattern; every destructive action has undo, or a confirmation where undo is impossible (`better-writing`); every error says what happened and what to do |
-| Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots (DECISIONS rows are its ADRs, `docs/GLOSSARY.md` its glossary, never a root `GLOSSARY.md`; it asks the owner nothing) and its top candidate is an IPD task; RISKS reviewed; IPD progress recorded |
+| Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots (its ADRs are DECISIONS rows, its glossary `docs/GLOSSARY.md`; it asks the owner nothing) and its top candidate is an IPD task; RISKS reviewed; IPD progress recorded |
 
-## 6. Reviews and audits
-Reviews are the biggest cost. Never review the same diff twice: one review of the final committed HEAD, on the strong model. Per PR, every size runs the agent of §2 step 5; the PR gate picks it from the diff. A finding blocks or is an unlabeled note; reviewers use no severity labels. Audits scale with the PRD `Size`:
+Design gate and visual judge take at most 5 frames per run; a larger set splits across more runs and every frame is judged.
+
+## 6. Audits
+Reviews are the biggest cost: never review the same diff twice. Audits scale with the PRD `Size`:
 
 | Size | Audit before each phase | Re-verify after fixes |
 |---|---|---|
@@ -74,25 +74,24 @@ Reviews are the biggest cost. Never review the same diff twice: one review of th
 Lenses: decisions sweep (superseded decisions still stated); permissions and flows (CAPABILITIES × AFD × BSD); scope, plan, stack (PRD ↔ IPD coverage, order, stranded references); canvas (guides, tokens, frames against the docs). Decide each technical finding with a DECISIONS row; only the owner questions in `rules/hqk-core.md` go to the owner. Fixers: one owner per file.
 
 ## 7. Setup and guards
-Pins: `versions.json` and `.omp-plugin/marketplace.json`; `scripts/install.ts` installs, `scripts/doctor.ts` checks.
-- Settings: `advisor.enabled`, `autolearn.enabled`, `skills.ignoredSkills` (pinned plugin skills the method never uses), `skills.manualSkills` (skills hidden from the list but readable by `skill://`: helpers, and stack skills that `init-project.ts` shows per project in `.omp/config.yml` when it finds the stack), and model roles `default`, `task` (subagents that write code, cheaper than default), `slow` (the end-of-PR reviewer, the strongest reasoning model), `advisor` (cheaper than default), `judge` (TypeSafe jev). Kit agents name roles, never provider models (`agents/*.md` `model:`). An unset `task` or `slow` falls back to the default; an unset `advisor` uses `slow`, then OMP's built-in strong-model list. `scripts/doctor.ts` warns when `advisor` or `task` is unset or the default model, and when `slow` is unset.
-- Kit rules: `hqk-core` loads in every session (owner, scope, checks, reviews, tools, budgets, lead skills, reports); every judged rule ships with each project in `.agents/rules/` (unproven "done", gamed checks, skipped steps, generic AI copy, terse user copy, technical questions to the owner, dark patterns, inaccessible markup, unchecked untrusted input), so they fire only in kit projects. A judge flag raised after the last clean thermo review blocks `gh pr create` until the fix and a new clean review. Expected judge answers: `tests/rule-cases.json`.
-- Project guards (copied from `templates/`, kit-managed): `.omp/hooks/pre/guard.ts` blocks suppressions outside `LINT.md` §6, code written by bash or eval (redirects, `tee`, in-place edits, file APIs, patches, copies from outside the repo), edits to kit-managed files (`.omp/hooks/`, `.omp/scripts/`, adopted rule files stay read-only), pushes to `main` or `staging` (code reaches them only by PR), force pushes, history rewrites and hook bypasses, and, when the main session stops, runs one check (`bun run check`; on failure one fix turn) after a change its own green check did not cover (never in a subagent, never on a tree unchanged since a failed run). `.omp/hooks/pre/skills.ts` puts the lead skill in context on the first code edit of a session (`ux-ui` for screens, `tdd` for other code) unless the agent already read it, holds product logic (not screens) until the same agent session edited a test file or ran the tests (handing over `tdd`), blocks code edits until `docs/PRD.md` and `docs/IPD.md` are filled (handing over `product-spec`) and screen code until `VERIFICATION.md` holds a `pass` Design gate row, holds every review agent spawn until the tree is committed, records each review agent's clean verdict in `.omp/evidence/`, and blocks `gh pr create` until the thermo-nuclear agent reports `Verdict: clean` for the current code with nothing uncommitted, above 400 added lines unless a DECISIONS row names the branch, without a clean recorded verdict for each review the diff needs, for a release PR (`staging` into `main`) without a `pass` (or DECISIONS-backed `n/a`) row for every phase gate added since the last tag, with an Assumed claim or with a PRD rule or edge case whose Test column names no test file, and for any other branch into `main` but `fix/` (CI runs the same checks); `gh pr merge` waits until `gh pr checks` is green. Pre-push and CI hold line coverage at the `.omp/coverage.json` floor, which only rises. `.omp/scripts/baseline.ts` fails any lint or type violation above `.omp/baseline.json` and makes every shrink a committed change; jscpd fails any code clone missing from `.omp/jscpd-baseline.json`. `.omp/scripts/gate-ratchet.ts` fails any gate loosening or baseline growth. `.omp/scripts/docs-check.ts` fails a PRD or CAPABILITIES Test cell that names a missing file. A `.omp/kit-lock.json` change from a kit upgrade passes with an agent DECISIONS row naming it (Who = agent, locked files must match); only gate weakening needs Who = `owner`. What runs where: `LINT.md` §8.
-- MCP: Doop, Mobbin (sign in before the design step, §8.2), `codebase-memory-mcp`, `antislop-contrast`. Not included: 21st.dev (mount with `o2ctl mcp mount` plus a DECISIONS row).
+- Install, settings and model roles: `scripts/install.ts`; `scripts/doctor.ts` checks them and says what to fix. Kit agents name roles, never provider models.
+- Project guards and gates live in `templates/.omp/` and are kit-managed (read-only in a project). Their block messages say how to proceed; what runs where: `LINT.md` §8.
+- A kit upgrade's `.omp/kit-lock.json` change passes with an agent DECISIONS row naming it; only a gate loosening needs Who = `owner`.
+- MCP: Doop, Mobbin (sign in before the design step, §8.2), `codebase-memory-mcp`, `antislop-contrast`. Others need a DECISIONS row.
 
 ## 8. Starting
 ### 8.1 New machine
-Machine setup: `README.md` "Install", every step in order. Kit maintenance: `HARNESS.md`.
+Machine setup: `README.md` "Install", every step in order. Kit maintenance: `CLAUDE.md`.
 
 ### 8.2 New project
 1. Repo with `staging` (default) and `main` (release PRs only, `vX.Y.Z` tags). Hotfix: `fix/…` from `main`, merged into both.
-2. Copy `templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`; run `product-spec`; pick the stack from `STACKS.md`, pinned in TRD. No code yet.
+2. Copy `templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`; run `product-spec`; pick the stack from `STACKS.md`. No code yet.
 3. Before the design step, the owner signs in to Doop and Mobbin: call one tool of each once; `bun <kit>/scripts/doctor.ts` warns until both are signed in.
 4. Doop (§4), design gate and audit until clean.
 5. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`; 0.1–0.3 ship as one branch and one PR, opened after 0.3. No other branch starts until that PR is merged into `staging`: a branch without the kit commit runs no hooks and formats with oxfmt defaults. Then the task loop (§2).
 
 ### 8.3 Existing project
-1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .`; extend `tsconfig.base.json`; `bun x oxfmt --write .`; once `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail. Merge it into `staging` before any other branch starts.
+1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .` and the baseline commands it prints. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail. Merge it into `staging` before any other branch starts.
 2. `create-verification-skill` before changing anything; `create-formal-verification-skill` on the riskiest promise where code holds money, permissions, retries or concurrency.
-3. Write the missing docs from the code (`product-spec`: what exists, then what the owner wants); the skills hook holds product code until the PRD and IPD exist. Screens: run the design gate (§5) on screenshots of the existing screens and record it, which opens screen code.
+3. Write the missing docs from the code (`product-spec`: what exists, then what the owner wants). Screens: run the design gate (§5) on screenshots of the existing screens and record it.
 4. Clear what no baseline covers (knip, docs check) until `bun run check` passes; each kept exception gets a DECISIONS row. Then the task loop (§2).
