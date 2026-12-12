@@ -7,6 +7,7 @@ import {
   lockMismatches,
   loosenings as ratchet,
   agentApproved,
+  gateFiles,
   ownerApproved,
   treeClean,
 } from "../templates/.omp/scripts/gate-ratchet";
@@ -199,6 +200,19 @@ describe("loosenings: other gate files", () => {
     expect(
       unapproved(`${decisions}\n| D3 | 2026-12-13 | .oxfmtrc.json: ignore src | - | x | owner |`),
     ).toEqual([]);
+  });
+  test("a workflow deleted since the base fails without an owner row", () => {
+    const file = ".github/workflows/check.yml";
+    const files = gateFiles([file, "apps/web/package.json", "apps/web/src/a.ts", ""]);
+    expect(files).toContain(file);
+    expect(files).toContain("apps/web/package.json");
+    expect(files).not.toContain("apps/web/src/a.ts");
+    const decisions = "| # | Date | Decision | Options | Why | Who |";
+    expect(
+      loosenings({ file, base: "on: push\n", now: undefined }).filter(
+        () => !ownerApproved(decisions, decisions, file),
+      ),
+    ).toEqual([`${file} deleted`]);
   });
   test("a file new at this commit has no base to loosen", () => {
     expect(loosenings({ file: ".oxlintrc.json", base: undefined, now: "{}" })).toEqual([]);

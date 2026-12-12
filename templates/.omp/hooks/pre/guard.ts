@@ -158,7 +158,11 @@ const writeGate = (paths: string[], text: string, cwd: string): Block | undefine
     : paths.map((file) => kitGate(file, cwd)).find((refusal) => refusal !== undefined);
 
 const unseenBlock = (unseen: UnseenWrite): Block =>
-  block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
+  "path" in unseen && unseen.path.endsWith("DECISIONS.md")
+    ? block(
+        `${unseen.path}: edit DECISIONS.md with the edit tool; agents may not write owner rows (Who = owner).`,
+      )
+    : block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
 
 const bashGate = async (
   command: string,
