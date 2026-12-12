@@ -14,6 +14,6 @@ Check the approach too:
 - Failure modes: retries, partial writes, expired sessions, two tabs.
 - Tests: one for each rule and edge case the diff touches.
 
-Report each finding with the exploit path, the file and line, and the fix, and no severity label. A finding is an exploit path you can show from the code; anything else is not reported.
+Report each finding with the exploit path or the broken checklist item, the file and line, and the fix, and no severity label. A finding is an exploit path, or a checklist item the diff breaks, with file and line; anything else is not reported.
 
 The second-to-last line is exactly `Reviewed: <sha>`, the HEAD you audited; the last line is exactly `Verdict: clean` when no finding is open, else `Verdict: blocked`.

@@ -15,7 +15,6 @@ You state goals and steer. The agent asks you only about money, steps that canno
 | When | What happens |
 |---|---|
 | Before any code | The agent writes the spec with you: features, rules, edge cases, screens. Code stays blocked until `PRD.md` and `IPD.md` are filled, and screens stay blocked until their design passes. |
-| Before risky code | Code for money, sign-in or permissions waits until a strong model has approved the plan for that branch: no trusting the browser with prices, no permission checks on screen only, no money without retry protection. |
 | Before app logic | An agent cannot change app logic until it has written or run a test in that session. |
 | After every edit | Every agent, subagents included, sees lint and type errors from the edit that caused them. |
 | Before a pull request | The diff decides the single review: changed code gets a code-quality review, changed screens get a screen review, and money, sign-in, permissions, secrets or webhooks get a security audit. The agent drives `verify-<app>` itself. A docs-only PR needs none. Each clean verdict is saved as evidence the PR gate reads. New comments are checked by the guard as they are written. |
@@ -36,7 +35,7 @@ Gates only get stricter. Loosening one needs your written decision in the projec
 ## What sets it apart
 
 - **Proof, not promises.** A step counts as done when its check passes. Reports list what was verified by running, what was checked by reading and what was not verified.
-- **Quality while writing.** Most agent setups review code after it is written. This kit also checks the plan, the test and every edit before the review.
+- **Quality while writing.** Most agent setups review code after it is written. This kit also checks the test and every edit before the review.
 - **Any provider.** Kit agents name a role (`task`, `slow`), never a model brand. Your own OMP model settings decide which model runs, and the doctor shows what fills each role.
 - **Pinned and kept current.** Every plugin, tool and version is pinned. A weekly job reports what has a newer release.
 - **The kit runs its own method.** Every kit change goes through the same reviews, tests and release gates it ships to your projects.

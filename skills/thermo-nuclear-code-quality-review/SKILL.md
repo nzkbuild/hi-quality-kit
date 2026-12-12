@@ -10,7 +10,7 @@ Adapted from [cursor/plugins `cursor-team-kit/skills/thermo-nuclear-code-quality
 ## Run
 1. Commit first: `gh pr create` accepts only a clean verdict on the current HEAD with no uncommitted changes. Scope: the diff against the merge base with `staging` (or `main`).
 2. Spawn it once on the final committed HEAD (`METHOD.md` §2 step 5), passing the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first. A re-review also gets the last reviewed sha and that review's blockers; it applies the Rubric to `git diff <last sha>..HEAD` and checks each listed blocker is fixed.
-3. Fix every blocker in one commit, run `bun run check` and the touched tests, then re-run only the reviewer that blocked. At most 2 rounds; after the second, report the open findings to the owner (`DECISIONS.md` D81).
+3. Fix every blocker in one commit, run `bun run check` and the touched tests, then re-run the reviewer that blocked and any reviewer whose area the fix touched. At most 2 rounds; after the second, report the open findings to the owner (`DECISIONS.md` D81).
 4. Findings that are not blockers go in the PR body, unfixed.
 
 ## Rubric (the agent applies it)
