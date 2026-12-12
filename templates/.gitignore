@@ -5,5 +5,5 @@ coverage/
 .env.*
 !.env.example
 *.bak
-.omp/evidence/approach-*
 .omp/scratch/
+.omp/evidence/approach-*

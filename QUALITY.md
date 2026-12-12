@@ -42,7 +42,7 @@ Each kind of bad work has a detector. Stronger layers come first: a check the ag
 | Clean code | Copy-pasted code, the same function written twice | jscpd against `.omp/jscpd-baseline.json` (only shrinks) | check |
 | Clean code | Stub bodies, long signatures, old React and test APIs, hand-rolled built-ins | oxlint Airbnb parity and agent-slop picks (`LINT.md` §3) | check |
 | Clean code | Module boundaries crossed, cycles | dependency-cruiser | check |
-| Clean code | Comments restating code, narrating, excusing our own code; TODOs; dead code | `no-comments` review on request | skill |
+| Clean code | Comments restating code, narrating, excusing our own code; TODOs; dead code | `deslop` on request; `ponytail-review` before merge | skill + review |
 | Clean code | Needless abstraction, bloat | `ponytail` default; `ponytail-review` before merge | skill + review |
 | Generic AI | Clichés, vague copy | copy gate; `antislop-copywriting`; judged rules `hqk-no-generic-ai`, `hqk-plain-copy` | gate + skill |
 | Generic AI | Template-looking UI | design gate (signed frames, visual judge) | AI stand-in gate |

@@ -7,7 +7,7 @@ description: "Remove AI-generated slop from the branch diff: needless defensive 
 
 Adapted from [cursor/plugins `cursor-team-kit/skills/deslop`](https://github.com/cursor/plugins/blob/2b8ae2ee306f823d54879d3da7f8496b73c31d5d/cursor-team-kit/skills/deslop/SKILL.md) (MIT, `LICENSE` in this folder).
 
-Scope: the diff against the merge base with `staging` (or `main` when there is no `staging`), working tree included. Comments are `no-comments`' job; skip them here.
+Scope: the diff against the merge base with `staging` (or `main` when there is no `staging`), working tree included. Comments are out of scope; skip them here.
 
 Remove, in the diff only:
 - `try`/`catch`, null checks, fallbacks and retries on trusted internal paths. Keep them at trust boundaries (input, network, files, env, third-party calls).

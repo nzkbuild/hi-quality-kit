@@ -127,7 +127,7 @@ The preset's looser test overrides (unsafe-any rules off in tests) are not taken
 | `eslint/require-unicode-regexp` | Thousands of hits, no bug class behind it for ASCII codes |
 | `eslint/require-await`, `eslint/no-negated-condition` | Duplicates of `typescript/require-await` and `unicorn/no-negated-condition` |
 | `typescript/no-unnecessary-condition` | `nursery` in oxlint 1.96.0 (unstable, category off) |
-| `eslint/no-inline-comments` | Where a comment sits is taste; whether it may exist is the `no-comments` review's call |
+| `eslint/no-inline-comments` | Where a comment sits is taste, not a fault |
 | react-perf plugin | Memoise after profiling, not by rule |
 | `style`: `no-magic-numbers`, `no-ternary`, `sort-keys`, `id-length`, `unicorn/no-null`, `func-style`, `jsx-props-no-spreading` | Taste, not faults. `null` is a real value in SQL and JSON |
 | Airbnb taste: `no-plusplus`, `no-continue`, `prefer-destructuring`, `class-methods-use-this`, `no-void`, `one-var`, `vars-on-top`, `import/extensions`, `import/prefer-default-export`, `react/function-component-definition` | Taste or fights the stack: `void` marks a promise handled on purpose; default exports are banned here; `Bundler` resolution needs no extensions |
