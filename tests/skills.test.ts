@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -521,40 +521,55 @@ describe("prBase and prFlag (gh pr create flags)", () => {
   });
 });
 
-const gitRepo = async (): Promise<{ run: Exec; git: (...args: string[]) => Promise<void> }> => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-create-"));
-  const run: Exec = async (cmd, args) => {
-    const proc = Bun.spawn([cmd, ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
+const execIn =
+  (cwd: string): Exec =>
+  async (cmd, args) => {
+    const proc = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "ignore" });
     const stdout = await new Response(proc.stdout).text();
     return { code: await proc.exited, stdout };
   };
+
+let gitTemplate = "";
+
+beforeAll(async () => {
+  gitTemplate = mkdtempSync(join(tmpdir(), "hqk-create-template-"));
+  const run = execIn(gitTemplate);
   const git = async (...args: string[]): Promise<void> => {
     await run("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args]);
   };
   await git("init", "-q", "-b", "main");
-  writeFileSync(join(root, "a.txt"), "x\n");
+  writeFileSync(join(gitTemplate, "a.txt"), "x\n");
   await git("add", ".");
   await git("commit", "-qm", "base");
   await git("branch", "staging");
+});
+
+const gitRepo = (): { run: Exec; git: (...args: string[]) => Promise<void> } => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-create-"));
+  cpSync(gitTemplate, root, { recursive: true });
+  const run = execIn(root);
+  const git = async (...args: string[]): Promise<void> => {
+    await run("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+  };
   return { run, git };
 };
 
 describe("createGate (what gh pr create runs)", () => {
   test("a --head naming another branch is refused", async () => {
-    const { run } = await gitRepo();
+    const { run } = gitRepo();
     expect(await createGate("gh pr create --head feat/other --fill", run, [])).toContain(
       "feat/other",
     );
   });
   test("a feature branch into main is sent to staging once staging exists", async () => {
-    const { run, git } = await gitRepo();
+    const { run, git } = gitRepo();
     await git("switch", "-qc", "feat/x");
     const held = await createGate("gh pr create --base main --fill", run, []);
     expect(held).toContain("--base staging");
     expect(held).not.toContain("Spawn each named agent");
   });
   test("a base that exists only on origin is used as origin/<base>; a missing base gets a hint", async () => {
-    const { run } = await gitRepo();
+    const { run } = gitRepo();
     const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
     const root = await run("git", ["rev-parse", "--show-toplevel"]).then((r) => r.stdout.trim());
     const cloned: Exec = async (cmd, args) => {
@@ -571,7 +586,7 @@ describe("createGate (what gh pr create runs)", () => {
     expect(await createGate("gh pr create --base nope --fill", cloned, [])).toContain("not found");
   });
   test("a release PR skips the size cap and is held by the phase gates", async () => {
-    const { run, git } = await gitRepo();
+    const { run, git } = gitRepo();
     await git("switch", "-q", "staging");
     writeFileSync(
       join(

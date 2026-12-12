@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { beforeAll, describe, expect, test } from "bun:test";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -104,21 +104,38 @@ const exec =
 
 type Repo = { root: string; git: (...args: string[]) => Promise<string> };
 
-const repo = async (): Promise<Repo> => {
+let template = "";
+
+beforeAll(async () => {
+  template = mkdtempSync(join(tmpdir(), "hqk-gates-template-"));
+  const git = async (...args: string[]): Promise<string> => {
+    const result = await exec(template)("git", [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@t",
+      ...args,
+    ]);
+    return result.stdout.trim();
+  };
+  await git("init", "-q", "-b", "staging");
+  writeFileSync(join(template, "README.md"), "x\n");
+  await git("add", ".");
+  await git("commit", "-qm", "base");
+  await git("switch", "-qc", "feat/login");
+  mkdirSync(join(template, "src", "auth"), { recursive: true });
+  writeFileSync(join(template, "src", "auth", "Login.tsx"), "// why\nexport const a = 1;\n");
+  await git("add", ".");
+  await git("commit", "-qm", "login");
+});
+
+const repo = (): Repo => {
   const root = mkdtempSync(join(tmpdir(), "hqk-gates-"));
+  cpSync(template, root, { recursive: true });
   const git = async (...args: string[]): Promise<string> => {
     const result = await exec(root)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args]);
     return result.stdout.trim();
   };
-  await git("init", "-q", "-b", "staging");
-  writeFileSync(join(root, "README.md"), "x\n");
-  await git("add", ".");
-  await git("commit", "-qm", "base");
-  await git("switch", "-qc", "feat/login");
-  mkdirSync(join(root, "src", "auth"), { recursive: true });
-  writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 1;\n");
-  await git("add", ".");
-  await git("commit", "-qm", "login");
   return { root, git };
 };
 
@@ -133,7 +150,7 @@ const feature = { kind: "feature", base: "staging", branch: "feat/login", head: 
 
 describe("prProblems on a feature PR (a clean verdict per required kind, added on the branch)", () => {
   test("a diff touching auth screens needs all four; added verdicts satisfy it", async () => {
-    const { root, git } = await repo();
+    const { root, git } = repo();
     expect(await branchDiff(exec(root), "staging", "HEAD")).toEqual(["src/auth/Login.tsx"]);
     expect(await prProblems(exec(root), feature)).toHaveLength(4);
     const head = await git("rev-parse", "HEAD");
@@ -146,7 +163,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     expect(await prProblems(exec(root), feature)).toEqual([]);
   });
   test("code changed after a verdict, a ref instead of a sha, or a verdict not added on the branch is stale", async () => {
-    const { root, git } = await repo();
+    const { root, git } = repo();
     const reviewed = await git("rev-parse", "HEAD");
     for (const kind of ["review", "verify", "ui"] as const) {
       record(root, kind, reviewed);
@@ -167,7 +184,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     expect(next.map((line) => line.split(":")[0])).toEqual(["review", "verify", "ui", "security"]);
   });
   test("recording gate evidence or the gate ledger after a review keeps its verdict fresh", async () => {
-    const { root, git } = await repo();
+    const { root, git } = repo();
     const head = await git("rev-parse", "HEAD");
     for (const kind of KINDS) {
       record(root, kind, head);
@@ -180,7 +197,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     expect(await prProblems(exec(root), feature)).toEqual([]);
   });
   test("a later commit voids only the verdicts whose area it touches", async () => {
-    const { root, git } = await repo();
+    const { root, git } = repo();
     const head = await git("rev-parse", "HEAD");
     for (const kind of KINDS) {
       record(root, kind, head);
@@ -199,7 +216,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     expect(kinds(await prProblems(exec(root), feature))).toEqual([...KINDS]);
   });
   test("adding or upgrading the kit's own files needs no review of kit code", async () => {
-    const { root, git } = await repo();
+    const { root, git } = repo();
     await git("switch", "-qc", "chore/kit");
     mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
     writeFileSync(
@@ -213,7 +230,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     ).toEqual([]);
   });
   test("a base that does not exist fails loudly instead of passing", async () => {
-    const { root } = await repo();
+    const { root } = repo();
     const failure = await prProblems(exec(root), { ...feature, base: "nope" }).then(
       () => "",
       String,
@@ -259,7 +276,7 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     expect(assumedClaims(VERIFICATION)).toEqual(["Stripe refunds settle in 5 days"]);
   });
   test("a release PR from staging into main is held by the phase gates since the newest tag", async () => {
-    const { root, git } = await repo();
+    const { root, git } = repo();
     docs(root, {
       "VERIFICATION.md": VERIFICATION,
       "DECISIONS.md": "| D7 | 2026-12-01 | API only |\n",
@@ -307,7 +324,7 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
 
 describe("prKind (what a PR into main is)", () => {
   test("staging is a release, fix/ a hotfix; other branches go to staging once it exists", async () => {
-    const { root, git } = await repo();
+    const { root, git } = repo();
     await git("branch", "-m", "staging", "trunk");
     expect(await prKind(exec(root), "origin/main", "feat/x")).toBe("feature");
     await git("branch", "-f", "staging", "HEAD");
