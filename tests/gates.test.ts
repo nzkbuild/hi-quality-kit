@@ -90,7 +90,7 @@ describe("requiredKinds (the reviews a diff needs)", () => {
     ],
     [[], []],
   ])("%j needs %j", (files, kinds) => {
-    expect<string[]>(requiredKinds({ files })).toEqual(kinds);
+    expect<string[]>(requiredKinds(files)).toEqual(kinds);
   });
 });
 
@@ -134,9 +134,7 @@ const feature = { kind: "feature", base: "staging", branch: "feat/login", head: 
 describe("prProblems on a feature PR (a clean verdict per required kind, added on the branch)", () => {
   test("a diff touching auth screens needs all four; added verdicts satisfy it", async () => {
     const { root, git } = await repo();
-    expect(await branchDiff(exec(root), "staging", "HEAD")).toEqual({
-      files: ["src/auth/Login.tsx"],
-    });
+    expect(await branchDiff(exec(root), "staging", "HEAD")).toEqual(["src/auth/Login.tsx"]);
     expect(await prProblems(exec(root), feature)).toHaveLength(4);
     const head = await git("rev-parse", "HEAD");
     for (const kind of KINDS) {

@@ -99,7 +99,6 @@ export const PHASE_GATES = [
 ];
 
 export type Exec = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string }>;
-export type Diff = { files: string[] };
 export type PrKind = "release" | "feature" | "wrong-base";
 export type Pr = { kind: PrKind; base: string; branch: string; head: string };
 
@@ -126,7 +125,7 @@ export const riskyLogic = (file: string): boolean =>
   shipped(file) && !UI_FILE.test(file) && !file.endsWith(".d.ts") && sensitive(file);
 
 /** The reviews a diff needs, and the verdicts a later change voids: each review whose area it touches. */
-export const requiredKinds = ({ files }: Diff): Kind[] => {
+export const requiredKinds = (files: string[]): Kind[] => {
   const code = files.filter((file) => productCode(file));
   const needs: Record<Kind, boolean> = {
     review: files.some((file) => CODE_FILE.test(file) || UI_FILE.test(file)),
@@ -157,12 +156,10 @@ export const git = async (exec: Exec, args: string[]): Promise<string> => {
 
 const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
 
-const diffOf = async (exec: Exec, range: string): Promise<Diff> => {
-  const files = lines(await git(exec, ["diff", "--name-only", range, "--", ...REVIEWED_PATHS]));
-  return { files };
-};
+const diffOf = async (exec: Exec, range: string): Promise<string[]> =>
+  lines(await git(exec, ["diff", "--name-only", range, "--", ...REVIEWED_PATHS]));
 
-export const branchDiff = async (exec: Exec, base: string, head: string): Promise<Diff> =>
+export const branchDiff = async (exec: Exec, base: string, head: string): Promise<string[]> =>
   diffOf(exec, `${base}...${head}`);
 
 const verdictHolds = async (exec: Exec, kind: Kind, reviewed: string, head: string) => {
