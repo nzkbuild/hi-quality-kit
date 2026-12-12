@@ -42,14 +42,6 @@
       "evidence": "coverage floor in CI"
     },
     {
-      "id": "verify",
-      "step": "Drive it",
-      "lead": "verify-driver",
-      "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: a diff touching auth screens needs all four; added verdicts satisfy it",
-      "evidence": ".omp/evidence/verify-<sha>"
-    },
-    {
       "id": "review",
       "step": "Code review",
       "lead": "thermo-nuclear-code-quality-review",
@@ -62,7 +54,7 @@
       "step": "Screen review",
       "lead": "interface-reviewer",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: a diff touching auth screens needs all four; added verdicts satisfy it",
+      "proof": "tests/gates.test.ts: a diff touching auth screens needs every kind it names; added verdicts satisfy it",
       "evidence": ".omp/evidence/ui-<sha> when screen code changed"
     },
     {
@@ -70,7 +62,7 @@
       "step": "Security review",
       "lead": "security-auditor",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
-      "proof": "tests/gates.test.ts: a diff touching auth screens needs all four; added verdicts satisfy it",
+      "proof": "tests/gates.test.ts: a diff touching auth screens needs every kind it names; added verdicts satisfy it",
       "evidence": ".omp/evidence/security-<sha> when money, auth or secrets paths changed"
     },
     {

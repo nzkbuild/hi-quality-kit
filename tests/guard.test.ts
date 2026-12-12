@@ -181,7 +181,7 @@ describe("project rules (.agents/rules)", () => {
   });
   test("review evidence and project agents are kit-managed: an agent cannot forge a verdict", () => {
     expect(kitManaged(".omp/evidence/review-3dfcc0c.json")).toBe(true);
-    expect(kitManaged(".omp/agents/verify-driver.md")).toBe(true);
+    expect(kitManaged(".omp/agents/interface-reviewer.md")).toBe(true);
     expect(writtenPaths("touch .omp/evidence/review-3dfcc0c", "/repo")).toContain(
       ".omp/evidence/review-3dfcc0c",
     );

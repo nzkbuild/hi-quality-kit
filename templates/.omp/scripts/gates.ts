@@ -71,11 +71,10 @@ export const REVIEWED_PATHS = [".", ...RECORDED_EVIDENCE, ...LOCKED_KIT_FILES];
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";
 const PRD = "docs/PRD.md";
-export const KINDS = ["review", "verify", "ui", "security"] as const;
+export const KINDS = ["review", "ui", "security"] as const;
 export type Kind = (typeof KINDS)[number];
 export const REVIEW_AGENT: Record<Kind, string> = {
   review: "thermo-nuclear-code-quality-review",
-  verify: "verify-driver",
   ui: "interface-reviewer",
   security: "security-auditor",
 };
@@ -121,16 +120,11 @@ const sensitive = (file: string): boolean =>
     .flatMap((text) => text.toLowerCase().split(/[^a-z0-9]+/u))
     .some((word) => SENSITIVE_WORDS.has(word) || /^(?:authenticat|authoriz)/u.test(word));
 
-export const riskyLogic = (file: string): boolean =>
-  shipped(file) && !UI_FILE.test(file) && !file.endsWith(".d.ts") && sensitive(file);
-
 /** The reviews a diff needs, and the verdicts a later change voids: each review whose area it touches. */
 export const requiredKinds = (files: string[]): Kind[] => {
-  const code = files.filter((file) => productCode(file));
   const needs: Record<Kind, boolean> = {
     review: files.some((file) => CODE_FILE.test(file) || UI_FILE.test(file)),
-    verify: code.length > 0,
-    ui: code.some((file) => UI_FILE.test(file)),
+    ui: files.some((file) => UI_FILE.test(file)),
     security: files.some((file) => shipped(file) && sensitive(file)),
   };
   return KINDS.filter((kind) => needs[kind]);
@@ -194,7 +188,7 @@ export const sizeGate = async (
 export const evidenceFile = (kind: Kind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}`;
 
-export const writeEvidenceFile = (root: string, file: string): void => {
+const writeEvidenceFile = (root: string, file: string): void => {
   mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
   writeFileSync(join(root, file), "");
 };

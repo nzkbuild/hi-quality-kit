@@ -143,7 +143,7 @@ export const IGNORED_SKILLS = [
   "review-animations",
   "animate",
   "emil-design-eng",
-  // antislop: no-comments owns comments, better-* owns UI; copywriting and pixel stay
+  // antislop: comments are out of scope, better-* owns UI; copywriting and pixel stay
   "antislop",
   "antislop-code",
   "antislop-ui",
@@ -172,7 +172,7 @@ export const modelRoles = (json: string): Record<string, string> =>
   );
 
 /** The roles kit agents and the advisor use; `judge` has no fallback and stays out. */
-export type FallbackRole = "advisor" | "task" | "smol" | "slow";
+export type FallbackRole = "advisor" | "task" | "slow";
 
 /** The model a role resolves to: its own, else OMP's fallback (an advisor never falls back to the default). */
 export const roleModel = (roles: Record<string, string>, role: FallbackRole): string => {
