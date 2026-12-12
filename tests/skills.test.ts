@@ -18,7 +18,7 @@ import skills, {
 } from "../templates/.omp/hooks/pre/skills";
 import { recordEvidence, reviewState, verdictSha } from "../templates/.omp/scripts/reviews";
 
-describe("leadSkill (AGENTS.md §4 lead per edited file)", () => {
+describe("leadSkill (lead skill per edited file)", () => {
   test.each([
     ["src/app/Home.tsx", "ux-ui"],
     ["src/styles/app.css", "ux-ui"],
@@ -157,8 +157,8 @@ describe("reviewState flags (a judged kit rule flagged after the last clean revi
   });
   test("rules outside the kit, pattern reminders, and flag text quoted in tool output do not count", () => {
     const pattern = flagged(
-      "hqk-ui-profile",
-      '<system-reminder reason="rule_violation" rule="hqk-ui-profile">\nUser-defined rule matched tool-call arguments.\n</system-reminder>',
+      "my-pattern",
+      '<system-reminder reason="rule_violation" rule="my-pattern">\nUser-defined rule matched tool-call arguments.\n</system-reminder>',
     );
     const quoted = toolResult("bash", {}, flagText("hqk-honest-done"));
     expect(reviewState([...clean, flagged("my-style"), pattern, quoted]).flags).toEqual([]);

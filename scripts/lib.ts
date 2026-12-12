@@ -42,9 +42,6 @@ export const platformKey = `${process.platform}-${process.arch}`;
  * descriptions stop costing prompt tokens and no rule loads twice.
  */
 export const IGNORED_SKILLS = [
-  "mysql",
-  "neki",
-  "vitess",
   "hono-jsx",
   "hono-void",
   "vercel-react-view-transitions",
@@ -128,7 +125,7 @@ export const IGNORED_SKILLS = [
   "writing-beats",
   "writing-fragments",
   "writing-shape",
-  // interfaces (jakubkrehel): off-scope, or emil break-ui owns the job
+  // interfaces (jakubkrehel): off-scope
   "afk",
   "upskill",
   "explain-interface",
@@ -149,6 +146,50 @@ export const IGNORED_SKILLS = [
   "antislop-ui",
   "antislop-human",
   "antislop-layoutmobile",
+];
+
+/** Skills a stack needs, as `skills.manualSkills` globs; `expo-*`, `stripe-*` and `otel-*` skills in IGNORED_SKILLS stay off. */
+export const STACK_SKILLS = {
+  mobile: [
+    "expo-*",
+    "eas-*",
+    "vercel-react-native-skills",
+    "animate-expo",
+    "mobile-native",
+    "write-swift",
+  ],
+  docker: [
+    "docker-build-strategies",
+    "docker-compose-patterns",
+    "docker-docs",
+    "docker-project-foundations",
+  ],
+  stripe: ["stripe-*"],
+  otel: ["otel-*"],
+  python: ["modern-python"],
+} as const;
+export type Stack = keyof typeof STACK_SKILLS;
+
+/**
+ * Skills hidden from the skill list but still read by `skill://<name>` (kit skills point at some): helpers no
+ * job leads with, and every stack's skills until init-project finds the stack in a project.
+ */
+export const MANUAL_SKILLS: string[] = [
+  "ponytail-gain",
+  "ponytail-help",
+  "ponytail-debt",
+  "code-review",
+  "handoff",
+  // emil: ux-motion and ux-ui read these by name; fix-layout-shift stays listed for the phase-end gate
+  "animation-performance",
+  "apple-design",
+  "break-ui",
+  "choreograph",
+  "find-animation-opportunities",
+  "gestures",
+  "improve-animations",
+  "remove-animations",
+  ...Object.values(STACK_SKILLS).flat(),
 ];
 
 const withoutLevel = (model: string | undefined): string | undefined =>
@@ -193,6 +234,7 @@ export const SETTINGS: Record<string, string> = {
   "advisor.enabled": "true",
   "autolearn.enabled": "true",
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
+  "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
 };
 

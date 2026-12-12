@@ -33,13 +33,6 @@
       "sha": "6437589dbe16b664f2f4e09ec93d66ab3452b3b5",
       "version": "4.0.1"
     },
-    "impeccable": {
-      "repo": "pbakaus/impeccable",
-      "path": "plugin",
-      "ref": "skill-v4.13.2",
-      "sha": "179c3919db60d1b097268e241c96cd198698a929",
-      "version": "4.13.2"
-    },
     "security-audit": {
       "repo": "cloudflare/security-audit-skill",
       "ref": "main",
@@ -57,12 +50,6 @@
       "ref": "main",
       "sha": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
       "version": "main.f2a50de"
-    },
-    "database-skills": {
-      "repo": "planetscale/database-skills",
-      "ref": "main",
-      "sha": "f6ed002d03084cb39c01d1d58904d47a36f5322a",
-      "version": "main.f6ed002"
     },
     "hono": {
       "repo": "honojs/skills",

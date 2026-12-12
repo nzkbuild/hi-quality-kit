@@ -13,7 +13,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
-import { freshCloneBuilds, unignoreAndBuildRouteTrees } from "./project-setup";
+import { freshCloneBuilds, showStackSkills, unignoreAndBuildRouteTrees } from "./project-setup";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -81,6 +81,10 @@ writeFileSync(
   `${JSON.stringify({ kit: kitSha === "" ? "unknown" : kitSha, files: locked }, null, 2)}\n`,
 );
 console.log(`lock .omp/kit-lock.json (${Object.keys(locked).length} kit-managed files)`);
+const stacks = showStackSkills(target);
+console.log(
+  `skills .omp/config.yml: ${stacks.length === 0 ? "no stack skills listed" : `listed for ${stacks.join(", ")}`}`,
+);
 
 const Pkg = z.looseObject({
   version: z.string().optional(),

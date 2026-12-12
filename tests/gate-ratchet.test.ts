@@ -214,6 +214,21 @@ describe("loosenings: other gate files", () => {
       ),
     ).toEqual([`${file} deleted`]);
   });
+  test(".omp/config.yml: a skills change passes, any other change fails", () => {
+    const base = "lsp:\n  diagnosticsOnEdit: true\n";
+    const listed = `${base}skills:\n  manualSkills:\n    - a\n`;
+    expect(loosenings({ file: ".omp/config.yml", base, now: listed })).toEqual([]);
+    expect(
+      loosenings({
+        file: ".omp/config.yml",
+        base: listed,
+        now: `${listed}  customDirectories:\n    - ../skills\n`,
+      }),
+    ).toHaveLength(1);
+    expect(
+      loosenings({ file: ".omp/config.yml", base, now: "lsp:\n  diagnosticsOnEdit: false\n" }),
+    ).toHaveLength(1);
+  });
   test("a file new at this commit has no base to loosen", () => {
     expect(loosenings({ file: ".oxlintrc.json", base: undefined, now: "{}" })).toEqual([]);
   });
