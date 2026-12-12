@@ -11,11 +11,11 @@ Version 0.1 · <date> · Depends on: PRD, DECISIONS, CAPABILITIES, AFD, BSD, DBD
 
 ## Estimate (agent effort, not calendar; METHOD §2)
 Size: S = one file or a small change, low risk · M = a few files or one flow · L = many files, money, auth or data integrity.
-| Phase | Tasks (S / M / L) | Expected agent runs | Expected model spend | Owner-only steps |
+| Phase | Tasks (S / M / L) | Expected tokens | Expected minutes | Owner-only steps |
 |---|---|---|---|---|
 | 0 | <n> (<s> / <m> / <l>) | <range> | <range>, uncalibrated | <n> |
 
-Ranges stay "uncalibrated" until a phase has recorded actuals below; then use its runs and cost per size.
+Start from the budgets per size in hi-quality-kit `rules/hqk-agent-economy.md`. Ranges stay "uncalibrated" until a phase has recorded actuals below; then use its tokens and minutes per size.
 
 ## Definition of Done (every task)
 Test written first and green · module boundaries clean · no new lint or type warning · reviewed by the review agents of METHOD §2 step 6 · docs updated if behaviour changed · deployed to staging · screens match their frames at 390 and 1440 · actuals recorded below.
@@ -23,5 +23,5 @@ Test written first and green · module boundaries clean · no new lint or type w
 Every phase also ends with the stand-in gates (METHOD §5): persona usability, accessibility, performance, copy, visual judge; honesty and trust before release. Results go to `VERIFICATION.md`.
 
 ## Progress
-| Phase | Task | Size | Runs | Minutes | Cost | Done |
-|---|---|---|---|---|---|---|
+| Phase | Task | Size | Minutes | Tokens | Done |
+|---|---|---|---|---|---|

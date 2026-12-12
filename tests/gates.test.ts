@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   CODE_FILE,
+  KINDS,
   assumedClaims,
   branchDiff,
   editProblem,
@@ -72,18 +73,24 @@ describe("editProblem (docs before code, design before screens)", () => {
 
 describe("requiredKinds (the reviews a diff needs)", () => {
   test.each([
-    [["docs/PRD.md"], false, ["review"]],
-    [["src/modules/cart/index.ts"], false, ["review", "verify"]],
-    [["src/modules/cart/index.test.ts"], false, ["review"]],
-    [["src/app/globals.css", "src/app/Page.vue"], false, ["review", "verify", "ui"]],
-    [["src/app/Home.tsx"], true, ["review", "verify", "ui", "comments"]],
-    [["src/modules/billing/charge.ts"], false, ["review", "verify", "security"]],
-    [["src/app/signIn.tsx"], false, ["review", "verify", "ui", "security"]],
-    [["src/modules/oauth/callback.ts"], false, ["review", "verify", "security"]],
-    [["src/modules/authors/list.ts", "src/lib/tokenizer.ts"], false, ["review", "verify"]],
-    [[], false, []],
-  ])("%j (comment added: %p) needs %j", (files, addsComment, kinds) => {
-    expect<string[]>(requiredKinds({ files, addsComment })).toEqual(kinds);
+    [["docs/PRD.md", "README.md"], []],
+    [["src/modules/cart/index.ts"], ["review", "verify"]],
+    [["src/modules/cart/index.test.ts"], ["review"]],
+    [
+      ["src/app/globals.css", "src/app/Page.vue"],
+      ["review", "verify", "ui"],
+    ],
+    [["src/app/Home.tsx"], ["review", "verify", "ui"]],
+    [["src/modules/billing/charge.ts"], ["review", "verify", "security"]],
+    [["src/app/signIn.tsx"], ["review", "verify", "ui", "security"]],
+    [["src/modules/oauth/callback.ts"], ["review", "verify", "security"]],
+    [
+      ["src/modules/authors/list.ts", "src/lib/tokenizer.ts"],
+      ["review", "verify"],
+    ],
+    [[], []],
+  ])("%j needs %j", (files, kinds) => {
+    expect<string[]>(requiredKinds({ files })).toEqual(kinds);
   });
 });
 
@@ -125,18 +132,17 @@ const kinds = (problems: string[]): string[] => problems.map((line) => line.spli
 const feature = { kind: "feature", base: "staging", branch: "feat/login", head: "HEAD" } as const;
 
 describe("prProblems on a feature PR (a clean verdict per required kind, added on the branch)", () => {
-  test("a diff touching auth screens with a comment needs all five; added verdicts satisfy it", async () => {
+  test("a diff touching auth screens needs all four; added verdicts satisfy it", async () => {
     const { root, git } = await repo();
     expect(await branchDiff(exec(root), "staging", "HEAD")).toEqual({
       files: ["src/auth/Login.tsx"],
-      addsComment: true,
     });
-    expect(await prProblems(exec(root), feature)).toHaveLength(5);
+    expect(await prProblems(exec(root), feature)).toHaveLength(4);
     const head = await git("rev-parse", "HEAD");
-    for (const kind of ["review", "verify", "ui", "security", "comments"] as const) {
+    for (const kind of KINDS) {
       record(root, kind, head);
     }
-    expect(await prProblems(exec(root), feature)).toHaveLength(5);
+    expect(await prProblems(exec(root), feature)).toHaveLength(4);
     await git("add", ".");
     await git("commit", "-qm", "evidence");
     expect(await prProblems(exec(root), feature)).toEqual([]);
@@ -144,16 +150,16 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
   test("code changed after a verdict, a ref instead of a sha, or a verdict not added on the branch is stale", async () => {
     const { root, git } = await repo();
     const reviewed = await git("rev-parse", "HEAD");
-    for (const kind of ["review", "verify", "ui", "security"] as const) {
+    for (const kind of ["review", "verify", "ui"] as const) {
       record(root, kind, reviewed);
     }
     mkdirSync(join(root, ".omp", "evidence"), { recursive: true });
-    writeFileSync(join(root, ".omp", "evidence", "comments-HEAD"), "");
+    writeFileSync(join(root, ".omp", "evidence", "security-HEAD"), "");
     await git("add", ".");
     await git("commit", "-qm", "evidence");
     writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 2;\n");
     await git("commit", "-qam", "change");
-    expect(await prProblems(exec(root), feature)).toHaveLength(5);
+    expect(await prProblems(exec(root), feature)).toHaveLength(4);
     await git("switch", "-q", "staging");
     await git("merge", "-q", "feat/login");
     await git("switch", "-qc", "feat/next");
@@ -165,7 +171,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
   test("recording gate evidence or the gate ledger after a review keeps its verdict fresh", async () => {
     const { root, git } = await repo();
     const head = await git("rev-parse", "HEAD");
-    for (const kind of ["review", "verify", "ui", "security", "comments"] as const) {
+    for (const kind of KINDS) {
       record(root, kind, head);
     }
     docs(root, { "VERIFICATION.md": "| # | Gate |\n" });
@@ -178,7 +184,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
   test("a later commit voids only the verdicts whose area it touches", async () => {
     const { root, git } = await repo();
     const head = await git("rev-parse", "HEAD");
-    for (const kind of ["review", "verify", "ui", "security", "comments"] as const) {
+    for (const kind of KINDS) {
       record(root, kind, head);
     }
     writeFileSync(join(root, "README.md"), "y\n");
@@ -192,13 +198,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     expect(kinds(await prProblems(exec(root), feature))).toEqual(["review", "verify"]);
     writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 2; // more\n");
     await git("commit", "-qam", "screen");
-    expect(kinds(await prProblems(exec(root), feature))).toEqual([
-      "review",
-      "verify",
-      "ui",
-      "security",
-      "comments",
-    ]);
+    expect(kinds(await prProblems(exec(root), feature))).toEqual([...KINDS]);
   });
   test("adding or upgrading the kit's own files needs no review of kit code", async () => {
     const { root, git } = await repo();
@@ -317,21 +317,6 @@ describe("prKind (what a PR into main is)", () => {
     expect(await prKind(exec(root), "main", "fix/login")).toBe("feature");
     expect(await prKind(exec(root), "origin/main", "feat/x")).toBe("wrong-base");
     expect(await prKind(exec(root), "origin/staging", "feat/x")).toBe("feature");
-  });
-});
-
-describe("branchDiff comment lines (the same per-line test as the guard)", () => {
-  test.each([
-    ["export const a = 1; // why", true],
-    ["return <div>{/* why */}</div>;", true],
-    ["/** Public contract. */", true],
-    ['const url = "http://x";', false],
-  ])("%s → %p", async (line, comment) => {
-    const { root, git } = await repo();
-    writeFileSync(join(root, "src", "auth", "Login.tsx"), `${line}\n`);
-    await git("commit", "-qam", "line");
-    const diff = await branchDiff(exec(root), "staging", "HEAD");
-    expect(diff.addsComment).toBe(comment);
   });
 });
 

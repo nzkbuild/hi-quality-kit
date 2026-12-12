@@ -71,14 +71,13 @@ export const REVIEWED_PATHS = [".", ...RECORDED_EVIDENCE, ...LOCKED_KIT_FILES];
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";
 const PRD = "docs/PRD.md";
-export const KINDS = ["review", "verify", "ui", "security", "comments"] as const;
+export const KINDS = ["review", "verify", "ui", "security"] as const;
 export type Kind = (typeof KINDS)[number];
 export const REVIEW_AGENT: Record<Kind, string> = {
   review: "thermo-nuclear-code-quality-review",
   verify: "verify-driver",
   ui: "interface-reviewer",
   security: "security-auditor",
-  comments: "comment-sicko",
 };
 export const KIND_OF_AGENT: ReadonlyMap<string, Kind> = new Map(
   KINDS.map((kind) => [REVIEW_AGENT[kind], kind]),
@@ -100,23 +99,12 @@ export const PHASE_GATES = [
 ];
 
 export type Exec = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string }>;
-export type Diff = { files: string[]; addsComment: boolean };
+export type Diff = { files: string[] };
 export type PrKind = "release" | "feature" | "wrong-base";
 export type Pr = { kind: PrKind; base: string; branch: string; head: string };
 
 export const lineComment = (line: string, python: boolean): string | undefined =>
   (python ? PY_COMMENT : JS_COMMENT).exec(line.replaceAll(STRING, '""'))?.[1];
-
-const patchAddsComment = (patch: string): boolean => {
-  let python = false;
-  return patch.split("\n").some((line) => {
-    if (line.startsWith("+++ ")) {
-      python = line.endsWith(".py");
-      return false;
-    }
-    return line.startsWith("+") && lineComment(line.slice(1).trim(), python) !== undefined;
-  });
-};
 
 const shipped = (file: string): boolean =>
   (CODE_FILE.test(file) || UI_FILE.test(file)) && !TEST_FILE.test(file);
@@ -137,26 +125,17 @@ const sensitive = (file: string): boolean =>
 export const riskyLogic = (file: string): boolean =>
   shipped(file) && !UI_FILE.test(file) && !file.endsWith(".d.ts") && sensitive(file);
 
-const kindsIn = ({ files, addsComment }: Diff, review: boolean): Kind[] => {
+/** The reviews a diff needs, and the verdicts a later change voids: each review whose area it touches. */
+export const requiredKinds = ({ files }: Diff): Kind[] => {
   const code = files.filter((file) => productCode(file));
   const needs: Record<Kind, boolean> = {
-    review,
+    review: files.some((file) => CODE_FILE.test(file) || UI_FILE.test(file)),
     verify: code.length > 0,
     ui: code.some((file) => UI_FILE.test(file)),
     security: files.some((file) => shipped(file) && sensitive(file)),
-    comments: addsComment,
   };
   return KINDS.filter((kind) => needs[kind]);
 };
-
-export const requiredKinds = (diff: Diff): Kind[] => kindsIn(diff, diff.files.length > 0);
-
-/** The verdicts a change after them voids: each review whose area it touches; code quality covers any code. */
-const voidedKinds = (delta: Diff): Kind[] =>
-  kindsIn(
-    delta,
-    delta.files.some((file) => CODE_FILE.test(file) || UI_FILE.test(file)),
-  );
 
 /** Changed lines (added + deleted) in `git diff --numstat` output; binary files count 0. */
 export const changedLines = (numstat: string): number =>
@@ -180,9 +159,7 @@ const lines = (text: string): string[] => text.split("\n").filter((line) => line
 
 const diffOf = async (exec: Exec, range: string): Promise<Diff> => {
   const files = lines(await git(exec, ["diff", "--name-only", range, "--", ...REVIEWED_PATHS]));
-  const code = files.filter((file) => CODE_FILE.test(file));
-  const patch = code.length === 0 ? "" : await git(exec, ["diff", "-U0", range, "--", ...code]);
-  return { files, addsComment: patchAddsComment(patch) };
+  return { files };
 };
 
 export const branchDiff = async (exec: Exec, base: string, head: string): Promise<Diff> =>
@@ -191,7 +168,7 @@ export const branchDiff = async (exec: Exec, base: string, head: string): Promis
 const verdictHolds = async (exec: Exec, kind: Kind, reviewed: string, head: string) => {
   const known = await exec("git", ["cat-file", "-e", `${reviewed}^{commit}`]);
   return (
-    known.code === 0 && !voidedKinds(await diffOf(exec, `${reviewed}..${head}`)).includes(kind)
+    known.code === 0 && !requiredKinds(await diffOf(exec, `${reviewed}..${head}`)).includes(kind)
   );
 };
 

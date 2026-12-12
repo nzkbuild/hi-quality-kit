@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
@@ -12,11 +12,8 @@ import skills, {
   mergeGate,
   createGate,
   committed,
-  deslopFile,
-  deslopShas,
   prBase,
   prFlag,
-  recordDeslop,
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
 import {
@@ -227,115 +224,14 @@ const spawner = (status: Repo) => {
   return async (agent: string): Promise<unknown> => call("task", { tasks: [{ agent, task: "x" }] });
 };
 
-describe("thermo spawn gate (deslop first, then a committed tree)", () => {
-  test("other agents pass; the first thermo spawn hands over deslop", async () => {
-    const spawnTask = spawner({ text: "" });
-    expect(await spawnTask("reviewer")).toBeUndefined();
-    expect(reason(await spawnTask(THERMO))).toContain("deslop");
-  });
-  test("after deslop, a spawn waits for a committed tree", async () => {
+describe("thermo spawn gate (a committed tree only)", () => {
+  test("other agents pass; a thermo spawn waits only for a committed tree", async () => {
     const status = { text: "src/money.ts\n" };
     const spawnTask = spawner(status);
-    await spawnTask(THERMO);
+    expect(await spawnTask("reviewer")).toBeUndefined();
     expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
     status.text = "";
     expect(await spawnTask(THERMO)).toBeUndefined();
-  });
-  test("reading skill://deslop does not skip the pass; the block keeps its reason without the pasted body", async () => {
-    const call = hookAt({ text: "" });
-    await call("read", { path: "skill://deslop" });
-    const held = reason(await call("task", { tasks: [{ agent: THERMO, task: "x" }] }));
-    expect(held).toContain("deslop pass");
-    expect(held).not.toContain("<skill name=");
-  });
-  test("a docs-only branch with a clean tree skips the deslop pass", async () => {
-    const spawnTask = spawner({ text: "", diff: "docs/PRD.md\nREADME.md\n" });
-    expect(await spawnTask(THERMO)).toBeUndefined();
-  });
-  test("uncommitted code waits for its commit, then gets the deslop pass; an unknown base keeps it", async () => {
-    const repo: Repo = { text: "src/a.ts\n", diff: "docs/PRD.md\n" };
-    const spawnTask = spawner(repo);
-    expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
-    Object.assign(repo, { text: "", diff: "docs/PRD.md\nsrc/a.ts\n" });
-    expect(reason(await spawnTask(THERMO))).toContain("deslop pass");
-    const noBase = spawner({ text: "", diff: "docs/PRD.md\n", noBase: true });
-    expect(reason(await noBase(THERMO))).toContain("deslop pass");
-    const diffFails = spawner({ text: "", diff: "docs/PRD.md\n", diffFails: true });
-    expect(reason(await diffFails(THERMO))).toContain("deslop pass");
-  });
-});
-
-const said = (text: string): SessionEntry => ({
-  ...base,
-  type: "message",
-  message: {
-    role: "assistant",
-    content: [{ type: "text", text }],
-    api: "anthropic-messages",
-    provider: "anthropic",
-    model: "m",
-    usage: {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    stopReason: "stop",
-    timestamp: 0,
-  },
-});
-
-describe("deslop pass remembered per commit", () => {
-  const sha = "a".repeat(40);
-  test("the agent's own `Deslop: <sha>` last line counts; tool output, mid-sentence or an earlier line does not", () => {
-    expect(deslopShas([said(`Removed two wrappers.\nDeslop: ${sha}\n`)])).toEqual([sha]);
-    expect(
-      deslopShas([
-        toolResult("bash", {}, `Deslop: ${sha}`),
-        said(`I will print Deslop: ${sha}`),
-        said(`\`\`\`\nDeslop: ${sha}\n\`\`\`\nThat line ends the report.`),
-      ]),
-    ).toEqual([]);
-  });
-  test("a pass recorded for HEAD skips the hold in a new session; another commit keeps it", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "hqk-deslop-"));
-    mkdirSync(join(cwd, ".omp", "evidence"), { recursive: true });
-    writeFileSync(join(cwd, deslopFile(sha)), "");
-    const spawnAt = async (head: string): Promise<unknown> =>
-      hookAt({ text: "", head }, cwd)("task", { tasks: [{ agent: THERMO, task: "x" }] });
-    expect(await spawnAt(sha)).toBeUndefined();
-    expect(reason(await spawnAt("b".repeat(40)))).toContain("deslop pass");
-  });
-  test("a `Deslop:` line is remembered only in a session that read the skill or was handed it", async () => {
-    const recorded = (cwd: string): boolean => existsSync(join(cwd, deslopFile(sha)));
-    const marker = [said(`Nothing to remove.\nDeslop: ${sha}`)];
-    const typed = mkdtempSync(join(tmpdir(), "hqk-deslop-typed-"));
-    const bare = hookEvents({ text: "", head: sha }, typed, marker);
-    await bare.turnEnd();
-    expect(recorded(typed)).toBe(false);
-    await bare.call("read", { path: "skill://deslop" });
-    await bare.turnEnd();
-    expect(recorded(typed)).toBe(true);
-    const held = mkdtempSync(join(tmpdir(), "hqk-deslop-held-"));
-    const hook = hookEvents({ text: "", head: sha }, held, marker);
-    expect(reason(await hook.call("task", { tasks: [{ agent: THERMO, task: "x" }] }))).toContain(
-      "deslop pass",
-    );
-    await hook.turnEnd();
-    expect(recorded(held)).toBe(true);
-  });
-  test("recording resolves the named commit and skips a name git does not know", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-deslop-rec-"));
-    const exec: Exec = (_cmd, args) =>
-      Promise.resolve(
-        args.at(-1) === "abc1234^{commit}"
-          ? { code: 0, stdout: `${sha}\n` }
-          : { code: 128, stdout: "" },
-      );
-    await recordDeslop(exec, root, ["abc1234", "fffffff"]);
-    expect(readdirSync(join(root, ".omp", "evidence"))).toEqual([`deslop-${sha}`]);
   });
 });
 
@@ -400,7 +296,7 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
   });
   test("every review agent waits for a committed tree; other agents do not", async () => {
     const spawnTask = spawner({ text: "src/a.ts\n" });
-    expect(reason(await spawnTask("comment-sicko"))).toContain("commit your changes first");
+    expect(await spawnTask("comment-sicko")).toBeUndefined();
     expect(reason(await spawnTask("security-auditor"))).toContain("commit your changes first");
     expect(await spawnTask("scout")).toBeUndefined();
   });
@@ -668,7 +564,7 @@ describe("createGate (what gh pr create runs)", () => {
     };
     await cloned("git", ["clone", "-q", root, "."]);
     await cloned("git", ["switch", "-qc", "feat/y"]);
-    writeFileSync(join(clone, "b.txt"), "y\n");
+    writeFileSync(join(clone, "b.ts"), "export const y = 1;\n");
     await cloned("git", ["add", "."]);
     await cloned("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "y"]);
     expect(await createGate("gh pr create --fill", cloned, [])).toContain("review: no clean");

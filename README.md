@@ -87,14 +87,13 @@ flowchart TD
   setup["4. Scaffold and kit<br/>create-verification-skill<br/>gate: lockMismatches"]
   test["5. Test first<br/>tdd<br/>gate: judge"]
   verify["6. Drive it<br/>verify-driver<br/>gate: prProblems"]
-  review["7. Code review<br/>deslop, thermo-nuclear-code-quality-review<br/>gate: prProblems"]
+  review["7. Code review<br/>thermo-nuclear-code-quality-review<br/>gate: prProblems"]
   ui["8. Screen review<br/>interface-reviewer<br/>gate: prProblems"]
   security["9. Security review<br/>security-auditor<br/>gate: prProblems"]
-  comments["10. Comment review<br/>no-comments<br/>gate: prProblems"]
-  pr["11. PR<br/>pr<br/>gate: sizeGate"]
-  merge["12. Merge<br/>pr<br/>gate: mergeGate"]
-  phase["13. Phase exit<br/>ponytail-audit, burn-down<br/>gate: prProblems"]
-  release["14. Release<br/>wizard<br/>gate: versionError"]
+  pr["10. PR<br/>pr<br/>gate: sizeGate"]
+  merge["11. Merge<br/>pr<br/>gate: mergeGate"]
+  phase["12. Phase exit<br/>ponytail-audit, burn-down<br/>gate: prProblems"]
+  release["13. Release<br/>wizard<br/>gate: versionError"]
   intake --> stack
   stack --> design
   design --> setup
@@ -103,8 +102,7 @@ flowchart TD
   verify --> review
   review --> ui
   ui --> security
-  security --> comments
-  comments --> pr
+  security --> pr
   pr --> merge
   merge --> phase
   phase --> release
@@ -121,8 +119,8 @@ flowchart TD
 | `versions.json` | Every pinned version, commit and checksum |
 | `.omp-plugin/` | OMP marketplace: this kit's skills plus every plugin, pinned to a commit |
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `no-comments`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
-| `agents/` | the review agents, each picking its model by OMP role; the skills hook records the clean verdicts of all but the approach reviewer as PR evidence: `approach-reviewer` (the plan for money, sign-in or permissions code, before it is written, `@slow`), `thermo-nuclear-code-quality-review` (every PR, `@smol`), `verify-driver` (code, `@smol`), `interface-reviewer` (screens, `@smol`), `security-auditor` (money, sign-in, permissions, secrets, webhooks, `@slow`), `comment-sicko` (added comments, spawned by `no-comments`, `@smol`) |
-| `rules/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job) and `hqk-ui-profile` load in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
+| `agents/` | the review agents, each picking its model by OMP role; the skills hook records the clean verdicts of all but the approach reviewer and comment-sicko as PR evidence: `approach-reviewer` (the plan for money, sign-in or permissions code, before it is written, `@slow`), `thermo-nuclear-code-quality-review` (code, `@smol`), `verify-driver` (code, `@smol`), `interface-reviewer` (screens, `@smol`), `security-auditor` (money, sign-in, permissions, secrets, webhooks, `@slow`), `comment-sicko` (spawned by `no-comments` when the guard blocks a comment; not PR evidence, `@smol`) |
+| `rules/`, `templates/.agents/rules/` | `hqk-job-profiles` (which skill leads each job), `hqk-agent-economy` (voice, tool and subagent choice, checks, token and time budgets) and `hqk-ui-profile` load in every session; every judged rule ships to every project (`tests/rule-cases.json` holds the judge-confirmed cases) |
 | `extensions/` | `kit-health`: at session start, shows `✔ hi-quality-kit <version>` in the OMP status line; when the installed kit differs from this checkout, the checkout is behind its remote branch (fetched at most once a day) or a pinned plugin is missing, shows `⚠ hi-quality-kit out of date (N)` and sends the fix command as a warning and to the agent |
 | `templates/` | What `init-project.ts` copies into a project |
 | `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts` (route-tree and fresh-clone steps of `init-project.ts`), `freshness.ts` (pins against the newest releases), `pipeline.ts` (the diagram above), `bench.ts` (kit-on against kit-off on the tasks in `bench/tasks`), `lib.ts` (shared by the scripts) |

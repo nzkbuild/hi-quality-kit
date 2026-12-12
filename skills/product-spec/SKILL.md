@@ -160,7 +160,7 @@ Check every requirement; sample nothing. Running code is not proof of correct co
 2. Build the expected list: archetypes, universal capabilities, standard engine rules, and the less common features good products in this domain offer. Add one row per OWASP Top 10:2025 category and per ISO 25010 characteristic.
 3. Search the code for each item: routes, screens, DocTypes, models, endpoints, jobs, tests, configuration.
 4. Missing docs: reconstruct them from the code, marked "as built". Run the Step 7 cross-check on them. Findings include: a screen with no data behind it, an unused table or endpoint, a flow with a dead end, a feature with no permission rule, a rule with no test, two docs that contradict.
-5. Build the findings table in the reply (no file): requirement | layer | status (present, partial, missing, broken, not needed) | evidence (file and line) | risk (high, medium, low) | fix. Missing Must features become IPD tasks.
+5. Build the findings table in the reply (no file): requirement | layer | status (present, partial, missing, broken, not needed) | evidence (file and line) | what breaks and for whom | fix. Missing Must features become IPD tasks.
 6. Trace each engine rule through the code, then run its test or a small script. Mark each result "verified by running" or "checked by reading".
 7. Prioritize: money, data loss, security and compliance first; then missing Must; then Should; then polish.
 8. Report counts per status, top risks and the fix plan. Asked to fix: work the plan tier by tier to the end. Ask before changing data models, money logic, or integrations live in production.
