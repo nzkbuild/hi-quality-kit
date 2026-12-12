@@ -49,7 +49,7 @@ Done when users, stack, data model, roles, integrations, jobs and conventions ar
 Done when every PRD §3c row holds an R-id or a Q-id with a default, every hard-to-reverse decision has a DECISIONS row, and every remaining open decision is cheap to change later.
 
 1. Finish Step 0 first. Ask nothing the code, docs or conversation answers.
-2. Fill every PRD §3c row (`AGENTS.md` project rule 1): devices and screen sizes, languages, accessibility, sign-in and roles, personal data and the privacy law where users live, payments and refunds, emails and notifications, admin and support, traffic at launch and in a year, monthly running cost, backups and failure behaviour, analytics, legal pages, app-store rules.
+2. Fill every PRD §3c row (`rules/hqk-core.md` Scope; proceed on each default): devices and screen sizes, languages, accessibility, sign-in and roles, personal data and the privacy law where users live, payments and refunds, emails and notifications, admin and support, traffic at launch and in a year, monthly running cost, backups and failure behaviour, analytics, legal pages, app-store rules.
 3. Cover every area:
    - **Goal:** the problem, who has it, success in numbers, what happens if never built.
    - **Users and scale:** who and how many now and in two years, frequency, records per day, peak moment.

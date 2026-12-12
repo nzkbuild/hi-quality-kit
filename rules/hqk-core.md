@@ -47,9 +47,9 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - Budgets (uncalibrated until a phase records actuals in the IPD): S task 150k tokens / 20 min, M 400k / 60, L 1M / 180, review run 80k / 10. At 1.5× stop, report, and re-plan the rest.
 
 ## Lead skills
-- Read the job's lead skill before its first edit. Hooks inject `product-spec`, `tdd`, `ux-ui`, `ponytail-audit` and `burn-down`.
+- Read the job's lead skill before its first edit. In kit projects the hooks inject `product-spec`, `tdd`, `ux-ui`, `ponytail-audit` and `burn-down`; elsewhere read them yourself.
 - Others: stack choice `research`; marketing page `design-taste-frontend`; copy and emails `antislop-copywriting`; UI clone `antislop-pixel`; no `verify-<app>` yet `create-verification-skill`; bug or slowness `diagnosing-bugs`; PR body `pr`; release `wizard`; agent docs `writing-for-agents`.
-- Stack skills are hidden from the skill list until `init-project.ts` finds the stack in the project: mobile (`expo-overview`), docker, stripe, OpenTelemetry (`otel-js`), Python (`modern-python`). Read any by `skill://<name>`.
+- Stack skills stay off the skill list until `init-project.ts` finds the stack; re-run it when you add a stack. Mobile `expo-overview`, docker `docker-project-foundations`, stripe `stripe-best-practices`, OpenTelemetry `otel-js`, Python `modern-python`. Read any by `skill://<name>`.
 
 ## Reports
 - Replies use short, active sentences (ASD-STE100, at most 20 words). Code, paths and errors stay verbatim.
@@ -59,5 +59,5 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - Write only the Markdown the method names. Reports go in the reply.
 
 ## Records
-- Add a `docs/DECISIONS.md` row for a product choice, a stack choice or a gate loosening. Routine config edits need none.
+- Add a `docs/DECISIONS.md` row for a product or stack choice; the owner adds the row for a gate loosening. Routine config edits need none.
 - The latest DECISIONS row on a topic wins.

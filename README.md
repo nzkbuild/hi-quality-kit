@@ -109,7 +109,7 @@ flowchart TD
 
 | Path | What |
 |---|---|
-| `AGENTS.md` | The rules the agent follows |
+| `AGENTS.md` | Job routing and kit-project rules, imported by each project's `CLAUDE.md`; the core rules every session loads are in `rules/hqk-core.md` |
 | `METHOD.md` | Pipeline, docs set, Doop protocol, quality gates, audit, setup |
 | `STACKS.md` | Default stack per project type |
 | `LINT-PLAYBOOK.md` | How the lint stack was built and how to build one for a new language |

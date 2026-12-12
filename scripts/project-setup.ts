@@ -87,7 +87,10 @@ export const showStackSkills = (root: string): Stack[] => {
       : [...kept, ["manualSkills", MANUAL_SKILLS.filter((skill) => !shown.has(skill))]];
   const others = Object.entries(config).filter(([key]) => key !== "skills");
   const next = skills.length === 0 ? others : [...others, ["skills", Object.fromEntries(skills)]];
-  writeFileSync(file, Bun.YAML.stringify(Object.fromEntries(next), null, 2));
+  const text = Bun.YAML.stringify(Object.fromEntries(next), null, 2);
+  if (!existsSync(file) || readFileSync(file, "utf8") !== text) {
+    writeFileSync(file, text);
+  }
   return stacks;
 };
 

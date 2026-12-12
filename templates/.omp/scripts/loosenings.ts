@@ -174,7 +174,14 @@ const depcruiseLoosened = (base: string, now: string): string[] => [
 // Which skills are listed (init-project's stack profile) gates nothing.
 const ompGates = (text: string): string => {
   const config = Bun.YAML.parse(text);
-  return JSON.stringify(isObj(config) ? { ...config, skills: undefined } : config);
+  if (!isObj(config) || !isObj(config["skills"])) {
+    return JSON.stringify(config);
+  }
+  const skills = Object.entries(config["skills"]).filter(([key]) => key !== "manualSkills");
+  return JSON.stringify({
+    ...config,
+    skills: skills.length === 0 ? undefined : Object.fromEntries(skills),
+  });
 };
 
 // Every gate file without a dedicated check above (.gitleaks.toml, .oxfmtrc.json, commitlint, ruff, .omp

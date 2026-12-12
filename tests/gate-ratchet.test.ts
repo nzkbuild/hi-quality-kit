@@ -219,6 +219,13 @@ describe("loosenings: other gate files", () => {
     const listed = `${base}skills:\n  manualSkills:\n    - a\n`;
     expect(loosenings({ file: ".omp/config.yml", base, now: listed })).toEqual([]);
     expect(
+      loosenings({
+        file: ".omp/config.yml",
+        base: listed,
+        now: `${listed}  customDirectories:\n    - ../skills\n`,
+      }),
+    ).toHaveLength(1);
+    expect(
       loosenings({ file: ".omp/config.yml", base, now: "lsp:\n  diagnosticsOnEdit: false\n" }),
     ).toHaveLength(1);
   });
