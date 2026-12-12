@@ -1,6 +1,6 @@
 ---
 name: deslop
-description: "Remove AI-generated slop from the branch diff: needless defensive code, casts that dodge types, deep nesting, wrappers and patterns foreign to the file. Use on every PR diff before review, and when code reads as machine-written."
+description: "Remove AI-generated slop from the branch diff: needless defensive code, casts that dodge types, deep nesting, wrappers and patterns foreign to the file. Use on request, and when code reads as machine-written."
 ---
 
 # Deslop
@@ -22,4 +22,4 @@ Rules:
 - Behaviour stays the same, except for a bug you fix and name.
 - Smallest edits that remove the slop; no rewrite of untouched code.
 - Run `bun run check` and the tests of every touched file after the last edit.
-- Commit the result. Report in at most three sentences: what was removed, the checks run and their results. End the report with the line `Deslop: <sha>` naming that commit; the skills hook remembers the pass for that commit, so a review of it in a later session skips the deslop hold.
+- Commit the result. Report in at most three sentences: what was removed, the checks run and their results.
