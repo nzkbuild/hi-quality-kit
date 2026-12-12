@@ -10,7 +10,7 @@ import {
   editProblem,
   evidenceFile,
   PR_MAX_LINES,
-  changedLines,
+  addedLines,
   gatePassed,
   prKind,
   prProblems,
@@ -338,7 +338,7 @@ const execOf =
     Promise.resolve(answers[`${cmd} ${args[0] ?? ""} ${args[1] ?? ""}`] ?? { code: 0, stdout: "" });
 
 describe("sizeGate (PRs stay reviewable)", () => {
-  const big = `${PR_MAX_LINES}\t1\tsrc/a.ts\n`;
+  const big = `${PR_MAX_LINES + 1}\t0\tsrc/a.ts\n`;
   test("a PR at the limit passes; one line over is blocked", async () => {
     const atLimit = execOf({
       "git diff --numstat": { code: 0, stdout: `${PR_MAX_LINES}\t0\tsrc/a.ts\n` },
@@ -350,7 +350,7 @@ describe("sizeGate (PRs stay reviewable)", () => {
       "git diff --numstat": { code: 0, stdout: big },
     });
     expect(await sizeGate(over, { base: "staging", branch: "feat/big", head: "HEAD" })).toContain(
-      `${PR_MAX_LINES + 1} lines`,
+      `adds ${PR_MAX_LINES + 1} lines`,
     );
   });
   test("a DECISIONS row added on the branch naming it lets a big PR through", async () => {
@@ -377,8 +377,16 @@ describe("sizeGate (PRs stay reviewable)", () => {
       "Split it",
     );
   });
-  test("numstat sums added and deleted; binary rows count 0", () => {
-    expect(changedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(18);
-    expect(changedLines("")).toBe(0);
+  test("a PR that deletes 1,000 lines and adds 10 passes", async () => {
+    const cleanup = execOf({
+      "git diff --numstat": { code: 0, stdout: "10\t1000\tsrc/a.ts\n" },
+    });
+    expect(
+      await sizeGate(cleanup, { base: "staging", branch: "feat/clean", head: "HEAD" }),
+    ).toBeUndefined();
+  });
+  test("numstat sums added lines only; binary rows count 0", () => {
+    expect(addedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(13);
+    expect(addedLines("")).toBe(0);
   });
 });

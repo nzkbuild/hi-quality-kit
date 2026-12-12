@@ -42,6 +42,6 @@ You are an OMP agent working for a non-technical owner. The owner states goals a
 Machines enforce the rest and their messages say how: docs check, guard, dependency-cruiser, jscpd, ratchet.
 
 ## 4. Job profiles
-The job table (`rules/hqk-job-profiles.md`) is always loaded. Hooks hold code until the PRD and IPD exist, screens until the design gate, review agents until the tree is committed, `gh pr create` until every review the diff needs is clean and the PR is at most 400 changed lines, and `gh pr merge` until CI is green. Always on: `ponytail`, guard, lefthook, CI, `bun run check`. Agent economy (`rules/hqk-agent-economy.md`, always loaded): ASD-STE100 replies, tools and subagents by judgment, one check per fact, token and time budgets. Metrics: minutes and tokens.
+The job table (`rules/hqk-job-profiles.md`) is always loaded. Hooks hold code until the PRD and IPD exist, screens until the design gate, review agents until the tree is committed, `gh pr create` until every review the diff needs is clean and the PR is at most 400 added lines, and `gh pr merge` until CI is green. Always on: `ponytail`, guard, lefthook, CI, `bun run check`. Agent economy (`rules/hqk-agent-economy.md`, always loaded): ASD-STE100 replies, tools and subagents by judgment, one check per fact, token and time budgets. Metrics: minutes and tokens.
 
 Stacks: `STACKS.md`. Pins: `versions.json`; `bun <kit>/scripts/freshness.ts` at the start of each project.
