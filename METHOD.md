@@ -64,7 +64,7 @@ A fresh agent is a `task` subagent given only what the gate names. Every run goe
 | Phase exit | Phase end | `ponytail-audit` and audit clean; gates above passed; `burn-down` ran and `.omp/baseline.json` is smaller (or gone); `improve-codebase-architecture` ran on the phase's hot spots and its top candidate is an IPD task; RISKS reviewed; IPD progress recorded |
 
 ## 6. Reviews and audits
-Reviews are the biggest cost. Never review the same diff twice; reviewers run on `smol` unless the change touches money, auth or permissions. Per PR, every size runs the agents of §2 step 6; the PR gate picks them from the diff. A finding blocks or is not reported; reviewers use no severity labels. Audits scale with the PRD `Size`:
+Reviews are the biggest cost. Never review the same diff twice; reviewers run on `smol` unless the change touches money, auth or permissions. Per PR, every size runs the agents of §2 step 6; the PR gate picks them from the diff. A finding blocks or is an unlabeled note; reviewers use no severity labels. Audits scale with the PRD `Size`:
 
 | Size | Audit before each phase | Re-verify after fixes |
 |---|---|---|
