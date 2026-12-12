@@ -94,6 +94,48 @@ export const showStackSkills = (root: string): Stack[] => {
   return stacks;
 };
 
+// Doc templates the kit no longer ships, with what to do when the project's copy holds its own content.
+const RETIRED_DOCS: Record<string, string> = {
+  "docs/LINT.md": "delete it by hand; the kit's LINT.md replaces it",
+  "docs/MIGRATION.md": "delete it by hand unless it holds a real migration",
+  "docs/RISKS.md": "move its content into PRD §9, then delete it by hand",
+};
+
+/**
+ * Removes what a kit upgrade retired: files under `.omp/scripts/` and `.omp/hooks/` that `<kit>/templates/` no
+ * longer has, and retired doc templates still byte-equal to a version the kit's git history shipped.
+ * Returns one line per file touched or left for the owner.
+ */
+export const removeRetired = (root: string, kit: string): string[] => {
+  const scripts = [".omp/scripts", ".omp/hooks"].flatMap((dir) =>
+    existsSync(join(root, dir))
+      ? readdirSync(join(root, dir), { recursive: true, encoding: "utf8", withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => relative(root, join(entry.parentPath, entry.name)).split("\\").join("/"))
+          .filter((rel) => !existsSync(join(kit, "templates", rel)))
+          .map((rel) => {
+            rmSync(join(root, rel));
+            return `gone ${rel} (no longer in the kit)`;
+          })
+      : [],
+  );
+  const docs = Object.entries(RETIRED_DOCS)
+    .filter(([rel]) => existsSync(join(root, rel)))
+    .map(([rel, manual]) => {
+      const blob = run(["git", "hash-object", join(root, rel)]).stdout.trim();
+      const shipped = run(
+        ["git", "log", "--all", "--format=", "--raw", "--no-abbrev", "--", `templates/${rel}`],
+        kit,
+      ).stdout;
+      if (blob !== "" && shipped.includes(blob)) {
+        rmSync(join(root, rel));
+        return `gone ${rel} (unchanged kit template)`;
+      }
+      return `KEEP ${rel} (edited): ${manual}`;
+    });
+  return [...scripts, ...docs];
+};
+
 export const cloneFiles = (root: string): string[] =>
   mustRun(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
     .split("\0")

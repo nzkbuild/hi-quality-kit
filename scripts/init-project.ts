@@ -13,7 +13,12 @@ import {
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
-import { freshCloneBuilds, showStackSkills, unignoreAndBuildRouteTrees } from "./project-setup";
+import {
+  freshCloneBuilds,
+  removeRetired,
+  showStackSkills,
+  unignoreAndBuildRouteTrees,
+} from "./project-setup";
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
@@ -74,6 +79,9 @@ for (const file of walk(templates).filter(
   } else {
     console.log(`skip ${rel} (exists; merge by hand)`);
   }
+}
+for (const line of removeRetired(target, KIT_ROOT)) {
+  console.log(line);
 }
 const kitSha = run(["git", "-C", KIT_ROOT, "rev-parse", "HEAD"]).stdout.trim();
 writeFileSync(

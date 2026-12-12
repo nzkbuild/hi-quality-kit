@@ -1,6 +1,6 @@
 # Lint stack
 
-The config is each project's `.oxlintrc.json`, copied from `templates/`. Every rule is on from the first commit. Turning a rule off or raising a limit loosens a gate: an owner DECISIONS row (§6). Why the stack looks this way: `LINT-PLAYBOOK.md`.
+The config is each project's `.oxlintrc.json`, copied from `templates/`. Every rule is on from the first commit. Turning a rule off or raising a limit loosens a gate: an owner DECISIONS row (§6). Why the stack looks this way: `LINT-PLAYBOOK.md`. Section numbers are the old ones, kept so references stay valid.
 
 ## 3. House rules
 Add one `overrides` block per project rule, each with a DECISIONS row and a fixture that proves it fires (LINT-PLAYBOOK step 10). Typical ones:
@@ -55,4 +55,4 @@ Measure on real code before adding project ignores (LINT-PLAYBOOK).
 | Commit (lefthook `pre-commit`, staged files) | lint baseline (`.omp/scripts/baseline.ts`) when code is staged · `oxfmt --check` · `gitleaks git --pre-commit --staged`; `commit-msg`: commitlint (conventional) |
 | Push | no local hook: CI is the gate |
 | `bun run check` | lint baseline (`oxlint --type-aware --type-check`, fails on any file/rule count above `.omp/baseline.json`, shrinks it when lower) · `oxfmt --check` · `check-types` if the scaffold has it · `tsc -p .omp` (the guard hook) · dependency-cruiser (folder convention and module edges; ignores the edges in `.omp/depcruise-known.json`) · jscpd (clones not in `.omp/jscpd-baseline.json`) · knip · `gitleaks git` · docs check (`.omp/scripts/docs-check.ts`) · gate ratchet (`.omp/scripts/gate-ratchet.ts`; fails when a baseline grows or the coverage floor drops) |
-| CI (every pull request into `staging` or `main`) | `bun run check` · gate ratchet and pipeline gates from the base commit · `bun audit` · `bun run coverage` (vitest held at the `.omp/coverage.json` floor; a gain of a whole point raises the floor as a committed change, made by running `bun run coverage` in the working tree) · build · journeys when the project has them (+ ruff when it has Python) |
+| CI (every pull request into `staging` or `main`) | `bun run check` · gate ratchet and pipeline gates from the base commit · `bun audit` · `bun run coverage` (vitest held at the `.omp/coverage.json` floor; a gain of a whole point raises the floor as a committed change, made by running `bun run coverage` in the working tree) · build · journeys when the project has them |

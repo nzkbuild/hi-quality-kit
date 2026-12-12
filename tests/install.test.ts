@@ -26,6 +26,7 @@ import {
   cloneFiles,
   freshCloneBuilds,
   missingRouteTrees,
+  removeRetired,
   showStackSkills,
   unignoreAndBuildRouteTrees,
   unignoreRouteTrees,
@@ -287,6 +288,40 @@ test("a single app with routes at the repo root gets its route tree built too", 
   );
   unignoreAndBuildRouteTrees(root);
   expect(readFileSync(join(root, "src", "routeTree.gen.ts"), "utf8")).toBe("tree\n");
+});
+
+test("an upgrade removes retired kit scripts and unedited retired docs; edited docs stay", () => {
+  const kit = mkdtempSync(join(tmpdir(), "hqk-kit-"));
+  const git = (...args: string[]): void => {
+    expect(run(["git", "-C", kit, "-c", "user.name=t", "-c", "user.email=t@t", ...args]).code).toBe(
+      0,
+    );
+  };
+  mkdirSync(join(kit, "templates", "docs"), { recursive: true });
+  mkdirSync(join(kit, "templates", ".omp", "scripts"), { recursive: true });
+  writeFileSync(join(kit, "templates", ".omp", "scripts", "baseline.ts"), "x\n");
+  writeFileSync(join(kit, "templates", "docs", "RISKS.md"), "# Risks\n");
+  git("init", "-q");
+  git("add", ".");
+  git("commit", "-qm", "old");
+  git("rm", "-q", "templates/docs/RISKS.md");
+  git("commit", "-qm", "retire");
+
+  const root = mkdtempSync(join(tmpdir(), "hqk-upgrade-"));
+  mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
+  mkdirSync(join(root, "docs"), { recursive: true });
+  writeFileSync(join(root, ".omp", "scripts", "baseline.ts"), "x\n");
+  writeFileSync(join(root, ".omp", "scripts", "pre-push.ts"), "x\n");
+  writeFileSync(join(root, "docs", "RISKS.md"), "# Risks\n");
+  writeFileSync(join(root, "docs", "MIGRATION.md"), "# Our real cut-over\n");
+
+  expect(removeRetired(root, kit)).toEqual([
+    "gone .omp/scripts/pre-push.ts (no longer in the kit)",
+    "KEEP docs/MIGRATION.md (edited): delete it by hand unless it holds a real migration",
+    "gone docs/RISKS.md (unchanged kit template)",
+  ]);
+  expect(readdirSync(join(root, ".omp", "scripts"))).toEqual(["baseline.ts"]);
+  expect(readdirSync(join(root, "docs"))).toEqual(["MIGRATION.md"]);
 });
 
 test("listing a fresh clone's files fails loudly outside a git repo instead of listing nothing", () => {

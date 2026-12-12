@@ -6,7 +6,7 @@ Steps marked **`wizard`** can only be done by the owner (accounts, payments, leg
 `bun install` · `bun dev` · `bun run check` · `bun x vitest run`
 
 ## Branches
-hi-quality-kit `METHOD.md` §2 and §8.2: `staging` is the default and deploys on each merge; `main` is production and takes only release PRs.
+`~/hi-quality-kit/METHOD.md` §2 and §8.2: `staging` is the default and deploys on each merge; `main` is production and takes only release PRs. Every PR title is a conventional commit header (`type(scope)!: subject`); CI checks it.
 
 ## Provisioning
 | Service | Purpose | Plan and monthly cost | Account holder | Set up by |
