@@ -144,6 +144,8 @@ New tokens: `--color-accent-hi` (pulse head), `--color-success-bg-mid` (second f
 | Owner addition (2026-12-14): percent done and time left in the title, e.g. `██████░░ 75% · ~4m left · 6/8`; footer shows the percent | The owner asked "how many % is left". Kit: the 8 task-loop steps of the current task. Plain session: todo items; `~60%` while the list grew this turn, so a growing list never reads as a silent drop. Time left = average finished-node duration × nodes left, only after 2 nodes finished, always with `~` | none |
 | Owner addition (2026-12-14): agent row, e.g. `⠇ opus-5.5 main · bash 0:12 · 62 tok/s  +2 sub: sonnet FlowPanelV2 1:14` | The owner asked which AI is working and what it does. Fields only where the omp extension types expose them (model, main/sub, current tool and its elapsed, subagents, tokens); the rest is left out, not guessed | spinner only |
 
+Built differently (D108 scope): the done flash toggles bold only, no `success-bg` tint (omp's `Paint` has no background); the problem row shows `attempt N` without "of 3" (nothing in the method sets a limit); the `ago` text stays muted; the collapsed footer carries the percent, elapsed, next and cost, not the bar.
+
 ## Kept out (see REFERENCES.md)
 Sparkline, emoji stage icons, timeline bars, constant shimmer, true-colour gradient bar, mouse, cost per node.
 

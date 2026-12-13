@@ -2,7 +2,7 @@
 
 Read-only audit. Sources: `METHOD.md` §1-§2, `rules/hqk-core.md`, `extensions/kit-flow.ts`, omp extension types (`@oh-my-pi/pi-coding-agent/src/extensibility/extensions/types.ts`, `.../shared-events.ts`), five omp sessions under `~/.omp/agent/sessions/`. Times are UTC clock times from the transcripts (`HH:MM:SS`); sessions that cross midnight repeat a clock time on the next day.
 
-## 1. What the panel does today (from `kit-flow.ts`)
+## 1. What the panel did before D108 (`kit-flow.ts` at `main` `8a39eb4`)
 
 - Step guess `loopStep()` can return only steps 1 read, 2 branch, 3 test-first, 5 review, 7 PR. Rules: on `staging`/`main` clean → 1; on base dirty → 2; branch with 0 commits ahead or dirty tree → 3; commits ahead and `evidenceProblems()` non-empty → 5; evidence clean → 7.
 - Never reached: 4 prove, 6 fix, 8 tell. Step 4 reads as "3" while the tree is dirty and as "5" once committed, whether or not `bun run check` ran or passed.
