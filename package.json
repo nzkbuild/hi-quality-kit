@@ -32,7 +32,8 @@
   "omp": {
     "extensions": [
       "./extensions/kit-health.ts",
-      "./extensions/caveman-voice.ts"
+      "./extensions/caveman-voice.ts",
+      "./extensions/kit-flow.ts"
     ]
   }
 }

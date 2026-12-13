@@ -68,7 +68,7 @@ Process: `METHOD.md`. Each pipeline step, its lead skill and the machine gate th
 |---|---|
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
 | `agents/` | the review agents, whose clean verdicts the skills hook records as PR evidence: `thermo-nuclear-code-quality-review` (code), `interface-reviewer` (screens), `security-auditor` (money, sign-in, permissions, secrets, webhooks) |
-| `extensions/` | `caveman-voice`: adds the ultracave reply rules to every session and subagent prompt. `kit-health`: shows `✔ hi-quality-kit <version>` in the OMP status line, or `⚠ hi-quality-kit out of date (N)` with the fix command |
+| `extensions/` | `caveman-voice`: adds the ultracave reply rules to every session and subagent prompt. `kit-health`: shows `✔ hi-quality-kit <version>` in the OMP status line, or `⚠ hi-quality-kit out of date (N)` with the fix command. `kit-flow`: in a kit project, works out from the repo where the work stands (pipeline step, IPD task, task-loop step, next step, owner actions); shows it in the status line, the terminal title and a pipeline panel above the editor (`/flow` hides or shows it), adds it to the agent's prompt, and reminds the agent when a turn ends with the loop half done |
 | `scripts/` | `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts`, `freshness.ts`, `pipeline.ts` (reads `pipeline.json`), `lib.ts`, `doctor-lib.ts` |
 
 ## Gaps (named, not hidden)

@@ -147,20 +147,21 @@ export const checkPrd = (text: string): Violation[] =>
   });
 
 /** Task tables start with a `#` column and have a `Task` column; the Progress table does not start with `#`. */
+export const taskTables = (text: string): Table[] =>
+  tables(text).filter((table) => table.header[0] === "#" && column(table, /^task$/iu) !== -1);
+
 export const checkIpd = (text: string): Violation[] =>
-  tables(text)
-    .filter((table) => table.header[0] === "#" && column(table, /^task$/iu) !== -1)
-    .flatMap((table) => {
-      const doneWhen = column(table, /^done when$/iu);
-      return table.rows
-        .filter((row) => !blank(row.cells[0]) && blank(row.cells[doneWhen]))
-        .map((row) => ({
-          file: "docs/IPD.md",
-          line: row.line,
-          rule: "ipd-done-when",
-          message: `task ${row.cells[0] ?? ""} has no Done when`,
-        }));
-    });
+  taskTables(text).flatMap((table) => {
+    const doneWhen = column(table, /^done when$/iu);
+    return table.rows
+      .filter((row) => !blank(row.cells[0]) && blank(row.cells[doneWhen]))
+      .map((row) => ({
+        file: "docs/IPD.md",
+        line: row.line,
+        rule: "ipd-done-when",
+        message: `task ${row.cells[0] ?? ""} has no Done when`,
+      }));
+  });
 
 const PLACEHOLDER = /^`?<[^>]*>`?$/u;
 
