@@ -73,14 +73,13 @@ const counts = ({ flow, t }: Inputs): Counts => {
 };
 
 /** Mean of the finished nodes times the nodes left, counting the running one by what it has left; none once it overruns. */
-const etaOf = (c: Counts, t: Tracker, now: number | undefined): number | undefined => {
+const etaOf = (c: Counts, t: Tracker, now: number): number | undefined => {
   const left = c.total - c.done;
   if (c.durations.length < 2 || left <= 0) {
     return undefined;
   }
   const mean = c.durations.reduce((a, b) => a + b, 0) / c.durations.length;
-  const spent =
-    c.running === undefined || now === undefined ? undefined : markMs(t, c.running, now);
+  const spent = c.running === undefined ? undefined : markMs(t, c.running, now);
   if (spent === undefined) {
     return mean * left;
   }
@@ -92,7 +91,7 @@ const etaOf = (c: Counts, t: Tracker, now: number | undefined): number | undefin
  * done of the 6 stages). Plain session: done of the todo items; `approx` while the list grew this
  * turn. ETA: mean duration of finished nodes times nodes left, only from 2 finished nodes on.
  */
-export const progressOf = (inp: Inputs, now?: number): Progress => {
+export const progressOf = (inp: Inputs, now: number): Progress => {
   const c = counts(inp);
   const { done, total } = c;
   return {

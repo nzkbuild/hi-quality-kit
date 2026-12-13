@@ -33,8 +33,11 @@ const FIX_CI = "fix the failing checks, push, re-run gh pr checks";
 const WIDE = 100;
 const LOOP_PREFIX = 8;
 
-/** A footer lead: `flex` is the only part that may be shortened; `pre` and `post` carry the timers. */
-export type Lead = { pre: string; flex: string; post: string };
+/**
+ * A footer lead: `pre` is the glyph, `flex` the id, step, label or detail (the only part that
+ * shrinks), `post` the timer, `attempt` the retry count (dropped last of all).
+ */
+export type Lead = { pre: string; flex: string; post: string; attempt?: string };
 
 /** Why the flow needs attention. `tag` is the short title-bar text, `foot` the footer lead. */
 export type Reason = {
@@ -64,17 +67,14 @@ const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
   const since = redSince(t, red, o.now);
   const detail = ci ? "checks failing" : t.prove.detail;
   const attempt = !ci && t.prove.attempts >= 2 ? ` · attempt ${t.prove.attempts}` : "";
+  const step = STEPS[cur - 1] ?? "";
   const id = flow.task?.id ?? flow.stage;
   const age = clock(o.now - since);
   return {
     color: "error",
     text: detail,
     tag: `⚠ blocked ${age}`,
-    foot: {
-      pre: `⚠ ${id} ${STEPS[cur - 1] ?? ""} blocked ${age} · `,
-      flex: detail,
-      post: attempt,
-    },
+    foot: { pre: "⚠ ", flex: `${id} ${step} blocked · ${detail}`, post: ` ${age}`, attempt },
     expect: ci ? FIX_CI : FIX_CHECK,
   };
 };
@@ -85,17 +85,17 @@ export const reasonOf = (ctx: Ctx): Reason | undefined => {
   const { t, flow } = inp;
   if (t.ask !== undefined) {
     const tag = `◇ needs you ${clock(o.now - t.ask.since)}`;
-    const foot = { pre: `${tag} · `, flex: t.ask.text, post: "" };
+    const foot = {
+      pre: "◇ ",
+      flex: `needs you · ${t.ask.text}`,
+      post: ` ${clock(o.now - t.ask.since)}`,
+    };
     return { color: "warning", text: `${tag}: ${t.ask.text}`, tag, foot };
   }
   if (t.activeBlock !== undefined) {
     const n = t.blocks.get(t.activeBlock) ?? 1;
     const text = `⚠ blocked ${n}x: ${t.activeBlock}`;
-    const foot = {
-      pre: `⚠ blocked ${n}x: `,
-      flex: t.activeBlock,
-      post: "",
-    };
+    const foot = { pre: "⚠ ", flex: `blocked ${n}x: ${t.activeBlock}`, post: "" };
     return { color: "error", text, tag: `⚠ blocked ${n}x`, foot };
   }
   const red = problemOf(ctx);

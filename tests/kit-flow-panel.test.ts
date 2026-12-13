@@ -298,17 +298,17 @@ describe("progress", () => {
       { t: "flow", at: T0, step: 1 },
       { t: "flow", at: T0 + 60_000, step: 2 },
     ]);
-    expect(progressOf({ flow: kit(2), t })).toMatchObject({
+    expect(progressOf({ flow: kit(2), t }, T0)).toMatchObject({
       done: 1,
       total: 8,
       pct: 13,
       approx: false,
     });
-    expect(progressOf({ flow: kit(2), t }).etaMs).toBeUndefined();
+    expect(progressOf({ flow: kit(2), t }, T0).etaMs).toBeUndefined();
   });
 
   test("kit: ETA is the mean duration of finished nodes times the nodes left", () => {
-    const p = progressOf({ flow: kit(5), t: atReview() });
+    const p = progressOf({ flow: kit(5), t: atReview() }, T0 + 133_000);
     expect(p.done).toBe(4);
     expect(p.pct).toBe(50);
     expect(p.etaMs).toBeCloseTo((133_000 / 4) * 4);
@@ -327,7 +327,7 @@ describe("progress", () => {
       { t: "turn_start", at: 4 },
       todo(5, six),
     ]);
-    expect(progressOf({ t: grown })).toMatchObject({ done: 2, total: 6, pct: 33, approx: true });
+    expect(progressOf({ t: grown }, 0)).toMatchObject({ done: 2, total: 6, pct: 33, approx: true });
     expect(panelLines({ t: grown }, opts(120, 6)).join("\n")).toContain("~33%");
     const settled = fold(
       [
@@ -337,7 +337,7 @@ describe("progress", () => {
       ],
       grown,
     );
-    expect(progressOf({ t: settled }).approx).toBe(false);
+    expect(progressOf({ t: settled }, 0).approx).toBe(false);
     const foot = footerLine({ t: settled }, { ...opts(120, 10), panel: true });
     expect(foot).toContain(" 33%");
     expect(foot).not.toContain("~33%");
@@ -348,13 +348,13 @@ describe("progress", () => {
       todo(0, phases(["A", ["in_progress", "pending", "pending", "pending"]])),
       todo(60_000, phases(["A", ["completed", "in_progress", "pending", "pending"]])),
     ]);
-    expect(progressOf({ t: one }).etaMs).toBeUndefined();
+    expect(progressOf({ t: one }, 60_000).etaMs).toBeUndefined();
     expect(panelLines({ t: one }, opts(120, 61_000)).join("\n")).not.toContain("left");
     const two = fold(
       [todo(120_000, phases(["A", ["completed", "completed", "in_progress", "pending"]]))],
       one,
     );
-    expect(progressOf({ t: two }).etaMs).toBe(120_000);
+    expect(progressOf({ t: two }, 120_000).etaMs).toBe(120_000);
     expect(panelLines({ t: two }, opts(120, 121_000)).join("\n")).toContain("~2m left");
   });
 
@@ -385,7 +385,7 @@ describe("progress", () => {
       todo(60_000, phases(["A", ["completed", "in_progress"]])),
       todo(120_000, phases(["A", ["completed", "completed"]])),
     ]);
-    expect(progressOf({ t })).toMatchObject({ pct: 100, etaMs: undefined });
+    expect(progressOf({ t }, 120_000)).toMatchObject({ pct: 100, etaMs: undefined });
     expect(panelLines({ t }, opts(120, 121_000)).join("\n")).not.toContain("left");
   });
 });
@@ -522,7 +522,7 @@ describe("kit frames", () => {
     expect(text).toContain("last ✗ prove  bun run check red · attempt 2");
     expect(lines[0]).toContain("blocked 0:12");
     expect(footerLine(inp, { ...opts(160, T0 + 14_000), panel: true })).toMatch(
-      /^⚠ 1\.3 prove blocked 0:12 · bun run check red · attempt 2/u,
+      /^⚠ 1\.3 prove blocked · bun run check red 0:12 · attempt 2/u,
     );
   });
 
@@ -562,7 +562,7 @@ describe("kit frames", () => {
     );
     expect(view({ flow: kit(5), t }, 120, now).join("\n")).toContain("needs you 2:10");
     expect(footerLine({ flow: kit(5), t }, { ...opts(160, now), panel: true })).toContain(
-      "needs you 2:10 · Which stack?",
+      "needs you · Which stack? 2:10",
     );
   });
 
@@ -819,7 +819,7 @@ describe("a failed CI is a problem", () => {
     expect(text).toContain("expect: fix the failing checks, push, re-run gh pr checks");
     expect(text).not.toContain("◆ tell");
     expect(footerLine(inp(), { ...opts(160, T0 + 31_000), panel: true })).toMatch(
-      /^⚠ 1\.3 PR blocked 0:21 · checks failing/u,
+      /^⚠ 1\.3 PR blocked · checks failing 0:21/u,
     );
   });
 
@@ -841,7 +841,7 @@ const six = (statuses: TodoStatus[]): Ev => todo(0, phases(["A", statuses]));
 describe("estimates ignore what was never seen running", () => {
   test("items already done when the list was written give no time estimate", () => {
     const t = fold([six(["completed", "completed", "completed", "pending", "pending", "pending"])]);
-    expect(progressOf({ t }).etaMs).toBeUndefined();
+    expect(progressOf({ t }, 5).etaMs).toBeUndefined();
     expect(panelLines({ t }, opts(120, 5)).join("\n")).not.toContain("left");
   });
 
@@ -863,7 +863,7 @@ describe("estimates ignore what was never seen running", () => {
         ]),
       ),
     ]);
-    expect(progressOf({ t }).etaMs).toBe(60_000);
+    expect(progressOf({ t }, 120_000).etaMs).toBe(60_000);
   });
 });
 
@@ -1074,9 +1074,9 @@ describe("the footer keeps what matters", () => {
 
   test("timers are never cut mid-number and an open question keeps its timer", () => {
     const red = foot({ flow: kit(5), t: failing() }, 60, true, T0 + 31_000);
-    expect(red).toContain("blocked 0:21");
+    expect(red).toContain(" 0:21 ");
     const q = foot({ flow: kit(5, owner), t: asked() }, 60, true, T0 + 140_000);
-    expect(q).toMatch(/^◇ needs you \d+:\d\d/u);
+    expect(q).toMatch(/^◇ needs you.* \d+:\d\d · /u);
   });
 
   test("a todo footer keeps its timer, count and hint at 60 columns", () => {

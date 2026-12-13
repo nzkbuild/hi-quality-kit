@@ -302,7 +302,10 @@ const onStep = (t: Tracker, at: number): Tracker => {
   if (t.curStep !== undefined) {
     next = mark(next, `step:${t.curStep}`, { running: false, finished: true }, at);
   }
-  if (step !== undefined && !next.marks.has(`step:${step}`)) {
+  // Entering a step again (review after a fix) starts its clock over.
+  if (step !== undefined && next.marks.get(`step:${step}`)?.end !== undefined) {
+    next = { ...next, marks: withEntry(next.marks, `step:${step}`, { start: at }) };
+  } else if (step !== undefined && !next.marks.has(`step:${step}`)) {
     next = { ...next, marks: withEntry(next.marks, `step:${step}`, { start: at }) };
   }
   return { ...next, curStep: step };

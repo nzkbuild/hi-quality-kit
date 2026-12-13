@@ -16,12 +16,14 @@ type Foot = Opts & { panel: boolean };
  */
 type Piece = {
   color: Color;
-  kind: "lead" | "owner" | "next" | "cost" | "hint" | "fixed";
+  kind: "lead" | "owner" | "next" | "bit" | "cost" | "hint" | "fixed";
   pre: string;
   flex: string;
   post: string;
   /** Shown after `post`; the lead's `→ next step`, dropped before the lead's own text is cut. */
   tail?: string;
+  /** The lead's retry count, shown last and dropped after the lead text is gone. */
+  attempt?: string;
 };
 const OWNER_MIN = 12;
 
@@ -34,7 +36,9 @@ const fixed = (color: Color, text: string, kind: Piece["kind"] = "fixed"): Piece
 });
 const part = (color: Color, kind: Piece["kind"], lead: Lead): Piece => ({ color, kind, ...lead });
 
-const seg = (p: Piece): Seg[] => [[p.color, `${p.pre}${p.flex}${p.post}${p.tail ?? ""}`]];
+const seg = (p: Piece): Seg[] => [
+  [p.color, `${p.pre}${p.flex}${p.post}${p.tail ?? ""}${p.attempt ?? ""}`],
+];
 const total = (pieces: Piece[]): number => width(join(pieces.map((p) => seg(p))));
 
 /** `p` with its flex text cut by up to `over` columns, but not below `floor`; an emptied flex drops its separator. */
@@ -64,6 +68,20 @@ const drop =
   (pieces) =>
     pieces.filter((p) => p.kind !== kind);
 const dropNext: Step = (pieces) => onKind(drop("next")(pieces, 0), "lead", noTail);
+const noAttempt = (p: Piece): Piece => ({ ...p, attempt: "" });
+const dropAttempt: Step = (pieces) => onKind(pieces, "lead", noAttempt);
+/** Plain-session bits (model, tool, context) go one by one, the last first. */
+const dropBits: Step = (pieces, max) => {
+  let cur = pieces;
+  while (total(cur) > max) {
+    const at = cur.findLastIndex((p) => p.kind === "bit");
+    if (at === -1) {
+      break;
+    }
+    cur = cur.filter((_, i) => i !== at);
+  }
+  return cur;
+};
 const bareHint: Step = (pieces) => onKind(pieces, "hint", bare);
 
 /**
@@ -74,11 +92,13 @@ const bareHint: Step = (pieces) => onKind(pieces, "hint", bare);
 const STEPS_OF_GIVING_WAY: Step[] = [
   shrink("owner", OWNER_MIN),
   dropNext,
+  dropBits,
   drop("cost"),
   shrink("owner", 0),
   bareHint,
   drop("owner"),
   shrink("lead", 0),
+  dropAttempt,
 ];
 
 const fit = (pieces: Piece[], max: number): Piece[] => {
@@ -101,14 +121,14 @@ const plainSession = (ctx: Ctx): Seg[] => {
     ...(tool === undefined ? [] : [tool]),
     ...(inp.ctxPct === undefined ? [] : [`ctx ${Math.round(inp.ctxPct)}%`]),
   ].filter((b) => b !== "");
-  const lead = fixed(
-    t.running ? "accent" : "muted",
-    `${t.running ? `${liveGlyph(ctx)} ` : ""}no todo`,
-    "lead",
-  );
+  const lead = part(t.running ? "accent" : "muted", "lead", {
+    pre: t.running ? `${liveGlyph(ctx)} ` : "",
+    flex: "no todo",
+    post: "",
+  });
   const pieces: Piece[] = [
     lead,
-    ...bits.map((b) => fixed("muted", b, "next")),
+    ...bits.map((b) => fixed("muted", b, "bit")),
     fixed("muted", usd(t.cost), "cost"),
     fixed("muted", "/flow", "hint"),
   ];
@@ -157,7 +177,11 @@ const todoSession = (ctx: Ctx, c: Common): Seg[] => {
           flex: live?.content ?? cur?.name ?? "done",
           post,
         })
-      : fixed("warning", `◇ needs you ${clock(o.now - t.ask.since)}`, "lead");
+      : part("warning", "lead", {
+          pre: "◇ ",
+          flex: "needs you",
+          post: ` ${clock(o.now - t.ask.since)}`,
+        });
   const phase = cur === undefined ? [] : [fixed("muted", cur.name, "next")];
   return line(lead, phase, c, ctx);
 };
@@ -167,7 +191,7 @@ const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   const { t } = ctx.inp;
   const id = flow.task?.id ?? flow.stage;
   if (flow.step === undefined) {
-    return fixed("accent", `${liveGlyph(ctx)} ${id}`, "lead");
+    return part("accent", "lead", { pre: `${liveGlyph(ctx)} `, flex: id, post: "" });
   }
   const { cur } = stepOf(flow, t);
   const e = markMs(t, `step:${cur}`, ctx.o.now);
@@ -175,8 +199,8 @@ const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   const next = after === 0 ? "" : ` → ${STEPS[after - 1] ?? ""}`;
   const post = e === undefined ? "" : ` ${clock(e)}`;
   const lead = part("accent", "lead", {
-    pre: `${liveGlyph(ctx)} ${id} `,
-    flex: STEPS[cur - 1] ?? "",
+    pre: `${liveGlyph(ctx)} `,
+    flex: `${id} ${STEPS[cur - 1] ?? ""}`,
     post,
   });
   return { ...lead, tail: next };
