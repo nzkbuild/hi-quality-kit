@@ -1,14 +1,31 @@
 import { expect, test } from "bun:test";
-import { unknownRoleModels } from "../scripts/lib";
+import { kitRoleModels, parseModelCatalog } from "../scripts/lib";
 
-const catalog = ["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"];
+const catalog = new Set(["anthropic/claude-sonnet-5-5", "anthropic/claude-haiku-5-5"]);
 
-test("flags only roles whose model is missing from the catalog, ignoring the :level suffix", () => {
+test("parseModelCatalog throws on malformed JSON", () => {
+  expect(() => parseModelCatalog("not json")).toThrow();
+});
+
+test("parseModelCatalog throws when models is missing", () => {
+  expect(() => parseModelCatalog("{}")).toThrow();
+});
+
+test("parseModelCatalog returns the selector set", () => {
+  expect(parseModelCatalog('{"models":[{"selector":"a/b","x":1},{"selector":"c/d"}]}')).toEqual(
+    new Set(["a/b", "c/d"]),
+  );
+});
+
+test("kitRoleModels marks typos unknown, strips :level, skips unset and non-kit roles", () => {
   expect(
-    unknownRoleModels(catalog, {
+    kitRoleModels(catalog, {
       task: "anthropic/claude-sonnet-5-5:low",
       smol: "anthropic/claude-haiku-5-55:low",
-      slow: "anthropic/claude-opus-5-5:medium",
+      judge: "nope/missing",
     }),
-  ).toEqual(["smol", "slow"]);
+  ).toEqual([
+    ["task", "anthropic/claude-sonnet-5-5:low", true],
+    ["smol", "anthropic/claude-haiku-5-55:low", false],
+  ]);
 });

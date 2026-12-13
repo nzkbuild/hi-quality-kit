@@ -15,12 +15,13 @@ import {
   differsFromDefault,
   modelRoles,
   roleModel,
-  unknownRoleModels,
+  kitRoleModels,
   exe,
   installedVersion,
   loadedSkillDirs,
   looseSkillRoots,
   ompConfig,
+  ompModels,
   pinnedSkillNames,
   pinnedSkillRoots,
   pluginsDir,
@@ -200,34 +201,16 @@ check(
   `${roleModel(roles, "slow")} (the kit's review agents: your strongest reasoning model)`,
   true,
 );
-const catalogRun = run(["omp", "models", "--json"]);
-let catalog: string[] | undefined;
-let catalogError = catalogRun.stderr.trim() || `exit ${catalogRun.code}`;
-if (catalogRun.code === 0) {
-  try {
-    catalog = z
-      .object({ models: z.array(z.object({ selector: z.string() })) })
-      .parse(JSON.parse(catalogRun.stdout))
-      .models.map((model) => model.selector);
-  } catch (error) {
-    catalogError = `output not parseable: ${error instanceof Error ? error.message : String(error)}`;
+try {
+  for (const [role, model, known] of kitRoleModels(ompModels(), roles)) {
+    check(
+      `${role} model exists`,
+      known,
+      known ? model : `${model} is not in OMP's model catalog (omp models --json)`,
+    );
   }
-}
-if (catalog === undefined) {
-  check("model catalog", false, `omp models --json failed: ${catalogError}`);
-} else {
-  const unknownModels = unknownRoleModels(catalog, roles);
-  for (const role of Object.keys(MODEL_ROLES)) {
-    if (roles[role] !== undefined) {
-      check(
-        `${role} model exists`,
-        !unknownModels.includes(role),
-        unknownModels.includes(role)
-          ? `${roles[role]} is not in OMP's model catalog (omp models --json)`
-          : roles[role],
-      );
-    }
-  }
+} catch (error) {
+  check("model catalog", false, String(error));
 }
 check(
   "judge role",
