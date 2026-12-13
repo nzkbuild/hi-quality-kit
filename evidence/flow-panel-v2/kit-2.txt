@@ -1,0 +1,14 @@
+  󱊷 Sleeping 12 seconds
+╭─ Phase 1 · task 1.1 Sign-in form ──────────────────────────────────────── ░░░░░░░░ 0% · 0/8 · 0:08 · ctx 3% · $0.33 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 1.1 ──▶ ○ release                                           │
+│                                                                  ┆                                                   │
+│                                                                  ╰┄▶ ◇ owner: METHOD §8.4: server-side protection (… │
+│ loop ╰▶ ⠇ read 0:13 ━━▶ ◆ branch ──▶ ○ test-first ──▶ ○ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                       │
+│         ╰ expect: branch feat/<task> from staging                                                                    │
+│ ⠇ claude-opus-5-5 main · high · bash 0:05 · 67 tok/s                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ⠴ 8s · 󰪣 Opus 5.5  ·  flow-kit ·  staging ·  4.1%/1M 󰁨 · 󰙺 0.33
+⠇ 1.1 read 0:13 → branch · 0% · 0/8 · $0.33 · owner: METHOD §8.4: server-side protection (once per repo) · /flow hides
