@@ -133,24 +133,30 @@ export type Gate = {
   now: string | undefined;
   renames?: Array<[string, string]>;
   category: RuleCategory;
-  plugins?: string[];
+  plugins: string[];
 };
 
-/** Package names the oxlint config loads as jsPlugins (the name before any subpath; local paths skipped). */
-export const pluginPackages = (oxlintrc: string | undefined): string[] => {
-  const plugins = oxlintrc === undefined ? undefined : parse(oxlintrc)["jsPlugins"];
-  return (Array.isArray(plugins) ? plugins : []).flatMap((entry) => {
+const LOCAL_SPEC = /^\.{0,2}\//u;
+
+/** What an oxlint config loads as jsPlugins: package names (the name before any subpath) and local files
+ * (repo paths), whose code runs inside the linter. */
+export const jsPlugins = (oxlintrc: string | undefined) => {
+  const entries = oxlintrc === undefined ? undefined : parse(oxlintrc)["jsPlugins"];
+  const specs = (Array.isArray(entries) ? entries : []).flatMap((entry) => {
     const spec = isObj(entry) ? entry["specifier"] : entry;
-    if (typeof spec !== "string" || /^[./]/u.test(spec)) {
-      return [];
-    }
-    return [
-      spec
-        .split("/")
-        .slice(0, spec.startsWith("@") ? 2 : 1)
-        .join("/"),
-    ];
+    return typeof spec === "string" ? [spec] : [];
   });
+  return {
+    packages: specs
+      .filter((spec) => !LOCAL_SPEC.test(spec))
+      .map((spec) =>
+        spec
+          .split("/")
+          .slice(0, spec.startsWith("@") ? 2 : 1)
+          .join("/"),
+      ),
+    files: specs.filter((spec) => LOCAL_SPEC.test(spec)).map((spec) => spec.replace(/^\.\//u, "")),
+  };
 };
 
 /** Counts keyed by file, with each renamed file under its new path. */
@@ -162,15 +168,15 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
 };
 
 // A created package.json or tsconfig is judged against an empty one; any other created gate file counts.
-const fileLoosenings = ({ file, base, now, ...linter }: Gate): string[] => {
+const fileLoosenings = ({ file, base, now, category, plugins }: Gate): string[] => {
   if (now === undefined) {
     return base === undefined ? [] : [`${file} deleted`];
   }
   if (base !== undefined) {
-    return configLoosenings(file, base, now, linter);
+    return configLoosenings(file, base, now, { category, plugins });
   }
   return /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u.test(file)
-    ? configLoosenings(file, "{}", now, linter)
+    ? configLoosenings(file, "{}", now, { category, plugins })
     : [`${file} created (direction cannot be checked)`];
 };
 
@@ -356,11 +362,13 @@ const main = (): void => {
   const decisionsNow = committed("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base);
   const category = ruleCategory(resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"));
-  const plugins = pluginPackages(git(["show", `${base}:.oxlintrc.json`]));
+  const { packages: plugins, files: pluginFiles } = jsPlugins(
+    git(["show", `${base}:.oxlintrc.json`]),
+  );
   const staged = git(["ls-files", "-s"]) ?? "";
   const paths = staged.split("\n").map((line) => line.split("\t")[1] ?? "");
   const tree = [...(git(["ls-tree", "-r", "--name-only", base]) ?? "").split("\n"), ...paths];
-  const findings = gateFiles(tree).flatMap((file) =>
+  const findings = [...new Set([...gateFiles(tree), ...pluginFiles])].flatMap((file) =>
     loosenings({
       file,
       base: git(["show", `${base}:${file}`]),

@@ -18,7 +18,7 @@ import {
   allowsAdded,
   gateFiles,
   ownerApproved,
-  pluginPackages,
+  jsPlugins,
   symlinkedGates,
   treeClean,
 } from "../templates/.omp/scripts/gate-ratchet";
@@ -27,8 +27,8 @@ import type { Json } from "../templates/.omp/scripts/json";
 import { severity } from "../templates/.omp/scripts/loosenings";
 
 const noCategory = (): string | undefined => undefined;
-const loosenings = (gate: Omit<Gate, "category">): string[] =>
-  ratchet({ ...gate, category: noCategory });
+const loosenings = (gate: Omit<Gate, "category" | "plugins">): string[] =>
+  ratchet({ ...gate, category: noCategory, plugins: [] });
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 const oxlint = {
@@ -69,6 +69,7 @@ describe("loosenings: .oxlintrc.json", () => {
     ["category off", { ...oxlint, categories: { correctness: "error", pedantic: "off" } }],
     ["option off", { ...oxlint, options: { typeAware: true, denyWarnings: false } }],
     ["ignore added", { ...oxlint, ignorePatterns: ["dist", "src/legacy"] }],
+    ["a jsPlugin added", { ...oxlint, jsPlugins: ["./tools/x.mjs"] }],
     [
       "override relaxes",
       { ...oxlint, overrides: [{ files: ["src/**"], rules: { "eslint/no-console": "off" } }] },
@@ -90,6 +91,7 @@ describe("loosenings: overrides judged per file and rule", () => {
       base: json(base),
       now: json(now),
       category: ruleCategory,
+      plugins: [],
     });
   test("a new rule turned on, then off for tests, is stricter than before", () => {
     const now = {
@@ -263,12 +265,25 @@ describe("loosenings: other gate files", () => {
   });
   test("a package the base oxlint config loads as a jsPlugin is a checker", () => {
     const config = readFileSync(join(import.meta.dir, "../templates/.oxlintrc.json"), "utf8");
-    const plugins = pluginPackages(config);
+    const { packages: plugins } = jsPlugins(config);
     expect(plugins).toContain("@nkzw/oxlint-config");
     const base = json({ devDependencies: { "@nkzw/oxlint-config": "4.1.1", zod: "4" } });
     const now = json({ devDependencies: { "@nkzw/oxlint-config": "file:./fake", zod: "4" } });
-    expect(loosenings({ file: "package.json", base, now, plugins })).toHaveLength(1);
-    expect(loosenings({ file: "package.json", base, now })).toEqual([]);
+    const gate = { file: "package.json", base, now, category: noCategory };
+    expect(ratchet({ ...gate, plugins })).toHaveLength(1);
+    expect(ratchet({ ...gate, plugins: [] })).toEqual([]);
+  });
+  test("a local jsPlugin file the base config names is a gate file; any change fails", () => {
+    const config = json({ jsPlugins: ["./tools/x.mjs", { name: "q", specifier: "lint/q.js" }] });
+    expect(jsPlugins(config)).toEqual({ packages: ["lint"], files: ["tools/x.mjs"] });
+    expect(loosenings({ file: "tools/x.mjs", base: "a", now: "b" })).toHaveLength(1);
+  });
+  test("any .dependency-cruiser.mjs change fails (it is executable)", () => {
+    const base = "export default { forbidden: [] };\n";
+    const now = `import "./run.mjs";\n${base}`;
+    expect(loosenings({ file: ".dependency-cruiser.mjs", base, now })).toEqual([
+      ".dependency-cruiser.mjs changed (direction cannot be checked)",
+    ]);
   });
   test("bun.lock: a checker entry changed fails; another package passes", () => {
     expect(gateFiles([])).toContain("bun.lock");

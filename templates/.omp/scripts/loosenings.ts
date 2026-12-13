@@ -77,6 +77,9 @@ const relaxedPairs = (config: Obj): Array<[string, string]> =>
       : [],
   );
 
+const changed = (base: Json | undefined, now: Json | undefined): boolean =>
+  JSON.stringify(base) !== JSON.stringify(now);
+
 const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] => {
   const options = Object.entries(objectAt(base, "options"))
     .filter(([key, value]) => value === true && objectAt(now, "options")[key] !== true)
@@ -97,7 +100,10 @@ const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] =
     ...options,
     ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
     ...grown(now["plugins"], base["plugins"], "plugin dropped; was"),
-    ...grown(now["jsPlugins"], base["jsPlugins"], "jsPlugin dropped; was"),
+    // A jsPlugin's code runs inside the linter, so any change either way counts.
+    ...(changed(base["jsPlugins"], now["jsPlugins"])
+      ? ["jsPlugins changed (direction cannot be checked)"]
+      : []),
     ...overrides,
   ];
 };
@@ -129,9 +135,6 @@ const DEPENDENCY_FIELDS = [
 // The packages the gates run: a changed spec or lock entry can swap a checker for one that always passes.
 const CHECKER =
   /^(?:oxlint(?:-tsgolint)?|oxfmt|typescript|knip|jscpd|dependency-cruiser|vitest|@(?:vitest|commitlint|oxlint|oxfmt|typescript)\/.+)$/u;
-
-const changed = (base: Json | undefined, now: Json | undefined): boolean =>
-  JSON.stringify(base) !== JSON.stringify(now);
 
 const lockPackages = (text: string): Obj => {
   const lock: unknown = Bun.JSONC.parse(text);
@@ -272,13 +275,6 @@ const lefthookLoosened = (base: string, now: string): string[] => [
   ...linesRemoved(now, base, /^-?\s*(skip|only|exclude|glob):/u, "hook narrowed"),
 ];
 
-const errorCount = (text: string): number => text.match(/severity:\s*["']error["']/gu)?.length ?? 0;
-
-const depcruiseLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule removed"),
-  ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
-];
-
 // Which skills are listed (init-project's stack profile) gates nothing.
 const ompGates = (text: string): string => {
   const config = Bun.YAML.parse(text);
@@ -293,12 +289,13 @@ const ompGates = (text: string): string => {
 };
 
 // Every gate file without a dedicated check above (.gitleaks.toml, .gitleaksignore, vitest config, .oxfmtrc.json,
-// commitlint, ruff, .omp config and lsp, every .github file including workflows): any change needs an owner row.
+// commitlint, ruff, .omp config and lsp, every .github file including workflows, and executable config:
+// .dependency-cruiser.mjs and local jsPlugin files): any change needs an owner row.
 export const configLoosenings = (
   file: string,
   base: string,
   now: string,
-  { category, plugins = [] }: { category: RuleCategory; plugins?: string[] },
+  { category, plugins }: { category: RuleCategory; plugins: string[] },
 ): string[] => {
   const name = file.split("/").at(-1) ?? file;
   if (name === ".oxlintrc.json") {
@@ -321,9 +318,6 @@ export const configLoosenings = (
   }
   if (name === "lefthook.yml") {
     return lefthookLoosened(base, now);
-  }
-  if (name === ".dependency-cruiser.mjs") {
-    return depcruiseLoosened(base, now);
   }
   if (file === ".omp/config.yml") {
     return ompGates(base) === ompGates(now)

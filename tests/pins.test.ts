@@ -89,12 +89,27 @@ test("the template gates job scans secrets with the base's gitleaks config, isol
   expect(gates).toMatch(
     /gitleaks_8\.30\.1_linux_x64\.tar\.gz\n.*[0-9a-f]{64} {2}gl\.tgz" \| sha256sum -c -/u,
   );
-  const scan = gates.split("\n").filter((line) => line.includes(" git --"));
+  const scan = gates.split("\n").filter((line) => line.includes('gitleaks" git '));
   expect(scan).toHaveLength(1);
   expect(scan[0]?.trim()).toStartWith("env -i ");
   expect(scan[0]).toContain('--config="$RUNNER_TEMP/base/.gitleaks.toml"');
   expect(scan[0]).toContain('--gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore"');
   expect(scan[0]).toContain("GIT_ATTR_SOURCE=");
+  // A merge commit's own changes and NUL-byte files: the whole PR diff, as text, through stdin.
+  const piped = gates.split("\n").filter((line) => line.includes(" stdin "));
+  expect(piped).toHaveLength(1);
+  expect(piped[0]?.trim()).toStartWith('git -C "$repo" -c core.attributesFile=/dev/null diff -a ');
+  expect(piped[0]).toContain('"origin/$BASE_REF...$HEAD_SHA" | env -i ');
+  for (const line of [...scan, ...piped]) {
+    expect(line).toContain('--config="$RUNNER_TEMP/base/.gitleaks.toml"');
+    expect(line).toContain('--gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore"');
+  }
+  // Run from an empty folder, so the PR's own .gitleaksignore is never picked up.
+  expect(gates).toMatch(/cd "\$RUNNER_TEMP\/empty"/u);
+  // No base config: gitleaks' default rules, never an empty file (which has no rules).
+  expect(gates).toContain(
+    String.raw`.gitleaks.toml" 2>/dev/null || printf '[extend]\nuseDefault = true\n' >`,
+  );
 });
 
 test.each(["check.yml", "gates.yml"])("CI actions in %s are pinned by commit", (file) => {

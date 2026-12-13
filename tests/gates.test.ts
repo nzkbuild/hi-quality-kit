@@ -425,6 +425,18 @@ describe("sizeGate (PRs stay reviewable)", () => {
       await sizeGate(exec(root), { base: "staging", branch: "feat/login", head: "HEAD" }),
     ).toContain("Split it");
   });
+  test("a branch row never approves a code file git counts as binary", async () => {
+    const { root, git } = repo();
+    mkdirSync(join(root, "docs"), { recursive: true });
+    writeFileSync(join(root, "src", "config.ts"), "export const k = 1; // \0\n");
+    writeFileSync(
+      join(root, "docs", "DECISIONS.md"),
+      "| D1 | 2026-12-13 | `feat/login` | x | agent |\n",
+    );
+    await git("add", ".");
+    await git("commit", "-qm", "nul");
+    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toContain("src/config.ts");
+  });
   test("a branch row approves a binary file of an unlisted type; a .glb needs none", async () => {
     const { root, git } = repo();
     mkdirSync(join(root, "docs"), { recursive: true });
