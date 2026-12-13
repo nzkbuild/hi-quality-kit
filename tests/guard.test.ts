@@ -3,7 +3,8 @@ import type {
   ExtensionAPI,
   ExtensionHandler,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import guard, {
@@ -198,8 +199,19 @@ describe("the main session never codes", () => {
     "FILE:///tmp/t.SQLITE?q=x",
     "/root/.omp/agent/history.db",
     "/x/h.db?q=SELECT 1",
+    "x.db3?q=VACUUM INTO 'x'",
   ])("main: read %s blocks (SQLite)", async (path) => {
     expect(await call("main", "read", { path })).toMatchObject(blocked);
+  });
+  test("main: read finds SQLite by header, not by name", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sqlhdr-"));
+    const db = join(dir, "data");
+    const sqlite = new Database(db);
+    sqlite.run("create table t (a)");
+    sqlite.close();
+    writeFileSync(join(dir, "notes"), "hello");
+    expect(await call("main", "read", { path: `${db}?q=VACUUM INTO 'x'` })).toMatchObject(blocked);
+    expect(await call("main", "read", { path: `${join(dir, "notes")}?q=.a` })).toBeUndefined();
   });
   test.each([
     "package.json?q=.scripts",

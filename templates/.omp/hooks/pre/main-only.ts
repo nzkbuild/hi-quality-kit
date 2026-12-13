@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { readsSqlite } from "../../scripts/sqlite";
 import { editTargets, strings, tilde } from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
 
@@ -356,18 +357,6 @@ const passesUnchecked = (name: string): boolean =>
   MCP_TOOLS.has(name) ||
   name.startsWith("ninerouter_");
 
-/** `read` runs a SQLite `?q=` selector as SQL (`VACUUM INTO 'file'` creates files) and omp splits paths after the extension, so main reads no SQLite at all; web URLs other than `file://` are not files. */
-const readsSqlite = (input: ToolInput): boolean => {
-  const [path = ""] = strings(input, ["path"]);
-  return path
-    .split(";")
-    .some(
-      (part) =>
-        !/^(?!file:)[a-z][a-z0-9+.-]*:\/\//iu.test(part) &&
-        /\.(?:db|sqlite3?)(?:[?;:]|$)/iu.test(part),
-    );
-};
-
 const DENIED = "main session plans and delegates; spawn a task agent to edit.";
 const SQLITE_DENIED =
   "main session may not read SQLite databases (a `?q=` selector can write files); spawn a task agent to read the database.";
@@ -410,7 +399,7 @@ export const mainWriteBlock = (
   cwd: string,
 ): Block | undefined => {
   if (toolName === "read") {
-    return readsSqlite(input) ? block(SQLITE_DENIED) : undefined;
+    return readsSqlite(input, cwd) ? block(SQLITE_DENIED) : undefined;
   }
   if (passesUnchecked(toolName)) {
     return undefined;
