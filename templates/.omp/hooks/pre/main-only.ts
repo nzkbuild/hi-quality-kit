@@ -316,13 +316,15 @@ const READ_TOOLS = new Set([
   "agent",
 ]);
 
-// Classified against omp BUILTIN_TOOL_NAMES: read tools above; lsp, bash and edit tools get their own checks; these only touch session or external state (`manage_skill` writes ~/.omp); `mcp__*` and `ninerouter_*` match by prefix. Everything else (debug, eval, unknown) blocks.
+// Classified against omp BUILTIN_TOOL_NAMES and HIDDEN_TOOL_NAMES: read tools above; lsp, bash and edit tools get their own checks; these only touch session or external state (`manage_skill` writes ~/.omp); `ninerouter_*` matches by prefix and MCP tools by the explicit list below. Everything else (debug, eval, unknown) blocks.
 const HARNESS_TOOLS = new Set([
   "ask",
   "todo",
   "wait",
   "yield",
   "think",
+  "goal",
+  "video_read",
   "checkpoint",
   "rewind",
   "context_notes",
@@ -333,25 +335,42 @@ const HARNESS_TOOLS = new Set([
   "memory_edit",
   "learn",
   "security_scan",
-  "exit_plan_mode",
-  "report_issue",
   "manage_skill",
+]);
+// Read-only MCP tools, plus Mobbin writes (remote service, not the repo). `index_repository` (writes .codebase-memory/), `manage_adr`, `ingest_traces`, `delete_project` and unknown MCP tools block.
+const cm =
+  "search_graph trace_path get_code_snippet query_graph search_code get_architecture get_graph_schema get_file_outline list_projects index_status check_index_coverage detect_changes compare_graphs";
+const mobbin =
+  "search_screens search_flows search_sections list_collections get_collection_contents save_content create_collection add_comment";
+const MCP_TOOLS = new Set([
+  ...cm.split(" ").map((tool) => `mcp__codebase_memory_mcp_${tool}`),
+  ...mobbin.split(" ").map((tool) => `mcp__mobbin_${tool}`),
+  "mcp__antislop_antislop_contrast_check_contrast",
+  "mcp__docker_docker_docs_search_docker_docs",
 ]);
 const EDIT_TOOLS = new Set(["write", "edit", "ast_edit"]);
 
 const passesUnchecked = (name: string): boolean =>
   READ_TOOLS.has(name) ||
   HARNESS_TOOLS.has(name) ||
-  name.startsWith("mcp__") ||
+  MCP_TOOLS.has(name) ||
   name.startsWith("ninerouter_");
 
-/** `read` runs the SQLite `q` selector as SQL: `VACUUM INTO 'file'` creates a file; only SELECT or WITH may run. */
-const readWrites = (input: ToolInput): boolean => {
+/** `read` runs a SQLite `?q=` selector as SQL (`VACUUM INTO 'file'` creates files) and omp splits paths after the extension, so main reads no SQLite at all; web URLs other than `file://` are not files. */
+const readsSqlite = (input: ToolInput): boolean => {
   const [path = ""] = strings(input, ["path"]);
-  const at = path.indexOf("?");
-  const query = at === -1 ? null : new URLSearchParams(path.slice(at + 1)).get("q");
-  return query !== null && !/^\s*(?:select|with)\b/iu.test(query);
+  return path
+    .split(";")
+    .some(
+      (part) =>
+        !/^(?!file:)[a-z][a-z0-9+.-]*:\/\//iu.test(part) &&
+        /\.(?:db|sqlite3?)(?:[?;:]|$)/iu.test(part),
+    );
 };
+
+const DENIED = "main session plans and delegates; spawn a task agent to edit.";
+const SQLITE_DENIED =
+  "main session may not read SQLite databases (a `?q=` selector can write files); spawn a task agent to read the database.";
 
 const LSP_READ = new Set([
   "diagnostics",
@@ -390,15 +409,14 @@ export const mainWriteBlock = (
   input: ToolInput,
   cwd: string,
 ): Block | undefined => {
-  const denied = block("main session plans and delegates; spawn a task agent to edit.");
   if (toolName === "read") {
-    return readWrites(input) ? denied : undefined;
+    return readsSqlite(input) ? block(SQLITE_DENIED) : undefined;
   }
   if (passesUnchecked(toolName)) {
     return undefined;
   }
   if (toolName === "lsp") {
-    return lspWrites(input) ? denied : undefined;
+    return lspWrites(input) ? block(DENIED) : undefined;
   }
   if (toolName === "eval") {
     return block(
@@ -406,7 +424,7 @@ export const mainWriteBlock = (
     );
   }
   if (toolName !== "bash" && !EDIT_TOOLS.has(toolName)) {
-    return denied;
+    return block(DENIED);
   }
   const [text = ""] = strings(input, ["command"]);
   const targets = toolName === "bash" ? shellTargetsOf(text, cwd) : editPaths(input, cwd);
@@ -416,5 +434,5 @@ export const mainWriteBlock = (
   const git = /\bgit\b[^;&|]*\b(?:checkout|stash|restore)\b/u.test(text)
     ? " Use `git switch <branch>` to change branch; a subagent runs checkout of paths, stash pop or restore."
     : "";
-  return block(`main session plans and delegates; spawn a task agent to edit.${git}`);
+  return block(`${DENIED}${git}`);
 };

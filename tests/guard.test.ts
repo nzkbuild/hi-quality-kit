@@ -151,6 +151,8 @@ describe("the main session never codes", () => {
     ["todo", {}],
     ["ask", {}],
     ["mcp__mobbin_search_screens", {}],
+    ["mcp__mobbin_save_content", {}],
+    ["mcp__codebase_memory_mcp_search_graph", {}],
     ["ninerouter_status", {}],
     ["manage_skill", {}],
   ])("main: non-writing tool %s passes", async (tool, input) => {
@@ -161,12 +163,7 @@ describe("the main session never codes", () => {
       await call("main", "edit", { input: "@@:open src/a.ts\n@@:find\na\n@@:rep\nb" }),
     ).toMatchObject(blocked);
   });
-  test.each([
-    "rows = await archive.stats(by='tool')",
-    "await judge(state, questions)",
-    "print(1)",
-    "judge = write; judge('src/a.ts','x')",
-  ])("main: eval %s blocks", async (code) => {
+  test.each(["print(1)"])("main: eval %s blocks", async (code) => {
     expect(await call("main", "eval", { code })).toMatchObject({
       reason: expect.stringContaining("eval runs in a subagent"),
     });
@@ -195,13 +192,32 @@ describe("the main session never codes", () => {
     expect(await call("main", tool, input)).toMatchObject(blocked);
   });
   test.each([
-    "/root/.omp/agent/history.db?q=VACUUM INTO 'tests/x.test.ts'",
-    "/root/.omp/agent/history.db?q=/**/VACUUM INTO 'x'",
-  ])("main: read %s blocks a non-SELECT selector", async (path) => {
+    "x.db?q=VACUUM INTO 'src/a.ts'",
+    "zz?/../../tmp/t.sqlite?q=VACUUM INTO 'x'",
+    "a.json;b.sqlite?q=VACUUM INTO 'x'",
+    "FILE:///tmp/t.SQLITE?q=x",
+    "/root/.omp/agent/history.db",
+    "/x/h.db?q=SELECT 1",
+  ])("main: read %s blocks (SQLite)", async (path) => {
     expect(await call("main", "read", { path })).toMatchObject(blocked);
   });
-  test("main: read with a SELECT selector passes", async () => {
-    expect(await call("main", "read", { path: "/x/h.db?q=SELECT 1" })).toBeUndefined();
+  test.each([
+    "package.json?q=.scripts",
+    "https://www.google.com/search?q=omp",
+    "https://github.com/search?q=bun+sqlite",
+    "src/db.ts",
+    "docs/dbd.md",
+  ])("main: read %s passes", async (path) => {
+    expect(await call("main", "read", { path })).toBeUndefined();
+  });
+  test.each([
+    "mcp__codebase_memory_mcp_index_repository",
+    "mcp__codebase_memory_mcp_manage_adr",
+    "mcp__codebase_memory_mcp_ingest_traces",
+    "mcp__codebase_memory_mcp_delete_project",
+    "mcp__unknown_x",
+  ])("main: %s blocks", async (tool) => {
+    expect(await call("main", tool, {})).toMatchObject(blocked);
   });
   test("main may write Markdown, evidence/ and /tmp", async () => {
     expect(await call("main", "write", { path: "evidence/x.json", content: "{}" })).toBeUndefined();
