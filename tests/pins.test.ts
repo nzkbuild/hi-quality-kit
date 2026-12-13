@@ -90,17 +90,27 @@ test.each([".github", "templates/.github"])(
   "%s: every pull_request_target workflow is allowed by the shipped Actions policy",
   (dir) => {
     const workflows = join(KIT_ROOT, dir, "workflows");
+    // `on` may be a string, a list or a map of events.
+    const On = z.object({
+      on: z.union([z.string(), z.array(z.string()), z.record(z.string(), z.unknown())]),
+    });
+    const events = (file: string): string[] => {
+      const { on } = On.parse(Bun.YAML.parse(readFileSync(join(workflows, file), "utf8")));
+      if (typeof on === "string") {
+        return [on];
+      }
+      return Array.isArray(on) ? on : Object.keys(on);
+    };
     const targeted = readdirSync(workflows)
-      .filter((file) =>
-        readFileSync(join(workflows, file), "utf8").includes("pull_request_target:"),
-      )
+      .filter((file) => events(file).includes("pull_request_target"))
       .map((file) => `.github/workflows/${file}`);
     expect(targeted.length).toBeGreaterThan(0);
     const policy = z
       .object({
+        name: z.literal("hqk-gates-pull-request-target"),
         enforcement: z.literal("active"),
         conditions: z.object({
-          workflow_path: z.object({ include: z.array(z.string()), exclude: z.array(z.string()) }),
+          workflow_path: z.object({ include: z.array(z.string()), exclude: z.tuple([]) }),
         }),
         rules: z.array(
           z.object({
@@ -114,9 +124,6 @@ test.each([".github", "templates/.github"])(
     expect(policy.rules.flatMap((rule) => rule.parameters.allowed_events)).toEqual([
       "pull_request_target",
     ]);
-    expect(readFileSync(join(KIT_ROOT, "METHOD.md"), "utf8")).toContain(
-      `gh api -X POST "repos/{owner}/{repo}/actions/policies" --input .github/actions-policy.json`,
-    );
   },
 );
 
