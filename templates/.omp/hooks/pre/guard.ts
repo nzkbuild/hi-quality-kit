@@ -1,13 +1,17 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type {
   BashToolResultEvent,
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
 import {
+  colonSections,
   EDIT_TOOLS,
+  realPaths,
+  replacements,
   evalUnseenWrite,
   strings,
   toolInput,
@@ -49,12 +53,18 @@ const block = (reason: string): Block => ({
   reason: `hi-quality-kit: ${reason}`,
 });
 
+const ADDING = new Set(["rep", "repn", "before", "after"]);
+
 export const addedText = (input: ToolInput): string =>
   strings(input, ["content", "input", "new_string", "newText", "patch", "diff", "out"])
-    .join("\n")
-    .split("\n")
-    // hashline and patch edits: drop removed rows (-...) and apply_patch file headers
-    .filter((line) => !line.startsWith("-") && !line.startsWith("*** "))
+    .flatMap(
+      (text) =>
+        colonSections(text)
+          ?.filter((section) => ADDING.has(section.op))
+          .map((section) => section.body) ??
+        // hashline and patch edits: drop removed rows (-...) and apply_patch file headers
+        text.split("\n").filter((line) => !line.startsWith("-") && !line.startsWith("*** ")),
+    )
     .join("\n");
 
 /**
@@ -217,12 +227,31 @@ export const suppressionViolation = (text: string): string | undefined =>
 /** True for a repo-relative path the kit installed at the repo root (`.omp/hooks`, `.omp/scripts`, the lock, `.agents/rules`). */
 export const kitManaged = (file: string): boolean => KIT_MANAGED.test(file);
 
-// A DECISIONS row whose Who cell is `owner` unlocks a gate loosening (gate-ratchet); only the owner writes it.
-const OWNER_ROW = /\|\s*owner\s*\|/iu;
+// An owner cell in added text, whole (`| owner |`) or a fragment that ends a row (`agent` -> `owner`).
+const OWNER_TEXT = /\|\s*owner\s*\||\bowner\s*\|?\s*$/imu;
+
+/** True for `docs/DECISIONS.md` (any case) or a folder that holds it (`docs`, the repo root). */
+const reachesDecisions = (file: string): boolean => {
+  const lower = file.toLowerCase();
+  return (
+    lower.endsWith("decisions.md") || "docs/decisions.md".startsWith(`${lower}/`) || lower === ""
+  );
+};
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
-  paths.some((file) => file.endsWith("DECISIONS.md")) && OWNER_ROW.test(text);
+  paths.some((file) => file.toLowerCase().endsWith("decisions.md")) && OWNER_TEXT.test(text);
+
+/** True when the edit's replacements, applied to the current file, make a new owner row (`ag`→`own`, `ent`→`er`). */
+const replacesIntoOwnerRow = (input: ToolInput, file: string): boolean => {
+  const before = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const rows = new Set(before.split("\n"));
+  let after = before;
+  for (const [old, now] of replacements(input)) {
+    after = after.replaceAll(old, now);
+  }
+  return after.split("\n").some((row) => !rows.has(row) && OWNER_ROW.test(row));
+};
 
 const hasCheckScript = (cwd: string): boolean => {
   const file = join(cwd, "package.json");
@@ -260,25 +289,37 @@ const kitGate = (file: string, cwd: string): Block | undefined => {
 
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
-// A symlink alias (`docs/notes.md` -> `DECISIONS.md`) is judged as the file it points to.
-const realPaths = (paths: string[], cwd: string): string[] =>
-  paths.map((file) =>
-    existsSync(join(cwd, file)) ? relative(realpathSync(cwd), realpathSync(join(cwd, file))) : file,
-  );
+const kitRefusal = (paths: string[], cwd: string): Block | undefined =>
+  paths.map((file) => kitGate(file, cwd)).find((refusal) => refusal !== undefined);
 
-const writeGate = (paths: string[], text: string, cwd: string): Block | undefined =>
-  forgesOwnerRow(realPaths(paths, cwd), text)
+const writeGate = (
+  paths: string[],
+  text: string,
+  cwd: string,
+  input: ToolInput = {},
+): Block | undefined => {
+  const real = realPaths(paths, cwd);
+  const decisions = real.find((file) => file.toLowerCase().endsWith("decisions.md"));
+  return forgesOwnerRow(real, text) ||
+    (decisions !== undefined && replacesIntoOwnerRow(input, join(cwd, decisions)))
     ? block(
         "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
       )
-    : paths.map((file) => kitGate(file, cwd)).find((refusal) => refusal !== undefined);
+    : kitRefusal(real, cwd);
+};
 
 const unseenBlock = (unseen: UnseenWrite): Block =>
-  "path" in unseen && unseen.path.endsWith("DECISIONS.md")
+  "path" in unseen && reachesDecisions(unseen.path)
     ? block(
-        `${unseen.path}: edit DECISIONS.md with the edit tool; agents may not write owner rows (Who = owner).`,
+        `${unseen.path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`,
       )
     : block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
+
+// Bash and eval never write DECISIONS.md, by any name or folder: a copy, move or dd brings rows the guard cannot read.
+const decisionsWrite = (real: string[]): UnseenWrite | undefined => {
+  const path = real.find((file) => reachesDecisions(file));
+  return path === undefined ? undefined : { path };
+};
 
 const bashGate = async (
   command: string,
@@ -293,11 +334,9 @@ const bashGate = async (
       `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`,
     );
   }
-  // Bash never writes DECISIONS.md: a copy, move or dd brings rows the guard cannot read.
-  const decisions = written.find((file) => file.endsWith("DECISIONS.md"));
-  const unseen =
-    unseenWrite(command, cwd) ?? (decisions === undefined ? undefined : { path: decisions });
-  return unseen === undefined ? writeGate(written, "", cwd) : unseenBlock(unseen);
+  const real = realPaths(written, cwd);
+  const unseen = decisionsWrite(real) ?? unseenWrite(command, cwd);
+  return unseen === undefined ? kitRefusal(real, cwd) : unseenBlock(unseen);
 };
 
 const evalGate = (code: string, written: string[], cwd: string): Block | undefined => {
@@ -305,7 +344,7 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   if (rule !== undefined) {
     return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
   }
-  const unseen = evalUnseenWrite(code, written, cwd);
+  const unseen = decisionsWrite(realPaths(written, cwd)) ?? evalUnseenWrite(code, written, cwd);
   return unseen === undefined ? writeGate(written, code, cwd) : unseenBlock(unseen);
 };
 
@@ -340,7 +379,7 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
       return evalGate(text, written, ctx.cwd);
     }
     return EDIT_TOOLS.has(event.toolName)
-      ? (writeGate(written, addedText(input), ctx.cwd) ?? codeGate(written, input))
+      ? (writeGate(written, addedText(input), ctx.cwd, input) ?? codeGate(written, input))
       : undefined;
   });
 

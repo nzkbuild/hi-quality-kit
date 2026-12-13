@@ -1,6 +1,6 @@
-import { statSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { CODE_FILE } from "./gates";
 
 /**
@@ -12,8 +12,11 @@ export type ToolInput = Record<string, string | string[]>;
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
 
 const REDIRECT = /(?:^|[^>=-])(?:&|\d*)>>?\|?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
-// tee and sponge write every file they name.
-const TEE = /\b(?:tee|sponge)((?:\s+[^\s`;&|<>()]+)+)/gu;
+// tee and sponge, at the start of a pipe stage (past wrappers), write every file they name.
+const TEE =
+  /(?:^|[|(])\s*(?:(?:sudo|env|xargs|nice|time|nohup|command|exec)(?:\s+-\S+)*\s+)*(?:tee|sponge)((?:\s+[^\s`;&|<>()]+)+)/gmu;
+// Git plumbing that writes the work tree without naming a path (`checkout-index -a`).
+const TREE_WRITE = /\bgit\s+checkout-index\b/u;
 const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
 const IN_PLACE = new RegExp(
   String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
@@ -127,14 +130,24 @@ export const repoPath = (file: string, cwd: string): string | undefined => {
   return file.includes("://") || rel.startsWith("..") ? undefined : rel;
 };
 
+/** The path of an `@@:open` header: JSON-quoted or bare, without a trailing ` all`. */
+const openPath = (header: string): string => {
+  const raw = header.trim().replace(/\s+all$/iu, "");
+  try {
+    return raw.startsWith('"') ? String(JSON.parse(raw)) : raw;
+  } catch {
+    return raw;
+  }
+};
+
 /** Repo-relative paths an edit writes; internal URLs and paths outside the repo are dropped. */
 export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
   for (const text of strings(input, ["input"])) {
     for (const match of text.matchAll(
-      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+))$/gmu,
+      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+)|@@:open (.+))$/gmu,
     )) {
-      found.add(match[1] ?? match[2] ?? "");
+      found.add(match[1] ?? match[2] ?? openPath(match[3] ?? ""));
     }
   }
   found.delete("");
@@ -242,6 +255,9 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
   if (PKG_EDIT.test(text)) {
     return ["package.json"].flatMap((file) => segmentPath(file, dir, cwd) ?? []);
   }
+  if (TREE_WRITE.test(text)) {
+    return [segmentPath(".", dir, cwd) ?? []].flat();
+  }
   return WRITES.some((pattern) => pattern.test(text))
     ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])
     : contentTargets(text, dir, cwd);
@@ -330,13 +346,13 @@ export const writtenBy = (toolName: string, input: ToolInput, cwd: string): Tool
   if (EDIT_TOOLS.has(toolName)) {
     return { text: "", written: touchedPaths(input, cwd) };
   }
-  const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
-  if (toolName === "eval") {
-    const shell = writtenPaths(text, cwd);
-    const written = EVAL_WRITE.test(text) ? [...bashPaths(text, cwd), ...shell] : shell;
-    return { text, written: [...new Set(written)] };
+  if (toolName !== "eval" && toolName !== "bash") {
+    return { text: "", written: [] };
   }
-  return { text, written: toolName === "bash" ? writtenPaths(text, cwd) : [] };
+  const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
+  // A file API anywhere may write any path the text names, also across statements (`p = …; open(p, "a")`).
+  const named = EVAL_WRITE.test(text) ? bashPaths(text.replaceAll(String.raw`\n`, "\n"), cwd) : [];
+  return { text, written: [...new Set([...named, ...writtenPaths(text, cwd)])] };
 };
 
 export const evalUnseenWrite = (
@@ -351,3 +367,59 @@ export const evalUnseenWrite = (
   const path = EVAL_WRITE.test(code) ? written.find((file) => checkedText(file)) : undefined;
   return path === undefined ? undefined : { path };
 };
+
+type Section = { op: string; body: string };
+
+/** The sections of an `@@:open` edit (`@@:find`, `@@:rep`, …) with their bodies; undefined for other formats. */
+export const colonSections = (text: string): Section[] | undefined => {
+  if (!/^\s*@@:(?:open|begin)\b/u.test(text)) {
+    return undefined;
+  }
+  const sections: Section[] = [];
+  for (const line of text.split("\n")) {
+    const op = /^@@:(\w+)/u.exec(line)?.[1];
+    const last = sections.at(-1);
+    if (op !== undefined) {
+      sections.push({ op, body: "" });
+    } else if (last !== undefined) {
+      // A body row equal to a header carries one extra leading backslash.
+      last.body += `${last.body === "" ? "" : "\n"}${line.replace(/^\\(?=\\*@@:)/u, "")}`;
+    }
+  }
+  return sections;
+};
+
+/** Replacement pairs of an edit: `old_string`/`new_string` and `@@:find` followed by `@@:rep`. */
+export const replacements = (input: ToolInput): Array<[string, string]> => {
+  const news = strings(input, ["new_string", "newText"]);
+  const pairs = strings(input, ["old_string", "oldText"]).map((old, at): [string, string] => [
+    old,
+    news[at] ?? "",
+  ]);
+  for (const sections of strings(input, ["input"]).map((text) => colonSections(text) ?? [])) {
+    for (const [at, section] of sections.entries()) {
+      const find = sections[at - 1];
+      if (section.op.startsWith("rep") && find?.op === "find") {
+        pairs.push([find.body, section.body]);
+      }
+    }
+  }
+  return pairs;
+};
+
+/**
+ * Each path as the file it reaches: a symlink alias (`docs/notes.md` -> `DECISIONS.md`), also a dangling one, and
+ * folders in their on-disk case. A path that cannot be resolved stays as it is.
+ */
+export const realPaths = (paths: string[], cwd: string): string[] =>
+  paths.map((file) => {
+    try {
+      const full = join(cwd, file);
+      const link = lstatSync(full, { throwIfNoEntry: false })?.isSymbolicLink() === true;
+      const target = link ? resolve(dirname(full), readlinkSync(full)) : full;
+      const real = join(realpathSync.native(dirname(target)), basename(target));
+      return relative(realpathSync.native(cwd), real).split("\\").join("/");
+    } catch {
+      return file;
+    }
+  });
