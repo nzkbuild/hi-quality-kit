@@ -35,7 +35,8 @@ export type Opts = {
 };
 export type Ctx = { inp: Inputs; o: Opts };
 export type Group = "owner" | "back" | "agent" | "last" | "expect" | "main";
-export type Row = { g: Group; segs: Seg[] };
+/** One panel row; `right` is a segment aligned to the right edge. */
+export type Row = { g: Group; segs: Seg[]; right?: Seg };
 
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 export const spinnerFrame = (now: number, animate: boolean): string =>
@@ -97,6 +98,10 @@ export const clip = (text: string, room: number): string => {
   }
   return out;
 };
+
+/** `text` within `room` columns, ending in `…` when it had to be cut. */
+export const shorten = (text: string, room: number): string =>
+  cols(text) > room ? `${clip(text, Math.max(0, room - 1))}…` : text;
 
 /** Cut to `max` columns with `…`, by whole characters; never splits a segment's colour. */
 export const cut = (segs: Seg[], max: number): Seg[] => {
@@ -183,11 +188,7 @@ export const edge = (l: Node, r: Node, nextExists: boolean, { inp, o }: Ctx): Se
 };
 
 /** Nodes joined by edges; `cols[i]` is the column where node i starts. */
-export const chain = (
-  nodes: Node[],
-  nextExists: boolean,
-  ctx: Ctx,
-): { segs: Seg[]; cols: number[] } => {
+const chain = (nodes: Node[], nextExists: boolean, ctx: Ctx): { segs: Seg[]; cols: number[] } => {
   const segs: Seg[] = [];
   const starts: number[] = [];
   for (const [i, n] of nodes.entries()) {
@@ -199,4 +200,76 @@ export const chain = (
     segs.push(...nodeSegs(n, ctx));
   }
   return { segs, cols: starts };
+};
+
+/** Column for a row that hangs under a node: moved left when its text would not fit to the right. */
+export const hang = (col: number, text: string, { o }: Ctx): number =>
+  Math.max(0, Math.min(col, o.width - 4 - cols(text)));
+
+export const expectRow = (text: string, col: number, ctx: Ctx): Row =>
+  row(
+    "expect",
+    pad(hang(col, `╰ expect: ${text}`, ctx)),
+    ["accent", "╰ expect: "],
+    [undefined, text],
+  );
+
+type Fold = { lo: number; hi: number; doneMark: boolean; moreMark: boolean };
+
+/** Done nodes before `lo` fold into `✓ N done`; pending nodes from `hi` on fold into `○ … +N`. */
+const folded = (nodes: Node[], { lo, hi, doneMark, moreMark }: Fold): Node[] => [
+  ...(lo > 0 && doneMark ? [{ label: `${lo} done`, state: "done" as const }] : []),
+  ...nodes.slice(lo, hi),
+  ...(hi < nodes.length && moreMark
+    ? [{ label: `… +${nodes.length - hi}`, state: "pending" as const }]
+    : []),
+];
+
+/** The running or red node's label cut by `over` columns, so the next node can stay whole. */
+const trimmed = (nodes: Node[], over: number): Node[] =>
+  nodes.map((n) =>
+    n.state === "run" || n.state === "problem"
+      ? { ...n, label: shorten(n.label, Math.max(6, cols(n.label) - over)) }
+      : n,
+  );
+
+/**
+ * A chain of at most `max` columns that never drops the current or next node: done nodes fold first,
+ * then pending ones. `cols[i]` is the column of original node i (0 for a folded one).
+ */
+export const fitChain = (
+  nodes: Node[],
+  max: number,
+  nextExists: boolean,
+  ctx: Ctx,
+): { segs: Seg[]; cols: number[] } => {
+  const focus = nodes.flatMap((n, i) => (n.state === "done" || n.state === "pending" ? [] : [i]));
+  const first = focus.at(0) ?? 0;
+  const last = focus.at(-1) ?? nodes.length - 1;
+  const fold: Fold = { lo: 0, hi: nodes.length, doneMark: true, moreMark: true };
+  const build = (list: Node[] = nodes): { segs: Seg[]; cols: number[] } =>
+    chain(folded(list, fold), nextExists, ctx);
+  let built = build();
+  while (width(built.segs) > max && fold.lo < first) {
+    fold.lo += 1;
+    built = build();
+  }
+  while (width(built.segs) > max && fold.hi > last + 1) {
+    fold.hi -= 1;
+    built = build();
+  }
+  for (const mark of ["doneMark", "moreMark"] as const) {
+    if (width(built.segs) > max) {
+      fold[mark] = false;
+      built = build();
+    }
+  }
+  const over = width(built.segs) - max;
+  const list = over > 0 ? trimmed(nodes, over) : nodes;
+  built = over > 0 ? build(list) : built;
+  const shift = fold.lo > 0 && fold.doneMark ? 1 - fold.lo : -fold.lo;
+  return {
+    segs: built.segs,
+    cols: nodes.map((_, i) => (i >= fold.lo && i < fold.hi ? (built.cols[i + shift] ?? 0) : 0)),
+  };
 };

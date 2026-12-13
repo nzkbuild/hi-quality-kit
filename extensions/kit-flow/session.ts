@@ -3,9 +3,8 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { KIND_OF_AGENT, resolveRef } from "../../templates/.omp/scripts/gates";
 import type { Exec } from "../../templates/.omp/scripts/gates";
-import { reviewState } from "../../templates/.omp/scripts/reviews";
+import { blockedOnBranch } from "../../templates/.omp/scripts/reviews";
 import { motion, terminalColumns } from "./env";
 import type { Motion } from "./env";
 import type { FlowState } from "./model";
@@ -193,20 +192,15 @@ export class Session {
   async refresh(ctx: ExtensionContext): Promise<FlowState | undefined> {
     const exec = this.exec(ctx);
     this.flow = await flowState(ctx.cwd, exec);
+    const task = this.flow?.task?.id;
+    this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step, task });
     if (this.flow?.step !== undefined) {
-      const base = (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
-      const listed =
-        base === undefined ? undefined : await exec("git", ["rev-list", `${base}..HEAD`]);
-      const blocked = reviewState(ctx.sessionManager.getBranch()).blocked.filter(({ agent }) =>
-        KIND_OF_AGENT.has(agent),
-      );
-      const shas = (listed?.stdout ?? "").split("\n").filter((sha) => sha !== "");
-      this.t = track(this.t, { t: "reviews", blocked, shas });
+      const blocked = await blockedOnBranch(exec, ctx.sessionManager.getBranch(), this.flow.base);
+      this.t = track(this.t, { t: "reviews", blocked });
     }
     this.ctxPct = ctx.getContextUsage()?.percent;
     this.thinking = this.pi.getThinkingLevel();
     this.model = ctx.model?.id;
-    this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step });
     if (this.flow !== undefined) {
       ctx.ui.setTitle(titleLine(this.flow));
     }

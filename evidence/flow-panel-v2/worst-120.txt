@@ -1,0 +1,71 @@
+--- open question, review step, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──── ████░░░░ 50% · ~3m left · 4/8 · ◇ needs you 0:05 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│ loop ╰▶ ✓ read 0:20 ──▶ ✓ branch ──▶ ✓ test-first 0:40 ──▶ ✓ prove 1:10 ──▶ ⠋ review 0:10 ━━▶ ◆ PR ──▶ ○ tell        │
+│             ╰ ◇ needs you 0:05: Which of the three sign-in providers should the first release support before launch? │
+│                                                                             ╰ expect: clean → PR, CI runs            │
+│ last ✓ prove  bun run check green · 14 tests                                                                 10s ago │
+│ ⠋ opus-5.5 main                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+◇ needs you 0:05 · Which of the three sign-in providers should the first release support before launch? · 50% · 4/8 · $…
+
+--- red CI on the PR step, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ───────── ██████░░ 75% · 6/8 · ⚠ blocked 0:21 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│ loop ╰▶ ✓ read ──▶ ✓ branch ──▶ ✓ test-first ──▶ ✓ prove ──▶ ✓ review ──▶ ⚠ PR #42 ci fail 0:21 ──▶ ○ tell           │
+│                                                                           ╰ checks failing                           │
+│                                                          ╰ expect: fix the failing checks, push, re-run gh pr checks │
+│ last ✗ CI  checks failing                                                                                    21s ago │
+│ ⠋ opus-5.5 main                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⚠ 2.11 PR blocked 0:21 · checks failing · 75% · 6/8 · $0.00 · /flow hides · owner: nothing
+
+--- todo with long phase names, 120 columns ---
+╭─ todo · 2/7 ───────────────────────────────────────────────────────────────────── ██░░░░░░ 29% · 2/7 · 0:05 · $0.00 ─╮
+│ ✓ 1 done ──▶ ⠋ Implement the sign-in endpoint 0/2 0:05 ━━▶ ◆ Verify end to end ──▶ ○ Ship to staging ──▶ ○ … +1      │
+│              ╰─ ⠋ Implement the sign-in endpoint item 0 0:05                                                         │
+│                                                            ╰ expect: start Verify end to end item 0                  │
+│ ⠋ main                                                                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ Implement the sign-in endpoint item 0 0:05 · 29% · 2/7 · Implement the sign-in endpoint · $0.00 · /flow hides
+
+--- todo written with items already done, 120 columns ---
+╭─ todo · 3/6 ───────────────────────────────────────────────────────────────────── ████░░░░ 50% · 3/6 · 0:05 · $0.00 ─╮
+│ ⠋ Build 3/6 0:05                                                                                                     │
+│ ╰─ ⠋ Build item 3 0:05                                                                                               │
+│ ╰ expect: start Build item 4                                                                                         │
+│ ⠋ main                                                                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ Build item 3 0:05 · 50% · 3/6 · Build · $0.00 · /flow hides
+
+--- wide and emoji todo text, 120 columns ---
+╭─ todo · 0/3 ────────────────────────────────────────────────────────────────────── ░░░░░░░░ 0% · 0/3 · 0:05 · $0.00 ─╮
+│ ⠋ ログインフォームを作る 0/2 0:05 ━━▶ ◆ 👍🏽 ship it                                                                   │
+│ ╰─ ⠋ ログインフォームを作る item 0 0:05                                                                              │
+│                                       ╰ expect: start 👍🏽 ship it item 0                                              │
+│ ⠋ main                                                                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ ログインフォームを作る item 0 0:05 · 0% · 0/3 · ログインフォームを作る · $0.00 · /flow hides
+
+--- owner needed now, 120 columns ---
+╭─ Phase 2 · task 1.1 Sign-in form ──────────────────────────────────────────────────────── ░░░░░░░░ 0% · 0/8 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 1.1 ──▶ ○ release                                           │
+│                                                   ┆                                                                  │
+│                                                   ╰┄▶ ◇ owner now: run the 2 GitHub protection commands              │
+│ loop ╰▶ ▶ read ━━▶ ◆ branch ──▶ ○ test-first ──▶ ○ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                            │
+│         ╰ expect: branch feat/<task> from staging                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+▶ 1.1 read → branch · 0% · 0/8 · $0.00 · /flow hides · owner now: run the 2 GitHub protection commands
+
+--- review step, agent working (back-edge dropped), 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──────────────── ████░░░░ 50% · ~3m left · 4/8 · 2:20 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│ loop ╰▶ ✓ read 0:20 ──▶ ✓ branch ──▶ ✓ test-first 0:40 ──▶ ✓ prove 1:10 ──▶ ⠋ review 0:10 ━━▶ ◆ PR ──▶ ○ tell        │
+│                                                                             │        ▲ findings → fix, re-review     │
+│                                                                             ╰▶ ○ fix ╯                               │
+│                                                                             ╰ expect: clean → PR, CI runs            │
+│ last ✓ prove  bun run check green · 14 tests                                                                 10s ago │
+│ ⠋ opus-5.5 main                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 review 0:10 → PR · 50% · 4/8 · $0.42 · /flow hides · owner: nothing
+

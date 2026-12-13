@@ -2,7 +2,7 @@
 import { isDone, openPhaseIndex } from "./tracker";
 import type { TodoItem, TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 import type { Tracker } from "./tracker";
-import { chain, markMs, nodeSegs, pad, row, width } from "./draw";
+import { expectRow, fitChain, markMs, nodeSegs, pad, row, width } from "./draw";
 import type { Ctx, Node, Row, Seg } from "./draw";
 
 const MAX_BRANCHES = 3;
@@ -79,7 +79,7 @@ export const todoRows = (ctx: Ctx): Row[] => {
   const { t } = ctx.inp;
   const cur = openPhaseIndex(t.todos);
   const nodes = phaseNodes(t, cur, ctx.o.now);
-  const c = chain(nodes, cur !== -1 && cur + 1 < nodes.length, ctx);
+  const c = fitChain(nodes, ctx.o.width - 4, cur !== -1 && cur + 1 < nodes.length, ctx);
   const phase = t.todos[cur];
   if (phase === undefined) {
     return [row("main", ...c.segs)];
@@ -89,8 +89,6 @@ export const todoRows = (ctx: Ctx): Row[] => {
   return [
     row("main", ...c.segs),
     ...branchRows(phase, c.cols[cur] ?? 0, ctx),
-    ...(next === undefined
-      ? []
-      : [row("expect", pad(at), ["accent", "╰ expect: "], [undefined, expectText(next)])]),
+    ...(next === undefined ? [] : [expectRow(expectText(next), at, ctx)]),
   ];
 };

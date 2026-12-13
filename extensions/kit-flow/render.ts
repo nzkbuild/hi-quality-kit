@@ -5,7 +5,6 @@ import { currentTool, todoTotal } from "./tracker";
 import type { Tracker } from "./tracker";
 import {
   ago,
-  clip,
   clock,
   cols,
   cut,
@@ -14,6 +13,7 @@ import {
   pad,
   paintSegs,
   row,
+  shorten,
   spinnerFrame,
   usd,
   width,
@@ -21,14 +21,19 @@ import {
 import type { Ctx, Inputs, Opts, Row, Seg } from "./draw";
 import { kitRows, reasonOf } from "./kit-view";
 import type { Reason } from "./kit-view";
-import { progressOf, stepOf, todoCounts } from "./progress";
+import { progressOf, todoCounts } from "./progress";
 import { todoRows } from "./todo-view";
 
 const CAP = 8;
 /** Optional row groups, dropped in this order when the content is over the cap; the owner branch goes last. */
 const DROP = ["back", "agent", "last", "expect", "owner"] as const;
-/** Marks the segment that is right-aligned in its row. */
-const RIGHT = "\u0000";
+const HIDDEN_NAME = {
+  back: "findings loop",
+  agent: "agent",
+  last: "last event",
+  expect: "expect",
+  owner: "owner",
+};
 
 const lastRow = (t: Tracker, o: Opts): Row | undefined => {
   const l = t.last;
@@ -37,13 +42,13 @@ const lastRow = (t: Tracker, o: Opts): Row | undefined => {
   }
   const retry =
     !l.ok && l.label === "prove" && t.prove.attempts >= 2 ? ` · attempt ${t.prove.attempts}` : "";
-  return row(
-    "last",
-    ["muted", "last "],
-    l.ok ? ["success", "✓"] : ["error", "✗"],
-    [undefined, ` ${l.label}  ${l.text}${retry}`],
-    ["muted", `${RIGHT}${ago(o.now - l.at)}`],
-  );
+  return {
+    ...row("last", ["muted", "last "], l.ok ? ["success", "✓"] : ["error", "✗"], [
+      undefined,
+      ` ${l.label}  ${l.text}${retry}`,
+    ]),
+    right: ["muted", ago(o.now - l.at)],
+  };
 };
 
 const subText = (t: Tracker, now: number): string => {
@@ -67,7 +72,7 @@ const agentRow = (inp: Inputs, o: Opts): Row | undefined => {
       ? []
       : [`${tool.name}${o.now - tool.since >= 1000 ? ` ${clock(o.now - tool.since)}` : ""}`];
   const bits = [
-    `${inp.model ?? t.model ?? "model?"} main`,
+    [inp.model ?? t.model, "main"].filter((part) => part !== undefined).join(" "),
     ...(inp.thinking === undefined ? [] : [inp.thinking]),
     ...toolText,
     ...(t.tokPerSec === undefined ? [] : [`${Math.round(t.tokPerSec)} tok/s`]),
@@ -132,40 +137,38 @@ const titleBar = (title: string, ctx: Ctx, reason: Reason | undefined): Seg[] =>
   ];
 };
 
-const boxRow = (segs: Seg[], inner: number): Seg[] => {
-  const mark = segs.findIndex(([, text]) => text.startsWith(RIGHT));
-  let body = segs;
-  if (mark !== -1) {
-    const left = segs.slice(0, mark);
-    const [color, text] = segs[mark] ?? ["muted", RIGHT];
-    const right = text.slice(1);
-    body =
-      width(left) + cols(right) + 1 > inner
-        ? left
-        : [...left, pad(inner - width(left) - cols(right)), [color, right]];
-  }
-  const fitted = cut(body, inner);
-  return [["muted", "│ "], ...fitted, pad(inner - width(fitted)), ["muted", " │"]];
+/** A box row; the `right` segment is shown only when it fits beside the text. */
+const boxRow = ({ segs, right }: Row, inner: number): Seg[] => {
+  const tail = right !== undefined && width(segs) + cols(right[1]) + 1 <= inner ? right : undefined;
+  const body =
+    tail === undefined
+      ? cut(segs, inner)
+      : [...segs, pad(inner - width(segs) - cols(tail[1])), tail];
+  return [["muted", "│ "], ...body, pad(inner - width(body)), ["muted", " │"]];
 };
 
-const boxed = (rows: Row[], top: Seg[], dropped: number, o: Opts): Seg[][] => {
-  const tail = dropped > 0 ? ` … +${dropped} ` : "";
-  const dashes = "─".repeat(Math.max(0, o.width - 2 - tail.length));
-  return [top, ...rows.map((r) => boxRow(r.segs, o.width - 4)), [["muted", `╰${dashes}${tail}╯`]]];
+/** `hidden` names what the height cap dropped, shown on the bottom border: `… +2 findings loop`. */
+const boxed = (rows: Row[], top: Seg[], hidden: string, o: Opts): Seg[][] => {
+  const tail = hidden === "" ? "" : ` … +${hidden} `;
+  const dashes = "─".repeat(Math.max(0, o.width - 2 - cols(tail)));
+  return [top, ...rows.map((r) => boxRow(r, o.width - 4)), [["muted", `╰${dashes}${tail}╯`]]];
 };
 
 /** Drops optional row groups, in `DROP` order, until the content fits the height cap. */
-const fit = (rows: Row[]): { rows: Row[]; dropped: number } => {
+const fit = (rows: Row[]): { rows: Row[]; hidden: string } => {
   let kept = rows;
-  let dropped = 0;
+  const hidden: string[] = [];
   for (const g of DROP) {
     if (kept.length <= CAP) {
       break;
     }
-    dropped += kept.filter((r) => r.g === g).length;
+    const n = kept.filter((r) => r.g === g).length;
+    if (n > 0) {
+      hidden.push(`${n} ${HIDDEN_NAME[g]}`);
+    }
     kept = kept.filter((r) => r.g !== g);
   }
-  return { rows: kept, dropped };
+  return { rows: kept, hidden: hidden.join(", ") };
 };
 
 const titleOf = (flow: FlowState | undefined, t: Tracker): string => {
@@ -186,13 +189,12 @@ export const panelLines = (inp: Inputs, o: Opts): string[] => {
     return [];
   }
   const ctx: Ctx = { inp, o };
-  const problem = flow?.step !== undefined && stepOf(flow, t).problem;
-  const reason = reasonOf(ctx, problem);
+  const reason = reasonOf(ctx);
   const main = flow === undefined ? todoRows(ctx) : kitRows(flow, ctx, reason);
   const extra = [lastRow(t, o), agentRow(inp, o)].filter((r): r is Row => r !== undefined);
-  const { rows, dropped } = fit([...main, ...extra]);
-  const title = clip(titleOf(flow, t), Math.floor(o.width / 2));
-  return boxed(rows, titleBar(title, ctx, reason), dropped, o).map((l) => paintSegs(l, o));
+  const { rows, hidden } = fit([...main, ...extra]);
+  const title = shorten(titleOf(flow, t), Math.floor(o.width / 2));
+  return boxed(rows, titleBar(title, ctx, reason), hidden, o).map((l) => paintSegs(l, o));
 };
 
 /** Terminal tab title: `hqk · 1.3 prove`. */

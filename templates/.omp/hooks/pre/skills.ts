@@ -22,7 +22,7 @@ import {
   testFile,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
-import { THERMO, recordEvidence, reviewState } from "../../scripts/reviews";
+import { THERMO, blockedOnBranch, recordEvidence, reviewState } from "../../scripts/reviews";
 import {
   EDIT_TOOLS,
   runsTests,
@@ -239,14 +239,7 @@ export default function skills(pi: HookAPI): void {
       if (!(await committed(exec))) {
         return { block: true, reason: COMMIT_FIRST };
       }
-      const { blocked } = reviewState(ctx.sessionManager.getBranch());
-      const base = (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
-      const listed =
-        base === undefined ? undefined : await exec("git", ["rev-list", `${base}..HEAD`]);
-      const shas = (listed?.stdout ?? "").split("\n");
-      const onBranch = blocked.filter(({ reviewed }) =>
-        shas.some((sha) => sha.startsWith(reviewed)),
-      );
+      const onBranch = await blockedOnBranch(exec, ctx.sessionManager.getBranch());
       const capped = agents
         .map((agent) => KIND_OF_AGENT.get(agent))
         .find(

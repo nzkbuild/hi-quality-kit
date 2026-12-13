@@ -5,6 +5,8 @@ const FAIL = /^(?:fail|failure|failed|error|cancel|cancelled|timed_out)$/iu;
 const PENDING = /^(?:pending|in_progress|queued|waiting|requested)$/iu;
 const PASS = /^(?:pass|passed|success|skipping|skipped|neutral)$/iu;
 
+const CI_TEXT = { pass: "all checks pass", pending: "checks pending", fail: "checks failing" };
+
 /** Any fail gives fail, else any pending gives pending, else all pass gives pass; no known status gives nothing. */
 const verdict = (statuses: string[]): Pr["ci"] => {
   if (statuses.some((s) => FAIL.test(s))) {
@@ -41,7 +43,7 @@ export const onCi = (t: Tracker, ev: ResultEv): Tracker => {
   }
   return {
     ...t,
-    pr: { ...t.pr, state: t.pr?.state ?? "open", ci },
-    last: { ok: ci !== "fail", label: "CI", text: `ci ${ci}`, at: ev.at },
+    pr: { ...t.pr, state: t.pr?.state ?? "open", ci, ciAt: ev.at },
+    last: { ok: ci !== "fail", label: "CI", text: CI_TEXT[ci], at: ev.at },
   };
 };

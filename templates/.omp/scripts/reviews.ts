@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import { KIND_OF_AGENT, REVIEW_AGENT, evidenceFile, writeEvidence } from "./gates";
+import { KIND_OF_AGENT, REVIEW_AGENT, evidenceFile, resolveRef, writeEvidence } from "./gates";
 import type { Exec } from "./gates";
 
 export const THERMO = REVIEW_AGENT.review;
@@ -140,6 +140,26 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
     }
   }
   return { clean, blocked, flags: [...flags] };
+};
+
+/**
+ * Blocked verdicts on commits of this branch: those whose reviewed sha is in `<base>..HEAD`, `base`
+ * being the given ref or else staging, else main. The D102 round cap and the flow panel count the same set.
+ */
+export const blockedOnBranch = async (
+  exec: Exec,
+  entries: readonly SessionEntry[],
+  base?: string,
+): Promise<ReviewState["blocked"]> => {
+  const from = base ?? (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
+  if (from === undefined) {
+    return [];
+  }
+  const listed = await exec("git", ["rev-list", `${from}..HEAD`]);
+  const shas = listed.stdout.split("\n").filter((sha) => sha !== "");
+  return reviewState(entries).blocked.filter(({ reviewed }) =>
+    shas.some((sha) => sha.startsWith(reviewed)),
+  );
 };
 
 /** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */

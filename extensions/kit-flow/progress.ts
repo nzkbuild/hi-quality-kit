@@ -1,11 +1,11 @@
-import { STAGES, STEPS } from "./model";
+import { STAGES, STEP, STEPS, nodeOf } from "./model";
 import type { FlowState } from "./model";
 import { effectiveStep, isDone, todoTotal } from "./tracker";
 import type { Tracker } from "./tracker";
 import type { Inputs } from "./draw";
 
 /** Loop steps drawn as a chain; `fix` (6) hangs under review as a back-edge. */
-export const CHAIN = [1, 2, 3, 4, 5, 7, 8];
+export const CHAIN: number[] = Object.values(STEP).filter((s) => s !== STEP.fix);
 
 export type Progress = {
   done: number;
@@ -19,16 +19,16 @@ export type Progress = {
 export const stepOf = (flow: FlowState, t: Tracker): { cur: number; problem: boolean } =>
   effectiveStep(flow.step ?? 1, t);
 
-/** Position in `CHAIN` of the node that shows `cur`; a fix (6) sits under review. */
-export const chainIdx = (cur: number): number => Math.max(0, CHAIN.indexOf(cur === 6 ? 5 : cur));
+/** Position in `CHAIN` of the node that shows `cur`; a fix sits under review. */
+export const chainIdx = (cur: number): number => Math.max(0, CHAIN.indexOf(nodeOf(cur)));
 
 /** The chain step that follows `cur`; after a fix the review runs again. */
 export const stepAfter = (cur: number): number =>
-  cur === 6 ? 5 : (CHAIN[CHAIN.indexOf(cur) + 1] ?? 0);
+  cur === STEP.fix ? STEP.review : (CHAIN[CHAIN.indexOf(cur) + 1] ?? 0);
 
 const finishedMs = (t: Tracker, prefix: string): number[] =>
   [...t.marks]
-    .filter(([key, m]) => key.startsWith(prefix) && m.end !== undefined)
+    .filter(([key, m]) => key.startsWith(prefix) && m.end !== undefined && m.unseen !== true)
     .map(([, m]) => (m.end ?? m.start) - m.start);
 
 export const todoCounts = (t: Tracker): { done: number; total: number } => ({

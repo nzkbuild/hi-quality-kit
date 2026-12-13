@@ -243,6 +243,16 @@ describe("pushed, no PR", () => {
     expect(sent[0]?.content).toContain("branch pushed, no PR opened");
   });
 
+  test("a push and a PR in one command line do not nag", () => {
+    const { pi, sent } = fakePi();
+    const s = new Session(pi);
+    s.feed(
+      run("git push -u origin feat/x && gh pr create --fill", "https://github.com/o/r/pull/9"),
+    );
+    s.nudgeStranded(flowAt());
+    expect(sent.length).toBe(0);
+  });
+
   test("once the session opened the PR it does not nag", () => {
     const { pi, sent } = fakePi();
     const s = new Session(pi);

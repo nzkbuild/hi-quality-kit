@@ -14,7 +14,7 @@ import {
 } from "../../templates/.omp/scripts/gates";
 import type { Exec } from "../../templates/.omp/scripts/gates";
 import { STAGES, STEPS } from "./model";
-import type { FlowState, Stage } from "./model";
+import type { FlowState, OwnerItem, Stage } from "./model";
 
 type Task = { id: string; phase: number; title: string; done: boolean };
 
@@ -37,7 +37,12 @@ const ipdTasks = (ipd: string): Task[] =>
     });
   });
 
-type Loop = { step: number; stranded: string | undefined; pushed: boolean };
+type Loop = {
+  step: number;
+  stranded: string | undefined;
+  pushed: boolean;
+  base?: string | undefined;
+};
 
 /** Code paths in `git status --porcelain -z`: entries are `XY path`; a rename or copy is followed by its old path. */
 const dirtyCode = (porcelain: string): string[] => {
@@ -72,14 +77,14 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
     dirty.length === 0
       ? undefined
       : `${dirty.length} code file(s) changed and not committed${onBase ? ` on ${name}, not on a task branch` : ""}`;
-  if (onBase) {
-    return { step: dirty.length > 0 ? 2 : 1, stranded: dirtyNote, pushed: false };
-  }
   const base = staging ?? main;
+  if (onBase) {
+    return { step: dirty.length > 0 ? 2 : 1, stranded: dirtyNote, pushed: false, base };
+  }
   const ahead =
     base === undefined ? undefined : await exec("git", ["rev-list", "--count", `${base}..HEAD`]);
   if (base === undefined || Number(ahead?.stdout) === 0 || dirty.length > 0) {
-    return { step: 3, stranded: dirtyNote, pushed: false };
+    return { step: 3, stranded: dirtyNote, pushed: false, base };
   }
   const problems = await evidenceProblems(exec, base, "HEAD");
   const remote = await exec("git", [
@@ -90,12 +95,13 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
   ]);
   const pushed = remote.code === 0;
   if (problems.length === 0) {
-    return { step: 7, stranded: undefined, pushed };
+    return { step: 7, stranded: undefined, pushed, base };
   }
   return {
     step: 5,
     stranded: `HEAD ${head.stdout.trim().slice(0, 7)}: ${problems.join("; ")}`,
     pushed,
+    base,
   };
 };
 
@@ -118,16 +124,18 @@ const STAGE_NEXT: Partial<Record<Stage, string>> = {
 const nextLine = (stage: Stage, step: number | undefined, task: Task | undefined): string =>
   STAGE_NEXT[stage] ?? `task ${task?.id ?? ""}: ${STEP_NEXT[step ?? 1] ?? ""}`;
 
-const ownerItems = (stage: Stage, tasks: Task[]): string[] => {
+const ownerItems = (stage: Stage, tasks: Task[]): OwnerItem[] => {
   if (stage === "design") {
-    return ["sign in to Doop and Mobbin"];
+    return [{ text: "sign in to Doop and Mobbin", at: "design" }];
   }
   const phase0 = tasks.filter((task) => task.phase === 0);
   const setupDone = phase0.length > 0 && phase0.every((task) => task.done);
   const loopTouched = tasks.some((task) => task.phase > 0 && task.done);
   return [
-    ...(setupDone && !loopTouched ? ["METHOD §8.4: server-side protection (once per repo)"] : []),
-    ...(stage === "release" ? ["release steps"] : []),
+    ...(setupDone && !loopTouched
+      ? [{ text: "run the 2 GitHub protection commands", at: stage }]
+      : []),
+    ...(stage === "release" ? [{ text: "do the release steps", at: stage }] : []),
   ];
 };
 
@@ -168,6 +176,7 @@ export const flowState = async (dir: string, exec: Exec): Promise<FlowState | un
     owner: ownerItems(stage, tasks),
     stranded: loop.stranded,
     pushed: loop.pushed === true,
+    base: loop.base,
   };
 };
 
@@ -185,7 +194,9 @@ export const promptBlock = (state: FlowState): string =>
           `- loop step: ${state.step}/${STEPS.length} ${STEPS[state.step - 1]} (best guess from git)`,
         ]),
     `- next: ${state.next}`,
-    ...(state.owner.length > 0 ? [`- waiting on the owner: ${state.owner.join("; ")}`] : []),
+    ...(state.owner.length > 0
+      ? [`- waiting on the owner: ${state.owner.map((o) => o.text).join("; ")}`]
+      : []),
     ...(state.stranded === undefined ? [] : [`- left open: ${state.stranded}`]),
   ].join("\n");
 

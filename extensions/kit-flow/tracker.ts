@@ -3,14 +3,18 @@
  * every event carries its time, so tests feed events and read states.
  */
 import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
-import { onCi } from "./ci";
+import { onBash } from "./bash";
+import { STEP } from "./model";
 
-export type Mark = { start: number; end?: number };
+/** `unseen`: finished the first time the tracker looked, so its duration is unknown. */
+export type Mark = { start: number; end?: number; unseen?: boolean };
 export type Pr = {
   n?: number | undefined;
   url?: string | undefined;
   state: "open" | "merged";
   ci?: "pass" | "fail" | "pending" | undefined;
+  /** When the CI state was read. */
+  ciAt?: number | undefined;
 };
 export type Last = { ok: boolean; label: string; text: string; at: number };
 export type Sub = { name: string; agent: string; model: string | undefined; since: number };
@@ -40,6 +44,8 @@ export type Tracker = {
   marks: Map<string, Mark>;
   /** Latest node completion: its mark key and time, for the fade and the edge pulse. */
   lastDone: { key: string; at: number } | undefined;
+  /** The IPD task the task-scoped fields (pr, prove, fixing, rounds, step marks) belong to. */
+  taskKey: string | undefined;
   /** Loop step the repo's git state suggests (a `flow` event); the tracker corrects it into `curStep`. */
   gitStep: number | undefined;
   /** Effective loop step, with start and end times in `marks`. */
@@ -71,6 +77,7 @@ export const newTracker = (): Tracker => ({
   last: undefined,
   marks: new Map(),
   lastDone: undefined,
+  taskKey: undefined,
   gitStep: undefined,
   curStep: undefined,
   pushedHere: false,
@@ -103,8 +110,8 @@ export type Ev =
   | CallEv
   | ResultEv
   | { t: "message"; at: number; model: string; output: number; cost: number }
-  | { t: "reviews"; blocked: Array<{ agent: string; reviewed: string }>; shas: string[] }
-  | { t: "flow"; at: number; step: number | undefined };
+  | { t: "reviews"; blocked: Array<{ agent: string; reviewed: string }> }
+  | { t: "flow"; at: number; step: number | undefined; task?: string | undefined };
 
 export const REVIEWERS = [
   "thermo-nuclear-code-quality-review",
@@ -112,8 +119,6 @@ export const REVIEWERS = [
   "interface-reviewer",
   "security-auditor",
 ];
-const PROVE = /\bbun (?:run check|test)\b/u;
-
 export const todoTotal = (phases: TodoPhase[]): number =>
   phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
 export const isDone = (status: TodoStatus): boolean =>
@@ -150,11 +155,8 @@ type MarkFlags = { running: boolean; finished: boolean };
 const mark = (t: Tracker, key: string, flags: MarkFlags, at: number): Tracker => {
   const m = t.marks.get(key);
   if (flags.finished && m?.end === undefined) {
-    return {
-      ...t,
-      marks: withEntry(t.marks, key, { start: m?.start ?? at, end: at }),
-      lastDone: { key, at },
-    };
+    const seen: Mark = m === undefined ? { start: at, end: at, unseen: true } : { ...m, end: at };
+    return { ...t, marks: withEntry(t.marks, key, seen), lastDone: { key, at } };
   }
   if (flags.running && m === undefined) {
     return { ...t, marks: withEntry(t.marks, key, { start: at }) };
@@ -175,63 +177,6 @@ const syncTodos = (t: Tracker, phases: TodoPhase[], at: number): Tracker => {
     }
   }
   return next;
-};
-
-const counted = (text: string, word: "pass" | "fail"): string => {
-  const hit = new RegExp(String.raw`(\d+) ${word}\b`, "u").exec(text);
-  return hit === null ? "" : ` · ${hit[1]} ${word === "pass" ? "tests" : "failing"}`;
-};
-
-const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracker => {
-  const label = /bun run check/u.test(cmd) ? "bun run check" : "bun test";
-  const detail = failed
-    ? `${label} red${counted(ev.text, "fail")}`
-    : `${label} green${counted(ev.text, "pass")}`;
-  return {
-    ...t,
-    prove: {
-      attempts: t.prove.attempts + 1,
-      status: failed ? "fail" : "pass",
-      at: ev.at,
-      detail,
-    },
-    fixing: false,
-    last: { ok: !failed, label: "prove", text: detail, at: ev.at },
-  };
-};
-
-/** PR state from the agent's own `gh pr create` and `gh pr merge`; the panel makes no network call. */
-const onGh = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
-  if (/\bgh pr create\b/u.test(cmd)) {
-    const hit = /(https:\/\/\S+\/pull\/(\d+))/u.exec(ev.text);
-    const text = hit === null ? "PR opened" : `PR #${hit[2]} opened`;
-    return {
-      ...t,
-      pr: { n: hit === null ? undefined : Number(hit[2]), url: hit?.[1], state: "open" },
-      last: { ok: true, label: "PR", text, at: ev.at },
-    };
-  }
-  if (/\bgh pr merge\b/u.test(cmd)) {
-    const n = /gh pr merge\s+(\d+)/u.exec(cmd)?.[1];
-    const pr: Pr = { ...t.pr, n: n === undefined ? t.pr?.n : Number(n), state: "merged" };
-    return { ...t, pr, last: { ok: true, label: "PR", text: "PR merged", at: ev.at } };
-  }
-  return t;
-};
-
-const onBash = (t: Tracker, ev: ResultEv): Tracker => {
-  const cmd = typeof ev.input["command"] === "string" ? ev.input["command"] : "";
-  const failed = ev.isError || /\[exit code [1-9]/u.test(ev.text);
-  if (PROVE.test(cmd)) {
-    return onProve(t, ev, cmd, failed);
-  }
-  if (/\bgh pr checks\b/u.test(cmd)) {
-    return onCi(t, ev);
-  }
-  if (failed) {
-    return t;
-  }
-  return /\bgit push\b/u.test(cmd) ? { ...t, pushedHere: true } : onGh(t, ev, cmd);
 };
 
 const askText = (input: Record<string, unknown>): string => {
@@ -301,22 +246,28 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
   return next;
 };
 
-/** Effective METHOD §2 step: the repo's git guess, corrected by what the tracker saw run. */
+/**
+ * Effective METHOD §2 step: the repo's git guess, corrected by what the tracker saw run. `problem`:
+ * the check is red (no fix started yet), or CI failed at the PR step.
+ */
 export const effectiveStep = (git: number, t: Tracker): { cur: number; problem: boolean } => {
   let cur = git;
   let problem = false;
   if (t.fixing) {
-    cur = 6;
+    cur = STEP.fix;
   } else if (t.prove.status === "fail") {
-    cur = 4;
+    cur = STEP.prove;
     problem = true;
-  } else if (t.prove.status === "pass" && cur < 5) {
-    cur = 5;
+  } else if (t.prove.status === "pass" && cur < STEP.review) {
+    cur = STEP.review;
   }
-  if (t.pr !== undefined && cur < 7) {
-    cur = 7;
+  if (t.pr !== undefined && cur < STEP.pr) {
+    cur = STEP.pr;
   }
-  return { cur: t.pr?.state === "merged" ? 8 : cur, problem };
+  if (t.pr?.state === "merged") {
+    cur = STEP.tell;
+  }
+  return { cur, problem: problem || (cur === STEP.pr && t.pr?.ci === "fail") };
 };
 
 const onStep = (t: Tracker, at: number): Tracker => {
@@ -343,14 +294,32 @@ const onMessage = (t: Tracker, ev: Extract<Ev, { t: "message" }>): Tracker => {
   return { ...t, cost: t.cost + ev.cost, model: ev.model, tokPerSec: rate };
 };
 
+/** `blocked` is already limited to this branch's commits (`blockedOnBranch`); rounds = the busiest reviewer. */
 const onReviews = (t: Tracker, ev: Extract<Ev, { t: "reviews" }>): Tracker => {
   const counts = new Map<string, number>();
-  for (const { agent, reviewed } of ev.blocked) {
-    if (ev.shas.length === 0 || ev.shas.some((sha) => sha.startsWith(reviewed))) {
-      counts.set(agent, (counts.get(agent) ?? 0) + 1);
-    }
+  for (const { agent } of ev.blocked) {
+    counts.set(agent, (counts.get(agent) ?? 0) + 1);
   }
   return { ...t, rounds: Math.max(0, ...counts.values()) };
+};
+
+/** A new task or branch starts clean: its PR, check, fix, review rounds, push and step times are its own. */
+const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
+  const changed = t.taskKey !== undefined && t.taskKey !== ev.task;
+  const base: Tracker = changed
+    ? {
+        ...t,
+        pr: undefined,
+        prove: newTracker().prove,
+        fixing: false,
+        rounds: 0,
+        roundsHandled: 0,
+        pushedHere: false,
+        curStep: undefined,
+        marks: new Map([...t.marks].filter(([key]) => !key.startsWith("step:"))),
+      }
+    : t;
+  return { ...base, taskKey: ev.task, gitStep: ev.step };
 };
 
 /** Session lifecycle events: agent and turn boundaries and the running tool. */
@@ -399,7 +368,7 @@ const reduce = (t: Tracker, ev: Ev): Tracker => {
   if (ev.t === "reviews") {
     return onReviews(t, ev);
   }
-  return ev.t === "flow" ? { ...t, gitStep: ev.step } : t;
+  return ev.t === "flow" ? onFlow(t, ev) : t;
 };
 
 /** Next state. After every event the effective loop step is re-derived, so step marks follow what ran. */

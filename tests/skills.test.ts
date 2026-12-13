@@ -14,7 +14,7 @@ import skills, {
   prFlag,
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
-import { recordEvidence, reviewState } from "../templates/.omp/scripts/reviews";
+import { blockedOnBranch, recordEvidence, reviewState } from "../templates/.omp/scripts/reviews";
 import type { Exec } from "../templates/.omp/scripts/gates";
 import { execIn, gitIn, gitRepo, gitSync, tree } from "./helpers";
 
@@ -296,6 +296,49 @@ const spawnWith = (entries: SessionEntry[], repo?: Repo) => {
   const { call } = hookEvents(repo ?? { text: "" }, "/tmp", entries);
   return (agent: string): Promise<unknown> => call("task", { tasks: [{ agent, task: "x" }] });
 };
+
+const gitFake =
+  (refs: string[], listed: string): Exec =>
+  (_cmd, args) => {
+    const known = args[0] === "rev-parse" && refs.includes(args.at(-1) ?? "");
+    const stdout = args[0] === "rev-list" ? listed : "";
+    return Promise.resolve({ code: args[0] === "rev-list" || known ? 0 : 1, stdout });
+  };
+
+describe("blockedOnBranch (shared by the round cap and the flow panel)", () => {
+  const entries = [
+    ...blockedRound("A", THERMO, "aaaaaaa"),
+    ...blockedRound("B", THERMO, "bbbbbbb"),
+  ];
+  const git = gitFake;
+
+  test("keeps the verdicts on commits since staging, else main", async () => {
+    const onStaging = git(["refs/heads/staging"], "aaaaaaa1\nccccccc2\n");
+    const first = await blockedOnBranch(onStaging, entries);
+    expect(first.map((v) => v.reviewed)).toEqual(["aaaaaaa"]);
+    const onMain = git(["refs/remotes/origin/main"], "bbbbbbb9\n");
+    const second = await blockedOnBranch(onMain, entries);
+    expect(second.map((v) => v.reviewed)).toEqual(["bbbbbbb"]);
+  });
+
+  test("a branch with no commits since the base has no rounds, whatever the session saw before", async () => {
+    expect(await blockedOnBranch(git(["refs/heads/staging"], ""), entries)).toEqual([]);
+  });
+
+  test("no base at all gives none", async () => {
+    expect(await blockedOnBranch(git([], "aaaaaaa1\n"), entries)).toEqual([]);
+  });
+
+  test("a given base is used as is, without resolving", async () => {
+    const calls: string[] = [];
+    const exec: Exec = (_cmd, args) => {
+      calls.push(args.join(" "));
+      return Promise.resolve({ code: 0, stdout: "aaaaaaa1\n" });
+    };
+    expect(await blockedOnBranch(exec, entries, "origin/staging")).toHaveLength(1);
+    expect(calls).toEqual(["rev-list origin/staging..HEAD"]);
+  });
+});
 
 describe("review round cap (D102: 2 blocked rounds of one reviewer kind on the branch)", () => {
   test("two clean verdicts and spawns alone do not use up the cap", async () => {
