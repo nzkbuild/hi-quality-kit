@@ -192,7 +192,8 @@ export class Session {
   async refresh(ctx: ExtensionContext): Promise<FlowState | undefined> {
     const exec = this.exec(ctx);
     this.flow = await flowState(ctx.cwd, exec);
-    const task = this.flow?.task?.id;
+    const task =
+      this.flow?.task === undefined ? undefined : `${this.flow.task.id}@${this.flow.branch}`;
     this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step, task });
     if (this.flow?.step !== undefined) {
       const blocked = await blockedOnBranch(exec, ctx.sessionManager.getBranch(), this.flow.base);

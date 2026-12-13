@@ -386,7 +386,7 @@ const fits = (lines: string[], width: number): void => {
 
 describe("kit frames", () => {
   const now = T0 + 140_000;
-  const owner = { owner: [{ text: "sign off before release", at: "release" as const }] };
+  const owner = { owner: ["sign off before release"] };
   const idle: Inputs = { flow: kit(5, owner), t: idleReview(), ctxPct: 38, model: "opus-5.5" };
   const live: Inputs = { flow: kit(5, owner), t: atReview(), ctxPct: 38, model: "opus-5.5" };
 
@@ -400,7 +400,7 @@ describe("kit frames", () => {
     }
     expect(text).toContain("✓ intake");
     expect(text).toContain("▶ LOOP");
-    expect(text).toContain("◇ owner at release: sign off before release");
+    expect(text).toContain("◇ owner now: sign off before release");
     expect(text).toContain("loop ╰▶");
     expect(text).toContain("✓ prove");
     expect(text).toContain("▶ review 0:07");
@@ -544,7 +544,7 @@ describe("kit frames", () => {
 
   test("the owner branch is the last optional row to go: the back-edge drops first", () => {
     const text = view(live, 120, now).join("\n");
-    expect(text).toContain("◇ owner at release: sign off before release");
+    expect(text).toContain("◇ owner now: sign off before release");
     expect(text).not.toContain("findings → fix");
     expect(text).toContain("… +2 findings loop");
   });
@@ -557,17 +557,13 @@ describe("kit frames", () => {
     expect(lines[0]).not.toContain("ctx");
     expect(text).toContain("✓ stages");
     expect(text).toContain("▶ LOOP");
-    expect(text).toContain("◇ owner at release: sign off before release");
+    expect(text).toContain("◇ owner now: sign off before release");
     expect(text).toContain("expect: clean → PR, CI runs");
     expect(lines.length).toBeLessThanOrEqual(7);
   });
 
   test("the footer is built at the width it is given: percent kept, owner text cut", () => {
-    const long = {
-      owner: [
-        { text: "run the 2 GitHub protection commands, then more words", at: "loop" as const },
-      ],
-    };
+    const long = { owner: ["run the GitHub protection commands, then more words"] };
     const foot = footerLine({ ...live, flow: kit(5, long) }, { ...opts(80, now), panel: true });
     expect(Bun.stringWidth(foot)).toBeLessThanOrEqual(80);
     expect(foot).toContain("50%");
@@ -580,7 +576,7 @@ describe("kit frames", () => {
       step: undefined,
       task: undefined,
       next: "design in Doop, pass the design gate",
-      owner: [{ text: "sign in to Doop and Mobbin", at: "design" }],
+      owner: ["sign in to Doop and Mobbin"],
     });
     for (const width of [120, 80]) {
       const text = view({ flow, t: newTracker() }, width, now).join("\n");
@@ -601,6 +597,17 @@ describe("kit frames", () => {
 });
 
 describe("task scope", () => {
+  test("the same task on a new branch starts at its own step (D')", () => {
+    const old = fold([
+      { t: "flow", at: 0, step: 3, task: "1.2@feat/a" },
+      bash(5, "bun run check", "3 pass"),
+    ]);
+    expect(old.curStep).toBe(5);
+    const next = fold([{ t: "flow", at: 9, step: 1, task: "1.2@feat/b" }], old);
+    expect(next.curStep).toBe(1);
+    expect(next.prove.status).toBe("none");
+  });
+
   test("a merged PR belongs to its task: the next task starts at its own step", () => {
     const merged = fold([
       { t: "flow", at: 1, step: 7, task: "1.2" },
@@ -839,28 +846,47 @@ describe("the footer never drops the percent", () => {
 });
 
 describe("owner and titles", () => {
-  const protect = {
-    owner: [{ text: "run the 2 GitHub protection commands", at: "loop" as const }],
-  };
+  const protect = { owner: ["run the GitHub protection commands"] };
 
   test("an item due now says so and keeps its full text at 120 columns", () => {
     const text = view({ flow: kit(3, protect), t: newTracker() }, 120, T0).join("\n");
-    expect(text).toContain("◇ owner now: run the 2 GitHub protection commands");
+    expect(text).toContain("◇ owner now: run the GitHub protection commands");
     expect(text).not.toContain("§");
     const foot = footerLine(
       { flow: kit(3, protect), t: newTracker() },
       { ...opts(160, T0), panel: true },
     );
-    expect(foot).toContain("owner now: run the 2 GitHub protection commands");
+    expect(foot).toContain("owner now: run the GitHub protection commands");
   });
 
-  test("an item due later hangs under that stage", () => {
-    const later = { owner: [{ text: "sign off", at: "release" as const }] };
-    const lines = view({ flow: kit(3, later), t: newTracker() }, 120, T0);
-    const release = (lines[1] ?? "").indexOf("○ release");
-    const owner = lines.find((l) => l.includes("◇ owner at release: sign off")) ?? "";
-    expect(release).toBeGreaterThan(0);
-    expect(owner.indexOf("╰┄▶")).toBe(release);
+  test("the footer keeps the owner item right after the percent, at 80 and 60 columns, panel hidden", () => {
+    const hidden = { flow: kit(3, protect), t: newTracker() };
+    for (const width of [80, 60]) {
+      const foot = footerLine(hidden, { ...opts(width, T0), panel: false });
+      expect(Bun.stringWidth(foot)).toBeLessThanOrEqual(width);
+      expect(foot).toMatch(/\d+% · \d\/8 · ◇ owner now: /u);
+    }
+  });
+
+  test("the owner item hangs under the current stage", () => {
+    const lines = view({ flow: kit(3, protect), t: newTracker() }, 120, T0);
+    const loop = (lines[1] ?? "").indexOf("▶ LOOP");
+    const owner = lines.find((l) => l.includes("╰┄▶ ◇ owner now:")) ?? "";
+    expect(loop).toBeGreaterThan(0);
+    expect(owner.indexOf("╰┄▶")).toBe(loop);
+  });
+
+  test("the compact loop separator is not the running glyph", () => {
+    const text = view({ flow: kit(3), t: newTracker() }, 80, T0, {
+      animate: false,
+      plain: true,
+    }).join("\n");
+    expect(text).not.toContain("▸ ▸");
+  });
+
+  test("an unknown model leaves no bare chip", () => {
+    const t = fold([{ t: "agent_start", at: T0 }]);
+    expect(view({ flow: kit(3), t }, 120, T0).join("\n")).not.toMatch(/[⠋▶] main/u);
   });
 
   test("a long title is cut with …", () => {
@@ -875,9 +901,9 @@ describe("owner and titles", () => {
 
   test("an unknown model is left out of the agent row", () => {
     const t = fold([{ t: "agent_start", at: T0 }]);
-    const row = view({ flow: kit(3), t }, 120, T0).find((l) => l.includes(" main")) ?? "";
-    expect(row).not.toContain("model?");
-    expect(row).toContain("main");
+    const text = view({ flow: kit(3), t }, 120, T0).join("\n");
+    expect(text).not.toContain("model?");
+    expect(text).not.toContain(" main");
   });
 });
 

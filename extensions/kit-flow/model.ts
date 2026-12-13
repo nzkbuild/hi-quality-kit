@@ -27,9 +27,6 @@ export const STEP = {
 /** The loop node that shows step `cur`: a fix hangs under review. */
 export const nodeOf = (cur: number): number => (cur === STEP.fix ? STEP.review : cur);
 
-/** Something only the owner can do, and the stage it is due in (due now when that is the current stage). */
-export type OwnerItem = { text: string; at: Stage };
-
 export type FlowState = {
   stage: Stage;
   /** IPD phase of the current task. */
@@ -38,10 +35,13 @@ export type FlowState = {
   /** METHOD §2 step 1-8, only while a task is being worked (setup or loop). */
   step: number | undefined;
   next: string;
-  owner: OwnerItem[];
+  /** Things only the owner can do now, as plain action text. */
+  owner: string[];
   stranded: string | undefined;
   /** The task branch has a remote-tracking ref (it was pushed). */
   pushed: boolean;
   /** The base ref (`staging` or `main`) the task branch is measured against, when resolved. */
   base?: string | undefined;
+  /** The checked-out branch; with the task id it scopes the tracker's task state. */
+  branch?: string | undefined;
 };

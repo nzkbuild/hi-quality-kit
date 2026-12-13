@@ -3,6 +3,7 @@ import { STAGES, STEP, STEPS, nodeOf } from "./model";
 import type { FlowState } from "./model";
 import { CHAIN, chainIdx, stepAfter, stepOf } from "./progress";
 import {
+  chain,
   clock,
   expectRow,
   fitChain,
@@ -145,22 +146,19 @@ const stageNodes = (flow: FlowState): Node[] => {
   });
 };
 
-/**
- * The owner item, hung under the stage it is due in: `owner now:` when that is the current stage,
- * `owner at <stage>:` otherwise. Two rows when wide, one when compact.
- */
+/** The owner item, hung under the current stage as `owner now:`. Two rows when wide, one when compact. */
 const ownerRows = (flow: FlowState, stageCols: number[], ctx: Ctx): Row[] => {
   const item = flow.owner[0];
   if (item === undefined) {
     return [];
   }
-  const label = item.at === flow.stage ? "◇ owner now:" : `◇ owner at ${item.at}:`;
-  const tail = shorten(item.text, ctx.o.width - 8 - label.length);
+  const label = "◇ owner now:";
+  const tail = shorten(item, ctx.o.width - 8 - label.length);
   const line = `${label} ${tail}`;
   if (ctx.o.width < WIDE) {
     return [row("owner", ["warning", label], [undefined, ` ${tail}`])];
   }
-  const col = hang(stageCols[STAGES.indexOf(item.at)] ?? 0, `╰┄▶ ${line}`, ctx);
+  const col = hang(stageCols[STAGES.indexOf(flow.stage)] ?? 0, `╰┄▶ ${line}`, ctx);
   return [
     row("owner", pad(col), ["muted", "┆"]),
     row("owner", pad(col), ["muted", "╰┄▶ "], ["warning", label], [undefined, ` ${tail}`]),
@@ -186,8 +184,8 @@ const backEdge = (cur: number, col: number, ctx: Ctx): Row[] => {
 const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row[] => {
   const { nodes, cur, red } = loopNodes(flow, ctx);
   const loop = stageNodes(flow)[STAGES.indexOf("loop")] ?? { label: "LOOP", state: "run" };
-  const head = fitChain([{ label: "stages", state: "done" }, loop], Infinity, false, ctx);
-  const sep: Seg = ["muted", " ▸ "];
+  const head = chain([{ label: "stages", state: "done" }, loop], false, ctx);
+  const sep: Seg = ["muted", " › "];
   const tail = fitChain(nodes, ctx.o.width - 4 - width(head.segs) - width([sep]), true, ctx);
   return [
     row("main", ...head.segs, sep, ...tail.segs),

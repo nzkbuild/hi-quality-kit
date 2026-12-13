@@ -188,7 +188,11 @@ export const edge = (l: Node, r: Node, nextExists: boolean, { inp, o }: Ctx): Se
 };
 
 /** Nodes joined by edges; `cols[i]` is the column where node i starts. */
-const chain = (nodes: Node[], nextExists: boolean, ctx: Ctx): { segs: Seg[]; cols: number[] } => {
+export const chain = (
+  nodes: Node[],
+  nextExists: boolean,
+  ctx: Ctx,
+): { segs: Seg[]; cols: number[] } => {
   const segs: Seg[] = [];
   const starts: number[] = [];
   for (const [i, n] of nodes.entries()) {

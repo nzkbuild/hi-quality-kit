@@ -168,7 +168,7 @@ describe("stages before the loop and after it", () => {
     const root = project([]);
     const state = await flow(root);
     expect(state?.stage).toBe("design");
-    expect(state?.owner).toEqual([{ text: "sign in to Doop and Mobbin", at: "design" }]);
+    expect(state?.owner).toEqual(["sign in to Doop and Mobbin"]);
   });
 
   test("release when every task is ticked", async () => {

@@ -72,7 +72,7 @@ const agentRow = (inp: Inputs, o: Opts): Row | undefined => {
       ? []
       : [`${tool.name}${o.now - tool.since >= 1000 ? ` ${clock(o.now - tool.since)}` : ""}`];
   const bits = [
-    [inp.model ?? t.model, "main"].filter((part) => part !== undefined).join(" "),
+    ...((inp.model ?? t.model) === undefined ? [] : [`${inp.model ?? t.model} main`]),
     ...(inp.thinking === undefined ? [] : [inp.thinking]),
     ...toolText,
     ...(t.tokPerSec === undefined ? [] : [`${Math.round(t.tokPerSec)} tok/s`]),
