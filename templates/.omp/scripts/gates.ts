@@ -141,8 +141,9 @@ export const git = async (exec: Exec, args: string[]): Promise<string> => {
 
 const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
 
+// Both paths of a move: a file moved out of a sensitive folder still needs that folder's review.
 const diffOf = async (exec: Exec, range: string): Promise<string[]> =>
-  lines(await git(exec, ["diff", "--name-only", range, "--", ...REVIEWED_PATHS]));
+  lines(await git(exec, ["diff", "--name-only", "--no-renames", range, "--", ...REVIEWED_PATHS]));
 
 export const branchDiff = async (exec: Exec, base: string, head: string): Promise<string[]> =>
   diffOf(exec, `${base}...${head}`);

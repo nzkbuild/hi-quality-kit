@@ -214,6 +214,17 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qam", "screen");
     expect(kinds(await prProblems(exec(root), feature))).toEqual([...KINDS]);
   });
+  test("a branch that only moves an auth screen out of src/auth still needs the security review", async () => {
+    const { root, git } = repo();
+    await git("switch", "-q", "staging");
+    await git("merge", "-q", "feat/login");
+    await git("switch", "-qc", "feat/move");
+    mkdirSync(join(root, "src", "ui"), { recursive: true });
+    await git("mv", "src/auth/Login.tsx", "src/ui/Panel.tsx");
+    await git("commit", "-qm", "move");
+    const diff = await branchDiff(exec(root), "staging", "HEAD");
+    expect(requiredKinds(diff)).toContain("security");
+  });
   test("an evidence file added while the branch deletes another empty one still counts", async () => {
     const { root, git } = repo();
     await git("switch", "-q", "staging");
