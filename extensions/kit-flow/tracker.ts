@@ -3,6 +3,7 @@
  * every event carries its time, so tests feed events and read states.
  */
 import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
+import { KIND_OF_AGENT } from "../../templates/.omp/scripts/gates";
 import { onBash } from "./bash";
 import { STEP, committed } from "./model";
 
@@ -16,7 +17,8 @@ export type Pr = {
   /** When the CI state was read. */
   ciAt?: number | undefined;
 };
-export type Last = { ok: boolean; label: string; text: string; at: number };
+/** `neutral`: a red that the method expects (the failing test), shown without alarm. */
+export type Last = { ok: boolean; label: string; text: string; at: number; neutral?: boolean };
 export type Sub = { name: string; agent: string; model: string | undefined; since: number };
 
 export type Tracker = {
@@ -122,12 +124,9 @@ export type Ev =
       ahead?: boolean | undefined;
     };
 
-export const REVIEWERS = [
-  "thermo-nuclear-code-quality-review",
-  "reviewer",
-  "interface-reviewer",
-  "security-auditor",
-];
+/** A spawn of a review agent (the kit's reviewers, or the plain `reviewer`) reviews, it does not write. */
+const reviews = (agent: string): boolean => KIND_OF_AGENT.has(agent) || agent === "reviewer";
+
 export const todoTotal = (phases: TodoPhase[]): number =>
   phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
 export const isDone = (status: TodoStatus): boolean =>
@@ -247,7 +246,7 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
       ),
     };
   }
-  const reviewing = agents.some((s) => REVIEWERS.includes(s.agent));
+  const reviewing = agents.some((s) => reviews(s.agent));
   const writes = ev.name === "edit" || ev.name === "write" || (ev.name === "task" && !reviewing);
   if (committed(t.ahead) && writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
     return { ...next, fixing: true, roundsHandled: t.rounds };

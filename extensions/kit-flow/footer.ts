@@ -126,7 +126,7 @@ const line = (lead: Piece, extras: Piece[], c: Common, ctx: Ctx) => {
     fixed("muted", c.count),
     ...ownerPiece,
     ...extras,
-    flexible("muted", { pre: "", flex: c.cost, post: "" }, 0, 5),
+    { ...flexible("muted", { pre: "", flex: c.cost, post: "" }, 0, 5), whole: true },
     fixed("muted", c.hint),
   ];
   const fitted = fit(pieces, ctx.o.width);
@@ -157,7 +157,9 @@ const todoSession = (ctx: Ctx, c: Common): Seg[] => {
         )
       : fixed("warning", `◇ needs you ${clock(o.now - t.ask.since)}`);
   const phase =
-    cur === undefined ? [] : [flexible("muted", { pre: "", flex: cur.name, post: "" }, 0, 0)];
+    cur === undefined
+      ? []
+      : [{ ...flexible("muted", { pre: "", flex: cur.name, post: "" }, 0, 0), whole: true }];
   return line(lead, phase, c, ctx);
 };
 

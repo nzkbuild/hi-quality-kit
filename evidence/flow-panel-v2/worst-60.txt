@@ -42,7 +42,7 @@
 ╭─ todo · 2/7 ───────── ██░░░░░░ 29% · 2/7 · 0:05 · $0.00 ─╮
 │ ⠋ Implement the sign-in en… 0:05 ━━▶ ◆ Verify end to end │
 │ ╰─ ⠋ Implement the sign-in endpoint item 0 0:05          │
-│                 ╰ expect: start Verify end to end item 0 │
+│                       ╰ expect: Verify end to end item 0 │
 ╰──────────────────────────────────────────────────────────╯
 ⠋ Implement the s… 0:05 · 29% · 2/7 · $0.00 · /flow hides
 ⠋ Implement the s… 0:05 · 29% · 2/7 · $0.00 · /flow shows
@@ -51,16 +51,16 @@
 ╭─ todo · 3/6 ───────── ████░░░░ 50% · 3/6 · 0:05 · $0.00 ─╮
 │ ⠋ Build 3/6 0:05                                         │
 │ ╰─ ⠋ Build item 3 0:05                                   │
-│ ╰ expect: start Build item 4                             │
+│ ╰ expect: Build item 4                                   │
 ╰──────────────────────────────────────────────────────────╯
-⠋ Build item 3 0:05 · 50% · 3/6 · Bui… · $0.00 · /flow hides
-⠋ Build item 3 0:05 · 50% · 3/6 · Bui… · $0.00 · /flow shows
+⠋ Build item 3 0:05 · 50% · 3/6 · $0.00 · /flow hides
+⠋ Build item 3 0:05 · 50% · 3/6 · $0.00 · /flow shows
 
 --- wide and emoji todo text, 60 columns ---
 ╭─ todo · 0/3 ────────── ░░░░░░░░ 0% · 0/3 · 0:05 · $0.00 ─╮
 │ ⠋ ログインフォームを作る 0/2 0:05 ━━▶ ◆ 👍🏽 ship it       │
 │ ╰─ ⠋ ログインフォームを作る item 0 0:05                  │
-│                        ╰ expect: start 👍🏽 ship it item 0 │
+│                              ╰ expect: 👍🏽 ship it item 0 │
 ╰──────────────────────────────────────────────────────────╯
 ⠋ ログインフォーム… 0:05 · 0% · 0/3 · $0.00 · /flow hides
 ⠋ ログインフォーム… 0:05 · 0% · 0/3 · $0.00 · /flow shows

@@ -67,6 +67,19 @@ export class Session {
   /** The repo state the system prompt was built from; the panel reuses it until the next refresh. */
   adopt(state: FlowState | undefined): void {
     this.flow = state;
+    this.syncFlow();
+  }
+
+  /** One source for the step: the tracker hears the repo state the panel draws from. */
+  private syncFlow(): void {
+    const { flow } = this;
+    this.t = track(this.t, {
+      t: "flow",
+      at: Date.now(),
+      step: flow?.step,
+      task: scopeOf(flow),
+      ahead: flow?.ahead,
+    });
   }
 
   /** /flow: show or hide the panel; the timer follows. */
@@ -197,9 +210,7 @@ export class Session {
   async refresh(ctx: ExtensionContext): Promise<FlowState | undefined> {
     const exec = this.exec(ctx);
     this.flow = await flowState(ctx.cwd, exec);
-    const task = scopeOf(this.flow);
-    const ahead = this.flow?.ahead;
-    this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step, task, ahead });
+    this.syncFlow();
     if (this.flow?.step !== undefined) {
       const blocked = await blockedOnBranch(exec, ctx.sessionManager.getBranch(), this.flow.base);
       this.t = track(this.t, { t: "reviews", blocked });
@@ -208,7 +219,7 @@ export class Session {
     this.thinking = this.pi.getThinkingLevel();
     this.model = ctx.model?.id;
     if (this.flow !== undefined) {
-      ctx.ui.setTitle(titleLine(this.flow));
+      ctx.ui.setTitle(titleLine(this.flow, this.t));
     }
     this.paint();
     return this.flow;

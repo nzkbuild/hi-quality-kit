@@ -2,7 +2,7 @@
 import { isDone, openPhaseIndex } from "./tracker";
 import type { TodoItem, TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 import type { Tracker } from "./tracker";
-import { expectRow, fitChain, markMs, nodeSegs, pad, row, width } from "./draw";
+import { expectRow, fitChain, markMs, nodeSegs, pad, row, shorten, width } from "./draw";
 import type { Ctx, Node, Row, Seg } from "./draw";
 
 const MAX_BRANCHES = 3;
@@ -44,10 +44,11 @@ const branchRows = (phase: TodoPhase, col: number, ctx: Ctx): Row[] => {
   const { t } = ctx.inp;
   const live = phase.tasks.filter((k) => k.status === "in_progress");
   const shown = live.slice(0, MAX_BRANCHES);
+  const shrink = ctx.o.width - 4 - col - 3 - 10 - (shown.length > 1 ? 16 : 0);
   const texts = shown.map((k) =>
     nodeSegs(
       {
-        label: k.content,
+        label: shorten(k.content, Math.max(8, shrink)),
         state: "run",
         ms: markMs(t, `t:${phase.name}/${k.content}`, ctx.o.now),
       },
@@ -73,7 +74,7 @@ const branchRows = (phase: TodoPhase, col: number, ctx: Ctx): Row[] => {
   return rows;
 };
 
-const expectText = (next: TodoItem): string => next.details ?? `start ${next.content}`;
+const expectText = (next: TodoItem): string => next.details ?? next.content;
 
 export const todoRows = (ctx: Ctx): Row[] => {
   const { t } = ctx.inp;

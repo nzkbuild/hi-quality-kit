@@ -21,14 +21,14 @@ import {
 import type { Ctx, Inputs, Opts, Row, Seg } from "./draw";
 import { kitRows, reasonOf } from "./kit-view";
 import type { Reason } from "./kit-view";
-import { progressOf, todoCounts } from "./progress";
+import { progressOf, stepOf, todoCounts } from "./progress";
 import { todoRows } from "./todo-view";
 
 const CAP = 8;
 /** Optional row groups, dropped in this order when the content is over the cap; the owner branch goes last. */
 const DROP = ["back", "agent", "last", "expect", "owner"] as const;
 const HIDDEN_NAME = {
-  back: "findings loop",
+  back: "fix loop",
   agent: "agent",
   last: "last event",
   expect: "expect",
@@ -43,10 +43,12 @@ const lastRow = (t: Tracker, o: Opts): Row | undefined => {
   const retry =
     !l.ok && l.label === "prove" && t.prove.attempts >= 2 ? ` · attempt ${t.prove.attempts}` : "";
   return {
-    ...row("last", ["muted", "last "], l.ok ? ["success", "✓"] : ["error", "✗"], [
-      undefined,
-      ` ${l.label}  ${l.text}${retry}`,
-    ]),
+    ...row(
+      "last",
+      ["muted", "last "],
+      l.ok ? ["success", "✓"] : [l.neutral === true ? "muted" : "error", "✗"],
+      [undefined, ` ${l.label}  ${l.text}${retry}`],
+    ),
     right: ["muted", ago(o.now - l.at)],
   };
 };
@@ -150,7 +152,7 @@ const boxRow = ({ segs, right }: Row, inner: number): Seg[] => {
   return [["muted", "│ "], ...body, pad(inner - width(body)), ["muted", " │"]];
 };
 
-/** `hidden` names what the height cap dropped, shown on the bottom border: `… +2 findings loop`. */
+/** `hidden` names what the height cap dropped, shown on the bottom border: `… +2 fix loop`. */
 const boxed = (rows: Row[], top: Seg[], hidden: string, o: Opts): Seg[][] => {
   const tail = hidden === "" ? "" : ` … +${hidden} `;
   const dashes = "─".repeat(Math.max(0, o.width - 2 - cols(tail)));
@@ -201,5 +203,7 @@ export const panelLines = (inp: Inputs, o: Opts): string[] => {
 };
 
 /** Terminal tab title: `hqk · 1.3 prove`. */
-export const titleLine = (flow: FlowState): string =>
-  `hqk · ${flow.task?.id ?? flow.stage}${flow.step === undefined ? "" : ` ${STEPS[flow.step - 1]}`}`;
+export const titleLine = (flow: FlowState, t: Tracker): string => {
+  const step = flow.step === undefined ? "" : ` ${STEPS[stepOf(flow, t).cur - 1]}`;
+  return `hqk · ${flow.task?.id ?? flow.stage}${step}`;
+};

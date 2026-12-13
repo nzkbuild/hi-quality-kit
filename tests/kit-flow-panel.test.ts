@@ -520,7 +520,7 @@ describe("kit frames", () => {
 
   test("review round suffix, warning label at the third", () => {
     expect(reviewAfter(1, now)).toContain("review 2/2");
-    expect(reviewAfter(2, now)).toContain("review 3/2");
+    expect(reviewAfter(2, now)).toContain("review 3 (over 2)");
   });
 
   test("PR node shows number and CI", () => {
@@ -591,7 +591,7 @@ describe("kit frames", () => {
     const text = view(live, 120, now).join("\n");
     expect(text).toContain("◇ owner now: sign off before release");
     expect(text).not.toContain("findings → fix");
-    expect(text).toContain("… +2 findings loop");
+    expect(text).toContain("… +2 fix loop");
   });
 
   test("d: 80 columns is compact: one graph row, one owner row, expect, last", () => {
@@ -870,7 +870,7 @@ describe("the current and next node are never cut", () => {
     const text = lines.join("\n");
     expect(text).toContain("Implement the sign-in endpoint");
     expect(text).toContain("◆ Verify end to end");
-    expect(text).toContain("expect: start Verify end to end0");
+    expect(text).toContain("expect: Verify end to end0");
     expect(text).toContain("… +");
   });
 
@@ -1002,6 +1002,78 @@ describe("the footer keeps what matters", () => {
     const line = foot({ t }, 60, false);
     expect(line).toMatch(/0:05 · 0% · 0\/2/u);
     expect(line).toContain("/flow");
+  });
+});
+
+const fixing = (): Tracker =>
+  fold([
+    { t: "agent_start", at: T0 },
+    { t: "flow", at: T0, step: 5, task: "feat/a", ahead: true },
+    rounds(1),
+    { t: "call", at: T0 + 1000, id: "e", name: "edit", input: {} },
+  ]);
+
+describe("compact view", () => {
+  test("a setup task shows its own stage, not a finished stage list", () => {
+    const flow = kit(3, { stage: "setup", phase: 0, task: { id: "0.2", title: "CI" } });
+    const text = view({ flow, t: newTracker() }, 80, T0).join("\n");
+    expect(text).toContain("▶ SETUP 0.2");
+    expect(text).not.toContain("○ loop");
+  });
+
+  test("a running fix is the current node and review the next, at 80 and 60 columns", () => {
+    for (const width of [80, 60]) {
+      const text = view({ flow: kit(5), t: fixing() }, width, T0 + 31_000).join("\n");
+      expect(text).toContain("fix 0:30");
+      expect(text).toContain("◆ review 2/2");
+    }
+  });
+
+  test("a spawn of a review agent is not a write", () => {
+    const t = fold([
+      { t: "flow", at: 0, step: 5, task: "feat/a", ahead: true },
+      rounds(1),
+      { t: "call", at: 1, id: "r", name: "task", input: { agent: "interface-reviewer" } },
+    ]);
+    expect(t.fixing).toBe(false);
+  });
+
+  test("a red test before the first commit is not shown in the error colour", () => {
+    const t = fold([
+      { t: "flow", at: 0, step: 3, ahead: false },
+      bash(1, "bun test", "1 fail", true),
+    ]);
+    const colours: string[] = [];
+    const paint: Opts["paint"] = (c, text) => {
+      if (text === "✗") {
+        colours.push(c);
+      }
+      return text;
+    };
+    view({ flow: kit(3), t }, 120, 5000, { paint });
+    expect(colours).toEqual(["muted"]);
+  });
+});
+
+describe("cost and labels", () => {
+  test("a cost is shown whole or not at all", () => {
+    const t = fold([cost(12.34), { t: "flow", at: 0, step: 5, ahead: true }]);
+    const owner = {
+      owner: ["run the GitHub protection commands (policy only if the repo is public)"],
+    };
+    for (const width of [80, 70, 60]) {
+      const line = foot({ flow: kit(5, owner), t }, width, true);
+      expect(line).not.toMatch(/\$\d*…/u);
+    }
+    expect(foot({ flow: kit(5), t }, 120, true)).toContain("$12.34");
+  });
+
+  test("the todo phase name is dropped whole, not cut", () => {
+    const t = fold([
+      { t: "agent_start", at: T0 },
+      todo(T0, phases(["Implementation of the thing", ["in_progress", "pending"]])),
+    ]);
+    expect(foot({ t }, 50, true)).not.toMatch(/0\/2 · Imp/u);
   });
 });
 

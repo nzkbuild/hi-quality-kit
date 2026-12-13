@@ -16,6 +16,7 @@ import {
   width,
 } from "./draw";
 import type { Color, Ctx, Node, NodeState, Row, Seg } from "./draw";
+import type { Tracker } from "./tracker";
 
 const EXPECT: Record<number, string> = {
   [STEP.read]: "branch feat/<task> from staging",
@@ -45,6 +46,10 @@ export type Reason = {
   expect?: string;
 };
 
+/** When the red step turned red: the CI read at the PR step, else the failed check. */
+const redSince = (t: Tracker, ci: boolean, now: number): number =>
+  ci ? (t.pr?.ciAt ?? now) : t.prove.at;
+
 /** The red step, if any: a failed check, or failed CI at the PR step. */
 const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
   const { t, flow } = inp;
@@ -56,7 +61,7 @@ const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
     return undefined;
   }
   const ci = cur === STEP.pr;
-  const since = ci ? (t.pr?.ciAt ?? o.now) : t.prove.at;
+  const since = redSince(t, ci, o.now);
   const detail = ci ? "checks failing" : t.prove.detail;
   const attempt = !ci && t.prove.attempts >= 2 ? ` · attempt ${t.prove.attempts}` : "";
   const id = flow.task?.id ?? flow.stage;
@@ -98,7 +103,8 @@ export const reasonOf = (ctx: Ctx): Reason | undefined => {
 const stepLabel = ({ inp }: Ctx, s: number): string => {
   const { t } = inp;
   if (s === STEP.review && t.rounds > 0) {
-    return `review ${t.rounds + 1}/2`;
+    const round = t.rounds + 1;
+    return round > 2 ? `review ${round} (over 2)` : `review ${round}/2`;
   }
   if (s === STEP.pr && t.pr !== undefined) {
     const n = t.pr.n === undefined ? "" : ` #${t.pr.n}`;
@@ -130,7 +136,7 @@ const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number; red
     const state = stepState(s, cur, problem);
     const n: Node = { label: stepLabel(ctx, s), state, key, ms: markMs(t, key, ctx.o.now) };
     if (state === "problem") {
-      n.ms = ctx.o.now - (s === STEP.pr ? (t.pr?.ciAt ?? ctx.o.now) : t.prove.at);
+      n.ms = ctx.o.now - redSince(t, s === STEP.pr, ctx.o.now);
     }
     if (s === STEP.review && t.rounds >= 2 && state !== "done") {
       n.color = "warning";
@@ -185,13 +191,34 @@ const backEdge = (cur: number, col: number, ctx: Ctx): Row[] => {
   ];
 };
 
+/** While a fix runs the compact chain shows it as the current node, with review as the next one. */
+const withFix = (nodes: Node[], cur: number, ctx: Ctx): Node[] => {
+  if (cur !== STEP.fix) {
+    return nodes;
+  }
+  const fix: Node = {
+    label: "fix",
+    state: "run",
+    key: `step:${STEP.fix}`,
+    ms: markMs(ctx.inp.t, `step:${STEP.fix}`, ctx.o.now),
+  };
+  return nodes.flatMap((n) =>
+    n.key === `step:${STEP.review}` ? [fix, { ...n, state: "next" as const }] : [n],
+  );
+};
+
 /** 80 columns: the stages fold to one node, then the loop; done and pending nodes fold to fit. */
 const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row[] => {
   const { nodes, cur, red } = loopNodes(flow, ctx);
-  const loop = stageNodes(flow)[STAGES.indexOf("loop")] ?? { label: "LOOP", state: "run" };
-  const head = chain([{ label: "stages", state: "done" }, loop], false, ctx);
+  const stage = stageNodes(flow)[STAGES.indexOf(flow.stage)];
+  const head = chain([{ label: "stages", state: "done" }, ...(stage ? [stage] : [])], false, ctx);
   const sep: Seg = ["muted", " › "];
-  const tail = fitChain(nodes, ctx.o.width - 4 - width(head.segs) - width([sep]), true, ctx);
+  const tail = fitChain(
+    withFix(nodes, cur, ctx),
+    ctx.o.width - 4 - width(head.segs) - width([sep]),
+    true,
+    ctx,
+  );
   return [
     row("main", ...head.segs, sep, ...tail.segs),
     ...(reason === undefined

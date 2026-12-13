@@ -13,12 +13,12 @@ import {
   EVIDENCE_DIR,
   KIND_OF_AGENT,
   UI_FILE,
+  baseRef,
   editProblem,
   git,
   prKind,
   prProblems,
   productLogic,
-  baseRef,
   resolveRef,
   testFile,
 } from "../../scripts/gates";
