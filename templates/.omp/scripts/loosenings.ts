@@ -112,6 +112,42 @@ const checkSteps = (pkg: Obj): string[] => {
   return typeof check === "string" ? check.split("&&").map((step) => step.trim()) : [];
 };
 
+// Fields that decide which code an install runs or which package a name resolves to.
+const INSTALL_FIELDS = [
+  "trustedDependencies",
+  "patchedDependencies",
+  "overrides",
+  "resolutions",
+  "workspaces",
+];
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+];
+// The packages the gates run: a changed spec or lock entry can swap a checker for one that always passes.
+const CHECKER =
+  /^(?:oxlint(?:-tsgolint)?|oxfmt|typescript|knip|jscpd|dependency-cruiser|vitest|@(?:vitest|commitlint|oxlint|oxfmt|typescript)\/.+)$/u;
+
+const changed = (base: Json | undefined, now: Json | undefined): boolean =>
+  JSON.stringify(base) !== JSON.stringify(now);
+
+const lockPackages = (text: string): Obj => {
+  const lock: unknown = Bun.JSONC.parse(text);
+  return isObj(lock) ? objectAt(lock, "packages") : {};
+};
+
+const lockLoosened = (base: string, now: string): string[] => {
+  const before = lockPackages(base);
+  const after = lockPackages(now);
+  return Object.keys(after).flatMap((name) =>
+    CHECKER.test(name) && changed(before[name], after[name])
+      ? [`checker package ${name} changed in the lockfile: ${JSON.stringify(after[name])}`]
+      : [],
+  );
+};
+
 const scriptsLoosened = (base: Obj, now: Obj): string[] => {
   const kept = new Set(checkSteps(now));
   const before = objectAt(base, "scripts");
@@ -133,6 +169,22 @@ const scriptsLoosened = (base: Obj, now: Obj): string[] => {
 const extendsChanged = (base: Obj, now: Obj): boolean =>
   base["extends"] !== undefined &&
   JSON.stringify(base["extends"]) !== JSON.stringify(now["extends"]);
+
+const packageLoosened = (base: Obj, now: Obj): string[] => [
+  ...scriptsLoosened(base, now),
+  ...INSTALL_FIELDS.flatMap((key) =>
+    changed(base[key], now[key]) ? [`${key} changed (direction cannot be checked)`] : [],
+  ),
+  ...DEPENDENCY_FIELDS.flatMap((field) => {
+    const before = objectAt(base, field);
+    const after = objectAt(now, field);
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((name) =>
+      CHECKER.test(name) && changed(before[name], after[name])
+        ? [`checker package ${name} changed in ${field}`]
+        : [],
+    );
+  }),
+];
 
 // A strict option set to anything but true here overrides the base config it extends.
 const tsconfigLoosened = (base: Obj, now: Obj): string[] => [
@@ -249,7 +301,10 @@ export const configLoosenings = (
     return oxlintLoosened(parse(base), parse(now), category);
   }
   if (name === "package.json") {
-    return scriptsLoosened(parse(base), parse(now));
+    return packageLoosened(parse(base), parse(now));
+  }
+  if (name === "bun.lock") {
+    return lockLoosened(base, now);
   }
   if (/^tsconfig.*\.json$/u.test(name)) {
     return tsconfigLoosened(parse(base), parse(now));

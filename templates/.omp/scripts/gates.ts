@@ -55,6 +55,9 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
 export const PR_MAX_LINES = 400;
 const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
+// Files that are binary by type; any other file git counts as binary fails the size gate.
+const BINARY_FILE =
+  /\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?|ico|icns|woff2?|ttf|otf|eot|zip|gz|tgz|bz2|xz|7z|rar|tar|pdf|wasm|mp[34]|webm|mov|wav|ogg)$/iu;
 export const EVIDENCE_DIR = ".omp/evidence";
 export const GATE_EVIDENCE_DIR = "evidence/";
 const RECORDED_EVIDENCE = [`:!${EVIDENCE_DIR}`, `:!${GATE_EVIDENCE_DIR}`, ":!docs/VERIFICATION.md"];
@@ -174,10 +177,10 @@ export const sizeGate = async (
     ]),
     git(exec, ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
   ]);
-  // numstat prints `-` for a file git takes as binary; a NUL byte does that to a code file.
+  // numstat prints `-` for a file git takes as binary; a NUL byte does that to any text file.
   const binary = numstat.split("\n").flatMap((line) => {
     const [count, , file = ""] = line.split("\t");
-    return count === "-" && (CODE_FILE.test(file) || UI_FILE.test(file)) ? [file] : [];
+    return count === "-" && !BINARY_FILE.test(file) ? [file] : [];
   });
   if (binary.length > 0) {
     return `size: git counts ${binary.join(", ")} as binary (a NUL byte?), so its added lines cannot be counted. Remove the binary content.`;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   allowsAdded,
   gateFiles,
   ownerApproved,
+  symlinkedGates,
   treeClean,
 } from "../templates/.omp/scripts/gate-ratchet";
 import type { Gate } from "../templates/.omp/scripts/gate-ratchet";
@@ -29,6 +30,9 @@ const oxlint = {
 };
 const ruleCategory = (rule: string): string | undefined =>
   ({ "eslint/max-depth": "pedantic", "eslint/no-empty-function": "restriction" })[rule];
+
+const bunLock = (ts: string, zod: string): string =>
+  `{ "packages": { "typescript": ["typescript@7.0.2", "", {}, "${ts}"], "zod": ["zod@4", "", {}, "${zod}"], }, }`;
 
 describe("severity", () => {
   const cases: Array<[Json, number]> = [
@@ -235,6 +239,28 @@ describe("loosenings: other gate files", () => {
     expect(
       loosenings({ file: "package.json", base, now: json({ scripts: { ...before, ...now } }) }),
     ).toHaveLength(1);
+  });
+  test.each([
+    ["trustedDependencies", { trustedDependencies: ["x"] }],
+    ["patchedDependencies", { patchedDependencies: { "typescript@7.0.2": "p.patch" } }],
+    ["overrides", { overrides: { oxlint: "file:./o" } }],
+    ["workspaces", { workspaces: ["tools/*"] }],
+    ["a checker spec", { devDependencies: { typescript: "file:./fake-ts", zod: "4" } }],
+    ["a scoped checker spec", { devDependencies: { typescript: "7.0.2", "@vitest/x": "2" } }],
+  ])("package.json: a changed %s fails", (_name, change) => {
+    const base = { devDependencies: { typescript: "7.0.2", zod: "4" } };
+    const now = json({ ...base, ...change });
+    expect(loosenings({ file: "package.json", base: json(base), now })).toHaveLength(1);
+  });
+  test("bun.lock: a checker entry changed fails; another package passes", () => {
+    expect(gateFiles([])).toContain("bun.lock");
+    const base = bunLock("sha512-a", "sha512-z");
+    expect(loosenings({ file: "bun.lock", base, now: bunLock("sha512-b", "sha512-z") })).toEqual([
+      'checker package typescript changed in the lockfile: ["typescript@7.0.2","",{},"sha512-b"]',
+    ]);
+    expect(loosenings({ file: "bun.lock", base, now: bunLock("sha512-a", "sha512-y") })).toEqual(
+      [],
+    );
   });
   test.each([
     ["extends removed", { extends: undefined }],
@@ -457,16 +483,21 @@ test("the tree counts as clean when a commit through another index left the real
   expect(treeClean(git)).toBe(true);
 });
 
-test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinned files", () => {
-  const root = baseRepo();
-  const git = (args: string[]): string | undefined => {
+const repoGit =
+  (root: string) =>
+  (args: string[]): string | undefined => {
     const proc = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
       cwd: root,
       stdout: "pipe",
     });
     return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
   };
+
+test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinned files", () => {
+  const root = baseRepo();
+  const git = repoGit(root);
   const allow = ["gitleaks", "allow"].join(":");
+  writeFileSync(join(root, "n.txt"), `++ AKIA ${allow}\n`);
   mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
   writeFileSync(join(root, ".gitattributes"), "* -diff\n");
   writeFileSync(join(root, "a.ts"), `base\nconst key = "x"; // ${allow}\n`);
@@ -477,5 +508,30 @@ test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinne
   expect(allowsAdded(git, "HEAD^", [".omp/scripts/kit.ts"])).toEqual([
     `.omp/notes.md: ${allow} added: token # ${allow}`,
     `a.ts: ${allow} added: const key = "x"; // ${allow}`,
+    `n.txt: ${allow} added: ++ AKIA ${allow}`,
   ]);
+});
+
+test("a gate file committed as a symlink fails", () => {
+  const root = baseRepo();
+  const git = repoGit(root);
+  symlinkSync("node_modules/x/b.toml", join(root, "bunfig.toml"));
+  git(["add", "."]);
+  expect(symlinkedGates(git(["ls-files", "-s"]) ?? "")).toEqual([
+    "bunfig.toml: a symlink; gate files must be regular files",
+  ]);
+});
+
+test("oxlint --rules never loads the PR's config or its jsPlugins", () => {
+  const pr = mkdtempSync(join(tmpdir(), "hqk-ratchet-pr-"));
+  writeFileSync(join(pr, ".oxlintrc.json"), json({ jsPlugins: ["./p.mjs"] }));
+  writeFileSync(
+    join(pr, "p.mjs"),
+    'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("./marker", import.meta.url), "x");\nexport default { meta: { name: "p" }, rules: {} };\n',
+  );
+  const bin = join(import.meta.dir, "../node_modules/.bin/oxlint");
+  const call = `import { ruleCategory } from ${JSON.stringify(SCRIPT)}; console.log(ruleCategory(${JSON.stringify(bin)})("eslint/no-console"));`;
+  const proc = Bun.spawnSync([process.execPath, "-e", call], { cwd: pr, stdout: "pipe" });
+  expect(proc.stdout.toString().trim()).not.toBe("");
+  expect(existsSync(join(pr, "marker"))).toBe(false);
 });

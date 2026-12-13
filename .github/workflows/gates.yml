@@ -4,6 +4,8 @@ name: gates
 # installed or run. The kit repo has no kit-lock, so no gate-ratchet; docs/DECISIONS.md says why.
 on:
   pull_request_target:
+    # edited: a PR whose base branch changes is judged again against the new base.
+    types: [opened, synchronize, reopened, edited]
     branches: [main]
 
 permissions:

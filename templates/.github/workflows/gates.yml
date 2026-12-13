@@ -5,6 +5,8 @@ name: gates
 # line starts from an empty environment (env -i).
 on:
   pull_request_target:
+    # edited: a PR whose base branch changes is judged again against the new base.
+    types: [opened, synchronize, reopened, edited]
     branches: [staging, main]
 
 permissions:

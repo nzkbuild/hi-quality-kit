@@ -8,9 +8,9 @@
 // GITHUB_BASE_REF that does not resolve is an error: a missing base must not pass a loosening.
 // Usage: bun .omp/scripts/gate-ratchet.ts
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { isObj, parse } from "./json";
 import type { Json, Obj } from "./json";
 import { configLoosenings } from "./loosenings";
@@ -103,15 +103,19 @@ export const allowsAdded = (
 ): string[] => {
   const exclude = pinned.map((file) => `:(exclude)${file}`);
   const diff = runGit([`--attr-source=${base}`, "diff", "-a", "-U0", base, "--", ".", ...exclude]);
+  // `+++`/`---` are headers only before a file's first `@@`; after it they are added or removed text.
   let file = "";
+  let inHunk = false;
   return (diff ?? "").split("\n").flatMap((line) => {
-    if (line.startsWith("+++ ")) {
-      file = line.slice("+++ b/".length);
-      return [];
+    if (line.startsWith("diff --git ")) {
+      file = line.slice(line.lastIndexOf(" b/") + " b/".length);
+      inHunk = false;
+    } else if (line.startsWith("@@")) {
+      inHunk = true;
+    } else if (inHunk && line.startsWith("+") && line.includes(ALLOW)) {
+      return [`${file}: ${ALLOW} added: ${line.slice(1)}`];
     }
-    return line.startsWith("+") && line.includes(ALLOW)
-      ? [`${file}: ${ALLOW} added: ${line.slice(1)}`]
-      : [];
+    return [];
   });
 };
 
@@ -218,7 +222,7 @@ const baseRef = (): string | undefined => {
   return merge === head && clean ? (git(["rev-parse", "HEAD^"])?.trim() ?? head) : merge;
 };
 
-const NESTED_GATE =
+const TREE_GATE =
   /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.json|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
 
 /** Gate files; `files` lists the tree at the base and now, so a deleted or created one still counts. */
@@ -235,6 +239,7 @@ export const gateFiles = (files: string[]): string[] => [
     ".gitleaks.toml",
     ".gitleaksignore",
     "bunfig.toml",
+    "bun.lock",
     ...["vitest", "vite"].flatMap((tool) =>
       ["ts", "mts", "cts", "js", "mjs", "cjs"].map((ext) => `${tool}.config.${ext}`),
     ),
@@ -248,25 +253,44 @@ export const gateFiles = (files: string[]): string[] => [
     ".omp/depcruise-known.json",
     ".omp/jscpd-baseline.json",
     ".omp/coverage.json",
-    ...files.filter((file) => file.startsWith(".github/") || NESTED_GATE.test(file)),
+    ...files.filter((file) => file.startsWith(".github/") || TREE_GATE.test(file)),
   ]),
 ];
 
-// CI's gates job passes OXLINT_BIN, installed from the base's package.json, so the PR's own oxlint never runs.
-const ruleCategory = (): RuleCategory => {
-  // An empty bunfig and no .env: the PR's bunfig.toml must not preload code here.
-  const empty = join(mkdtempSync(join(tmpdir(), "hqk-ratchet-")), "bunfig.toml");
-  writeFileSync(empty, "");
-  const bin = process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint";
-  const oxlint = [bin, "--rules", "--format=json"];
-  const proc = Bun.spawnSync([process.execPath, "--no-env-file", `--config=${empty}`, ...oxlint], {
-    stdout: "pipe",
+/** Gate paths committed as symlinks (mode 120000 in `git ls-files -s`): a link can point at a file the
+ * ratchet never sees, such as one an install creates later. */
+export const symlinkedGates = (staged: string): string[] => {
+  const links = staged
+    .split("\n")
+    .flatMap((line) => (line.startsWith("120000 ") ? [line.split("\t")[1] ?? ""] : []));
+  const gates = new Set(gateFiles(links));
+  return links
+    .filter((file) => gates.has(file))
+    .map((file) => `${file}: a symlink; gate files must be regular files`);
+};
+
+/** Rule categories from `oxlint --rules`. CI's gates job passes OXLINT_BIN, installed from the base's
+ * package.json, so the PR's own oxlint never runs; it runs in an empty folder with an empty bunfig and
+ * config, so the PR's bunfig.toml, .env and .oxlintrc.json (whose jsPlugins would run) are never read. */
+export const ruleCategory = (bin: string): RuleCategory => {
+  const dir = mkdtempSync(join(tmpdir(), "hqk-ratchet-"));
+  writeFileSync(join(dir, "bunfig.toml"), "");
+  writeFileSync(join(dir, "oxlintrc.json"), "{}");
+  const oxlint = [bin, "-c", join(dir, "oxlintrc.json"), "--rules", "--format=json"];
+  const flags = ["--no-env-file", `--config=${join(dir, "bunfig.toml")}`];
+  // A file, not a pipe: the CLI exits before a large piped write drains, which cuts the JSON short.
+  const out = join(dir, "rules.json");
+  const proc = Bun.spawnSync([process.execPath, ...flags, ...oxlint], {
+    cwd: dir,
+    stdout: Bun.file(out),
     stderr: "pipe",
   });
+  const text = readFileSync(out, "utf8");
+  rmSync(dir, { recursive: true, force: true });
   if (proc.exitCode !== 0) {
     throw new Error(`gate-ratchet: \`oxlint --rules\` failed: ${proc.stderr.toString()}`);
   }
-  const rules: unknown = JSON.parse(proc.stdout.toString());
+  const rules: unknown = JSON.parse(text);
   const categories = new Map<string, string>(
     (Array.isArray(rules) ? rules : []).flatMap((rule) => {
       const { scope, value, category } = isObj(rule) ? rule : {};
@@ -312,13 +336,23 @@ const main = (): void => {
   const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
   const decisionsNow = read("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base);
-  const category = ruleCategory();
-  const files = `${git(["ls-tree", "-r", "--name-only", base]) ?? ""}\n${git(["ls-files"]) ?? ""}`;
-  const findings = gateFiles(files.split("\n")).flatMap((file) =>
-    loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file), renames, category })
+  const category = ruleCategory(resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"));
+  // "Now" is the committed HEAD, never the file system: a symlink or a file an install creates is not seen.
+  const staged = git(["ls-files", "-s"]) ?? "";
+  const paths = staged.split("\n").map((line) => line.split("\t")[1] ?? "");
+  const tree = [...(git(["ls-tree", "-r", "--name-only", base]) ?? "").split("\n"), ...paths];
+  const findings = gateFiles(tree).flatMap((file) =>
+    loosenings({
+      file,
+      base: git(["show", `${base}:${file}`]),
+      now: git(["show", `HEAD:${file}`]),
+      renames,
+      category,
+    })
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),
   );
+  findings.push(...symlinkedGates(staged));
   if (!ownerApproved(decisionsBase, decisionsNow, ALLOW)) {
     const pinned = parse(lockBase)["files"];
     findings.push(...allowsAdded(git, base, Object.keys(isObj(pinned) ? pinned : {})));

@@ -425,15 +425,19 @@ describe("sizeGate (PRs stay reviewable)", () => {
       await sizeGate(exec(root), { base: "staging", branch: "feat/login", head: "HEAD" }),
     ).toContain("Split it");
   });
-  test("a code file a NUL byte makes binary is blocked, whatever its size", async () => {
-    const { root, git } = repo();
-    writeFileSync(join(root, "src", "nul.ts"), "export const a = 1; // \0\n");
-    await git("add", ".");
-    await git("commit", "-qm", "nul");
-    expect(
-      await sizeGate(exec(root), { base: "staging", branch: "feat/login", head: "HEAD" }),
-    ).toContain("src/nul.ts");
-  });
+  test.each(["src/nul.ts", "src/1.sql"])(
+    "a text file a NUL byte makes binary is blocked, whatever its size: %s",
+    async (file) => {
+      const { root, git } = repo();
+      writeFileSync(join(root, file), "select 1; -- \0\n");
+      writeFileSync(join(root, "src", "logo.png"), "\0PNG");
+      await git("add", ".");
+      await git("commit", "-qm", "nul");
+      const problem = await sizeGate(exec(root), { ...feature, head: "HEAD" });
+      expect(problem).toContain(file);
+      expect(problem).not.toContain("logo.png");
+    },
+  );
   test("numstat sums added lines only; binary rows count 0", () => {
     expect(addedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(13);
     expect(addedLines("")).toBe(0);
