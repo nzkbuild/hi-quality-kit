@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, versions } from "../scripts/lib";
@@ -83,6 +83,49 @@ test.each([".github", "templates/.github"])("%s: the gates job runs no PR code",
   const checks = rules.flatMap((rule) => rule.parameters?.required_status_checks ?? []);
   expect(checks.map((check) => check.context)).toContain("gates");
 });
+
+// GitHub blocks pull_request_target in public repos unless an Actions event policy allows it (the run ends in
+// startup_failure with no jobs), so each such workflow ships a policy that allows it for that file only.
+test.each([".github", "templates/.github"])(
+  "%s: every pull_request_target workflow is allowed by the shipped Actions policy",
+  (dir) => {
+    const workflows = join(KIT_ROOT, dir, "workflows");
+    // `on` may be a string, a list or a map of events.
+    const On = z.object({
+      on: z.union([z.string(), z.array(z.string()), z.record(z.string(), z.unknown())]),
+    });
+    const events = (file: string): string[] => {
+      const { on } = On.parse(Bun.YAML.parse(readFileSync(join(workflows, file), "utf8")));
+      if (typeof on === "string") {
+        return [on];
+      }
+      return Array.isArray(on) ? on : Object.keys(on);
+    };
+    const targeted = readdirSync(workflows)
+      .filter((file) => events(file).includes("pull_request_target"))
+      .map((file) => `.github/workflows/${file}`);
+    expect(targeted.length).toBeGreaterThan(0);
+    const policy = z
+      .object({
+        name: z.literal("hqk-gates-pull-request-target"),
+        enforcement: z.literal("active"),
+        conditions: z.object({
+          workflow_path: z.object({ include: z.array(z.string()), exclude: z.tuple([]) }),
+        }),
+        rules: z.array(
+          z.object({
+            type: z.literal("restrict_action_events"),
+            parameters: z.object({ allowed_events: z.array(z.string()) }),
+          }),
+        ),
+      })
+      .parse(JSON.parse(readFileSync(join(KIT_ROOT, dir, "actions-policy.json"), "utf8")));
+    expect(policy.conditions.workflow_path.include).toEqual(targeted);
+    expect(policy.rules.flatMap((rule) => rule.parameters.allowed_events)).toEqual([
+      "pull_request_target",
+    ]);
+  },
+);
 
 test("the template gates job scans secrets with the base's gitleaks config, isolated", () => {
   const gates = readFileSync(join(KIT_ROOT, "templates/.github/workflows/gates.yml"), "utf8");
