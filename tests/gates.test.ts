@@ -361,8 +361,18 @@ describe("prKind (what a PR into main is)", () => {
   });
 });
 
-// Counting, deletions, binary rows and branch rows: tests/gates.props.test.ts. These run real git.
+const adds =
+  (n: number): Exec =>
+  () =>
+    Promise.resolve({ code: 0, stdout: `${n}\t0\tsrc/a.ts\n` });
+
+// Counting, deletions, binary rows and branch rows: tests/gates.props.test.ts. The rest run real git.
 describe("sizeGate (PRs stay reviewable)", () => {
+  test("a PR at the limit passes; one line over is blocked", async () => {
+    const pr = { base: "staging", branch: "feat/x", head: "HEAD" };
+    expect(await sizeGate(adds(PR_MAX_LINES), pr)).toBeUndefined();
+    expect(await sizeGate(adds(PR_MAX_LINES + 1), pr)).toContain(`adds ${PR_MAX_LINES + 1} lines`);
+  });
   test("a PR's own .gitattributes cannot hide its lines (`* -diff`)", async () => {
     const { root, git } = repo();
     writeFileSync(join(root, ".gitattributes"), "* -diff\n");

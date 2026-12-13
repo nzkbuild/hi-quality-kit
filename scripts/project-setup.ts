@@ -101,10 +101,12 @@ const KitLock = z.looseObject({ files: z.record(z.string(), z.string()) });
 const KIT_PATH = /^(?:\.omp\/(?:hooks|scripts)|\.agents\/rules)\/(?!.*\.\.)/u;
 
 // A regular file reached through no symlinked folder: a linked folder in the project must not lead a delete outside it.
+// existsSync first: lstat throws ENOTDIR when a folder on the path is a file.
 const ownFile = (root: string, rel: string): boolean => {
   const target = join(root, rel);
   return (
-    lstatSync(target, { throwIfNoEntry: false })?.isFile() === true &&
+    existsSync(target) &&
+    lstatSync(target).isFile() &&
     realpathSync(dirname(target)) === join(realpathSync(root), dirname(rel))
   );
 };

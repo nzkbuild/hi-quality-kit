@@ -2,7 +2,17 @@
 name: security-auditor
 description: Focused security-audit of a branch that touches money, sign-in, permissions, secrets or webhooks, with a verdict the PR gate reads. Spawned before every PR whose diff touches those paths.
 model: "@slow"
-tools: read, grep, glob, find, bash, lsp, web_search, mcp__codebase_memory_mcp_search_graph, mcp__codebase_memory_mcp_trace_path, mcp__codebase_memory_mcp_get_code_snippet
+tools:
+  - read
+  - grep
+  - glob
+  - find
+  - bash
+  - lsp
+  - web_search
+  - mcp__codebase_memory_mcp_search_graph
+  - mcp__codebase_memory_mcp_trace_path
+  - mcp__codebase_memory_mcp_get_code_snippet
 autoloadSkills: [security-audit]
 ---
 

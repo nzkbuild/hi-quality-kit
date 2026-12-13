@@ -54,27 +54,55 @@ const tsconfig = ranked(
 const knip = ranked("knip.json", "rules.files exports", severity, (v) => level(v ?? "error"));
 const coverage = ranked(".omp/coverage.json", "lines", fc.nat(100), (v) => v ?? 0);
 
-const CATEGORY: Record<string, string> = { "eslint/a": "correctness", "eslint/b": "pedantic" };
-const RULES = ["eslint/a", "eslint/b", "eslint/c"];
+const CATEGORY: Record<string, string> = { "eslint/a": "correctness", "typescript/b": "pedantic" };
+// Each rule's name and an alias oxlint resolves to it.
+const RULES = [
+  ["eslint/a", "a"],
+  ["typescript/b", "@typescript-eslint/b"],
+  ["eslint/c", "c"],
+];
+// oxlint 1.96 runs the correctness category at warn when a config leaves it unset.
+const UNSET: Record<string, string> = { correctness: "warn" };
+type Rule = string | [string, { max: number }];
+const ruleValue: fc.Arbitrary<Rule> = fc.oneof(
+  severity,
+  fc.tuple(severity, fc.nat(2)).map(([on, max]): Rule => [on, { max }]),
+);
+const sev = (value?: Rule): number => level(Array.isArray(value) ? value[0] : value);
 const oxlint = fc
-  .tuple(slots(severity, 2), slots(severity, 3), slots(fc.subarray(["unicorn", "jest"]), 1))
-  .map(([categories, rules, plugins]): Case => {
+  .tuple(
+    slots(severity, 2),
+    slots(ruleValue, 3),
+    slots(fc.boolean(), 3),
+    slots(fc.subarray(["jest"]), 1),
+  )
+  .map(([categories, rules, aliased, plugins]): Case => {
     const config = (s: 0 | 1) => ({
       categories: side(["correctness", "pedantic"], categories, s),
-      rules: side(RULES, rules, s),
+      rules: Object.fromEntries(
+        RULES.flatMap(([name = "", alias], i) => {
+          const value = rules[i]?.[s];
+          return value === undefined ? [] : [[aliased[i]?.[s] === true ? alias : name, value]];
+        }),
+      ),
       plugins: plugins[0]?.[s] ?? [],
     });
-    const [base, now] = [config(0), config(1)];
-    // An unnamed rule runs at its category's level.
-    const runs = (c: typeof base, rule: string): number =>
-      level(c.rules[rule] ?? c.categories[CATEGORY[rule] ?? ""] ?? "off");
+    const category = (s: 0 | 1, key = ""): string =>
+      categories[["correctness", "pedantic"].indexOf(key)]?.[s] ?? UNSET[key] ?? "off";
+    // An unset rule runs at its category's level.
+    const runs = (s: 0 | 1, i: number): number =>
+      sev(rules[i]?.[s] ?? category(s, CATEGORY[RULES[i]?.[0] ?? ""]));
+    const optionsGone = (i: number): boolean => {
+      const [was, is] = rules[i] ?? [];
+      return Array.isArray(was) && sev(was) > 0 && (!Array.isArray(is) || is[1].max !== was[1].max);
+    };
     const loose =
-      Object.entries(base.categories).some(
-        ([key, value]) => level(now.categories[key] ?? "off") < level(value),
+      ["correctness", "pedantic"].some(
+        (key) => level(category(1, key)) < level(category(0, key)),
       ) ||
-      RULES.some((rule) => runs(now, rule) < runs(base, rule)) ||
-      base.plugins.some((plugin) => !now.plugins.includes(plugin));
-    return { file: ".oxlintrc.json", base: json(base), now: json(now), loose };
+      RULES.some((_, i) => runs(1, i) < runs(0, i) || optionsGone(i)) ||
+      (plugins[0]?.[0] ?? []).some((plugin) => !(plugins[0]?.[1] ?? []).includes(plugin));
+    return { file: ".oxlintrc.json", base: json(config(0)), now: json(config(1)), loose };
   });
 
 // Baseline counts and known dependency-cruiser edges per file; when the files move, their entries follow them.
@@ -133,6 +161,26 @@ const ratchet = (gate: Case & { renames?: Array<[string, string]> }): string[] =
   loosenings({ ...gate, category: (rule) => CATEGORY[rule], plugins: [] });
 
 describe("gate ratchet", () => {
+  test("an oxlint rule on with options loosens when its options change or go, at any category level", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom("warn", "error"),
+        severity,
+        fc.nat(3),
+        fc.option(fc.nat(3)),
+        (on, cat, max, next) => {
+          const config = (rules: object) => json({ categories: { pedantic: cat }, rules });
+          const now = next === null ? {} : { "@typescript-eslint/b": [on, { max: next }] };
+          const gate = {
+            file: ".oxlintrc.json",
+            base: config({ "typescript/b": [on, { max }] }),
+            now: config(now),
+          };
+          expect(ratchet({ ...gate, loose: true }).length > 0).toBe(next !== max);
+        },
+      ),
+    );
+  });
   test("a finding exactly when a config goes from strict to loose; unchanged or stricter is clean", () => {
     fc.assert(
       fc.property(
@@ -146,20 +194,25 @@ describe("gate ratchet", () => {
 
   // Baselines, known edges and the coverage floor are data the property above judges.
   const configs = gateFiles(
-    ".github/x.yml apps/w/package.json src/.oxlintrc.json a/.env".split(" "),
+    ".github/x.yml apps/w/package.json src/.oxlintrc.json a/.env .gitattributes src/.gitattributes".split(
+      " ",
+    ),
   ).filter(
     (file) => !/^\.omp\/(?:baseline|jscpd-baseline|depcruise-known|coverage)\.json$/u.test(file),
   );
+  const judgedOnCreation = /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u;
   const judged =
     /(?:^|\/)(?:\.oxlintrc\.json|package\.json|bun\.lock|tsconfig[^/]*\.json|knip\.json|\.jscpd\.json|lefthook\.yml|\.omp\/config\.yml)$/u;
-  test("deleting any gate file is a finding; so is creating or changing one whose direction cannot be checked", () => {
+  test("deleting any gate file is a finding; so is creating one not judged against `{}`, or changing one whose direction cannot be checked", () => {
     fc.assert(
       fc.property(fc.constantFrom(...configs), fc.string(), fc.string(), (file, base, now) => {
         expect(ratchet({ file, base, now: undefined, loose: true })).toEqual([`${file} deleted`]);
-        if (!judged.test(file)) {
+        if (!judgedOnCreation.test(file)) {
           expect(ratchet({ file, base: undefined, now, loose: true })).toEqual([
             `${file} created (direction cannot be checked)`,
           ]);
+        }
+        if (!judged.test(file)) {
           expect(ratchet({ file, base, now, loose: true }).length > 0).toBe(base !== now);
         }
       }),
@@ -280,13 +333,14 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
   const KIT = [".omp/scripts/a.ts", ".omp/hooks/pre/b.ts", ".agents/rules/c.md"];
   const OTHER = ["docs/x.md", "src/a.ts", ".omp/notes.md", ".omp/scripts/kept.ts"];
   const outside = fs.mkdtempSync(join(tmpdir(), "hqk-outside-"));
-  // Climbing out, absolute, through a symlinked folder, or a folder.
+  // Climbing out, absolute, through a symlinked folder, a folder, or below a file.
   const hostile = [
     `../${basename(outside)}/victim`,
     `${outside}/victim`,
     ".omp/scripts/../../../victim",
     ".agents/rules/link/victim",
     ".omp/scripts/dir",
+    ".omp/scripts/a.ts/x",
   ];
   fc.assert(
     fc.property(
@@ -322,4 +376,5 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
     ),
     { numRuns: 50 },
   );
+  fs.rmSync(outside, { recursive: true });
 });

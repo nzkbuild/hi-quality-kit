@@ -1,5 +1,5 @@
 // Gate ratchet: gate config may only get stricter. Compares each gate file with the base commit and fails when
-// a lint rule is removed or demoted, an ignore or allowlist grows, a `check` step or CI/hook command is
+// a lint rule runs at a lower level or loses its options, an ignore or allowlist grows, a `check` step or CI/hook command is
 // removed, a strict compiler option is turned off, a .omp/baseline.json entry grows, or a kit-managed file no
 // longer matches .omp/kit-lock.json.
 // A loosening passes only with a new docs/DECISIONS.md row naming the file whose Who column is `owner`.
