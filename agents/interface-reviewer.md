@@ -2,6 +2,7 @@
 name: interface-reviewer
 description: Reviews the screens a branch changes with interface-review, then better-interface, then break-ui on each changed component, and records a verdict the PR gate reads. Spawned before every PR that changes UI code.
 model: "@slow"
+memory: false
 tools:
   - read
   - grep

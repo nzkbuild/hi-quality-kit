@@ -2,6 +2,11 @@
 name: security-auditor
 description: Focused security-audit of a branch that touches money, sign-in, permissions, secrets or webhooks, with a verdict the PR gate reads. Spawned before every PR whose diff touches those paths, and in plan mode (threat model in, test cases out, no verdict) before risky code.
 model: "@slow"
+memory: false
+skills:
+  - codebase-memory
+mcp:
+  - codebase-memory-mcp
 tools:
   - read
   - grep
