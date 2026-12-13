@@ -208,7 +208,7 @@ export class Session {
     this.syncFlow();
     if (this.flow?.step !== undefined) {
       const blocked = await blockedOnBranch(exec, ctx.sessionManager.getBranch(), this.flow.base);
-      this.t = track(this.t, { t: "reviews", blocked });
+      this.t = track(this.t, { t: "reviews", at: Date.now(), blocked });
     }
     this.ctxPct = ctx.getContextUsage()?.percent;
     this.thinking = this.pi.getThinkingLevel();

@@ -88,7 +88,7 @@ const agentRow = (inp: Inputs, o: Opts): Row | undefined => {
   }
   return row(
     "agent",
-    ["accent", `${spinnerFrame(o.now, o.animate)} `],
+    ["accent", `${spinnerFrame(o.now, o.animate && inp.t.ask === undefined)} `],
     [undefined, bits.join(" · ")],
     ["muted", subText(t, o.now)],
   );
@@ -118,7 +118,7 @@ const endOf = (inp: Inputs, p: Progress, o: Opts): number => {
 };
 
 const titleParts = ({ inp, o }: Ctx, reason: Reason | undefined): Record<string, Seg[]> => {
-  const p = progressOf(inp);
+  const p = progressOf(inp, o.now);
   const started = inp.t.startedAt;
   const tagged = reason?.tag !== undefined;
   const elapsed =

@@ -116,7 +116,7 @@ export type Ev =
   | CallEv
   | ResultEv
   | { t: "message"; at: number; model: string; output: number; cost: number }
-  | { t: "reviews"; blocked: Array<{ agent: string; reviewed: string }> }
+  | { t: "reviews"; at: number; blocked: Array<{ agent: string; reviewed: string }> }
   | {
       t: "flow";
       at: number;
@@ -326,7 +326,7 @@ const onReviews = (t: Tracker, ev: Extract<Ev, { t: "reviews" }>): Tracker => {
   return { ...t, rounds: Math.max(0, ...counts.values()) };
 };
 
-/** A new task or branch starts clean: its PR, check, fix, review rounds, push and step times are its own. */
+/** A new task or branch starts clean: its PR, check, fix, review rounds and step times are its own. */
 const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
   const changed = t.taskKey !== ev.task;
   const base: Tracker = changed
@@ -394,7 +394,4 @@ const reduce = (t: Tracker, ev: Ev): Tracker => {
 };
 
 /** Next state. After every event the effective loop step is re-derived, so step marks follow what ran. */
-export const track = (t: Tracker, ev: Ev): Tracker => {
-  const next = reduce(t, ev);
-  return ev.t === "reviews" ? next : onStep(next, ev.at);
-};
+export const track = (t: Tracker, ev: Ev): Tracker => onStep(reduce(t, ev), ev.at);

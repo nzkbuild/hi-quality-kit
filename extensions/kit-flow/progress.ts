@@ -2,6 +2,7 @@ import { STAGES, STEP, STEPS, nodeOf } from "./model";
 import type { FlowState } from "./model";
 import { effectiveStep, isDone, todoTotal } from "./tracker";
 import type { Red, Tracker } from "./tracker";
+import { markMs } from "./draw";
 import type { Inputs } from "./draw";
 
 /** Loop steps drawn as a chain; `fix` (6) hangs under review as a back-edge. */
@@ -36,18 +37,54 @@ export const todoCounts = (t: Tracker): { done: number; total: number } => ({
   total: todoTotal(t.todos),
 });
 
-const counts = ({ flow, t }: Inputs): { done: number; total: number; durations: number[] } => {
+type Counts = {
+  done: number;
+  total: number;
+  durations: number[];
+  /** Mark key of the node running now, whose elapsed time the estimate counts. */
+  running?: string;
+};
+
+const runningTodo = (t: Tracker): string | undefined => {
+  const phase = t.todos.find((p) => p.tasks.some((k) => k.status === "in_progress"));
+  const task = phase?.tasks.find((k) => k.status === "in_progress");
+  return phase === undefined || task === undefined ? undefined : `t:${phase.name}/${task.content}`;
+};
+
+const counts = ({ flow, t }: Inputs): Counts => {
   if (flow === undefined) {
-    return { ...todoCounts(t), durations: finishedMs(t, "t:") };
+    const running = runningTodo(t);
+    return {
+      ...todoCounts(t),
+      durations: finishedMs(t, "t:"),
+      ...(running === undefined ? {} : { running }),
+    };
   }
   if (flow.step === undefined) {
     return { done: STAGES.indexOf(flow.stage), total: STAGES.length, durations: [] };
   }
+  const { cur } = stepOf(flow, t);
   return {
-    done: stepOf(flow, t).cur - 1,
+    done: cur - 1,
     total: STEPS.length,
     durations: finishedMs(t, "step:"),
+    running: `step:${cur}`,
   };
+};
+
+/** Mean of the finished nodes times the nodes left, counting the running one by what it has left; none once it overruns. */
+const etaOf = (c: Counts, t: Tracker, now: number | undefined): number | undefined => {
+  const left = c.total - c.done;
+  if (c.durations.length < 2 || left <= 0) {
+    return undefined;
+  }
+  const mean = c.durations.reduce((a, b) => a + b, 0) / c.durations.length;
+  const spent =
+    c.running === undefined || now === undefined ? undefined : markMs(t, c.running, now);
+  if (spent === undefined) {
+    return mean * left;
+  }
+  return spent > mean ? undefined : mean * (left - 1) + (mean - spent);
 };
 
 /**
@@ -55,14 +92,14 @@ const counts = ({ flow, t }: Inputs): { done: number; total: number; durations: 
  * done of the 6 stages). Plain session: done of the todo items; `approx` while the list grew this
  * turn. ETA: mean duration of finished nodes times nodes left, only from 2 finished nodes on.
  */
-export const progressOf = (inp: Inputs): Progress => {
-  const { done, total, durations } = counts(inp);
-  const mean = durations.reduce((a, b) => a + b, 0) / Math.max(1, durations.length);
+export const progressOf = (inp: Inputs, now?: number): Progress => {
+  const c = counts(inp);
+  const { done, total } = c;
   return {
     done,
     total,
     pct: total === 0 ? 0 : Math.round((done / total) * 100),
-    etaMs: durations.length >= 2 && total > done ? mean * (total - done) : undefined,
+    etaMs: etaOf(c, inp.t, now),
     approx: inp.flow === undefined && inp.t.todoGrew,
   };
 };

@@ -1,4 +1,4 @@
-/** What a finished bash command tells the tracker: checks run, pushes, PRs and CI the agent made itself. */
+/** What a finished bash command tells the tracker: checks run, PRs and CI the agent made itself. */
 import { onCi } from "./ci";
 import { committed } from "./model";
 import type { Last, Pr, ResultEv, Tracker } from "./tracker";
@@ -65,7 +65,7 @@ const onGh = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
 /**
  * Every part of a compound command line counts (`bun run check && git push && gh pr create`): each
  * matching handler reads the one result. A failed command line proves nothing about its later parts,
- * so push and PR changes need a success; a failed check run and `gh pr checks` output are read anyway.
+ * so PR changes need a success; a failed check run and `gh pr checks` output are read anyway.
  */
 export const onBash = (t: Tracker, ev: ResultEv): Tracker => {
   const cmd = typeof ev.input["command"] === "string" ? ev.input["command"] : "";

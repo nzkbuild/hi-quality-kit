@@ -1,6 +1,6 @@
 --- step 2, owner item, 1:02:05 timer, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── █░░░░░░░ 13% · 1/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ branch 1:02:05 ━━▶ ◆ test-… │
+│ ▶ LOOP 2.11 › ⠋ branch 1:02:05 ━━▶ ◆ test-first          │
 │ ◇ owner now: run the GitHub protection commands (pol…    │
 │ ╰ expect: write the failing test first                   │
 ╰──────────────────────────────────────────────────────────╯
@@ -9,7 +9,7 @@
 
 --- step 3, owner item, 1:02:05 timer, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ██░░░░░░ 25% · 2/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ test-f… 1:02:05 ━━▶ ◆ prove │
+│ ▶ LOOP 2.11 › ⠋ test-first 1:02:05 ━━▶ ◆ prove           │
 │ ◇ owner now: run the GitHub protection commands (pol…    │
 │ ╰ expect: bun run check and tests green                  │
 ╰──────────────────────────────────────────────────────────╯
@@ -23,10 +23,10 @@
 │ ◇ owner now: Approve the Stripe live-mode keys in th…    │
 │ ╰ expect: clean → PR, CI runs                            │
 │ last ✓ prove  bun run check green · 14 tests     10s ago │
-│ ⠋ opus-5.5 main                                          │
+│ ▸ opus-5.5 main                                          │
 ╰──────────────────────────────────────────────────────────╯
-◇ needs you 0:05 · 50% · 4/8 · ◇ owner now · /flow hides
-◇ needs you 0:05 · 50% · 4/8 · ◇ owner now · /flow shows
+◇ needs you 0:05 · Which of the three s… · 50% · 4/8 · /flow
+◇ needs you 0:05 · Which of the three s… · 50% · 4/8 · /flow
 
 --- red CI on the PR step, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ██████░░ 75% · 6/8 ─╮
@@ -36,8 +36,8 @@
 │ last ✗ CI  checks failing                        21s ago │
 │ ⠋ opus-5.5 main                                          │
 ╰──────────────────────────────────────────────────────────╯
-⚠ 2.11 PR blocked 0:21 · 75% · 6/8 · $0.00 · /flow hides
-⚠ 2.11 PR blocked 0:21 · 75% · 6/8 · $0.00 · /flow shows
+⚠ 2.11 PR blocked 0:21 · checks failing · 75% · 6/8 · /flow
+⚠ 2.11 PR blocked 0:21 · checks failing · 75% · 6/8 · /flow
 
 --- todo with long phase names, 60 columns ---
 ╭─ todo · 2/7 ───────── ██░░░░░░ 29% · 2/7 · 0:05 · $0.00 ─╮
@@ -45,8 +45,8 @@
 │ ╰─ ⠋ Implement the sign-in endpoint item 0 0:05          │
 │                       ╰ expect: Verify end to end item 0 │
 ╰──────────────────────────────────────────────────────────╯
-⠋ Implement the s… 0:05 · 29% · 2/7 · $0.00 · /flow hides
-⠋ Implement the s… 0:05 · 29% · 2/7 · $0.00 · /flow shows
+⠋ Implement the sign-in endpoint i… 0:05 · 29% · 2/7 · /flow
+⠋ Implement the sign-in endpoint i… 0:05 · 29% · 2/7 · /flow
 
 --- todo written with items already done, 60 columns ---
 ╭─ todo · 3/6 ───────── ████░░░░ 50% · 3/6 · 0:05 · $0.00 ─╮
@@ -63,8 +63,8 @@
 │ ╰─ ⠋ ログインフォームを作る item 0 0:05                  │
 │                              ╰ expect: 👍🏽 ship it item 0 │
 ╰──────────────────────────────────────────────────────────╯
-⠋ ログインフォーム… 0:05 · 0% · 0/3 · $0.00 · /flow hides
-⠋ ログインフォーム… 0:05 · 0% · 0/3 · $0.00 · /flow shows
+⠋ ログインフォームを作る item 0 0:05 · 0% · 0/3 · /flow
+⠋ ログインフォームを作る item 0 0:05 · 0% · 0/3 · /flow
 
 --- owner needed now, 60 columns ---
 ╭─ Phase 2 · task 1.1 Sign-in fo… ───── ░░░░░░░░ 0% · 0/8 ─╮
@@ -72,8 +72,8 @@
 │ ◇ owner now: run the GitHub protection commands (pol…    │
 │ ╰ expect: branch feat/<task> from staging                │
 ╰──────────────────────────────────────────────────────────╯
-▶ 1.1 read · 0% · 0/8 · ◇ owner now: run t… · /flow hides
-▶ 1.1 read · 0% · 0/8 · ◇ owner now: run t… · /flow shows
+▶ 1.1 read · 0% · 0/8 · ◇ owner now: run the … · /flow hides
+▶ 1.1 read · 0% · 0/8 · ◇ owner now: run the … · /flow shows
 
 --- review step, agent working (back-edge dropped), 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ████░░░░ 50% · 4/8 ─╮

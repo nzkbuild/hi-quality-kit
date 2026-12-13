@@ -13,8 +13,8 @@
 │ ◇ owner now: run the GitHub protection commands (policy only if the repo…    │
 │ ╰ expect: bun run check and tests green                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now: run the G… · /flow hides
-⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now: run the G… · /flow shows
+⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now: run the Git… · /flow hides
+⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now: run the Git… · /flow shows
 
 --- open question, review step, 80 columns ---
 ╭─ Phase 2 · task 2.11 Guest checkout with… ────────────── ████░░░░ 50% · 4/8 ─╮
@@ -23,10 +23,10 @@
 │ ◇ owner now: Approve the Stripe live-mode keys in the dashboard              │
 │ ╰ expect: clean → PR, CI runs                                                │
 │ last ✓ prove  bun run check green · 14 tests                         10s ago │
-│ ⠋ opus-5.5 main                                                              │
+│ ▸ opus-5.5 main                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-◇ needs you 0:05 · 50% · 4/8 · ◇ owner now: Approve the… · $0.42 · /flow hides
-◇ needs you 0:05 · 50% · 4/8 · ◇ owner now: Approve the… · $0.42 · /flow shows
+◇ needs you 0:05 · Which of the three sign-in providers sho… · 50% · 4/8 · /flow
+◇ needs you 0:05 · Which of the three sign-in providers sho… · 50% · 4/8 · /flow
 
 --- red CI on the PR step, 80 columns ---
 ╭─ Phase 2 · task 2.11 Guest checkout with… ────────────── ██████░░ 75% · 6/8 ─╮
@@ -45,8 +45,8 @@
 │ ╰─ ⠋ Implement the sign-in endpoint item 0 0:05                              │
 │                                           ╰ expect: Verify end to end item 0 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-⠋ Implement the sign-in endpoint item… 0:05 · 29% · 2/7 · $0.00 · /flow hides
-⠋ Implement the sign-in endpoint item… 0:05 · 29% · 2/7 · $0.00 · /flow shows
+⠋ Implement the sign-in endpoint item 0 0:05 · 29% · 2/7 · $0.00 · /flow hides
+⠋ Implement the sign-in endpoint item 0 0:05 · 29% · 2/7 · $0.00 · /flow shows
 
 --- todo written with items already done, 80 columns ---
 ╭─ todo · 3/6 ───────────────────────────── ████░░░░ 50% · 3/6 · 0:05 · $0.00 ─╮
@@ -76,7 +76,7 @@
 ▶ 1.1 read → branch · 0% · 0/8 · ◇ owner now: run the Git… · $0.00 · /flow shows
 
 --- review step, agent working (back-edge dropped), 80 columns ---
-╭─ Phase 2 · task 2.11 Guest checkout with… ────────────── ████░░░░ 50% · 4/8 ─╮
+╭─ Phase 2 · task 2.11 Guest checkout with… ─────── ████░░░░ 50% · 4/8 · 2:20 ─╮
 │ ✓ stages ━━▶ ▶ LOOP 2.11 › ✓ 4 done ──▶ ⠋ review 1:20 ━━▶ ◆ PR ──▶ ○ tell    │
 │ ╰ expect: clean → PR, CI runs                                                │
 │ last ✓ prove  bun run check green · 14 tests                         10s ago │

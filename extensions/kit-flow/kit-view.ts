@@ -34,7 +34,7 @@ const WIDE = 100;
 const LOOP_PREFIX = 8;
 
 /** A footer lead: `flex` is the only part that may be shortened; `pre` and `post` carry the timers. */
-export type Lead = { pre: string; flex: string; post: string; short?: string };
+export type Lead = { pre: string; flex: string; post: string };
 
 /** Why the flow needs attention. `tag` is the short title-bar text, `foot` the footer lead. */
 export type Reason = {
@@ -74,7 +74,6 @@ const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
       pre: `⚠ ${id} ${STEPS[cur - 1] ?? ""} blocked ${age} · `,
       flex: detail,
       post: attempt,
-      short: `⚠ blocked ${age}`,
     },
     expect: ci ? FIX_CI : FIX_CHECK,
   };
@@ -86,7 +85,7 @@ export const reasonOf = (ctx: Ctx): Reason | undefined => {
   const { t, flow } = inp;
   if (t.ask !== undefined) {
     const tag = `◇ needs you ${clock(o.now - t.ask.since)}`;
-    const foot = { pre: `${tag} · `, flex: t.ask.text, post: "", short: tag };
+    const foot = { pre: `${tag} · `, flex: t.ask.text, post: "" };
     return { color: "warning", text: `${tag}: ${t.ask.text}`, tag, foot };
   }
   if (t.activeBlock !== undefined) {
@@ -96,7 +95,6 @@ export const reasonOf = (ctx: Ctx): Reason | undefined => {
       pre: `⚠ blocked ${n}x: `,
       flex: t.activeBlock,
       post: "",
-      short: `⚠ blocked ${n}x`,
     };
     return { color: "error", text, tag: `⚠ blocked ${n}x`, foot };
   }
@@ -222,14 +220,20 @@ const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row
   const { nodes, cur, red } = loopNodes(flow, ctx);
   const at = STAGES.indexOf(flow.stage);
   const stage = stageNodes(flow).filter((_, i) => i === at);
-  const head = chain([{ label: "stages", state: "done" }, ...stage], false, ctx);
   const sep: Seg = ["muted", " › "];
-  const tail = fitChain(
-    withFix(nodes, cur, ctx),
-    ctx.o.width - 4 - width(head.segs) - width([sep]),
-    true,
-    ctx,
+  const shown = withFix(nodes, cur, ctx);
+  const inner = ctx.o.width - 4 - width([sep]);
+  // The `✓ stages` fold goes before the current or next node would be cut.
+  const must = width(
+    chain(
+      shown.filter((n) => n.state !== "done" && n.state !== "pending"),
+      true,
+      ctx,
+    ).segs,
   );
+  const full = chain([{ label: "stages", state: "done" }, ...stage], false, ctx);
+  const head = must > inner - width(full.segs) ? chain(stage, false, ctx) : full;
+  const tail = fitChain(shown, inner - width(head.segs), true, ctx);
   return [
     row("main", ...head.segs, sep, ...tail.segs),
     ...(reason === undefined

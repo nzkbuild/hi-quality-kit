@@ -29,10 +29,10 @@
 │             ╰ ◇ needs you 0:05: Which of the three sign-in providers should the first release support before launch? │
 │                                                                        ╰ expect: clean → PR, CI runs                 │
 │ last ✓ prove  bun run check green · 14 tests                                                                 10s ago │
-│ ⠋ opus-5.5 main                                                                                                      │
+│ ▸ opus-5.5 main                                                                                                      │
 ╰─────────────────────────────────────────────────────────────────────────────────────────────────────── … +2 fix loop ╯
-◇ needs you 0:05 · Which of the three sign-in providers s… · 50% · 4/8 · ◇ owner now: Approve the… · $0.42 · /flow hides
-◇ needs you 0:05 · Which of the three sign-in providers s… · 50% · 4/8 · ◇ owner now: Approve the… · $0.42 · /flow shows
+◇ needs you 0:05 · Which of the three sign-in providers should the first release support before lau… · 50% · 4/8 · /flow
+◇ needs you 0:05 · Which of the three sign-in providers should the first release support before lau… · 50% · 4/8 · /flow
 
 --- red CI on the PR step, 120 columns ---
 ╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ───────── ██████░░ 75% · 6/8 · ⚠ blocked 0:21 · $0.00 ─╮
@@ -85,7 +85,7 @@
 ▶ 1.1 read → branch · 0% · 0/8 · ◇ owner now: run the GitHub protection commands (policy only if … · $0.00 · /flow shows
 
 --- review step, agent working (back-edge dropped), 120 columns ---
-╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──────────────── ████░░░░ 50% · ~2m left · 4/8 · 2:20 ─╮
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ───────── ████░░░░ 50% · 4/8 · 2:20 · ctx 38% · $0.42 ─╮
 │ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
 │ loop ╰▶ ✓ read 0:20 ──▶ ✓ branch ──▶ ✓ test-first 0:40 ──▶ ✓ prove ──▶ ⠋ review 1:20 ━━▶ ◆ PR ──▶ ○ tell             │
 │                                                                        │        ▲ findings → fix, re-review          │

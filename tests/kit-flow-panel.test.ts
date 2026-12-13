@@ -48,6 +48,7 @@ const bash = (at: number, command: string, text: string, isError = false): Ev =>
 const todo = (at: number, phases: TodoPhase[]): Ev => result(at, "todo", "", { phases });
 const rounds = (n: number): Ev => ({
   t: "reviews",
+  at: 1,
   blocked: Array.from({ length: n }, () => ({ agent: THERMO, reviewed: "abc1234" })),
 });
 const cost = (usd: number): Ev => ({ t: "message", at: 1, model: "m", output: 0, cost: usd });
@@ -79,6 +80,9 @@ const reviewEvents = (): Ev[] => [
 ];
 const atReview = (): Tracker => fold(reviewEvents());
 const idleReview = (): Tracker => fold([{ t: "agent_end", at: T0 + 139_000 }], atReview());
+
+const reviewEta = (after: number): number | undefined =>
+  progressOf({ flow: kit(5), t: atReview() }, T0 + 133_000 + after).etaMs;
 
 describe("tracker", () => {
   test("cost sums over messages", () => {
@@ -138,6 +142,7 @@ describe("tracker", () => {
     const t = fold([
       {
         t: "reviews",
+        at: 1,
         blocked: [
           { agent: THERMO, reviewed: "aaaaaaa" },
           { agent: THERMO, reviewed: "bbbbbbb" },
@@ -146,7 +151,7 @@ describe("tracker", () => {
       },
     ]);
     expect(t.rounds).toBe(2);
-    expect(fold([{ t: "reviews", blocked: [] }], t).rounds).toBe(0);
+    expect(fold([{ t: "reviews", at: 1, blocked: [] }], t).rounds).toBe(0);
   });
 
   test("ask opens on the call and closes on the result", () => {
@@ -351,6 +356,27 @@ describe("progress", () => {
     );
     expect(progressOf({ t: two }).etaMs).toBe(120_000);
     expect(panelLines({ t: two }, opts(120, 121_000)).join("\n")).toContain("~2m left");
+  });
+
+  test("kit: the estimate counts the running step, then disappears once it overruns the mean", () => {
+    const mean = 133_000 / 4;
+    expect(reviewEta(0)).toBeCloseTo(mean * 4);
+    expect(reviewEta(10_000)).toBeCloseTo(mean * 3 + (mean - 10_000));
+    expect(reviewEta(60_000)).toBeUndefined();
+    for (const after of [60_000, 300_000, 600_000]) {
+      const lines = panelLines({ flow: kit(5), t: atReview() }, opts(120, T0 + 133_000 + after));
+      expect(lines[0]).not.toContain("left");
+    }
+  });
+
+  test("todo: the running item counts against the estimate too", () => {
+    const t = fold([
+      todo(0, phases(["A", ["in_progress", "pending", "pending", "pending"]])),
+      todo(60_000, phases(["A", ["completed", "in_progress", "pending", "pending"]])),
+      todo(120_000, phases(["A", ["completed", "completed", "in_progress", "pending"]])),
+    ]);
+    expect(progressOf({ t }, 150_000).etaMs).toBe(60_000 + 30_000);
+    expect(progressOf({ t }, 200_000).etaMs).toBeUndefined();
   });
 
   test("a finished list shows 100% and no time left", () => {
@@ -735,12 +761,12 @@ describe("task scope", () => {
 describe("compound commands", () => {
   const url = "https://github.com/o/r/pull/5";
 
-  test("a push and a PR in one command line are both seen", () => {
+  test("a git push and a PR in one command line: the PR is seen", () => {
     const t = fold([bash(1, "git push -u origin feat/x && gh pr create --fill", url)]);
     expect(t.pr).toMatchObject({ n: 5, state: "open" });
   });
 
-  test("check, push and PR in one command line are all seen", () => {
+  test("check and PR in one command line are both seen", () => {
     const t = fold([
       bash(1, "bun run check && git push && gh pr create --fill", `14 pass\n${url}`),
     ]);
@@ -748,7 +774,7 @@ describe("compound commands", () => {
     expect(t.pr?.n).toBe(5);
   });
 
-  test("a failed command line records the red check, and no push or PR", () => {
+  test("a failed command line records the red check, and no PR", () => {
     const t = fold([bash(1, "bun run check && git push && gh pr create", "3 fail", true)]);
     expect(t.prove.status).toBe("fail");
     expect(t.pr).toBeUndefined();
@@ -942,6 +968,74 @@ describe("the footer never drops the percent", () => {
 
 const foot = (state: Inputs, width: number, panel: boolean, now = T0 + 5000): string =>
   footerLine(state, { ...opts(width, now), panel });
+
+const widest = (state: Inputs, has: (line: string) => boolean): number => {
+  for (let width = 120; width >= 20; width -= 1) {
+    if (!has(foot(state, width, true, T0 + 140_000))) {
+      return width + 1;
+    }
+  }
+  return 20;
+};
+const keeps = (line: string): boolean =>
+  line.includes("0:07") && line.includes("50%") && line.includes("4/8");
+
+describe("the footer gives way in one fixed order", () => {
+  const long = { owner: ["Approve the Stripe live-mode keys in the dashboard"] };
+
+  test("next step, cost, owner text, hint verb, owner cue; the timer, percent and count stay", () => {
+    const state: Inputs = { flow: kit(5, long), t: atReview() };
+    expect(widest(state, keeps)).toBeLessThanOrEqual(34);
+    const order = [
+      widest(state, (l) => l.includes("owner now: Approve the Stripe live-mode")),
+      widest(state, (l) => l.includes("→ PR")),
+      widest(state, (l) => l.includes("$0.42")),
+      widest(state, (l) => l.includes("owner now: ")),
+      widest(state, (l) => l.includes("/flow hides")),
+      widest(state, (l) => l.includes("owner now")),
+    ];
+    expect(order).toEqual(order.toSorted((a, b) => b - a));
+    expect(new Set(order).size).toBe(order.length);
+  });
+
+  test("todo and plain: cost and hint verb go before the item text is cut", () => {
+    const t = fold([
+      { t: "agent_start", at: T0 },
+      cost(12.34),
+      todo(T0, phases(["Build", ["in_progress", "pending"]])),
+    ]);
+    const line = foot({ t }, 40, false, T0 + 3_724_000);
+    expect(line).toContain("1:02:04");
+    expect(line).toMatch(/\/flow$/u);
+    expect(line).not.toContain("$12");
+    expect(line).not.toMatch(/…/u);
+  });
+});
+
+describe("40 columns", () => {
+  test("the compact kit view drops its stages fold before cutting the next node", () => {
+    const text = view({ flow: kit(5), t: atReview() }, 40, T0 + 140_000).join("\n");
+    expect(text).toContain("◆ PR");
+    expect(text).not.toContain("✓ stages");
+  });
+
+  test("a cut label ends in one ellipsis, not two", () => {
+    const lines = view(inp(), 40, T0 + 31_000);
+    for (const line of lines) {
+      expect(line).not.toContain("……");
+    }
+  });
+
+  test("the agent row stops spinning while a question is open", () => {
+    const t = fold([
+      { t: "agent_start", at: T0 },
+      { t: "message", at: T0, model: "m", output: 0, cost: 0 },
+      { t: "call", at: T0, id: "a", name: "ask", input: { question: "Which?" } },
+    ]);
+    const text = view({ flow: kit(5), t, model: "m" }, 120, T0 + 500).join("\n");
+    expect(text).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
+  });
+});
 
 describe("the footer keeps what matters", () => {
   const owner = { owner: ["Approve the Stripe live-mode keys in the dashboard"] };

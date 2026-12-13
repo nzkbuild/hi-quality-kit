@@ -233,7 +233,7 @@ const folded = (nodes: Node[], { lo, hi, doneMark, moreMark }: Fold): Node[] => 
 const trimmed = (nodes: Node[], over: number): Node[] =>
   nodes.map((n) =>
     n.state === "run" || n.state === "problem"
-      ? { ...n, label: shorten(n.label, Math.max(6, cols(n.label) - over)) }
+      ? { ...n, label: shorten(n.label, Math.max(2, cols(n.label) - over)) }
       : n,
   );
 

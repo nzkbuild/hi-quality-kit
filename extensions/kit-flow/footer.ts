@@ -1,4 +1,4 @@
-/** The status line under the editor. It keeps the percent, count, cost and the `/flow` hint; long texts give way. */
+/** The status line under the editor. The percent, count and `/flow` hint stay; everything else gives way in a fixed order. */
 import { STEPS } from "./model";
 import type { FlowState } from "./model";
 import { currentTool, openPhaseIndex, todoTotal } from "./tracker";
@@ -10,88 +10,86 @@ import { progressOf, stepAfter, stepOf } from "./progress";
 
 type Foot = Opts & { panel: boolean };
 
-/** One footer part. Only `flex` may be shortened (down to `min` columns); `pre` and `post` stay whole. */
+/**
+ * One footer part. Only `flex` may be shortened; `pre`, `post` and `tail` stay whole until their
+ * piece is dropped. `kind` says which give-way step may touch the piece.
+ */
 type Piece = {
   color: Color;
+  kind: "lead" | "owner" | "next" | "cost" | "hint" | "fixed";
   pre: string;
   flex: string;
   post: string;
-  min: number;
-  rank: number;
-  /** All or nothing: the flex text is dropped whole rather than cut with `…`. */
-  whole?: boolean;
-  /** A label that goes with its flex text: nothing is left of it when the text is dropped. */
-  label?: boolean;
-  /** The lead in its shortest form, for when the hint would otherwise be cut. */
-  short?: string;
-  /** What the piece is, for the last-resort steps that treat the lead, the owner cue and the hint apart. */
-  kind?: "lead" | "owner" | "hint";
+  /** Shown after `post`; the lead's `→ next step`, dropped before the lead's own text is cut. */
+  tail?: string;
 };
-const FIXED = Number.POSITIVE_INFINITY;
 const OWNER_MIN = 12;
-const STUB = 0;
 
-const fixed = (color: Color, text: string): Piece => ({
+const fixed = (color: Color, text: string, kind: Piece["kind"] = "fixed"): Piece => ({
   color,
+  kind,
   pre: text,
   flex: "",
   post: "",
-  min: 0,
-  rank: FIXED,
 });
-const flexible = (color: Color, lead: Lead, min: number, rank: number): Piece => ({
-  color,
-  ...lead,
-  min,
-  rank,
-});
+const part = (color: Color, kind: Piece["kind"], lead: Lead): Piece => ({ color, kind, ...lead });
 
-const seg = (p: Piece): Seg[] => [[p.color, `${p.pre}${p.flex}${p.post}`]];
+const seg = (p: Piece): Seg[] => [[p.color, `${p.pre}${p.flex}${p.post}${p.tail ?? ""}`]];
 const total = (pieces: Piece[]): number => width(join(pieces.map((p) => seg(p))));
 
-/** `p` with its flex text cut by up to `over` columns; an emptied flex also drops its trailing separator. */
-const squeeze = (p: Piece, over: number): Piece => {
-  const target = Math.max(p.min, cols(p.flex) - over);
+/** `p` with its flex text cut by up to `over` columns, but not below `floor`; an emptied flex drops its separator. */
+const squeeze = (p: Piece, over: number, floor: number): Piece => {
+  const target = Math.max(floor, cols(p.flex) - over);
   if (target >= cols(p.flex)) {
     return p;
   }
-  return target <= 1 || p.whole === true
-    ? { ...p, flex: "", pre: p.label === true ? "" : p.pre.replace(/[\s·:]+$/u, "") }
+  return target <= 1
+    ? { ...p, flex: "", pre: p.pre.replace(/[\s·:]+$/u, "") }
     : { ...p, flex: shorten(p.flex, target) };
 };
 
-/** Shortens the flexible parts, first the lowest rank, until the line fits `max` columns. */
-const fit = (pieces: Piece[], max: number): Piece[] => {
-  const out = [...pieces];
-  const order = out
-    .map((p, i) => [p.rank, i] as const)
-    .filter(([rank]) => rank !== FIXED)
-    .toSorted((a, b) => a[0] - b[0]);
-  // First pass keeps each text at its minimum; a second pass lets them shrink to a stub.
-  for (const floor of [Number.POSITIVE_INFINITY, STUB]) {
-    for (const [, i] of order) {
-      const piece = out[i];
-      if (piece !== undefined) {
-        out[i] = squeeze({ ...piece, min: Math.min(piece.min, floor) }, total(out) - max);
-      }
-    }
-  }
-  return out.filter((p) => `${p.pre}${p.flex}${p.post}` !== "");
-};
+type Step = (pieces: Piece[], max: number) => Piece[];
 
-const wholly = (p: Piece): Piece => ({ ...p, whole: true });
+const onKind = (pieces: Piece[], kind: Piece["kind"], change: (p: Piece) => Piece): Piece[] =>
+  pieces.map((p) => (p.kind === kind ? change(p) : p));
+const noTail = (p: Piece): Piece => ({ ...p, tail: "" });
+const bare = (p: Piece): Piece => ({ ...p, pre: "/flow" });
+
+const shrink =
+  (kind: Piece["kind"], floor: number): Step =>
+  (pieces, max) =>
+    onKind(pieces, kind, (p) => squeeze(p, total(pieces) - max, floor));
+const drop =
+  (kind: Piece["kind"]): Step =>
+  (pieces) =>
+    pieces.filter((p) => p.kind !== kind);
+const dropNext: Step = (pieces) => onKind(drop("next")(pieces, 0), "lead", noTail);
+const bareHint: Step = (pieces) => onKind(pieces, "hint", bare);
 
 /**
- * Last resorts, in order, until the line fits: the hint loses its verb, the owner cue goes, the
- * lead keeps only its short form. The hint itself is never cut.
+ * What gives way, in this order, each step only while the line is still too long: the owner text
+ * (to 12 columns), the next step, the cost, the owner text to its cue, the hint to `/flow`, the owner
+ * cue, then the lead's text (its timer stays). The percent, count and hint are never cut.
  */
-const withHint = (fitted: Piece[], max: number): Piece[] => {
-  const bare = fitted.map((p) => (p.kind === "hint" ? { ...p, pre: "/flow" } : p));
-  const noOwner = bare.filter((p) => p.kind !== "owner");
-  const tight = noOwner.map((p) =>
-    p.kind === "lead" && p.short !== undefined ? { ...p, pre: p.short, flex: "", post: "" } : p,
-  );
-  return [fitted, bare, noOwner, tight].find((c) => total(c) <= max) ?? tight;
+const STEPS_OF_GIVING_WAY: Step[] = [
+  shrink("owner", OWNER_MIN),
+  dropNext,
+  drop("cost"),
+  shrink("owner", 0),
+  bareHint,
+  drop("owner"),
+  shrink("lead", 0),
+];
+
+const fit = (pieces: Piece[], max: number): Piece[] => {
+  let cur = pieces;
+  for (const step of STEPS_OF_GIVING_WAY) {
+    if (total(cur) <= max) {
+      break;
+    }
+    cur = step(cur, max);
+  }
+  return cur;
 };
 
 const plainSession = (ctx: Ctx): Seg[] => {
@@ -101,19 +99,20 @@ const plainSession = (ctx: Ctx): Seg[] => {
   const bits = [
     ...(t.running ? [inp.model ?? t.model ?? ""] : []),
     ...(tool === undefined ? [] : [tool]),
-    usd(t.cost),
     ...(inp.ctxPct === undefined ? [] : [`ctx ${Math.round(inp.ctxPct)}%`]),
   ].filter((b) => b !== "");
   const lead = fixed(
     t.running ? "accent" : "muted",
     `${t.running ? `${liveGlyph(ctx)} ` : ""}no todo`,
+    "lead",
   );
   const pieces: Piece[] = [
-    { ...lead, kind: "lead" },
-    ...bits.map((b, i) => wholly(flexible("muted", { pre: "", flex: b, post: "" }, 0, i))),
-    { ...fixed("muted", "/flow"), kind: "hint" },
+    lead,
+    ...bits.map((b) => fixed("muted", b, "next")),
+    fixed("muted", usd(t.cost), "cost"),
+    fixed("muted", "/flow", "hint"),
   ];
-  return join(withHint(fit(pieces, ctx.o.width), ctx.o.width).map((p) => seg(p)));
+  return join(fit(pieces, ctx.o.width).map((p) => seg(p)));
 };
 
 type Common = {
@@ -124,37 +123,23 @@ type Common = {
   owner?: string | undefined;
 };
 
-/**
- * Lead, percent, count, the owner item, extras (next, phase), cost, hint. The extras and the owner
- * text shrink first, then the lead's flexible text; the timers, percent, count and hint never do.
- */
+/** Lead, percent, count, the owner item, extras (next, phase), cost, hint; see `STEPS_OF_GIVING_WAY`. */
 const line = (lead: Piece, extras: Piece[], c: Common, ctx: Ctx) => {
   const { owner } = c;
   const ownerPiece: Piece[] =
     owner === undefined
       ? []
-      : [
-          {
-            color: "warning",
-            pre: "◇ owner now: ",
-            flex: owner,
-            post: "",
-            min: OWNER_MIN,
-            rank: 1,
-            kind: "owner",
-          },
-        ];
-  const pieces = [
-    { ...lead, kind: "lead" as const },
+      : [part("warning", "owner", { pre: "◇ owner now: ", flex: owner, post: "" })];
+  const pieces: Piece[] = [
+    lead,
     fixed("muted", c.pct),
     fixed("muted", c.count),
     ...ownerPiece,
     ...extras,
-    { ...flexible("muted", { pre: "", flex: c.cost, post: "" }, 0, 5), whole: true },
-    { ...fixed("muted", c.hint), kind: "hint" as const },
+    fixed("muted", c.cost, "cost"),
+    fixed("muted", c.hint, "hint"),
   ];
-  const fitted = fit(pieces, ctx.o.width);
-  return join(withHint(fitted, ctx.o.width).map((p) => seg(p)));
+  return join(fit(pieces, ctx.o.width).map((p) => seg(p)));
 };
 
 const todoSession = (ctx: Ctx, c: Common): Seg[] => {
@@ -167,21 +152,13 @@ const todoSession = (ctx: Ctx, c: Common): Seg[] => {
   const post = elapsed === undefined ? "" : ` ${clock(elapsed)}`;
   const lead =
     t.ask === undefined
-      ? flexible(
-          "accent",
-          {
-            pre: `${t.running ? liveGlyph(ctx) : "✓"} `,
-            flex: live?.content ?? cur?.name ?? "done",
-            post,
-          },
-          0,
-          3,
-        )
-      : fixed("warning", `◇ needs you ${clock(o.now - t.ask.since)}`);
-  const phase =
-    cur === undefined
-      ? []
-      : [{ ...flexible("muted", { pre: "", flex: cur.name, post: "" }, 0, 0), whole: true }];
+      ? part("accent", "lead", {
+          pre: `${t.running ? liveGlyph(ctx) : "✓"} `,
+          flex: live?.content ?? cur?.name ?? "done",
+          post,
+        })
+      : fixed("warning", `◇ needs you ${clock(o.now - t.ask.since)}`, "lead");
+  const phase = cur === undefined ? [] : [fixed("muted", cur.name, "next")];
   return line(lead, phase, c, ctx);
 };
 
@@ -190,25 +167,26 @@ const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   const { t } = ctx.inp;
   const id = flow.task?.id ?? flow.stage;
   if (flow.step === undefined) {
-    return fixed("accent", `${liveGlyph(ctx)} ${id}`);
+    return fixed("accent", `${liveGlyph(ctx)} ${id}`, "lead");
   }
   const { cur } = stepOf(flow, t);
   const e = markMs(t, `step:${cur}`, ctx.o.now);
   const after = stepAfter(cur);
   const next = after === 0 ? "" : ` → ${STEPS[after - 1] ?? ""}`;
-  const head = `${liveGlyph(ctx)} ${id} ${STEPS[cur - 1] ?? ""}`;
-  const pre = `${head}${e === undefined ? "" : ` ${clock(e)}`}`;
-  return { ...flexible("accent", { pre, flex: next, post: "", short: head }, 0, 3), whole: true };
+  const post = e === undefined ? "" : ` ${clock(e)}`;
+  const lead = part("accent", "lead", {
+    pre: `${liveGlyph(ctx)} ${id} `,
+    flex: STEPS[cur - 1] ?? "",
+    post,
+  });
+  return { ...lead, tail: next };
 };
 
 const kitSession = (flow: FlowState, ctx: Ctx, c: Common): Seg[] => {
   const reason = reasonOf(ctx);
   const lead =
-    reason?.foot === undefined ? stepLead(flow, ctx) : flexible(reason.color, reason.foot, 0, 3);
-  const next =
-    flow.step === undefined
-      ? [{ ...flexible("muted", { pre: "next: ", flex: flow.next, post: "" }, 0, 0), label: true }]
-      : [];
+    reason?.foot === undefined ? stepLead(flow, ctx) : part(reason.color, "lead", reason.foot);
+  const next = flow.step === undefined ? [fixed("muted", `next: ${flow.next}`, "next")] : [];
   return line(lead, next, { ...c, owner: flow.owner[0] }, ctx);
 };
 
@@ -216,7 +194,7 @@ const kitSession = (flow: FlowState, ctx: Ctx, c: Common): Seg[] => {
 export const footerLine = (inp: Inputs, o: Foot): string => {
   const { flow, t } = inp;
   const ctx: Ctx = { inp, o };
-  const p = progressOf(inp);
+  const p = progressOf(inp, o.now);
   const c: Common = {
     pct: `${p.approx ? "~" : ""}${p.pct}%`,
     count: `${p.done}/${p.total}`,

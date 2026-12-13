@@ -64,7 +64,7 @@ const dirtyCode = (porcelain: string): string[] => {
 };
 
 /** Branches that are a base, not a task branch. */
-export const BASE_BRANCHES = ["staging", "main", "master", "HEAD", ""];
+const BASE_BRANCHES = new Set(["staging", "main", "master", "HEAD", ""]);
 
 /**
  * What the tracker's task state belongs to: the branch on a task branch (one branch per task, so
@@ -74,7 +74,7 @@ export const scopeOf = (flow: FlowState | undefined): string | undefined => {
   if (flow?.task === undefined) {
     return undefined;
   }
-  const onBase = BASE_BRANCHES.includes(flow.branch ?? "");
+  const onBase = BASE_BRANCHES.has(flow.branch ?? "");
   return onBase ? flow.task.id : flow.branch;
 };
 
@@ -87,7 +87,7 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
     exec("git", ["rev-parse", "HEAD"]),
   ]);
   const name = branch.stdout.trim();
-  const onBase = BASE_BRANCHES.includes(name);
+  const onBase = BASE_BRANCHES.has(name);
   const dirty = dirtyCode(status.stdout);
   const dirtyNote =
     dirty.length === 0
