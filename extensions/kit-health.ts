@@ -26,6 +26,12 @@ const isInstalledPlugins = (value: unknown): value is InstalledPluginsRegistry =
   typeof value.plugins === "object" &&
   value.plugins !== null;
 
+/** OMP's installed-plugin registry under `pluginsDir`, or undefined when absent or malformed. */
+export const installedPlugins = (pluginsDir: string): InstalledPluginsRegistry | undefined => {
+  const plugins = readJson(join(pluginsDir, "installed_plugins.json"));
+  return isInstalledPlugins(plugins) ? plugins : undefined;
+};
+
 export const driftedFiles = (source: string, installed: string): string[] => {
   const listed = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: source });
   if (listed.exitCode !== 0) {
@@ -84,8 +90,7 @@ const problems = (
     ? markets.marketplaces.find((market) => market.name === MARKETPLACE)
     : undefined;
   const source = entry?.sourceType === "local" ? entry.sourceUri : undefined;
-  const plugins = readJson(join(pluginsDir, "installed_plugins.json"));
-  const issues = pluginGaps(pinned.plugins, isInstalledPlugins(plugins) ? plugins : undefined);
+  const issues = pluginGaps(pinned.plugins, installedPlugins(pluginsDir));
   if (source === undefined) {
     return { source, issues, behind: 0 };
   }

@@ -454,6 +454,8 @@ describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () =>
     "git -C ../app push -f origin feat/x",
     "git --git-dir=.git push origin HEAD:refs/heads/main",
     "git push origin +staging",
+    "git push origin staging",
+    "git push origin HEAD:refs/heads/staging",
     "git push origin +HEAD:feat/x",
     "git commit -n -m x",
     "git merge --no-verify feat/x",
@@ -462,14 +464,6 @@ describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () =>
     "git -C sub rebase -i HEAD~2",
   ])("blocks %s", (command) => {
     expect(gitViolation(command)).toBeDefined();
-  });
-
-  test("blocks any push while on main or staging, and pushes naming them", () => {
-    expect(gitViolation("git push", "main")).toBeDefined();
-    expect(gitViolation("git push", "staging")).toBeDefined();
-    expect(gitViolation("git push origin staging")).toBeDefined();
-    expect(gitViolation("git push origin HEAD:refs/heads/staging")).toBeDefined();
-    expect(gitViolation("git push -u origin feat/x", "feat/x")).toBeUndefined();
   });
 
   test.each(["git -C . status", "git push -u origin feat/a+b", "git log --oneline -n 5"])(

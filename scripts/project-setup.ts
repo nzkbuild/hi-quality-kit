@@ -52,7 +52,7 @@ const STACK_FILE: Array<[Stack, string[]]> = [
 ];
 
 /** The stacks a project uses: dependencies of the root app and every workspace, and root marker files. */
-export const projectStacks = (root: string): Stack[] => {
+const projectStacks = (root: string): Stack[] => {
   const deps = [".", ...workspaces(root)].flatMap((workspace) => {
     const file = join(root, workspace, "package.json");
     if (!existsSync(file)) {

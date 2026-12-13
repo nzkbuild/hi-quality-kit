@@ -149,7 +149,7 @@ for (const [name, { version }] of Object.entries(versions.plugins)) {
   }
 }
 
-// A plugin the kit stopped pinning (impeccable, database-skills) would keep its skills in every session.
+// A plugin the kit stopped pinning (impeccable, database-skills, email-best-practices) would keep its skills in every session.
 for (const id of installedIds) {
   const [name, market] = id.split("@");
   if (market === MARKETPLACE && name !== undefined && !kitPlugins.has(name)) {

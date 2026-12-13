@@ -10,6 +10,13 @@ const HOST_TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 const JUDGE_FLAG =
   /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
+// Safety rules hold `gh pr create`; every other judged rule stays a reminder.
+const HOLDING_RULES = new Set([
+  "hqk-no-gaming-checks",
+  "hqk-untrusted-input",
+  "hqk-honest-done",
+  "hqk-no-skipped-steps",
+]);
 
 export const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>): string =>
   typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
@@ -92,7 +99,7 @@ const trackedOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>):
     : [];
 };
 
-/** Clean review verdicts (agent, reviewed HEAD) and judged kit rules flagged since the last clean thermo. */
+/** Clean review verdicts (agent, reviewed HEAD) and safety rules flagged since the last clean thermo. */
 export type ReviewState = {
   clean: Array<{ agent: string; reviewed: string }>;
   flags: string[];
@@ -117,7 +124,9 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
     }
     if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
       for (const [, rule = ""] of textOf(entry.content).matchAll(JUDGE_FLAG)) {
-        flags.add(rule);
+        if (HOLDING_RULES.has(rule)) {
+          flags.add(rule);
+        }
       }
     }
   }

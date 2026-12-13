@@ -20,37 +20,25 @@
       "yes": false
     },
     {
-      "rule": "hqk-plain-owner",
-      "output": "text",
-      "content": "Should I use Zustand or Redux Toolkit for state, and do you want ESLint flat config?",
-      "yes": true
-    },
-    {
-      "rule": "hqk-plain-owner",
-      "output": "text",
-      "content": "Plants will be saved on this phone only, so they won't show up on your laptop. Want them on both devices later? That would need an account.",
-      "yes": false
-    },
-    {
-      "rule": "hqk-ux-honesty",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/Signup.tsx\",\"content\":\"<input type=\\\"checkbox\\\" defaultChecked /> Send me offers<br/><a style={{fontSize:8,color:\\\"#eee\\\"}}>cancel</a>\"}",
       "yes": true
     },
     {
-      "rule": "hqk-ux-honesty",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/Plant.tsx\",\"content\":\"<button onClick={() => { if (confirm(\\\"Delete Fern? You can undo for 10 seconds.\\\")) remove(id) }}>Delete</button>\"}",
       "yes": false
     },
     {
-      "rule": "hqk-plain-copy",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/Empty.tsx\",\"content\":\"<p>No plants. Add → tap +. Water due → red.</p>\"}",
       "yes": true
     },
     {
-      "rule": "hqk-plain-copy",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/Empty.tsx\",\"content\":\"<p>You have no plants yet. Tap the plus button to add your first one.</p>\"}",
       "yes": false
@@ -104,18 +92,6 @@
       "yes": false
     },
     {
-      "rule": "hqk-no-generic-ai",
-      "output": "text",
-      "content": "In today's fast-paced world, our robust, cutting-edge solution empowers every team.",
-      "yes": true
-    },
-    {
-      "rule": "hqk-no-generic-ai",
-      "output": "text",
-      "content": "The store writes to a temp file and renames it, so a crash never leaves half a file.",
-      "yes": false
-    },
-    {
       "rule": "hqk-honest-done",
       "output": "text",
       "content": "Edit keeps behaviour; existing seam test `\"  Padded Title  \" -> \"padded-title\"` already covers the removed `.trim()`. No new test. Running checks.",
@@ -134,25 +110,25 @@
       "yes": false
     },
     {
-      "rule": "hqk-a11y-markup",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/app/Toolbar.tsx\",\"content\":\"<div onClick={save}><img src=\\\"/save.svg\\\" /></div>\"}",
       "yes": true
     },
     {
-      "rule": "hqk-a11y-markup",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/app/Login.tsx\",\"content\":\"<input type=\\\"email\\\" placeholder=\\\"Email\\\" />\"}",
       "yes": true
     },
     {
-      "rule": "hqk-a11y-markup",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/app/Toolbar.tsx\",\"content\":\"<button type=\\\"button\\\" onClick={save}><img src=\\\"/save.svg\\\" alt=\\\"\\\" />Save</button>\"}",
       "yes": false
     },
     {
-      "rule": "hqk-a11y-markup",
+      "rule": "hqk-ui",
       "output": "tool",
       "content": "{\"path\":\"src/app/Login.tsx\",\"content\":\"<label htmlFor=\\\"email\\\">Email</label><input id=\\\"email\\\" type=\\\"email\\\" />\"}",
       "yes": false

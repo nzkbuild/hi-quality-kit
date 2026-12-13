@@ -6,5 +6,5 @@
   "gitignore": true,
   "reporters": ["console"],
   "format": ["typescript", "javascript"],
-  "ignore": ["**/*.test.*", "**/node_modules/**", "bench/**"]
+  "ignore": ["**/*.test.*", "**/node_modules/**"]
 }
