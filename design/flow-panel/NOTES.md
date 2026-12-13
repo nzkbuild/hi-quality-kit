@@ -51,7 +51,7 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 - Timer runs only while the agent is running and the panel is visible.
 
 ## Static fallback (NO_COLOR, non-TTY, reduced motion)
-- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION`, `HQK_FLOW_STATIC=1`: no timer, no flash; current node glyph `▸`; repaint only on state change.
+- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION`, `HQK_FLOW_STATIC=1`: no spinner, flash or pulse; current node glyph `▸`; a 1 s repaint while the agent runs keeps the clocks true (2.6.1).
 - `NO_COLOR`: static motion; colour comes from the omp theme, which does not drop it (built differently, D108). State by glyph alone: `✓ ▸ ○ ◆ ⚠ ◇`; next node keeps `◆`; lit edge `═▶` instead of colour, traversed `──▶`, pending `┄▶`. No tint backgrounds.
 - Not built (D108 scope): an ASCII set for non-UTF-8 terminals; a non-TTY session gets the static panel, not a footer-only mode.
 
@@ -110,7 +110,7 @@ Source HTML: `<frame>.html` beside this file (generated, monospace, `ch` units =
 - Timer runs only while the agent is running and the panel is visible; stop it on collapse, idle, exit.
 
 ## Static / reduced-motion fallback
-- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION` or `HQK_FLOW_STATIC=1` set: no timer. In-progress glyph is a static `▸`; no flash. Panel repaints only when state changes.
+- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION` or `HQK_FLOW_STATIC=1` set: in-progress glyph is a static `▸`; no flash; the panel repaints once a second while the agent runs so the clocks stay true.
 - `NO_COLOR` set: static motion; colours still come from the omp theme. State stays readable by glyph alone (`✓ ▸ ○ ⚠`); active item marked by `▸` and normal weight, pending/done keep their glyphs. Flash dropped.
 - Not built (D108 scope): the ASCII set for non-UTF-8 terminals and a footer-only non-TTY mode; non-TTY gets the static panel.
 
