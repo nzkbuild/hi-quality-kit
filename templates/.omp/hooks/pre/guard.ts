@@ -12,6 +12,8 @@ import {
   EDIT_TOOLS,
   realPaths,
   replacements,
+  repoPath,
+  treeWrites,
   evalUnseenWrite,
   strings,
   toolInput,
@@ -227,28 +229,28 @@ export const suppressionViolation = (text: string): string | undefined =>
 /** True for a repo-relative path the kit installed at the repo root (`.omp/hooks`, `.omp/scripts`, the lock, `.agents/rules`). */
 export const kitManaged = (file: string): boolean => KIT_MANAGED.test(file);
 
-// An owner cell in added text, whole (`| owner |`) or a fragment that ends a row (`agent` -> `owner`).
-const OWNER_TEXT = /\|\s*owner\s*\||\bowner\s*\|?\s*$/imu;
+// A table row in added text with an owner cell anywhere, or ending in `owner` (a swapped Who cell).
+const OWNER_TEXT = /^[+\s]*\|.*(?:\|\s*owner\s*\||\bowner\s*\|?\s*$)/imu;
 
-/** True for `docs/DECISIONS.md` (any case) or a folder that holds it (`docs`, the repo root). */
-const reachesDecisions = (file: string): boolean => {
-  const lower = file.toLowerCase();
-  return (
-    lower.endsWith("decisions.md") || "docs/decisions.md".startsWith(`${lower}/`) || lower === ""
-  );
-};
+const isDecisions = (file: string): boolean => file.toLowerCase().endsWith("decisions.md");
+
+/** True for a folder that holds `docs/DECISIONS.md` (`docs`, the repo root). */
+const holdsDecisions = (file: string): boolean =>
+  file === "" || "docs/decisions.md".startsWith(`${file.toLowerCase()}/`);
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
-  paths.some((file) => file.toLowerCase().endsWith("decisions.md")) && OWNER_TEXT.test(text);
+  paths.some((file) => isDecisions(file)) && OWNER_TEXT.test(text);
 
 /** True when the edit's replacements, applied to the current file, make a new owner row (`ag`→`own`, `ent`→`er`). */
-const replacesIntoOwnerRow = (input: ToolInput, file: string): boolean => {
+const replacesIntoOwnerRow = (input: ToolInput, decisions: string, cwd: string): boolean => {
+  const file = join(cwd, decisions);
   const before = existsSync(file) ? readFileSync(file, "utf8") : "";
   const rows = new Set(before.split("\n"));
   let after = before;
-  for (const [old, now] of replacements(input)) {
-    after = after.replaceAll(old, now);
+  for (const { file: target, old, now } of replacements(input)) {
+    const [real] = realPaths([repoPath(target, cwd) ?? target], cwd);
+    after = real === decisions ? after.replaceAll(old, now) : after;
   }
   return after.split("\n").some((row) => !rows.has(row) && OWNER_ROW.test(row));
 };
@@ -296,12 +298,12 @@ const writeGate = (
   paths: string[],
   text: string,
   cwd: string,
-  input: ToolInput = {},
+  input: ToolInput,
 ): Block | undefined => {
   const real = realPaths(paths, cwd);
-  const decisions = real.find((file) => file.toLowerCase().endsWith("decisions.md"));
+  const decisions = real.find((file) => isDecisions(file));
   return forgesOwnerRow(real, text) ||
-    (decisions !== undefined && replacesIntoOwnerRow(input, join(cwd, decisions)))
+    (decisions !== undefined && replacesIntoOwnerRow(input, decisions, cwd))
     ? block(
         "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
       )
@@ -309,15 +311,20 @@ const writeGate = (
 };
 
 const unseenBlock = (unseen: UnseenWrite): Block =>
-  "path" in unseen && reachesDecisions(unseen.path)
+  "path" in unseen && (isDecisions(unseen.path) || holdsDecisions(unseen.path))
     ? block(
         `${unseen.path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`,
       )
     : block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
 
-// Bash and eval never write DECISIONS.md, by any name or folder: a copy, move or dd brings rows the guard cannot read.
-const decisionsWrite = (real: string[]): UnseenWrite | undefined => {
-  const path = real.find((file) => reachesDecisions(file));
+/**
+ * Bash and eval never write DECISIONS.md, by any name, or by a folder that holds it when a command restores a whole
+ * tree (`git checkout <ref> -- docs`): a copy, move or dd brings rows the guard cannot read.
+ */
+const decisionsWrite = (text: string, written: string[], cwd: string): UnseenWrite | undefined => {
+  const path =
+    realPaths(written, cwd).find((file) => isDecisions(file)) ??
+    realPaths(treeWrites(text, cwd), cwd).find((file) => holdsDecisions(file));
   return path === undefined ? undefined : { path };
 };
 
@@ -335,7 +342,7 @@ const bashGate = async (
     );
   }
   const real = realPaths(written, cwd);
-  const unseen = decisionsWrite(real) ?? unseenWrite(command, cwd);
+  const unseen = decisionsWrite(command, written, cwd) ?? unseenWrite(command, cwd);
   return unseen === undefined ? kitRefusal(real, cwd) : unseenBlock(unseen);
 };
 
@@ -344,8 +351,8 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   if (rule !== undefined) {
     return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
   }
-  const unseen = decisionsWrite(realPaths(written, cwd)) ?? evalUnseenWrite(code, written, cwd);
-  return unseen === undefined ? writeGate(written, code, cwd) : unseenBlock(unseen);
+  const unseen = decisionsWrite(code, written, cwd) ?? evalUnseenWrite(code, written, cwd);
+  return unseen === undefined ? kitRefusal(realPaths(written, cwd), cwd) : unseenBlock(unseen);
 };
 
 const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>

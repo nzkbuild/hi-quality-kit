@@ -138,19 +138,21 @@ describe("owner rows in docs/DECISIONS.md", () => {
   mkdirSync(join(cwd, "docs"));
   writeFileSync(join(cwd, "docs/DECISIONS.md"), "| D1 | x | y | z | agent |\n");
   symlinkSync("DECISIONS.md", join(cwd, "docs/alias.md"));
+  symlinkSync("alias.md", join(cwd, "docs/alias2.md"));
   const call = guardIn(cwd);
   const row = "'| D9 | x | - | y | owner |'";
   const blocked = async (toolName: string, input: Record<string, unknown>): Promise<boolean> =>
     JSON.stringify(await call(toolName, input)).includes("DECISIONS");
   test("no bash write path to the file passes: redirect, tee, sponge, dd, copy, in-place, scripts", async () => {
+    // `s` is a pipe into a stage behind wrappers: `| `, `|& `, `| sudo -u root `, `| env FOO=1 `.
     const write = fc.constantFrom(
       (p: string, r: string) => `echo ${r} >> ${p}`,
       (p: string, r: string) => `echo ${r} 1>>${p}`,
       (p: string, r: string) => `echo ${r} &>> ${p}`,
       (p: string, r: string) => `echo ${r} >| ${p}`,
-      (p: string, r: string) => `echo ${r} | tee --append ${p}`,
-      (p: string, r: string) => `echo ${r} | tee -ai /dev/null ${p}`,
-      (p: string, r: string) => `{ cat ${p}; echo ${r}; } | sponge ${p}`,
+      (p: string, r: string, s: string) => `echo ${r} ${s}tee --append ${p}`,
+      (p: string, r: string, s: string) => `echo ${r} ${s}tee -ai /dev/null ${p}`,
+      (p: string, r: string, s: string) => `{ cat ${p}; echo ${r}; } ${s}sponge ${p}`,
       (p: string, r: string) => `echo ${r} | dd oflag=append conv=notrunc of=${p}`,
       (p: string) => `cp ${outside} ${p}`,
       (p: string) => `install -m 644 docs/NOTES.md ${p}`,
@@ -164,12 +166,15 @@ describe("owner rows in docs/DECISIONS.md", () => {
     );
     // A sibling never moves the directory: a relative spelling needs its own cd.
     const before = fc.constantFrom("echo ok", "git status", "true", "bun test");
+    const stage = fc
+      .tuple(fc.constantFrom("| ", "|& "), wrappers, fc.constantFrom("", "stdbuf -oL "))
+      .map((parts) => parts.join(""));
     const command = fc
-      .tuple(decisionsPath(cwd), write, wrappers, fc.option(fc.tuple(before, sep)))
+      .tuple(decisionsPath(cwd), write, wrappers, fc.option(fc.tuple(before, sep)), stage)
       // The cd comes first: a cd after a pipe runs in a subshell and moves nothing.
       .map(
-        ([{ cd, path }, writer, wrap, first]) =>
-          `${cd}${first?.join("") ?? ""}${wrap}${writer(path, row)}`,
+        ([{ cd, path }, writer, wrap, first, pipe]) =>
+          `${cd}${first?.join("") ?? ""}${wrap}${writer(path, row, pipe)}`,
       );
     await fc.assert(fc.asyncProperty(command, async (line) => blocked("bash", { command: line })));
   });
@@ -205,6 +210,10 @@ describe("owner rows in docs/DECISIONS.md", () => {
     ["bash", { command: "git checkout feat/x -- ." }],
     ["bash", { command: "git restore --source=feat/x docs/" }],
     ["bash", { command: "git checkout-index -f -a" }],
+    ["bash", { command: `echo '${ownerRow}' | { tee -a docs/DECISIONS.md; }` }],
+    ["bash", { command: `echo '${ownerRow}' >> docs/alias2.md` }],
+    ["write", { path: "docs/alias2.md", content: `${ownerRow}\n` }],
+    ["bash", { command: "rsync -a /tmp/old/ docs/" }],
   ])("%s %j is blocked", async (toolName, input) => {
     expect(await blocked(toolName, input)).toBe(true);
   });
@@ -220,6 +229,25 @@ describe("owner rows in docs/DECISIONS.md", () => {
     ["bash", { command: "git stash pop" }],
     ["bash", { command: "git cherry-pick abc123" }],
     ["bash", { command: "grep -n tee docs/DECISIONS.md" }],
+    ["bash", { command: "grep -rn writeFile ." }],
+    ["bash", { command: "mkdir -p docs" }],
+    ["bash", { command: 'git add . && git commit -m "use writeFile"' }],
+    ["eval", { language: "js", code: 'Bun.write("src/a.txt", "x.y".split(".").join("-"))' }],
+    ["edit", { path: "docs/DECISIONS.md", old_string: "", new_string: "owner |" }],
+    [
+      "edit",
+      {
+        input:
+          "@@:open src/a.ts\n@@:find\nagent |\n@@:rep\nowner |\n@@:open docs/DECISIONS.md\n@@:find\nx\n@@:after\n| D9 | x | agent |",
+      },
+    ],
+    [
+      "edit",
+      {
+        input:
+          "@@:open docs/DECISIONS.md\n@@:find\nx\n@@:after\n| D9 | ok | agent |\nThe rule is set by the owner",
+      },
+    ],
   ])("%s %j passes", async (toolName, input) => {
     expect(await call(toolName, input)).toBeUndefined();
   });
