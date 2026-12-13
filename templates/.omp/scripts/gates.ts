@@ -161,7 +161,16 @@ export const sizeGate = async (
 ): Promise<string | undefined> => {
   const { base, branch, head } = pr;
   const [numstat, decisions] = await Promise.all([
-    git(exec, ["diff", "--numstat", `${base}...${head}`, "--", ".", ...SIZE_EXEMPT]),
+    // The base's .gitattributes, so the PR's own (`* -diff`) cannot turn its lines binary.
+    git(exec, [
+      `--attr-source=${base}`,
+      "diff",
+      "--numstat",
+      `${base}...${head}`,
+      "--",
+      ".",
+      ...SIZE_EXEMPT,
+    ]),
     git(exec, ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
   ]);
   const added = addedLines(numstat);

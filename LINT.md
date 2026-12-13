@@ -30,7 +30,7 @@ Tests keep the unsafe-any rules on: tests stay typed.
 - `reportUnusedDisableDirectives: error` removes a suppression once its reason is gone.
 - `@ts-ignore` and `@ts-nocheck` are banned; `@ts-expect-error` needs a description.
 - The OMP guard hook (`.omp/hooks/pre/guard.ts`) refuses any suppression not in the forms above.
-- Gate config only gets stricter. The gate ratchet (`.omp/scripts/gate-ratchet.ts`, in `bun run check`) fails when, against the base commit, a rule is removed or demoted, an ignore or allowlist entry is added, a `check` step or hook command is removed, a strict compiler option is turned off, or a kit-managed file no longer matches `.omp/kit-lock.json`. Loosening passes only with a DECISIONS row naming the file whose Who cell is `owner`, written by the owner; the guard refuses that row from an agent. The ratchet makes tampering visible and fails by default; it is not unforgeable.
+- Gate config only gets stricter. The gate ratchet (`.omp/scripts/gate-ratchet.ts`, in `bun run check`) fails when, against the base commit, a rule is removed or demoted, an ignore or allowlist entry is added, a `check` step or hook command is removed, a strict compiler option is turned off, tsconfig `extends`, a CI-run script or any `.github/` file (workflows included) changes, a `gitleaks:allow` comment is added, or a kit-managed file no longer matches `.omp/kit-lock.json`. Loosening passes only with a DECISIONS row naming the file whose Who cell is `owner`, written by the owner; the guard refuses that row from an agent. The ratchet makes tampering visible and fails by default; it is not unforgeable.
 
 ## 7. Python (only if the project has Python)
 ruff, `ruff check` + `ruff format --check`, in `ruff.toml`:

@@ -88,11 +88,18 @@ Machine setup: `README.md` "Install", every step in order. Kit maintenance: `CLA
 2. Copy `templates/docs/`, `templates/CLAUDE.md`, `templates/AGENTS.md`; run `product-spec`; pick the stack from `STACKS.md`, pinned in TRD §3. No code yet.
 3. Before the design step, the owner signs in to Doop and Mobbin: call one tool of each once; `bun <kit>/scripts/doctor.ts` warns until both are signed in.
 4. Doop (§4), design gate and audit until clean.
-5. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`; 0.1–0.3 ship as one branch and one PR, opened after 0.3. No other branch starts until that PR is merged into `staging`: a branch without the kit commit runs no hooks and formats with oxfmt defaults. Then the task loop (§2).
+5. Scaffold, `bun <kit>/scripts/init-project.ts .`; IPD 0.2 clears the first check, 0.3 runs `create-verification-skill`; 0.1–0.3 ship as one branch and one PR, opened after 0.3; once it is merged the owner runs §8.4. No other branch starts until that PR is merged into `staging`: a branch without the kit commit runs no hooks and formats with oxfmt defaults. Then the task loop (§2).
 
 ### 8.3 Existing project
-1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .` and the baseline commands it prints. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail. Merge it into `staging` before any other branch starts.
+1. Branch from `staging`; `bun <kit>/scripts/init-project.ts .` and the baseline commands it prints. Commit as the kit commit: old lint, type and import-edge violations recorded, new ones fail. Merge it into `staging` before any other branch starts; then the owner runs §8.4.
 2. `create-verification-skill` before changing anything; `create-formal-verification-skill` on the riskiest promise where code holds money, permissions, retries or concurrency.
 3. Write the missing docs from the code (`product-spec`: what exists, then what the owner wants). Screens: run the design gate (§5) on screenshots of the existing screens and record it.
 4. Clear what no baseline covers (knip, docs check) until `bun run check` passes; each kept exception gets a DECISIONS row. Then the task loop (§2).
 5. Upgrading from kit 2.1.0: re-run `init-project.ts`; it deletes retired kit scripts and unedited retired docs and names the edited ones to clear by hand (risks move to PRD §9). If it skipped `lefthook.yml`, delete its `pre-push` job by hand. Either way the owner adds a DECISIONS row naming `lefthook.yml`: dropping the job removes a hook command.
+
+### 8.4 Server-side protection (owner, once per repo)
+The guard and CI run in the repo the agent controls; only GitHub can enforce them. After the kit commit is merged into `staging`, the **owner** runs, in the project with `gh` signed in as a repo admin:
+```sh
+gh api -X POST "repos/{owner}/{repo}/rulesets" --input .github/ruleset.json
+```
+The ruleset `hqk-protect` covers `main` and `staging`: no force push, no deletion, no direct push (PRs only, no approval required), and the `check` CI job green before merge. Gate files, `docs/DECISIONS.md` and `.github/` stay guarded by the ratchet's owner-row check, which that required `check` job runs. The kit owner applies the kit's own `.github/ruleset.json` (`main`; `check` and `clean-install` green) once, with the same command in the kit repo. Change a ruleset in the repo's Settings → Rules.

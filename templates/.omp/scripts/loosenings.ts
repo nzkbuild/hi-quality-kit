@@ -48,9 +48,16 @@ const lowered = (base: Obj, now: Obj, what: string): string[] =>
         `${what} ${key}: ${JSON.stringify(value)} -> ${JSON.stringify(now[key] ?? "removed")}`,
     );
 
+const list = (value: Json | undefined): Json[] => {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  return value === undefined ? [] : [value];
+};
+
 const grown = (base: Json | undefined, now: Json | undefined, what: string): string[] => {
-  const before = new Set((Array.isArray(base) ? base : []).map((item) => JSON.stringify(item)));
-  return (Array.isArray(now) ? now : [])
+  const before = new Set(list(base).map((item) => JSON.stringify(item)));
+  return list(now)
     .map((item) => JSON.stringify(item))
     .filter((item) => !before.has(item))
     .map((item) => `${what} added ${item}`);
@@ -89,39 +96,73 @@ const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] =
     ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
     ...options,
     ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
+    ...grown(now["plugins"], base["plugins"], "plugin dropped; was"),
+    ...grown(now["jsPlugins"], base["jsPlugins"], "jsPlugin dropped; was"),
     ...overrides,
   ];
 };
+
+// Scripts CI runs besides `check`; their direction cannot be checked, so any change counts.
+const CI_SCRIPTS = ["coverage", "journeys"];
 
 const checkSteps = (pkg: Obj): string[] => {
   const check = objectAt(pkg, "scripts")["check"];
   return typeof check === "string" ? check.split("&&").map((step) => step.trim()) : [];
 };
 
-const checkStepsRemoved = (base: Obj, now: Obj): string[] => {
+const scriptsLoosened = (base: Obj, now: Obj): string[] => {
   const kept = new Set(checkSteps(now));
-  return checkSteps(base)
-    .filter((step) => !kept.has(step))
-    .map((step) => `check step removed: ${step}`);
+  return [
+    ...checkSteps(base)
+      .filter((step) => !kept.has(step))
+      .map((step) => `check step removed: ${step}`),
+    ...CI_SCRIPTS.flatMap((key) => {
+      const before = objectAt(base, "scripts")[key];
+      return before === undefined || before === objectAt(now, "scripts")[key]
+        ? []
+        : [`script ${key} changed (direction cannot be checked)`];
+    }),
+  ];
 };
 
-const strictOptionsOff = (base: Obj, now: Obj): string[] =>
-  STRICT_OPTIONS.flatMap((key) =>
+const tsconfigLoosened = (base: Obj, now: Obj): string[] => [
+  ...(base["extends"] === undefined ||
+  JSON.stringify(base["extends"]) === JSON.stringify(now["extends"])
+    ? []
+    : [`extends changed from ${JSON.stringify(base["extends"])}`]),
+  ...STRICT_OPTIONS.flatMap((key) =>
     objectAt(base, "compilerOptions")[key] === true &&
     objectAt(now, "compilerOptions")[key] !== true
       ? [`compilerOptions.${key} turned off`]
       : [],
+  ),
+];
+
+const leaves = (obj: Obj, prefix = ""): Array<[string, Json]> =>
+  Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
+    isObj(value) ? leaves(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
   );
 
 const ignoresGrown = (base: Obj, now: Obj): string[] => {
-  const keys = (obj: Obj, prefix: string): Array<[string, Json]> =>
-    Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
-      isObj(value) ? keys(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
-    );
-  const before = new Map(keys(base, ""));
-  return keys(now, "")
+  const before = new Map(leaves(base));
+  return leaves(now)
     .filter(([key]) => /(^|\.)ignore\w*$/u.test(key))
     .flatMap(([key, value]) => grown(before.get(key), value, key));
+};
+
+// knip: a `project` glob dropped or an `entry` glob added hides unused files.
+const knipLoosened = (base: Obj, now: Obj): string[] => {
+  const before = new Map(leaves(base));
+  const after = new Map(leaves(now));
+  return [
+    ...ignoresGrown(base, now),
+    ...[...before]
+      .filter(([key]) => /(^|\.)project$/u.test(key))
+      .flatMap(([key, value]) => grown(after.get(key), value, `${key} dropped; was`)),
+    ...[...after]
+      .filter(([key]) => /(^|\.)entry$/u.test(key))
+      .flatMap(([key, value]) => grown(before.get(key), value, key)),
+  ];
 };
 
 const jscpdLimit = (obj: Obj, key: string): number | undefined => {
@@ -153,21 +194,19 @@ const linesRemoved = (base: string, now: string, pattern: RegExp, what: string):
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => pattern.test(line) && !kept.has(line))
-    .map((line) => `${what} removed: ${line}`);
+    .map((line) => `${what}: ${line}`);
 };
 
-const workflowLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^-?\s*(run|uses):/u, "CI step"),
-  ...(/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(now) &&
-  !/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(base)
-    ? ["CI step made optional (continue-on-error or if: false)"]
-    : []),
+// lefthook: a removed command, or a new skip/only/exclude/glob that narrows when a job runs.
+const lefthookLoosened = (base: string, now: string): string[] => [
+  ...linesRemoved(base, now, /^-?\s*run:/u, "hook command removed"),
+  ...linesRemoved(now, base, /^-?\s*(skip|only|exclude|glob):/u, "hook narrowed"),
 ];
 
 const errorCount = (text: string): number => text.match(/severity:\s*["']error["']/gu)?.length ?? 0;
 
 const depcruiseLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule"),
+  ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule removed"),
   ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
 ];
 
@@ -184,8 +223,8 @@ const ompGates = (text: string): string => {
   });
 };
 
-// Every gate file without a dedicated check above (.gitleaks.toml, .oxfmtrc.json, commitlint, ruff, .omp
-// config and lsp, non-workflow .github files): any change needs an owner row.
+// Every gate file without a dedicated check above (.gitleaks.toml, .gitleaksignore, vitest config, .oxfmtrc.json,
+// commitlint, ruff, .omp config and lsp, every .github file including workflows): any change needs an owner row.
 export const configLoosenings = (
   file: string,
   base: string,
@@ -197,25 +236,22 @@ export const configLoosenings = (
     return oxlintLoosened(parse(base), parse(now), category);
   }
   if (name === "package.json") {
-    return checkStepsRemoved(parse(base), parse(now));
+    return scriptsLoosened(parse(base), parse(now));
   }
   if (/^tsconfig.*\.json$/u.test(name)) {
-    return strictOptionsOff(parse(base), parse(now));
+    return tsconfigLoosened(parse(base), parse(now));
   }
   if (name === "knip.json") {
-    return ignoresGrown(parse(base), parse(now));
+    return knipLoosened(parse(base), parse(now));
   }
   if (name === ".jscpd.json") {
     return jscpdLoosened(parse(base), parse(now));
   }
   if (name === "lefthook.yml") {
-    return linesRemoved(base, now, /^-?\s*run:/u, "hook command");
+    return lefthookLoosened(base, now);
   }
   if (name === ".dependency-cruiser.mjs") {
     return depcruiseLoosened(base, now);
-  }
-  if (file.startsWith(".github/workflows/")) {
-    return workflowLoosened(base, now);
   }
   if (file === ".omp/config.yml") {
     return ompGates(base) === ompGates(now)

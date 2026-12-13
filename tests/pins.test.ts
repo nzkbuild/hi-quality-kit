@@ -53,6 +53,21 @@ test("dev tools and binaries carry exact versions", () => {
   }
 });
 
+test.each([".github", "templates/.github"])(
+  "%s: base-run gates ignore the PR's bunfig.toml and .env",
+  (dir) => {
+    const workflow = readFileSync(join(KIT_ROOT, dir, "workflows", "check.yml"), "utf8");
+    // Every script started from the base tree, extracted under $RUNNER_TEMP.
+    const baseRuns = workflow
+      .split("\n")
+      .filter((line) => /\bbun\b.*"\$(?:RUNNER_TEMP|base)\/[^"]*\.ts"/u.test(line));
+    expect(baseRuns.length).toBeGreaterThan(0);
+    for (const line of baseRuns) {
+      expect(line.trim()).toStartWith('bun --no-env-file --config="$RUNNER_TEMP/empty.toml" ');
+    }
+  },
+);
+
 test("CI actions are pinned by commit", () => {
   const workflow = readFileSync(
     join(KIT_ROOT, "templates", ".github", "workflows", "check.yml"),

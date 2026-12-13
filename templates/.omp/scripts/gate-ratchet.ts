@@ -8,7 +8,9 @@
 // GITHUB_BASE_REF that does not resolve is an error: a missing base must not pass a loosening.
 // Usage: bun .omp/scripts/gate-ratchet.ts
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { isObj, parse } from "./json";
 import type { Json, Obj } from "./json";
 import { configLoosenings } from "./loosenings";
@@ -88,6 +90,15 @@ const newRowsNaming = (base: string, now: string, file: string): string[] => {
         line.includes(file.split("/").at(-1) ?? file),
     );
 };
+
+const ALLOW = "gitleaks:allow";
+
+/** Added lines in a unified diff that carry a gitleaks allow comment, which skips the secrets scan. */
+export const allowsAdded = (diff: string): string[] =>
+  diff
+    .split("\n")
+    .filter((line) => line.startsWith("+") && !line.startsWith("+++") && line.includes(ALLOW))
+    .map((line) => `${ALLOW} added: ${line.slice(1)}`);
 
 /** True when a DECISIONS row new since base names the file and its last cell is `owner`. */
 export const ownerApproved = (base: string, now: string, file: string): boolean =>
@@ -199,6 +210,15 @@ export const gateFiles = (baseFiles: string[]): string[] => [
   "lefthook.yml",
   ".dependency-cruiser.mjs",
   ".gitleaks.toml",
+  ".gitleaksignore",
+  "vitest.config.ts",
+  "vitest.config.mts",
+  "vitest.config.js",
+  "vitest.config.mjs",
+  "vite.config.ts",
+  "vite.config.mts",
+  "vite.config.js",
+  "vite.config.mjs",
   ".oxfmtrc.json",
   "commitlint.config.ts",
   "ruff.toml",
@@ -213,7 +233,11 @@ export const gateFiles = (baseFiles: string[]): string[] => [
 ];
 
 const ruleCategory = (): RuleCategory => {
-  const proc = Bun.spawnSync(["bun", "x", "oxlint", "--rules", "--format=json"], {
+  // An empty bunfig and no .env, as CI starts this script: the PR's bunfig.toml must not preload code here.
+  const empty = join(tmpdir(), "hqk-empty-bunfig.toml");
+  writeFileSync(empty, "");
+  const oxlint = ["node_modules/.bin/oxlint", "--rules", "--format=json"];
+  const proc = Bun.spawnSync([process.execPath, "--no-env-file", `--config=${empty}`, ...oxlint], {
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -264,6 +288,10 @@ const main = (): void => {
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),
   );
+  // Kit-managed .omp/ files are pinned by the lock; the kit's own scripts may name the comment.
+  if (!ownerApproved(decisionsBase, decisionsNow, ALLOW)) {
+    findings.push(...allowsAdded(git(["diff", "-U0", base, "--", ".", ":!.omp"]) ?? ""));
+  }
   const lockText = read(".omp/kit-lock.json");
   if (lockText === undefined) {
     findings.push(".omp/kit-lock.json deleted: kit-managed files are no longer pinned");

@@ -30,7 +30,8 @@ jobs:
           [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] || branch="fork/$branch"
           if git cat-file -e "origin/${GITHUB_BASE_REF}:templates/.omp/scripts/gates.ts" 2>/dev/null; then
             git archive "origin/${GITHUB_BASE_REF}" templates/.omp/scripts | tar -x -C "$RUNNER_TEMP"
-            bun "$RUNNER_TEMP/templates/.omp/scripts/gates.ts" "origin/${GITHUB_BASE_REF}" "$branch" "$HEAD_SHA"
+            : > "$RUNNER_TEMP/empty.toml"
+            bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/templates/.omp/scripts/gates.ts" "origin/${GITHUB_BASE_REF}" "$branch" "$HEAD_SHA"
           fi
 
   clean-install:

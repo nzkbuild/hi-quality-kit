@@ -25,14 +25,16 @@ jobs:
           tar -xzf gl.tgz gitleaks && sudo mv gitleaks /usr/local/bin/
       - run: bun install --frozen-lockfile
       - run: bun run check
-      # A PR must not judge itself: also run the ratchet as it was on the base branch.
+      # A PR must not judge itself: also run the ratchet as it was on the base branch. The empty --config and
+      # --no-env-file keep the PR's bunfig.toml (preload) and .env (GATE_BASE) out of the base-run scripts.
       - name: gate-ratchet from the base commit
         if: github.event_name == 'pull_request'
         run: |
           base="$RUNNER_TEMP/base"
           mkdir -p "$base"
           if git archive "origin/${GITHUB_BASE_REF}" .omp/scripts 2>/dev/null | tar -x -C "$base"; then
-            bun "$base/.omp/scripts/gate-ratchet.ts"
+            : > "$RUNNER_TEMP/empty.toml"
+            bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$base/.omp/scripts/gate-ratchet.ts"
           fi
       - name: pipeline gates from the base commit
         if: github.event_name == 'pull_request'
@@ -44,7 +46,8 @@ jobs:
           [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] || branch="fork/$branch"
           if git cat-file -e "origin/${GITHUB_BASE_REF}:.omp/scripts/gates.ts" 2>/dev/null; then
             git archive "origin/${GITHUB_BASE_REF}" .omp/scripts | tar -x -C "$RUNNER_TEMP"
-            bun "$RUNNER_TEMP/.omp/scripts/gates.ts" "origin/${GITHUB_BASE_REF}" "$branch" "$HEAD_SHA"
+            : > "$RUNNER_TEMP/empty.toml"
+            bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/.omp/scripts/gates.ts" "origin/${GITHUB_BASE_REF}" "$branch" "$HEAD_SHA"
           fi
       - run: bun audit
       - name: tests and coverage floor
