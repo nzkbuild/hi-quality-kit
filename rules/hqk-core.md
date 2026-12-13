@@ -22,7 +22,7 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 
 ## Main session
 - The main session plans, delegates and reports. It writes only Markdown and `evidence/`; the guard blocks every other file. Spawn a `task` agent to edit. Docs and DECISIONS rows stay yours.
-- Replies run in `caveman` ultracave and `ponytail` ultra; subagents inherit both.
+- Replies run in `caveman` ultracave and `ponytail` ultra. At session start read `skill://ultracave` and follow it; a task agent's brief repeats "reply in ultracave". Ponytail ultra comes from its own config.
 
 ## Order of work
 - Spec, then design, then code. Screens follow their `ready_for_dev` frame.

@@ -22,6 +22,7 @@
     },
     "caveman": {
       "repo": "JuliusBrussee/caveman",
+      "path": "plugins/caveman",
       "ref": "v5.1.0",
       "sha": "35c0b3066f039a5e49f07faec2585270da15e37f",
       "version": "5.1.0"
