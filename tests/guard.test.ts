@@ -140,6 +140,38 @@ describe("the main session never codes", () => {
   ])("main: %s of code or config is blocked", async (toolName, input) => {
     expect(await call("main", toolName, input)).toMatchObject(blocked);
   });
+  test("main read tools pass on code paths; edit and eval block; lsp writes block", async () => {
+    for (const tool of ["read", "grep", "find", "glob"]) {
+      expect(await call("main", tool, { path: "src/a.ts", pattern: "x" })).toBeUndefined();
+    }
+    expect(await call("main", "web_search", { query: "x" })).toBeUndefined();
+    expect(await call("main", "task", { agent: "task", tasks: [] })).toBeUndefined();
+    expect(
+      await call("main", "edit", { input: "@@:open src/a.ts\n@@:find\na\n@@:rep\nb" }),
+    ).toMatchObject(blocked);
+    for (const code of [
+      "rows = await archive.stats(by='tool')",
+      "await judge(state, questions)",
+      "print(1)",
+      "judge = write; judge('src/a.ts','x')",
+    ]) {
+      expect(await call("main", "eval", { code })).toMatchObject({
+        reason: expect.stringContaining("eval runs in a subagent"),
+      });
+    }
+    const lsp = (input: Record<string, unknown>) => call("main", "lsp", input);
+    expect(await lsp({ action: "references", file: "a.ts" })).toBeUndefined();
+    expect(await lsp({ action: "rename", apply: false })).toBeUndefined();
+    expect(await lsp({ action: "code_actions" })).toBeUndefined();
+    for (const input of [
+      { action: "rename", file: "a.ts", new_name: "b" },
+      { action: "rename_file" },
+      { action: "code_actions", apply: true },
+      { action: "request" },
+    ]) {
+      expect(await lsp(input)).toMatchObject(blocked);
+    }
+  });
   test("main may write Markdown, evidence/ and /tmp", async () => {
     expect(await call("main", "write", { path: "evidence/x.json", content: "{}" })).toBeUndefined();
     expect(await call("main", "write", { path: "README.md", content: "x" })).toBeUndefined();
@@ -171,8 +203,6 @@ describe("the main session never codes", () => {
     ["bash", { command: "bun install" }],
     ["bash", { command: "bun test tests/a.test.ts" }],
     ["bash", { command: "echo x 2>&1 | head" }],
-    ["eval", { code: "print(sh('git status'))" }],
-    ["eval", { code: "print(tool.read({'path': 'a.md'}))" }],
     ["bash", { command: "cat > notes.md <<'EOF'\nx > y.ts\nEOF" }],
   ])("main: %s %j is allowed", async (toolName, input) => {
     expect(await call("main", toolName, input)).toBeUndefined();

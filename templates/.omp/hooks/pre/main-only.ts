@@ -305,31 +305,18 @@ const shellTargetsOf = (text: string, cwd: string): string[] =>
     ? [UNVERIFIABLE]
     : commands(text, cwd).flatMap((command) => shellTargets(command));
 
-const READ_TOOLS = new Set(["read", "grep", "find", "glob", "web_search", "lsp", "task", "agent"]);
-const SAFE_CALLS = new Set(
-  "print read log phase output len str int float list dict set sorted range enumerate min max sum zip bool abs round tuple split join strip lower upper items keys values get append startswith endswith format splitlines count slice map filter push includes stringify parse indexOf".split(
-    " ",
-  ),
-);
-const EVAL_ESCAPE =
-  /\b(?:import|require|__import__|exec|eval|subprocess|os|Deno|process|Bun|globalThis|getattr)\b/u;
-const SH_CALL = /\bsh\s*\(\s*(["'`])((?:\\.|(?!\1)[^\\$])*)\1\s*\)/gu;
-const EVAL_CALL_FORMS = /__builtins__|__dict__|\]\s*\(|\)\s*\(|\bsh\b/u;
+const READ_TOOLS = new Set(["read", "grep", "find", "glob", "web_search", "task", "agent"]);
 
-/** Eval cells main may run: read tools, `task`/`agent`, `sh` with allowlisted commands, and plain data code. */
-const evalTargets = (code: string, cwd: string): string[] => {
-  const shells = [...code.matchAll(SH_CALL)].map((match) => match[2] ?? "");
-  const bare = code.replaceAll(SH_CALL, "").replaceAll(/(["'`])(?:\\.|(?!\1)[^\\])*\1/gu, '""');
-  const calls = [...bare.matchAll(/([A-Za-z_][\w.$]*)\s*\(/gu)].map((match) => match[1] ?? "");
-  const safe = calls.every((call) => {
-    const last = call.split(".").pop() ?? "";
-    return call.startsWith("tool.")
-      ? READ_TOOLS.has(last)
-      : SAFE_CALLS.has(last) || READ_TOOLS.has(call);
-  });
-  return !safe || EVAL_ESCAPE.test(bare) || EVAL_CALL_FORMS.test(bare)
-    ? [UNVERIFIABLE]
-    : shells.flatMap((text) => shellTargetsOf(text, cwd));
+/** lsp actions that change files: rename and rename_file apply unless `apply: false`; code_actions only with `apply`; raw requests can do anything. */
+const lspWrites = (input: ToolInput): boolean => {
+  const [action] = strings(input, ["action"]);
+  const [apply] = strings(input, ["apply"]);
+  if (action === "code_actions") {
+    return apply === "true";
+  }
+  return (
+    action === "request" || ((action === "rename" || action === "rename_file") && apply !== "false")
+  );
 };
 
 const editPaths = (input: ToolInput, cwd: string): string[] =>
@@ -343,15 +330,21 @@ export const mainWriteBlock = (
   input: ToolInput,
   cwd: string,
 ): Block | undefined => {
-  const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
-  let targets: string[];
-  if (toolName === "bash") {
-    targets = shellTargetsOf(text, cwd);
-  } else if (toolName === "eval") {
-    targets = evalTargets(text, cwd);
-  } else {
-    targets = editPaths(input, cwd);
+  if (READ_TOOLS.has(toolName)) {
+    return undefined;
   }
+  if (toolName === "lsp") {
+    return lspWrites(input)
+      ? block("main session plans and delegates; spawn a task agent to edit.")
+      : undefined;
+  }
+  if (toolName === "eval") {
+    return block(
+      "main session: eval runs in a subagent; spawn a task agent (archive, judge and commit included), or use bash git for Markdown commits.",
+    );
+  }
+  const [text = ""] = strings(input, ["command"]);
+  const targets = toolName === "bash" ? shellTargetsOf(text, cwd) : editPaths(input, cwd);
   if (!targets.some((file) => UNKNOWN.test(file) || !mayWrite(file, cwd))) {
     return undefined;
   }
