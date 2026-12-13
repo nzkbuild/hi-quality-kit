@@ -15,6 +15,7 @@ import {
   differsFromDefault,
   modelRoles,
   roleModel,
+  unknownRoleModels,
   exe,
   installedVersion,
   loadedSkillDirs,
@@ -199,6 +200,26 @@ check(
   `${roleModel(roles, "slow")} (the kit's review agents: your strongest reasoning model)`,
   true,
 );
+const catalogRun = run(["omp", "models", "--json"]);
+const catalog =
+  catalogRun.code === 0
+    ? z
+        .object({ models: z.array(z.object({ selector: z.string() })) })
+        .parse(JSON.parse(catalogRun.stdout))
+        .models.map((model) => model.selector)
+    : [];
+const unknownModels = unknownRoleModels(catalog, roles);
+for (const role of Object.keys(MODEL_ROLES)) {
+  if (roles[role] !== undefined) {
+    check(
+      `${role} model exists`,
+      !unknownModels.includes(role),
+      unknownModels.includes(role)
+        ? `${roles[role]} is not in OMP's model catalog (omp models --json)`
+        : roles[role],
+    );
+  }
+}
 check(
   "judge role",
   judge.startsWith("typesafe/jev"),

@@ -193,7 +193,7 @@ export const MANUAL_SKILLS: string[] = [
   ...Object.values(STACK_SKILLS).flat(),
 ];
 
-const withoutLevel = (model: string | undefined): string | undefined =>
+export const withoutLevel = (model: string | undefined): string | undefined =>
   model === undefined
     ? undefined
     : splitThinkingSuffix(model, undefined, MAX_THINKING_SUFFIX_OPTIONS).base;
@@ -251,6 +251,15 @@ export const MODEL_ROLES = {
   smol: "anthropic/claude-haiku-5-5:low",
   slow: "anthropic/claude-opus-5-5:medium",
 } as const;
+
+/** Roles whose model (without its `:level`) is not a selector in OMP's catalog. */
+export const unknownRoleModels = (
+  catalog: readonly string[],
+  roles: Record<string, string>,
+): string[] => {
+  const known = new Set(catalog);
+  return Object.keys(roles).filter((role) => !known.has(withoutLevel(roles[role]) ?? ""));
+};
 
 /**
  * Each plugin's own `defaultMode` key in `<config dir>/<name>/config.json` (`hooks/ponytail-config.js`).
