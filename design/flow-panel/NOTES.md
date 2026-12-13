@@ -1,6 +1,6 @@
 # omp flow panel: graph redesign
 
-Supersedes the checklist frames below (kept for sizes and colours only). Doop canvas `hqk flow panel`: https://doop.design/c/q9RdxoYyhC (frames draft, not `ready_for_dev`). Sources: `frames/graph-*.png`.
+Supersedes the checklist notes below; they stay as history only, and where they differ the graph and v2 sections and the code win (error colour is used for failed gates; the cap is 8 content rows, 10 lines with borders). Doop canvas `hqk flow panel`: https://doop.design/c/q9RdxoYyhC (frames draft, not `ready_for_dev`). Sources: `frames/graph-*.png`.
 
 | Frame | Doop frame id | PNG |
 |---|---|---|
@@ -34,8 +34,8 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 - Max 3 parallel rows; more: last row `… +N more`.
 
 ## Layout and height cap
-- Height cap 10 lines including borders (8 content). Kit full view: stage row, owner branch row (2 rows when shown), loop row, back-edge rows (2), expect row = 8 lines with borders max. Todo view: phase row, up to 3 branch rows, expect row.
-- Frame a draws 7 content rows; f drops the owner and back-edge rows for the reason row. Rows with nothing to show are omitted, not blank.
+- Height cap 10 lines including borders (8 content). Kit full view: stage row, owner branch row (2 rows when shown), loop row, back-edge rows (2), expect row, last row, agent row; when over 8 content rows, rows drop in a fixed order and the bottom border names them. Todo view: phase row, up to 3 branch rows, expect row.
+- Frame a draws 7 content rows; a problem (frame f) adds its reason row and keeps the owner and back-edge rows; the height cap drops owner last. Rows with nothing to show are omitted, not blank.
 - Title: kit `Phase n · task id title`; todo `todo · done/total`.
 - Footer order: `<spinner> <current> <elapsed> → <next> · <percent> · <done/total> · ◇ owner now: <action> · $<cost> · /flow hides`. The step timer, percent, count and hint are never cut; when tight, the owner text shrinks first to 12 columns, then `→ <next>` drops whole, then the cost drops whole, then the owner text shrinks to its `◇ owner now` cue, and last the hint shortens to `/flow`. Collapsed (e): panel gone, footer ends `/flow shows`. Problem: `⚠` replaces spinner, footer in error colour.
 
@@ -158,8 +158,8 @@ Kit frame a: 8 content rows plus 2 borders = 10, at the cap (stage, owner x2, lo
 - time: extension clock; start a timer when a node turns running, stop on done or problem.
 - `setWidget` with `{ render(width) }` gives full control of rows; at most 10 lines.
 
-## Gaps this exercise showed in how the AI works the flow
-- No timestamp is recorded when a step starts. Per-node elapsed needs the extension to log `start` and `done` per IPD step, so it has to see step changes it cannot infer from git alone.
-- "last event" needs one honest sentence per finished step (command, result, count). Today the AI states results in prose, not as a field; a `last:` line in `evidence/` would give the panel something true to show.
-- Retry count (`attempt 2 of 3`) has no home: the method says "re-run", no counter exists.
-- Cost has no per-step split; the panel can only show the session total.
+## Gaps this exercise showed in how the AI works the flow (before the D108 build)
+- No step start time was recorded. Built: the tracker keeps per-step marks from omp events.
+- "last event" had no source. Built: the tracker writes the `last` row from check, PR and CI results.
+- Retry count had no home. Built: check attempts per task (`attempt N`, no fixed limit).
+- Cost has no per-step split; the panel shows the session total only.
