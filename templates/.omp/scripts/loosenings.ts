@@ -68,6 +68,13 @@ const objectAt = (obj: Obj, key: string): Obj => {
   return isObj(value) ? value : {};
 };
 
+// oxlint's level for a category a config leaves unset (oxlint 1.96 runs correctness at warn on `{}`).
+const OXLINT_CATEGORIES: Obj = { correctness: "warn" };
+const categoriesOf = (config: Obj): Obj => ({
+  ...OXLINT_CATEGORIES,
+  ...objectAt(config, "categories"),
+});
+
 const relaxedPairs = (config: Obj): Array<[string, string]> =>
   (Array.isArray(config["overrides"]) ? config["overrides"] : []).flatMap((item) =>
     isObj(item)
@@ -77,26 +84,70 @@ const relaxedPairs = (config: Obj): Array<[string, string]> =>
       : [],
   );
 
+// Every rule setting, top level and per override, as `[where, rule, value]` JSON.
+const ruleSettings = (config: Obj): Array<[string, string, Json]> =>
+  [{ files: "*", rules: config["rules"] ?? {} }, ...list(config["overrides"])].flatMap((item) =>
+    isObj(item)
+      ? Object.entries(objectAt(item, "rules")).map(([rule, value]): [string, string, Json] => [
+          JSON.stringify(item["files"]),
+          rule,
+          value,
+        ])
+      : [],
+  );
+
+// A key oxlint's own rule list (`--rules`, the base's binary) does not name is an alias (`no-cycle`,
+// `typescript-eslint/x`) or a jsPlugin rule; oxlint may resolve it to any listed rule, which it then turns
+// off or strips of options (even at plain "error"). So any new or changed one counts.
+const unlistedSet = (base: Obj, now: Obj, category: RuleCategory): string[] => {
+  const before = new Set(ruleSettings(base).map((setting) => JSON.stringify(setting)));
+  return ruleSettings(now)
+    .filter((setting) => category(setting[1]) === undefined && !before.has(JSON.stringify(setting)))
+    .map(
+      ([, rule, value]) =>
+        `rule ${rule}: ${JSON.stringify(value)} set under a name oxlint's rule list does not have`,
+    );
+};
+
 const changed = (base: Json | undefined, now: Json | undefined): boolean =>
   JSON.stringify(base) !== JSON.stringify(now);
+
+const optionsOf = (value: Json | undefined): Json[] => (Array.isArray(value) ? value.slice(1) : []);
+
+/**
+ * Every rule either side names, at the level it runs (`unset` gives the tool's level for an unset rule). A rule
+ * on at the base with options (`["error", { max: 3 }]`) also loosens when its options change or go.
+ */
+const rulesLowered = (
+  [base, now]: [Obj, Obj],
+  unset: (side: 0 | 1, rule: string) => Json,
+): string[] =>
+  Object.keys({ ...base, ...now }).flatMap((rule) => {
+    const [was, is] = [base[rule], now[rule]];
+    const options =
+      severity(was) > 0 && optionsOf(was).length > 0 && changed(optionsOf(was), optionsOf(is));
+    return options || severity(is ?? unset(1, rule)) < severity(was ?? unset(0, rule))
+      ? [`rule ${rule}: ${JSON.stringify(was ?? "unset")} -> ${JSON.stringify(is ?? "unset")}`]
+      : [];
+  });
 
 const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] => {
   const options = Object.entries(objectAt(base, "options"))
     .filter(([key, value]) => value === true && objectAt(now, "options")[key] !== true)
     .map(([key]) => `option ${key} turned off`);
   const before = new Set(relaxedPairs(base).map((pair) => JSON.stringify(pair)));
-  const onAtBase = (rule: string): boolean => {
-    const explicit = objectAt(base, "rules")[rule];
-    return explicit === undefined
-      ? severity(objectAt(base, "categories")[category(rule) ?? ""]) > 0
-      : severity(explicit) > 0;
-  };
+  const sides: [Obj, Obj] = [base, now];
+  const level = (side: 0 | 1, rule: string): Json =>
+    categoriesOf(sides[side])[category(rule) ?? ""] ?? "off";
+  const onAtBase = (rule: string): boolean =>
+    severity(objectAt(base, "rules")[rule] ?? level(0, rule)) > 0;
   const overrides = relaxedPairs(now)
     .filter((pair) => !before.has(JSON.stringify(pair)) && onAtBase(pair[1]))
     .map(([, rule]) => `override relaxes ${rule}`);
   return [
-    ...lowered(objectAt(base, "categories"), objectAt(now, "categories"), "category"),
-    ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
+    ...lowered(categoriesOf(base), categoriesOf(now), "category"),
+    ...rulesLowered([objectAt(base, "rules"), objectAt(now, "rules")], level),
+    ...unlistedSet(base, now, category),
     ...options,
     ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
     ...grown(now["plugins"], base["plugins"], "plugin dropped; was"),
@@ -193,16 +244,17 @@ const packageLoosened = (base: Obj, now: Obj, plugins: string[]): string[] => [
   }),
 ];
 
-// A strict option set to anything but true here overrides the base config it extends.
+// A strict option: true is on, unset inherits the base config it extends, anything else turns it off here.
+const strictLevel = (config: Obj, key: string): number => {
+  const value = objectAt(config, "compilerOptions")[key];
+  return value === true ? 2 : Number(value === undefined);
+};
+
 const tsconfigLoosened = (base: Obj, now: Obj): string[] => [
   ...(extendsChanged(base, now) ? [`extends changed from ${JSON.stringify(base["extends"])}`] : []),
-  ...STRICT_OPTIONS.flatMap((key) => {
-    const value = objectAt(now, "compilerOptions")[key];
-    return value === true ||
-      (value === undefined && objectAt(base, "compilerOptions")[key] !== true)
-      ? []
-      : [`compilerOptions.${key} turned off`];
-  }),
+  ...STRICT_OPTIONS.flatMap((key) =>
+    strictLevel(now, key) < strictLevel(base, key) ? [`compilerOptions.${key} turned off`] : [],
+  ),
   ...grown(base["exclude"], now["exclude"], "exclude"),
   ...grown(now["include"], base["include"], "include dropped; was"),
   ...grown(now["files"], base["files"], "files dropped; was"),
@@ -226,7 +278,8 @@ const knipLoosened = (base: Obj, now: Obj): string[] => {
   const after = new Map(leaves(now));
   return [
     ...ignoresGrown(base, now),
-    ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
+    // knip reports every issue type at "error" unless a rule says otherwise.
+    ...rulesLowered([objectAt(base, "rules"), objectAt(now, "rules")], () => "error"),
     ...grown(base["exclude"], now["exclude"], "exclude"),
     ...[...before]
       .filter(([key]) => /(^|\.)project$/u.test(key))

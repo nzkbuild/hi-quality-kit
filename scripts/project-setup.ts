@@ -1,10 +1,12 @@
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -98,6 +100,17 @@ const KitLock = z.looseObject({ files: z.record(z.string(), z.string()) });
 // Only kit-managed paths (init-project.ts KIT_MANAGED), never a path that climbs out: the lock is project-editable.
 const KIT_PATH = /^(?:\.omp\/(?:hooks|scripts)|\.agents\/rules)\/(?!.*\.\.)/u;
 
+// A regular file reached through no symlinked folder: a linked folder in the project must not lead a delete outside it.
+// existsSync first: lstat throws ENOTDIR when a folder on the path is a file.
+const ownFile = (root: string, rel: string): boolean => {
+  const target = join(root, rel);
+  return (
+    existsSync(target) &&
+    lstatSync(target).isFile() &&
+    realpathSync(dirname(target)) === join(realpathSync(root), dirname(rel))
+  );
+};
+
 // Doc templates the kit no longer ships, with what to do when the project's copy holds its own content.
 const RETIRED_DOCS: Record<string, string> = {
   "docs/LINT.md": "delete it by hand; the kit's LINT.md replaces it",
@@ -115,10 +128,7 @@ export const removeRetired = (root: string, kit: string): string[] => {
   const locked = existsSync(lockFile) ? Object.keys(readJsonFile(lockFile, KitLock).files) : [];
   const scripts = locked
     .filter(
-      (rel) =>
-        KIT_PATH.test(rel) &&
-        existsSync(join(root, rel)) &&
-        !existsSync(join(kit, "templates", rel)),
+      (rel) => KIT_PATH.test(rel) && ownFile(root, rel) && !existsSync(join(kit, "templates", rel)),
     )
     .map((rel) => {
       rmSync(join(root, rel));
