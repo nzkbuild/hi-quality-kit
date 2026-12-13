@@ -148,5 +148,5 @@ if (
 }
 console.log(`clone: ${freshCloneBuilds(target)}`);
 console.log(
-  "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §8.4 (the GitHub ruleset).",
+  "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §8.4 (the Actions policy and the GitHub ruleset).",
 );
