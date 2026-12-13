@@ -214,6 +214,23 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qam", "screen");
     expect(kinds(await prProblems(exec(root), feature))).toEqual([...KINDS]);
   });
+  test("an evidence file added while the branch deletes another empty one still counts", async () => {
+    const { root, git } = repo();
+    await git("switch", "-q", "staging");
+    record(root, "review", "0000000000000000000000000000000000000000");
+    await git("add", ".");
+    await git("commit", "-qm", "old evidence");
+    await git("switch", "-q", "feat/login");
+    await git("rebase", "-q", "staging");
+    await git("rm", "-q", "-r", ".omp/evidence");
+    const head = await git("rev-parse", "HEAD");
+    for (const kind of KINDS) {
+      record(root, kind, head);
+    }
+    await git("add", ".");
+    await git("commit", "-qm", "evidence");
+    expect(await prProblems(exec(root), feature)).toEqual([]);
+  });
   test("adding or upgrading the kit's own files needs no review of kit code", async () => {
     const { root, git } = repo();
     await git("switch", "-qc", "chore/kit");

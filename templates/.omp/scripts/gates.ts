@@ -196,7 +196,16 @@ export const evidenceProblems = async (
 ): Promise<string[]> => {
   const [diff, listed] = await Promise.all([
     branchDiff(exec, base, head),
-    git(exec, ["diff", "--name-only", "--diff-filter=A", `${base}...${head}`, "--", EVIDENCE_DIR]),
+    // Evidence files are empty, so rename detection would pair a new one with a deleted one.
+    git(exec, [
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "--diff-filter=A",
+      `${base}...${head}`,
+      "--",
+      EVIDENCE_DIR,
+    ]),
   ]);
   const verdicts = lines(listed).flatMap((file) => {
     const [, kind = "", reviewed = ""] = EVIDENCE_NAME.exec(file) ?? [];
