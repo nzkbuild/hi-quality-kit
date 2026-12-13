@@ -255,14 +255,14 @@ describe("tracker", () => {
     expect(sequence.curStep).toBe(3);
     expect(sequence.prove).toMatchObject({ status: "none", attempts: 0 });
     expect(sequence.fixing).toBe(false);
-    expect(sequence.last).toMatchObject({ ok: true, label: "test" });
+    expect(sequence.last).toMatchObject({ tone: "ok", label: "test" });
     expect(effectiveStep(3, sequence)).toEqual({ cur: 3, problem: false });
     const red = fold(
       [bash(1, "bun test", "1 fail", true)],
       fold([{ t: "flow", at: 0, step: 3, ahead: false }]),
     );
     expect(effectiveStep(3, red).problem).toBe(false);
-    expect(red.last?.ok).toBe(false);
+    expect(red.last?.tone).toBe("expected");
   });
 
   test("a dirty tree after a blocked review keeps the fix step and a red check is a problem", () => {

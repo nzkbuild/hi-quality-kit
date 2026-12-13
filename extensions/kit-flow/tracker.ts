@@ -17,8 +17,9 @@ export type Pr = {
   /** When the CI state was read. */
   ciAt?: number | undefined;
 };
-/** `neutral`: a red that the method expects (the failing test), shown without alarm. */
-export type Last = { ok: boolean; label: string; text: string; at: number; neutral?: boolean };
+/** `expected`: a red the method asks for (the failing test of test-first), shown without alarm. */
+export type Tone = "ok" | "fail" | "expected";
+export type Last = { tone: Tone; label: string; text: string; at: number };
 export type Sub = { name: string; agent: string; model: string | undefined; since: number };
 
 export type Tracker = {

@@ -6,6 +6,10 @@ import { expectRow, fitChain, markMs, nodeSegs, pad, row, shorten, width } from 
 import type { Ctx, Node, Row, Seg } from "./draw";
 
 const MAX_BRANCHES = 3;
+/** Columns a branch row spends besides its label: the lead `╭─ `, the glyph and timer, the join. */
+const BRANCH_LEAD = 3;
+const BRANCH_TIMER = 10;
+const BRANCH_JOIN = 16;
 
 const phaseNodes = (t: Tracker, cur: number, now: number): Node[] =>
   t.todos.map((p, i): Node => {
@@ -44,7 +48,8 @@ const branchRows = (phase: TodoPhase, col: number, ctx: Ctx): Row[] => {
   const { t } = ctx.inp;
   const live = phase.tasks.filter((k) => k.status === "in_progress");
   const shown = live.slice(0, MAX_BRANCHES);
-  const shrink = ctx.o.width - 4 - col - 3 - 10 - (shown.length > 1 ? 16 : 0);
+  const join = shown.length > 1 ? BRANCH_JOIN : 0;
+  const shrink = ctx.o.width - 4 - col - BRANCH_LEAD - BRANCH_TIMER - join;
   const texts = shown.map((k) =>
     nodeSegs(
       {

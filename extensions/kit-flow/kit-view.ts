@@ -210,8 +210,9 @@ const withFix = (nodes: Node[], cur: number, ctx: Ctx): Node[] => {
 /** 80 columns: the stages fold to one node, then the loop; done and pending nodes fold to fit. */
 const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row[] => {
   const { nodes, cur, red } = loopNodes(flow, ctx);
-  const stage = stageNodes(flow)[STAGES.indexOf(flow.stage)];
-  const head = chain([{ label: "stages", state: "done" }, ...(stage ? [stage] : [])], false, ctx);
+  const at = STAGES.indexOf(flow.stage);
+  const stage = stageNodes(flow).filter((_, i) => i === at);
+  const head = chain([{ label: "stages", state: "done" }, ...stage], false, ctx);
   const sep: Seg = ["muted", " › "];
   const tail = fitChain(
     withFix(nodes, cur, ctx),

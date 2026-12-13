@@ -2,7 +2,7 @@
 import { STEPS } from "./model";
 import type { FlowState } from "./model";
 import { currentTool, todoTotal } from "./tracker";
-import type { Tracker } from "./tracker";
+import type { Tone, Tracker } from "./tracker";
 import {
   ago,
   clock,
@@ -35,20 +35,23 @@ const HIDDEN_NAME = {
   owner: "owner",
 };
 
+const MARK: Record<Tone, Seg> = {
+  ok: ["success", "✓"],
+  fail: ["error", "✗"],
+  expected: ["muted", "✗"],
+};
+
 const lastRow = (t: Tracker, o: Opts): Row | undefined => {
   const l = t.last;
   if (l === undefined) {
     return undefined;
   }
   const retry =
-    !l.ok && l.label === "prove" && t.prove.attempts >= 2 ? ` · attempt ${t.prove.attempts}` : "";
+    l.tone === "fail" && l.label === "prove" && t.prove.attempts >= 2
+      ? ` · attempt ${t.prove.attempts}`
+      : "";
   return {
-    ...row(
-      "last",
-      ["muted", "last "],
-      l.ok ? ["success", "✓"] : [l.neutral === true ? "muted" : "error", "✗"],
-      [undefined, ` ${l.label}  ${l.text}${retry}`],
-    ),
+    ...row("last", ["muted", "last "], MARK[l.tone], [undefined, ` ${l.label}  ${l.text}${retry}`]),
     right: ["muted", ago(o.now - l.at)],
   };
 };

@@ -44,6 +44,6 @@ export const onCi = (t: Tracker, ev: ResultEv): Tracker => {
   return {
     ...t,
     pr: { ...t.pr, state: t.pr?.state ?? "open", ci, ciAt: ev.at },
-    last: { ok: ci !== "fail", label: "CI", text: CI_TEXT[ci], at: ev.at },
+    last: { tone: ci === "fail" ? "fail" : "ok", label: "CI", text: CI_TEXT[ci], at: ev.at },
   };
 };

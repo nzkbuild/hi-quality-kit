@@ -15,7 +15,7 @@ const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracke
   if (!committed(t.ahead)) {
     // Before the first commit a red run is the failing test of test-first: shown as last, no state.
     const text = `${label} ${failed ? "red" : "green"}`;
-    return { ...t, last: { ok: !failed, label: "test", text, at: ev.at, neutral: true } };
+    return { ...t, last: { tone: failed ? "expected" : "ok", label: "test", text, at: ev.at } };
   }
   const detail = failed
     ? `${label} red${counted(ev.text, "fail")}`
@@ -29,7 +29,7 @@ const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracke
       detail,
     },
     fixing: false,
-    last: { ok: !failed, label: "prove", text: detail, at: ev.at },
+    last: { tone: failed ? "fail" : "ok", label: "prove", text: detail, at: ev.at },
   };
 };
 
@@ -42,13 +42,13 @@ const onGh = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
     next = {
       ...next,
       pr: { n: hit === null ? undefined : Number(hit[2]), url: hit?.[1], state: "open" },
-      last: { ok: true, label: "PR", text, at: ev.at },
+      last: { tone: "ok", label: "PR", text, at: ev.at },
     };
   }
   if (/\bgh pr merge\b/u.test(cmd)) {
     const n = /gh pr merge\s+(\d+)/u.exec(cmd)?.[1];
     const pr: Pr = { ...next.pr, n: n === undefined ? next.pr?.n : Number(n), state: "merged" };
-    next = { ...next, pr, last: { ok: true, label: "PR", text: "PR merged", at: ev.at } };
+    next = { ...next, pr, last: { tone: "ok", label: "PR", text: "PR merged", at: ev.at } };
   }
   return next;
 };
