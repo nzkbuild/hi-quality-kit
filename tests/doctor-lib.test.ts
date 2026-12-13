@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mustRunAsync, runAsync } from "../scripts/doctor-lib";
+import { mustRunAsync, runAsync, stdoutOrThrow } from "../scripts/doctor-lib";
+
+test("stdoutOrThrow returns stdout on success and the error template on failure", () => {
+  expect(stdoutOrThrow(["x"], { code: 0, stdout: "ok", stderr: "" })).toBe("ok");
+  expect(() => stdoutOrThrow(["x", "y"], { code: 4, stdout: "o", stderr: "e" })).toThrow(
+    "x y failed (4):\no\ne",
+  );
+});
 
 test("runs at most one process per core at once", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pool-"));

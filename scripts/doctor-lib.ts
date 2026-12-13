@@ -31,9 +31,8 @@ export const runAsync = async (cmd: string[]): Promise<RunResult> => {
   }
 };
 
-/** Async `mustRun`: same error text. */
-export const mustRunAsync = async (cmd: string[]): Promise<string> => {
-  const result = await runAsync(cmd);
+/** Stdout of a finished command; throws the one error template when it exited non-zero. */
+export const stdoutOrThrow = (cmd: string[], result: RunResult): string => {
   if (result.code !== 0) {
     throw new Error(
       `${cmd.join(" ")} failed (${result.code}):\n${result.stdout}\n${result.stderr}`,
@@ -41,3 +40,7 @@ export const mustRunAsync = async (cmd: string[]): Promise<string> => {
   }
   return result.stdout;
 };
+
+/** Async `mustRun`: same error text. */
+export const mustRunAsync = async (cmd: string[]): Promise<string> =>
+  stdoutOrThrow(cmd, await runAsync(cmd));

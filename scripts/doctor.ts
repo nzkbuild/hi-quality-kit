@@ -32,7 +32,7 @@ import {
   KIT_ROOT,
 } from "./lib";
 import type { FallbackRole } from "./lib";
-import { mustRunAsync, runAsync } from "./doctor-lib";
+import { mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
@@ -66,8 +66,9 @@ const pinnedDirs = pinnedSkillRoots();
 const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
 const ompVersionRun = runAsync(["omp", "--version"]);
 const configRun = mustRunAsync(["omp", "config", "list", "--json"]);
-// runAsync never rejects, so an early failure waits for the `model catalog` check.
-const modelsRun = runAsync(["omp", "models", "--json"]);
+// runAsync rejects only when the binary is missing, not on a non-zero exit; `model catalog` awaits it.
+const modelsCmd = ["omp", "models", "--json"];
+const modelsRun = runAsync(modelsCmd);
 const ttsrRun = runAsync(["omp", "ttsr", "list"]);
 // Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
 const probes = [
@@ -228,25 +229,19 @@ check(
   `${roleModel(roles, "slow")} (the kit's review agents: your strongest reasoning model)`,
   true,
 );
-const models = await modelsRun;
-if (models.code === 0) {
-  try {
-    for (const [role, model, known] of kitRoleModels(parseModelCatalog(models.stdout), roles)) {
-      check(
-        `${role} model exists`,
-        known,
-        known ? model : `${model} is not in OMP's model catalog (omp models --json)`,
-      );
-    }
-  } catch (error) {
-    check("model catalog", false, String(error));
+try {
+  for (const [role, model, known] of kitRoleModels(
+    parseModelCatalog(stdoutOrThrow(modelsCmd, await modelsRun)),
+    roles,
+  )) {
+    check(
+      `${role} model exists`,
+      known,
+      known ? model : `${model} is not in OMP's model catalog (omp models --json)`,
+    );
   }
-} else {
-  check(
-    "model catalog",
-    false,
-    `omp models --json failed (${models.code}):\n${models.stdout}\n${models.stderr}`,
-  );
+} catch (error) {
+  check("model catalog", false, String(error));
 }
 check(
   "judge role",
@@ -262,8 +257,7 @@ check("ttsr.judge", ttsrMode !== "off", ttsrMode ?? "unset");
 const kitRules = readdirSync(join(KIT_ROOT, "rules"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => name.slice(0, -3));
-const ttsr = await ttsrRun;
-const registered = ttsr.stdout;
+const { stdout: registered } = await ttsrRun;
 const installedKit = join(
   pluginsDir,
   "cache",

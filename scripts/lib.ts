@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import pinned from "../versions.json" with { type: "json" };
 import { z } from "zod";
+import { stdoutOrThrow } from "./doctor-lib";
 import {
   MAX_THINKING_SUFFIX_OPTIONS,
   splitThinkingSuffix,
@@ -404,15 +405,7 @@ export const run = (cmd: string[], cwd?: string): RunResult => {
   return { code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
 };
 
-export const mustRun = (cmd: string[], cwd?: string): string => {
-  const result = run(cmd, cwd);
-  if (result.code !== 0) {
-    throw new Error(
-      `${cmd.join(" ")} failed (${result.code}):\n${result.stdout}\n${result.stderr}`,
-    );
-  }
-  return result.stdout;
-};
+export const mustRun = (cmd: string[], cwd?: string): string => stdoutOrThrow(cmd, run(cmd, cwd));
 
 const ConfigList = z.record(z.string(), z.looseObject({ value: z.unknown().optional() }));
 
