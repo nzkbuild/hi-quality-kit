@@ -59,7 +59,7 @@ const COMMIT_FIRST =
   "hi-quality-kit: commit your changes first, then spawn the review again; reviews judge the committed HEAD.";
 const MAX_ROUNDS = 2;
 const roundsReached = (kind: string): string =>
-  `hi-quality-kit: the 2-round limit (D81) is reached for the ${kind} review on this branch. Do not spawn it again: report the open findings to the owner in one plain message.`;
+  `hi-quality-kit: the ${MAX_ROUNDS}-round limit (D81) is reached for the ${kind} review on this branch. Do not spawn it again: report the open findings to the owner in one plain message.`;
 const TEST_FIRST =
   "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
 const judgeFlagsOpen = (flags: string[]): string =>
@@ -180,7 +180,6 @@ export default function skills(pi: HookAPI): void {
   const handedOver = new Set<string>();
   const readSkills = new Set<string>();
   const sessionsWithTests = new Set<string>();
-  const spawned = new Map<string, number>();
 
   const firstHandOver = (session: string, skill: string): boolean => {
     const key = `${session}:${skill}`;
@@ -233,22 +232,28 @@ export default function skills(pi: HookAPI): void {
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
     if (event.toolName === "task") {
-      const kinds = strings(input, ["agent"]).flatMap((agent) => KIND_OF_AGENT.get(agent) ?? []);
-      if (kinds.length === 0) {
+      const agents = strings(input, ["agent"]).filter((agent) => KIND_OF_AGENT.has(agent));
+      if (agents.length === 0) {
         return undefined;
       }
       if (!(await committed(exec))) {
         return { block: true, reason: COMMIT_FIRST };
       }
-      const current = await git(exec, ["branch", "--show-current"]);
-      const branch = current.trim();
-      const keys = kinds.map((kind) => `${session}:${branch}:${kind}`);
-      const capped = keys.findIndex((key) => (spawned.get(key) ?? 0) >= MAX_ROUNDS);
-      if (capped !== -1) {
-        return { block: true, reason: roundsReached(kinds[capped] ?? "") };
-      }
-      for (const key of keys) {
-        spawned.set(key, (spawned.get(key) ?? 0) + 1);
+      const { blocked } = reviewState(ctx.sessionManager.getBranch());
+      const rounds = await Promise.all(
+        blocked
+          .filter((verdict) => agents.includes(verdict.agent))
+          .map(async ({ agent, reviewed }) => {
+            const { code } = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
+            return { agent, onBranch: code === 0 };
+          }),
+      );
+      const capped = agents.find(
+        (agent) =>
+          rounds.filter((round) => round.agent === agent && round.onBranch).length >= MAX_ROUNDS,
+      );
+      if (capped !== undefined) {
+        return { block: true, reason: roundsReached(KIND_OF_AGENT.get(capped) ?? capped) };
       }
       return undefined;
     }
