@@ -1,64 +1,68 @@
 --- open question, review step, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ████░░░░ 50% · 4/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 2.11 ▸ ⠋ review 0:10 ━━▶ ◆ PR        │
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ review 1:20 ━━▶ ◆ PR        │
 │ ╰ ◇ needs you 0:05: Which of the three sign-in provider… │
 │ ╰ expect: clean → PR, CI runs                            │
 │ last ✓ prove  bun run check green · 14 tests     10s ago │
 │ ⠋ opus-5.5 main                                          │
 ╰──────────────────────────────────────────────────────────╯
-◇ needs you 0:05 · Which of the three sign-i… · 50% · 4/8 ·…
+◇ needs you 0:05 · 50% · 4/8 · ◇ owner now · /flow hides
+◇ needs you 0:05 · 50% · 4/8 · ◇ owner now · /flow shows
 
 --- red CI on the PR step, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ██████░░ 75% · 6/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 2.11 ▸ ⚠ PR #42 ci fail 0:21         │
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⚠ PR #42 ci fail 0:21         │
 │ ╰ checks failing                                         │
 │ ╰ expect: fix the failing checks, push, re-run gh pr ch… │
 │ last ✗ CI  checks failing                        21s ago │
 │ ⠋ opus-5.5 main                                          │
 ╰──────────────────────────────────────────────────────────╯
-⚠ 2.11 PR blocked 0:21 · checks failing · 75% · 6/8 · $0.00…
+⚠ 2.11 PR blocked 0:21 · 75% · 6/8 · $0.00 · /flow hides
+⚠ 2.11 PR blocked 0:21 · 75% · 6/8 · $0.00 · /flow shows
 
 --- todo with long phase names, 60 columns ---
 ╭─ todo · 2/7 ───────── ██░░░░░░ 29% · 2/7 · 0:05 · $0.00 ─╮
 │ ⠋ Implement the sign-in en… 0:05 ━━▶ ◆ Verify end to end │
 │ ╰─ ⠋ Implement the sign-in endpoint item 0 0:05          │
 │                 ╰ expect: start Verify end to end item 0 │
-│ ⠋ main                                                   │
 ╰──────────────────────────────────────────────────────────╯
-⠋ Implement the sign-in endpoint item 0 0:05 · 29% · 2/7 · …
+⠋ Implement the s… 0:05 · 29% · 2/7 · $0.00 · /flow hides
+⠋ Implement the s… 0:05 · 29% · 2/7 · $0.00 · /flow shows
 
 --- todo written with items already done, 60 columns ---
 ╭─ todo · 3/6 ───────── ████░░░░ 50% · 3/6 · 0:05 · $0.00 ─╮
 │ ⠋ Build 3/6 0:05                                         │
 │ ╰─ ⠋ Build item 3 0:05                                   │
 │ ╰ expect: start Build item 4                             │
-│ ⠋ main                                                   │
 ╰──────────────────────────────────────────────────────────╯
-⠋ Build item 3 0:05 · 50% · 3/6 · Build · $0.00 · /flow hid…
+⠋ Build item 3 0:05 · 50% · 3/6 · Bui… · $0.00 · /flow hides
+⠋ Build item 3 0:05 · 50% · 3/6 · Bui… · $0.00 · /flow shows
 
 --- wide and emoji todo text, 60 columns ---
 ╭─ todo · 0/3 ────────── ░░░░░░░░ 0% · 0/3 · 0:05 · $0.00 ─╮
 │ ⠋ ログインフォームを作る 0/2 0:05 ━━▶ ◆ 👍🏽 ship it       │
 │ ╰─ ⠋ ログインフォームを作る item 0 0:05                  │
 │                        ╰ expect: start 👍🏽 ship it item 0 │
-│ ⠋ main                                                   │
 ╰──────────────────────────────────────────────────────────╯
-⠋ ログインフォームを作る item 0 0:05 · 0% · 0/3 · ログイン…
+⠋ ログインフォーム… 0:05 · 0% · 0/3 · $0.00 · /flow hides
+⠋ ログインフォーム… 0:05 · 0% · 0/3 · $0.00 · /flow shows
 
 --- owner needed now, 60 columns ---
 ╭─ Phase 2 · task 1.1 Sign-in fo… ───── ░░░░░░░░ 0% · 0/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 1.1 ▸ ▶ read ━━▶ ◆ branch ──▶ ○ … +5 │
-│ ◇ owner now: run the 2 GitHub protection commands        │
+│ ✓ stages ━━▶ ▶ LOOP 1.1 › ▶ read ━━▶ ◆ branch ──▶ ○ … +5 │
+│ ◇ owner now: run the GitHub protection commands (pol…    │
 │ ╰ expect: branch feat/<task> from staging                │
 ╰──────────────────────────────────────────────────────────╯
-▶ 1.1 read → branch · 0% · 0/8 · $0.00 · /flow hides · owne…
+▶ 1.1 read → branch · 0% · 0/8 · ◇ owner now · /flow hides
+▶ 1.1 read → branch · 0% · 0/8 · ◇ owner now · /flow shows
 
 --- review step, agent working (back-edge dropped), 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ████░░░░ 50% · 4/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 2.11 ▸ ⠋ review 0:10 ━━▶ ◆ PR        │
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ review 1:20 ━━▶ ◆ PR        │
 │ ╰ expect: clean → PR, CI runs                            │
 │ last ✓ prove  bun run check green · 14 tests     10s ago │
 │ ⠋ opus-5.5 main                                          │
 ╰──────────────────────────────────────────────────────────╯
-⠋ 2.11 review 0:10 → PR · 50% · 4/8 · $0.42 · /flow hides ·…
+⠋ 2.11 review 1:20 → PR · 50% · 4/8 · $0.42 · /flow hides
+⠋ 2.11 review 1:20 → PR · 50% · 4/8 · $0.42 · /flow shows
 

@@ -24,6 +24,10 @@ export const STEP = {
   tell: 8,
 } as const;
 
+/** Git says the work is committed (review or later); without repo facts, assume it is. */
+export const committed = (gitStep: number | undefined): boolean =>
+  (gitStep ?? STEP.review) >= STEP.review;
+
 /** The loop node that shows step `cur`: a fix hangs under review. */
 export const nodeOf = (cur: number): number => (cur === STEP.fix ? STEP.review : cur);
 
@@ -41,7 +45,7 @@ export type FlowState = {
   /** The task branch has a remote-tracking ref (it was pushed). */
   pushed: boolean;
   /** The base ref (`staging` or `main`) the task branch is measured against, when resolved. */
-  base?: string | undefined;
+  base: string | undefined;
   /** The checked-out branch; with the task id it scopes the tracker's task state. */
-  branch?: string | undefined;
+  branch: string | undefined;
 };

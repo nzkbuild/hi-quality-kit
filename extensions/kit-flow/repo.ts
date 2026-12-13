@@ -9,7 +9,7 @@ import {
   designProblem,
   evidenceProblems,
   read,
-  resolveRef,
+  baseRef,
   specProblem,
 } from "../../templates/.omp/scripts/gates";
 import type { Exec } from "../../templates/.omp/scripts/gates";
@@ -41,8 +41,8 @@ type Loop = {
   step: number;
   stranded: string | undefined;
   pushed: boolean;
-  base?: string | undefined;
-  branch?: string | undefined;
+  base: string | undefined;
+  branch: string | undefined;
 };
 
 /** Code paths in `git status --porcelain -z`: entries are `XY path`; a rename or copy is followed by its old path. */
@@ -62,23 +62,36 @@ const dirtyCode = (porcelain: string): string[] => {
   );
 };
 
+/** Branches that are a base, not a task branch. */
+export const BASE_BRANCHES = ["staging", "main", "master", "HEAD", ""];
+
+/**
+ * What the tracker's task state belongs to: the branch on a task branch (one branch per task, so
+ * ticking the IPD row mid-task does not change it), the task id on a base branch.
+ */
+export const scopeOf = (flow: FlowState | undefined): string | undefined => {
+  if (flow?.task === undefined) {
+    return undefined;
+  }
+  const onBase = BASE_BRANCHES.includes(flow.branch ?? "");
+  return onBase ? flow.task.id : flow.branch;
+};
+
 /** Best-effort METHOD §2 step from the branch, working tree, commits ahead of base and review verdicts. */
 const loopStep = async (exec: Exec): Promise<Loop> => {
-  const [branch, status, staging, main, head] = await Promise.all([
+  const [branch, status, base, head] = await Promise.all([
     exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]),
     exec("git", ["status", "--porcelain", "-z", "--untracked-files=all"]),
-    resolveRef(exec, "staging"),
-    resolveRef(exec, "main"),
+    baseRef(exec),
     exec("git", ["rev-parse", "HEAD"]),
   ]);
   const name = branch.stdout.trim();
-  const onBase = ["staging", "main", "master", "HEAD", ""].includes(name);
+  const onBase = BASE_BRANCHES.includes(name);
   const dirty = dirtyCode(status.stdout);
   const dirtyNote =
     dirty.length === 0
       ? undefined
       : `${dirty.length} code file(s) changed and not committed${onBase ? ` on ${name}, not on a task branch` : ""}`;
-  const base = staging ?? main;
   if (onBase) {
     return {
       step: dirty.length > 0 ? 2 : 1,

@@ -34,6 +34,9 @@ const onLifecycle = (pi: FlowApi, s: Session): void => {
   });
   pi.on("before_agent_start", async (event, ctx) => {
     const state = isMain(ctx) ? await flowState(ctx.cwd, s.exec(ctx)) : undefined;
+    if (isMain(ctx)) {
+      s.adopt(state);
+    }
     return state === undefined
       ? undefined
       : { systemPrompt: [...event.systemPrompt, promptBlock(state)] };

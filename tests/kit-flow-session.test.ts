@@ -214,6 +214,8 @@ const flowAt = (over: Partial<FlowState> = {}): FlowState => ({
   owner: [],
   stranded: undefined,
   pushed: true,
+  base: undefined,
+  branch: undefined,
   ...over,
 });
 const run = (command: string, text = "ok") => ({

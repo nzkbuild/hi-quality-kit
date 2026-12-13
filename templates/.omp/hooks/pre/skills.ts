@@ -18,6 +18,7 @@ import {
   prKind,
   prProblems,
   productLogic,
+  baseRef,
   resolveRef,
   testFile,
 } from "../../scripts/gates";
@@ -239,7 +240,11 @@ export default function skills(pi: HookAPI): void {
       if (!(await committed(exec))) {
         return { block: true, reason: COMMIT_FIRST };
       }
-      const onBranch = await blockedOnBranch(exec, ctx.sessionManager.getBranch());
+      const onBranch = await blockedOnBranch(
+        exec,
+        ctx.sessionManager.getBranch(),
+        await baseRef(exec),
+      );
       const capped = agents
         .map((agent) => KIND_OF_AGENT.get(agent))
         .find(

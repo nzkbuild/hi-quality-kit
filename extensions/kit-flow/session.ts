@@ -8,7 +8,7 @@ import { blockedOnBranch } from "../../templates/.omp/scripts/reviews";
 import { motion, terminalColumns } from "./env";
 import type { Motion } from "./env";
 import type { FlowState } from "./model";
-import { flowState, strandMessage } from "./repo";
+import { flowState, scopeOf, strandMessage } from "./repo";
 import { missingSteps, todoReminder } from "./todo-steps";
 import type { Inputs, Opts } from "./draw";
 import { footerLine } from "./footer";
@@ -62,6 +62,11 @@ export class Session {
     this.mounted = false;
     this.reminded = false;
     this.nagged = false;
+  }
+
+  /** The repo state the system prompt was built from; the panel reuses it until the next refresh. */
+  adopt(state: FlowState | undefined): void {
+    this.flow = state;
   }
 
   /** /flow: show or hide the panel; the timer follows. */
@@ -192,8 +197,7 @@ export class Session {
   async refresh(ctx: ExtensionContext): Promise<FlowState | undefined> {
     const exec = this.exec(ctx);
     this.flow = await flowState(ctx.cwd, exec);
-    const task =
-      this.flow?.task === undefined ? undefined : `${this.flow.task.id}@${this.flow.branch}`;
+    const task = scopeOf(this.flow);
     this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step, task });
     if (this.flow?.step !== undefined) {
       const blocked = await blockedOnBranch(exec, ctx.sessionManager.getBranch(), this.flow.base);

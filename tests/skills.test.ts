@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, cpSync, writeFileSync } from "nod
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import { PR_MAX_LINES } from "../templates/.omp/scripts/gates";
+import { PR_MAX_LINES, baseRef } from "../templates/.omp/scripts/gates";
 import skills, {
   checksArgs,
   leadSkill,
@@ -310,23 +310,24 @@ describe("blockedOnBranch (shared by the round cap and the flow panel)", () => {
     ...blockedRound("A", THERMO, "aaaaaaa"),
     ...blockedRound("B", THERMO, "bbbbbbb"),
   ];
-  const git = gitFake;
-
   test("keeps the verdicts on commits since staging, else main", async () => {
-    const onStaging = git(["refs/heads/staging"], "aaaaaaa1\nccccccc2\n");
-    const first = await blockedOnBranch(onStaging, entries);
+    const onStaging = gitFake(["refs/heads/staging"], "aaaaaaa1\nccccccc2\n");
+    const first = await blockedOnBranch(onStaging, entries, await baseRef(onStaging));
     expect(first.map((v) => v.reviewed)).toEqual(["aaaaaaa"]);
-    const onMain = git(["refs/remotes/origin/main"], "bbbbbbb9\n");
-    const second = await blockedOnBranch(onMain, entries);
+    const onMain = gitFake(["refs/remotes/origin/main"], "bbbbbbb9\n");
+    const second = await blockedOnBranch(onMain, entries, await baseRef(onMain));
     expect(second.map((v) => v.reviewed)).toEqual(["bbbbbbb"]);
   });
 
   test("a branch with no commits since the base has no rounds, whatever the session saw before", async () => {
-    expect(await blockedOnBranch(git(["refs/heads/staging"], ""), entries)).toEqual([]);
+    const none = gitFake(["refs/heads/staging"], "");
+    expect(await blockedOnBranch(none, entries, await baseRef(none))).toEqual([]);
   });
 
   test("no base at all gives none", async () => {
-    expect(await blockedOnBranch(git([], "aaaaaaa1\n"), entries)).toEqual([]);
+    const bare = gitFake([], "aaaaaaa1\n");
+    expect(await baseRef(bare)).toBeUndefined();
+    expect(await blockedOnBranch(bare, entries, await baseRef(bare))).toEqual([]);
   });
 
   test("a given base is used as is, without resolving", async () => {

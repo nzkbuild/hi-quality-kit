@@ -1,5 +1,6 @@
 /** What a finished bash command tells the tracker: checks run, pushes, PRs and CI the agent made itself. */
 import { onCi } from "./ci";
+import { committed } from "./model";
 import type { Pr, ResultEv, Tracker } from "./tracker";
 
 const PROVE = /\bbun (?:run check|test)\b/u;
@@ -10,6 +11,12 @@ const counted = (text: string, word: "pass" | "fail"): string => {
 };
 
 const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracker => {
+  if (!committed(t.gitStep)) {
+    // Before the first commit a red run is the failing test of test-first: shown as last, no state.
+    const label = /bun run check/u.test(cmd) ? "bun run check" : "bun test";
+    const text = `${label} ${failed ? "red" : "green"}`;
+    return { ...t, last: { ok: !failed, label: "test", text, at: ev.at } };
+  }
   const label = /bun run check/u.test(cmd) ? "bun run check" : "bun test";
   const detail = failed
     ? `${label} red${counted(ev.text, "fail")}`

@@ -77,6 +77,9 @@ const agentRow = (inp: Inputs, o: Opts): Row | undefined => {
     ...toolText,
     ...(t.tokPerSec === undefined ? [] : [`${Math.round(t.tokPerSec)} tok/s`]),
   ];
+  if (bits.length === 0) {
+    return undefined;
+  }
   return row(
     "agent",
     ["accent", `${spinnerFrame(o.now, o.animate)} `],

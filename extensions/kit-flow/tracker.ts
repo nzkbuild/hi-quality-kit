@@ -4,7 +4,7 @@
  */
 import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 import { onBash } from "./bash";
-import { STEP } from "./model";
+import { STEP, committed } from "./model";
 
 /** `unseen`: finished the first time the tracker looked, so its duration is unknown. */
 export type Mark = { start: number; end?: number; unseen?: boolean };
@@ -240,7 +240,7 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
   }
   const reviewing = agents.some((s) => REVIEWERS.includes(s.agent));
   const writes = ev.name === "edit" || ev.name === "write" || (ev.name === "task" && !reviewing);
-  if (writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
+  if (committed(t.gitStep) && writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
     return { ...next, fixing: true, roundsHandled: t.rounds };
   }
   return next;
@@ -253,12 +253,14 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
 export const effectiveStep = (git: number, t: Tracker): { cur: number; problem: boolean } => {
   let cur = git;
   let problem = false;
-  if (t.fixing) {
+  // A red check before the first commit is the failing test METHOD §2 asks for, not a problem.
+  const past = committed(git);
+  if (past && t.fixing) {
     cur = STEP.fix;
-  } else if (t.prove.status === "fail") {
+  } else if (past && t.prove.status === "fail") {
     cur = STEP.prove;
     problem = true;
-  } else if (t.prove.status === "pass" && cur < STEP.review) {
+  } else if (past && t.prove.status === "pass" && cur < STEP.review) {
     cur = STEP.review;
   }
   if (t.pr !== undefined && cur < STEP.pr) {
@@ -305,7 +307,7 @@ const onReviews = (t: Tracker, ev: Extract<Ev, { t: "reviews" }>): Tracker => {
 
 /** A new task or branch starts clean: its PR, check, fix, review rounds, push and step times are its own. */
 const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
-  const changed = t.taskKey !== undefined && t.taskKey !== ev.task;
+  const changed = t.taskKey !== ev.task;
   const base: Tracker = changed
     ? {
         ...t,

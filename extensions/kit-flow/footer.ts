@@ -1,20 +1,68 @@
-/** The status line under the editor. It keeps the percent, cost and the one thing that needs the owner. */
+/** The status line under the editor. It keeps the percent, count, cost and the `/flow` hint; long texts give way. */
 import { STEPS } from "./model";
 import type { FlowState } from "./model";
 import { currentTool, openPhaseIndex, todoTotal } from "./tracker";
-import { clock, cut, join, liveGlyph, markMs, paintSegs, shorten, usd, width } from "./draw";
-import type { Ctx, Inputs, Opts, Seg } from "./draw";
+import { clock, cols, cut, join, liveGlyph, markMs, paintSegs, shorten, usd, width } from "./draw";
+import type { Color, Ctx, Inputs, Opts, Seg } from "./draw";
 import { reasonOf } from "./kit-view";
+import type { Lead } from "./kit-view";
 import { progressOf, stepAfter, stepOf } from "./progress";
-import type { Progress } from "./progress";
 
 type Foot = Opts & { panel: boolean };
-type Parts = { p: Progress; pct: string; hint: string; owner?: string | undefined };
-/** Longest owner or next text in the footer. */
-const BRIEF = 40;
-/** The footer lead keeps at least this many columns. */
-const LEAD_MIN = 12;
-const SEP: Seg = ["muted", " · "];
+
+/** One footer part. Only `flex` may be shortened (down to `min` columns); `pre` and `post` stay whole. */
+type Piece = { color: Color; pre: string; flex: string; post: string; min: number; rank: number };
+const FIXED = Number.POSITIVE_INFINITY;
+const OWNER_MIN = 12;
+const STUB = 0;
+
+const fixed = (color: Color, text: string): Piece => ({
+  color,
+  pre: text,
+  flex: "",
+  post: "",
+  min: 0,
+  rank: FIXED,
+});
+const flexible = (color: Color, lead: Lead, min: number, rank: number): Piece => ({
+  color,
+  ...lead,
+  min,
+  rank,
+});
+
+const seg = (p: Piece): Seg[] => [[p.color, `${p.pre}${p.flex}${p.post}`]];
+const total = (pieces: Piece[]): number => width(join(pieces.map((p) => seg(p))));
+
+/** `p` with its flex text cut by up to `over` columns; an emptied flex also drops its trailing separator. */
+const squeeze = (p: Piece, over: number): Piece => {
+  const target = Math.max(p.min, cols(p.flex) - over);
+  if (target >= cols(p.flex)) {
+    return p;
+  }
+  return target <= 1
+    ? { ...p, flex: "", pre: p.pre.replace(/[\s·:]+$/u, "") }
+    : { ...p, flex: shorten(p.flex, target) };
+};
+
+/** Shortens the flexible parts, first the lowest rank, until the line fits `max` columns. */
+const fit = (pieces: Piece[], max: number): Piece[] => {
+  const out = [...pieces];
+  const order = out
+    .map((p, i) => [p.rank, i] as const)
+    .filter(([rank]) => rank !== FIXED)
+    .toSorted((a, b) => a[0] - b[0]);
+  // First pass keeps each text at its minimum; a second pass lets them shrink to a stub.
+  for (const floor of [Number.POSITIVE_INFINITY, STUB]) {
+    for (const [, i] of order) {
+      const piece = out[i];
+      if (piece !== undefined) {
+        out[i] = squeeze({ ...piece, min: Math.min(piece.min, floor) }, total(out) - max);
+      }
+    }
+  }
+  return out.filter((p) => `${p.pre}${p.flex}${p.post}` !== "");
+};
 
 const plainSession = (ctx: Ctx): Seg[] => {
   const { inp } = ctx;
@@ -34,94 +82,118 @@ const plainSession = (ctx: Ctx): Seg[] => {
   ]);
 };
 
-/**
- * The footer from its lead and the parts that must stay: the percent and the count come right after
- * the lead, the hint before the long texts. The lead is shortened to what is left, so the percent is
- * never the part that gets cut.
- */
-const assemble = (lead: Seg, rest: Seg[][], { pct, p, owner }: Parts, ctx: Ctx): Seg[] => {
-  const keep: Seg[][] = [
-    [["muted", pct]],
-    [["muted", `${p.done}/${p.total}`]],
-    ...(owner === undefined
-      ? []
-      : [[["warning", `◇ owner now: ${shorten(owner, BRIEF)}`]] as Seg[]]),
-  ];
-  const keepWidth = width(join(keep));
-  const room = Math.max(LEAD_MIN, ctx.o.width - keepWidth - width([SEP]));
-  const [color, text] = lead;
-  return join([[[color, shorten(text, room)]], ...keep, ...rest]);
+type Common = {
+  pct: string;
+  count: string;
+  cost: string;
+  hint: string;
+  owner?: string | undefined;
 };
 
-const todoSession = (ctx: Ctx, parts: Parts): Seg[] => {
+/**
+ * Lead, percent, count, the owner item, extras (next, phase), cost, hint. The extras and the owner
+ * text shrink first, then the lead's flexible text; the timers, percent, count and hint never do.
+ */
+const line = (lead: Piece, extras: Piece[], c: Common, ctx: Ctx) => {
+  const { owner } = c;
+  const ownerPiece: Piece[] =
+    owner === undefined
+      ? []
+      : [
+          {
+            color: "warning",
+            pre: "◇ owner now: ",
+            flex: owner,
+            post: "",
+            min: OWNER_MIN,
+            rank: 1,
+          },
+        ];
+  const pieces = [
+    lead,
+    fixed("muted", c.pct),
+    fixed("muted", c.count),
+    ...ownerPiece,
+    ...extras,
+    flexible("muted", { pre: "", flex: c.cost, post: "" }, 0, 5),
+    fixed("muted", c.hint),
+  ];
+  const fitted = fit(pieces, ctx.o.width);
+  // Last resort: the hint loses its verb but stays, so the way back to the panel is never cut.
+  const short = fitted.map((p) => (p.pre === c.hint ? { ...p, pre: "/flow" } : p));
+  return join((total(fitted) > ctx.o.width ? short : fitted).map((p) => seg(p)));
+};
+
+const todoSession = (ctx: Ctx, c: Common): Seg[] => {
   const { inp, o } = ctx;
   const { t } = inp;
   const cur = t.todos[openPhaseIndex(t.todos)];
   const live = cur?.tasks.find((k) => k.status === "in_progress");
   const elapsed =
     live === undefined ? undefined : markMs(t, `t:${cur?.name ?? ""}/${live.content}`, o.now);
-  const what = `${live?.content ?? cur?.name ?? "done"}${elapsed === undefined ? "" : ` ${clock(elapsed)}`}`;
-  const lead: Seg =
+  const post = elapsed === undefined ? "" : ` ${clock(elapsed)}`;
+  const lead =
     t.ask === undefined
-      ? ["accent", `${t.running ? liveGlyph(ctx) : "✓"} ${what}`]
-      : ["warning", `◇ needs you ${clock(o.now - t.ask.since)}`];
-  return assemble(
-    lead,
-    [
-      ...(cur === undefined ? [] : [[["muted", cur.name]] as Seg[]]),
-      [["muted", usd(t.cost)]],
-      [["muted", parts.hint]],
-    ],
-    parts,
-    ctx,
-  );
+      ? flexible(
+          "accent",
+          {
+            pre: `${t.running ? liveGlyph(ctx) : "✓"} `,
+            flex: live?.content ?? cur?.name ?? "done",
+            post,
+          },
+          0,
+          3,
+        )
+      : fixed("warning", `◇ needs you ${clock(o.now - t.ask.since)}`);
+  const phase =
+    cur === undefined ? [] : [flexible("muted", { pre: "", flex: cur.name, post: "" }, 0, 0)];
+  return line(lead, phase, c, ctx);
 };
 
 /** The plain lead: spinner, task, step, how long it has run and what comes after. */
-const stepLead = (flow: FlowState, ctx: Ctx): Seg => {
+const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   const { t } = ctx.inp;
   const id = flow.task?.id ?? flow.stage;
   if (flow.step === undefined) {
-    return ["accent", `${liveGlyph(ctx)} ${id}`];
+    return fixed("accent", `${liveGlyph(ctx)} ${id}`);
   }
   const { cur } = stepOf(flow, t);
   const e = markMs(t, `step:${cur}`, ctx.o.now);
   const after = stepAfter(cur);
   const next = after === 0 ? "" : ` → ${STEPS[after - 1] ?? ""}`;
   const head = `${liveGlyph(ctx)} ${id} ${STEPS[cur - 1] ?? ""}`;
-  return ["accent", `${head}${e === undefined ? "" : ` ${clock(e)}`}${next}`];
+  return fixed("accent", `${head}${e === undefined ? "" : ` ${clock(e)}`}${next}`);
 };
 
-const kitSession = (flow: FlowState, ctx: Ctx, parts: Parts): Seg[] => {
+const kitSession = (flow: FlowState, ctx: Ctx, c: Common): Seg[] => {
   const reason = reasonOf(ctx);
-  const lead: Seg = reason?.foot === undefined ? stepLead(flow, ctx) : [reason.color, reason.foot];
-  const next: Seg[][] =
-    flow.step === undefined ? [[["muted", `next: ${shorten(flow.next, BRIEF)}`]]] : [];
-  return assemble(
-    lead,
-    [[["muted", usd(ctx.inp.t.cost)]], [["muted", parts.hint]], ...next],
-    { ...parts, owner: flow.owner[0] },
-    ctx,
-  );
+  const lead =
+    reason?.foot === undefined ? stepLead(flow, ctx) : flexible(reason.color, reason.foot, 0, 3);
+  const next =
+    flow.step === undefined
+      ? [flexible("muted", { pre: "next: ", flex: flow.next, post: "" }, 0, 0)]
+      : [];
+  return line(lead, next, { ...c, owner: flow.owner[0] }, ctx);
 };
 
-/** The footer, built at `o.width`: the long texts at the end are what gets cut, never the percent or the hint. */
+/** The footer, built at `o.width`: the long texts give way, never the percent, count or hint. */
 export const footerLine = (inp: Inputs, o: Foot): string => {
   const { flow, t } = inp;
   const ctx: Ctx = { inp, o };
   const p = progressOf(inp);
-  const parts: Parts = {
-    p,
+  const c: Common = {
     pct: `${p.approx ? "~" : ""}${p.pct}%`,
+    count: `${p.done}/${p.total}`,
+    cost: usd(t.cost),
     hint: o.panel ? "/flow hides" : "/flow shows",
   };
   let segs: Seg[];
   if (flow !== undefined) {
-    segs = kitSession(flow, ctx, parts);
+    segs = kitSession(flow, ctx, c);
   } else if (todoTotal(t.todos) === 0) {
     segs = plainSession(ctx);
   } else {
-    segs = todoSession(ctx, parts);
+    segs = todoSession(ctx, c);
   }
   return paintSegs(cut(segs, o.width), o);
 };

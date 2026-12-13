@@ -6,6 +6,7 @@ import { motion } from "../extensions/kit-flow/env";
 import { footerLine } from "../extensions/kit-flow/footer";
 import type { FlowState } from "../extensions/kit-flow/model";
 import { progressOf } from "../extensions/kit-flow/progress";
+import { scopeOf } from "../extensions/kit-flow/repo";
 import { panelLines } from "../extensions/kit-flow/render";
 import { effectiveStep, newTracker, track } from "../extensions/kit-flow/tracker";
 import type { Ev, Tracker } from "../extensions/kit-flow/tracker";
@@ -60,6 +61,8 @@ const kit = (step: number, over: Partial<FlowState> = {}): FlowState => ({
   owner: [],
   stranded: undefined,
   pushed: false,
+  base: undefined,
+  branch: undefined,
   ...over,
 });
 
@@ -71,8 +74,8 @@ const reviewEvents = (): Ev[] => [
   { t: "flow", at: T0 + 20_000, step: 3 },
   { t: "flow", at: T0 + 61_000, step: 4 },
   cost(0.42),
-  bash(T0 + 133_000, "bun run check", "14 pass"),
   { t: "flow", at: T0 + 133_000, step: 5 },
+  bash(T0 + 133_000, "bun run check", "14 pass"),
 ];
 const atReview = (): Tracker => fold(reviewEvents());
 const idleReview = (): Tracker => fold([{ t: "agent_end", at: T0 + 139_000 }], atReview());
@@ -235,10 +238,32 @@ describe("tracker", () => {
   });
 
   test("the effective step is re-derived after every event, so step marks follow what ran", () => {
-    const t = fold([{ t: "flow", at: 0, step: 3 }, bash(5000, "bun run check", "1 pass")]);
-    expect(t.curStep).toBe(5);
-    expect(t.marks.get("step:3")).toEqual({ start: 0, end: 5000 });
-    expect(t.marks.get("step:5")).toEqual({ start: 5000 });
+    const t = fold([{ t: "flow", at: 0, step: 5 }, bash(5000, "bun run check", "1 fail", true)]);
+    expect(t.curStep).toBe(4);
+    expect(t.marks.get("step:5")).toEqual({ start: 0, end: 5000 });
+    expect(t.marks.get("step:4")).toEqual({ start: 5000 });
+  });
+
+  test("TDD: red and green runs before the first commit are not a problem, a fix or a review", () => {
+    const sequence = fold([
+      { t: "flow", at: 0, step: 3, task: "feat/a" },
+      bash(1, "bun test tests/x.test.ts", "1 fail", true),
+      { t: "call", at: 2, id: "e", name: "edit", input: {} },
+      bash(3, "bun test tests/x.test.ts", "1 pass"),
+    ]);
+    expect(sequence.curStep).toBe(3);
+    expect(sequence.prove).toMatchObject({ status: "none", attempts: 0 });
+    expect(sequence.fixing).toBe(false);
+    expect(sequence.last).toMatchObject({ ok: true, label: "test" });
+    expect(effectiveStep(3, sequence)).toEqual({ cur: 3, problem: false });
+    const red = fold([bash(1, "bun test", "1 fail", true)], fold([{ t: "flow", at: 0, step: 3 }]));
+    expect(effectiveStep(3, red).problem).toBe(false);
+    expect(red.last?.ok).toBe(false);
+  });
+
+  test("after the commit a red check is a problem again", () => {
+    const t = fold([{ t: "flow", at: 0, step: 5 }, bash(1, "bun test", "1 fail", true)]);
+    expect(effectiveStep(5, t)).toEqual({ cur: 4, problem: true });
   });
 });
 
@@ -441,11 +466,11 @@ describe("kit frames", () => {
   test("f: a red check shows ⚠ node, reason, fix as the next step and an error footer", () => {
     const tf = fold([
       { t: "agent_start", at: T0 },
-      { t: "flow", at: T0, step: 4 },
+      { t: "flow", at: T0, step: 5 },
       bash(T0 + 1000, "bun run check", "", true),
       bash(T0 + 2000, "bun run check", "", true),
     ]);
-    const inp: Inputs = { flow: kit(4), t: tf, ctxPct: 38 };
+    const inp: Inputs = { flow: kit(5), t: tf, ctxPct: 38 };
     const lines = view(inp, 120, T0 + 14_000);
     const text = lines.join("\n");
     fits(lines, 120);
@@ -464,11 +489,11 @@ describe("kit frames", () => {
   test("fix step runs after an edit that follows a red check", () => {
     const tf = fold([
       { t: "agent_start", at: T0 },
-      { t: "flow", at: T0, step: 4 },
+      { t: "flow", at: T0, step: 5 },
       bash(T0 + 1000, "bun test", "", true),
       { t: "call", at: T0 + 2000, id: "e", name: "edit", input: {} },
     ]);
-    const text = view({ flow: kit(4), t: tf }, 120, T0 + 5000).join("\n");
+    const text = view({ flow: kit(5), t: tf }, 120, T0 + 5000).join("\n");
     expect(text).toContain(`${spinnerFrame(T0 + 5000, true)} fix`);
     expect(text).not.toContain("⚠ prove");
   });
@@ -564,10 +589,11 @@ describe("kit frames", () => {
 
   test("the footer is built at the width it is given: percent kept, owner text cut", () => {
     const long = { owner: ["run the GitHub protection commands, then more words"] };
-    const foot = footerLine({ ...live, flow: kit(5, long) }, { ...opts(80, now), panel: true });
-    expect(Bun.stringWidth(foot)).toBeLessThanOrEqual(80);
-    expect(foot).toContain("50%");
-    expect(foot.endsWith("…")).toBe(true);
+    const line = footerLine({ ...live, flow: kit(5, long) }, { ...opts(80, now), panel: true });
+    expect(Bun.stringWidth(line)).toBeLessThanOrEqual(80);
+    expect(line).toContain("50%");
+    expect(line).toContain("◇ owner now: run the Git");
+    expect(line).toContain("/flow hides");
   });
 
   test("stages before the loop show what comes next, in the panel and the footer", () => {
@@ -599,13 +625,57 @@ describe("kit frames", () => {
 describe("task scope", () => {
   test("the same task on a new branch starts at its own step (D')", () => {
     const old = fold([
-      { t: "flow", at: 0, step: 3, task: "1.2@feat/a" },
-      bash(5, "bun run check", "3 pass"),
+      { t: "flow", at: 0, step: 5, task: "feat/a" },
+      bash(5, "bun run check", "3 fail", true),
     ]);
-    expect(old.curStep).toBe(5);
-    const next = fold([{ t: "flow", at: 9, step: 1, task: "1.2@feat/b" }], old);
+    expect(old.curStep).toBe(4);
+    const next = fold([{ t: "flow", at: 9, step: 1, task: "feat/b" }], old);
     expect(next.curStep).toBe(1);
     expect(next.prove.status).toBe("none");
+  });
+
+  test("ticking the IPD row mid-task keeps the task's check count and step times", () => {
+    const events: Ev[] = [
+      { t: "flow", at: 0, step: 5, task: "feat/a" },
+      bash(1, "bun run check", "1 fail", true),
+      bash(2, "bun run check", "1 fail", true),
+      bash(3, "bun run check", "1 fail", true),
+    ];
+    const t = fold([...events, { t: "flow", at: 9, step: 5, task: "feat/a" }]);
+    expect(t.prove.attempts).toBe(3);
+    expect(t.marks.has("step:5")).toBe(true);
+  });
+
+  test("a handled review round stays handled when the next refresh re-reads the rounds", () => {
+    const t = fold([
+      { t: "flow", at: 0, step: 5, task: "feat/a" },
+      rounds(1),
+      { t: "call", at: 1, id: "e", name: "edit", input: {} },
+      bash(2, "bun run check", "9 pass"),
+      { t: "flow", at: 3, step: 5, task: "feat/a" },
+      rounds(1),
+      { t: "call", at: 4, id: "e2", name: "edit", input: {} },
+    ]);
+    expect(t.fixing).toBe(false);
+  });
+
+  test("leaving the no-task stages starts clean", () => {
+    const stale = fold([
+      { t: "flow", at: 0, step: undefined, task: undefined },
+      bash(1, "gh pr create", "https://github.com/o/r/pull/3"),
+    ]);
+    expect(stale.pr?.n).toBe(3);
+    const task = fold([{ t: "flow", at: 2, step: 1, task: "1.1" }], stale);
+    expect(task.pr).toBeUndefined();
+  });
+
+  test("scope is the branch on a task branch and the task id on a base branch", () => {
+    const flow = (branch: string, id: string): FlowState =>
+      kit(3, { branch, task: { id, title: "t" } });
+    expect(scopeOf(flow("feat/a", "1.1"))).toBe("feat/a");
+    expect(scopeOf(flow("feat/a", "1.2"))).toBe("feat/a");
+    expect(scopeOf(flow("staging", "1.1"))).toBe("1.1");
+    expect(scopeOf(kit(3, { task: undefined }))).toBeUndefined();
   });
 
   test("a merged PR belongs to its task: the next task starts at its own step", () => {
@@ -622,7 +692,7 @@ describe("task scope", () => {
 
   test("a passed check, step marks, review rounds and a fix do not carry into the next task", () => {
     const old = fold([
-      { t: "flow", at: 0, step: 3, task: "1.2" },
+      { t: "flow", at: 0, step: 5, task: "1.2" },
       bash(5, "bun run check", "3 pass"),
       rounds(2),
       { t: "call", at: 6, id: "e", name: "edit", input: {} },
@@ -690,6 +760,20 @@ const failing = (): Tracker =>
 const inp = (): Inputs => ({ flow: kit(7), t: failing() });
 
 describe("a failed CI is a problem", () => {
+  test("the expect row does not hang directly under the owner branch", () => {
+    const flow = kit(1, {
+      stage: "setup",
+      step: undefined,
+      task: undefined,
+      next: "do the setup",
+      owner: ["run the commands"],
+    });
+    const lines = view({ flow, t: newTracker() }, 120, T0);
+    const branch = lines.find((l) => l.includes("╰┄▶")) ?? "";
+    const expectRow = lines.find((l) => l.includes("expect:")) ?? "";
+    expect(expectRow.indexOf("╰")).not.toBe(branch.indexOf("╰"));
+  });
+
   test("the PR node is red with its age, the title and footer say so, and nothing is next", () => {
     const lines = view(inp(), 120, T0 + 31_000);
     const text = lines.join("\n");
@@ -828,11 +912,11 @@ describe("the footer never drops the percent", () => {
 
   test("a red check at 60 columns keeps the percent", () => {
     const t = fold([
-      { t: "flow", at: T0, step: 4 },
+      { t: "flow", at: T0, step: 5 },
       bash(T0 + 1, "bun run check", "", true),
       bash(T0 + 2, "bun run check", "", true),
     ]);
-    const foot = footerLine({ flow: kit(4), t }, { ...opts(60, T0 + 5000), panel: true });
+    const foot = footerLine({ flow: kit(5), t }, { ...opts(60, T0 + 5000), panel: true });
     expect(foot).toContain("38%");
   });
 
@@ -845,6 +929,62 @@ describe("the footer never drops the percent", () => {
   });
 });
 
+const foot = (state: Inputs, width: number, panel: boolean, now = T0 + 5000): string =>
+  footerLine(state, { ...opts(width, now), panel });
+
+describe("the footer keeps what matters", () => {
+  const owner = { owner: ["Approve the Stripe live-mode keys in the dashboard"] };
+  const question = "Which of the three sign-in providers should the first release support?";
+  const asked = (): Tracker =>
+    fold([{ t: "call", at: T0, id: "a", name: "ask", input: { question } }], atReview());
+
+  test("the hint and the count survive at 80 and 60 columns, panel shown or hidden", () => {
+    const cases: Inputs[] = [
+      { flow: kit(5, owner), t: asked() },
+      { flow: kit(5, owner), t: atReview() },
+      { flow: kit(5), t: failing() },
+    ];
+    for (const state of cases) {
+      for (const width of [80, 60]) {
+        for (const panel of [true, false]) {
+          const line = foot(state, width, panel);
+          expect(Bun.stringWidth(line)).toBeLessThanOrEqual(width);
+          expect(line).toMatch(/ \d+\/8 /u);
+          expect(line).toMatch(/\/flow/u);
+          expect(line.endsWith("…")).toBe(false);
+        }
+      }
+    }
+  });
+
+  test("the owner text is sized from what the lead leaves, not a fixed width", () => {
+    const text = "Approve keys";
+    const wide = foot({ flow: kit(5, { owner: [text] }), t: atReview() }, 120, true);
+    expect(wide).toContain(`◇ owner now: ${text}`);
+    const tight = foot({ flow: kit(5, owner), t: atReview() }, 80, true);
+    expect(tight).toContain("review");
+    expect(tight).toContain("→ PR");
+    expect(tight).toContain("◇ owner now: Approve the");
+  });
+
+  test("timers are never cut mid-number and an open question keeps its timer", () => {
+    const red = foot({ flow: kit(5), t: failing() }, 60, true, T0 + 31_000);
+    expect(red).toContain("blocked 0:21");
+    const q = foot({ flow: kit(5, owner), t: asked() }, 60, true, T0 + 140_000);
+    expect(q).toMatch(/^◇ needs you \d+:\d\d/u);
+  });
+
+  test("a todo footer keeps its timer, count and hint at 60 columns", () => {
+    const t = fold([
+      { t: "agent_start", at: T0 },
+      todo(T0, phases(["Phase with a rather long name", ["in_progress", "pending"]])),
+    ]);
+    const line = foot({ t }, 60, false);
+    expect(line).toMatch(/0:05 · 0% · 0\/2/u);
+    expect(line).toContain("/flow");
+  });
+});
+
 describe("owner and titles", () => {
   const protect = { owner: ["run the GitHub protection commands"] };
 
@@ -852,19 +992,19 @@ describe("owner and titles", () => {
     const text = view({ flow: kit(3, protect), t: newTracker() }, 120, T0).join("\n");
     expect(text).toContain("◇ owner now: run the GitHub protection commands");
     expect(text).not.toContain("§");
-    const foot = footerLine(
+    const line = footerLine(
       { flow: kit(3, protect), t: newTracker() },
       { ...opts(160, T0), panel: true },
     );
-    expect(foot).toContain("owner now: run the GitHub protection commands");
+    expect(line).toContain("owner now: run the GitHub protection commands");
   });
 
   test("the footer keeps the owner item right after the percent, at 80 and 60 columns, panel hidden", () => {
     const hidden = { flow: kit(3, protect), t: newTracker() };
     for (const width of [80, 60]) {
-      const foot = footerLine(hidden, { ...opts(width, T0), panel: false });
-      expect(Bun.stringWidth(foot)).toBeLessThanOrEqual(width);
-      expect(foot).toMatch(/\d+% · \d\/8 · ◇ owner now: /u);
+      const line = footerLine(hidden, { ...opts(width, T0), panel: false });
+      expect(Bun.stringWidth(line)).toBeLessThanOrEqual(width);
+      expect(line).toMatch(/\d+% · \d\/8 · ◇ owner now/u);
     }
   });
 
@@ -961,9 +1101,9 @@ describe("todo frames", () => {
   });
 
   test("e: collapsed footer keeps current, percent and cost", () => {
-    const foot = footerLine({ t: mk() }, { ...opts(120, T0 + 200_000), panel: false });
+    const line = footerLine({ t: mk() }, { ...opts(120, T0 + 200_000), panel: false });
     for (const part of ["Build", "30%", "$0.58", "/flow shows"]) {
-      expect(foot).toContain(part);
+      expect(line).toContain(part);
     }
   });
 
