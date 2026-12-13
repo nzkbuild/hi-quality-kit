@@ -47,7 +47,7 @@ export const driftedFiles = (source: string, installed: string): string[] => {
     });
 };
 
-export const commitsBehind = (source: string): number => {
+const commitsBehind = (source: string): number => {
   const count = Bun.spawnSync(["git", "rev-list", "--count", "HEAD..@{upstream}"], {
     cwd: source,
   });

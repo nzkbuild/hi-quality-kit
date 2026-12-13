@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CODE_FILE,
@@ -18,6 +17,7 @@ import {
   sizeGate,
 } from "../templates/.omp/scripts/gates";
 import type { Exec, Kind } from "../templates/.omp/scripts/gates";
+import { execIn as exec, gitIn, gitRepo, tree } from "./helpers";
 
 describe("CODE_FILE (suppressions and gates apply to code only)", () => {
   test.each(["src/a.ts", "src/b.tsx", "x.mjs", "y.cjs", "z.js", "app/m.py"])(
@@ -40,7 +40,7 @@ const docs = (root: string, files: Record<string, string>): void => {
 
 describe("editProblem (docs before code, design before screens)", () => {
   test("product code waits for a filled PRD and IPD", () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-spec-"));
+    const root = tree();
     expect(editProblem(root, ["src/modules/cart/index.ts"])?.gate).toBe("spec");
     docs(root, { "PRD.md": "# PRD — <product>\n", "IPD.md": "# IPD — Shop\n" });
     expect(editProblem(root, ["src/modules/cart/index.ts"])?.reason).toContain("docs/PRD.md");
@@ -48,7 +48,7 @@ describe("editProblem (docs before code, design before screens)", () => {
     expect(editProblem(root, ["src/modules/cart/index.ts"])).toBeUndefined();
   });
   test("screen code waits for a passed Design gate; tests, config and design drafts do not", () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-design-"));
+    const root = tree();
     docs(root, { "PRD.md": "# PRD — Shop\n", "IPD.md": "# IPD — Shop\n" });
     expect(editProblem(root, ["src/app/Home.tsx"])?.gate).toBe("design");
     for (const file of [
@@ -93,34 +93,11 @@ describe("requiredKinds (the reviews a diff needs)", () => {
   });
 });
 
-const exec =
-  (cwd: string): Exec =>
-  async (cmd, args) => {
-    const proc = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "ignore" });
-    const stdout = await new Response(proc.stdout).text();
-    return { code: await proc.exited, stdout };
-  };
-
-type Repo = { root: string; git: (...args: string[]) => Promise<string> };
-
 let template = "";
 
 beforeAll(async () => {
-  template = mkdtempSync(join(tmpdir(), "hqk-gates-template-"));
-  const git = async (...args: string[]): Promise<string> => {
-    const result = await exec(template)("git", [
-      "-c",
-      "user.name=t",
-      "-c",
-      "user.email=t@t",
-      ...args,
-    ]);
-    return result.stdout.trim();
-  };
-  await git("init", "-q", "-b", "staging");
-  writeFileSync(join(template, "README.md"), "x\n");
-  await git("add", ".");
-  await git("commit", "-qm", "base");
+  template = gitRepo({ "README.md": "x\n" }, "staging");
+  const git = gitIn(template);
   await git("switch", "-qc", "feat/login");
   mkdirSync(join(template, "src", "auth"), { recursive: true });
   writeFileSync(join(template, "src", "auth", "Login.tsx"), "// why\nexport const a = 1;\n");
@@ -128,14 +105,10 @@ beforeAll(async () => {
   await git("commit", "-qm", "login");
 });
 
-const repo = (): Repo => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-gates-"));
+const repo = () => {
+  const root = tree();
   cpSync(template, root, { recursive: true });
-  const git = async (...args: string[]): Promise<string> => {
-    const result = await exec(root)("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args]);
-    return result.stdout.trim();
-  };
-  return { root, git };
+  return { root, git: gitIn(root) };
 };
 
 const record = (root: string, kind: Kind, reviewed: string): void => {

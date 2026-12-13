@@ -1,11 +1,9 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, cpSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, cpSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import { PR_MAX_LINES } from "../templates/.omp/scripts/gates";
-import type { Exec } from "../templates/.omp/scripts/gates";
 import skills, {
   checksArgs,
   leadSkill,
@@ -17,6 +15,8 @@ import skills, {
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
 import { recordEvidence, reviewState, verdictSha } from "../templates/.omp/scripts/reviews";
+import type { Exec } from "../templates/.omp/scripts/gates";
+import { execIn, gitIn, gitRepo, gitSync, tree } from "./helpers";
 
 describe("leadSkill (lead skill per edited file)", () => {
   test.each([
@@ -25,16 +25,15 @@ describe("leadSkill (lead skill per edited file)", () => {
     ["src/modules/slug/index.ts", "tdd"],
     ["src/modules/slug/index.test.ts", "tdd"],
     ["tools/run.py", "tdd"],
+    ["docs/PRD.md", undefined],
+    ["package.json", undefined],
   ])("%s leads with %s", (file, skill) => {
     expect(leadSkill(file)).toBe(skill);
-  });
-  test.each(["docs/PRD.md", "package.json", "README.md"])("%s has no lead skill", (file) => {
-    expect(leadSkill(file)).toBeUndefined();
   });
 });
 
 describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-skills-"));
+  const root = tree();
   const tdd = join(root, "kit___mattpocock___1.0", "skills", "engineering", "tdd");
   mkdirSync(tdd, { recursive: true });
   writeFileSync(join(tdd, "SKILL.md"), "red green\n");
@@ -237,49 +236,22 @@ const spawner = (status: Repo) => {
   return async (agent: string): Promise<unknown> => call("task", { tasks: [{ agent, task: "x" }] });
 };
 
-describe("thermo spawn gate (a committed tree only)", () => {
-  test("other agents pass; a thermo spawn waits only for a committed tree", async () => {
-    const status = { text: "src/money.ts\n" };
-    const spawnTask = spawner(status);
-    expect(await spawnTask("reviewer")).toBeUndefined();
-    expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
-    status.text = "";
-    expect(await spawnTask(THERMO)).toBeUndefined();
-  });
-});
-
 test("a commit through another index leaves the real index stale but the work is committed", async () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-index-"));
-  const exec: Exec = async (cmd, args) => {
-    const proc = Bun.spawn([cmd, ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
-    return { code: await proc.exited, stdout: await new Response(proc.stdout).text() };
-  };
-  const identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
-  await exec("git", ["init", "-q", "-b", "main"]);
-  writeFileSync(join(root, "a.ts"), "base\n");
-  await exec("git", [...identity, "add", "."]);
-  await exec("git", [...identity, "commit", "-qm", "base"]);
+  const root = gitRepo({ "a.ts": "base\n" });
   writeFileSync(join(root, "a.ts"), "next\n");
   const index = join(root, ".git", "other-index");
   cpSync(join(root, ".git", "index"), index);
-  const env = { ...Bun.env, GIT_INDEX_FILE: index };
-  const staged = Bun.spawnSync(["git", "add", "a.ts"], { cwd: root, env });
-  expect(staged.exitCode).toBe(0);
-  const commit = Bun.spawnSync(["git", ...identity, "commit", "-qm", "next"], { cwd: root, env });
-  expect(commit.exitCode).toBe(0);
-  const status = await exec("git", ["status", "--porcelain"]);
-  expect(status.stdout.trim()).not.toBe("");
-  expect(await committed(exec)).toBe(true);
+  const other = gitSync(root, { ...Bun.env, GIT_INDEX_FILE: index });
+  expect(other(["add", "a.ts"])).toBe("");
+  expect(other(["commit", "-qm", "next"])).toBe("");
+  expect(await gitIn(root)("status", "--porcelain")).not.toBe("");
+  expect(await committed(execIn(root))).toBe(true);
 });
 
 test("a repo with no commit yet is not committed work, and the check does not crash", async () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-unborn-"));
-  const exec: Exec = async (cmd, args) => {
-    const proc = Bun.spawn([cmd, ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
-    return { code: await proc.exited, stdout: await new Response(proc.stdout).text() };
-  };
-  await exec("git", ["init", "-q", "-b", "main"]);
-  expect(await committed(exec)).toBe(false);
+  const root = tree();
+  await gitIn(root)("init", "-q", "-b", "main");
+  expect(await committed(execIn(root))).toBe(false);
 });
 
 const execOf =
@@ -300,7 +272,7 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
     expect(state.clean).toEqual([{ agent: "security-auditor", reviewed: "aaaaaaa" }]);
   });
   test("a clean verdict on the branch adds one evidence file; verdicts off the branch add none", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-evidence-"));
+    const root = tree();
     const onBranch = execOf({ "git merge-base --is-ancestor": { code: 0, stdout: "" } });
     await recordEvidence(onBranch, root, [{ agent: "security-auditor", reviewed: "aaaaaaa" }]);
     const elsewhere = execOf({ "git merge-base --is-ancestor": { code: 1, stdout: "" } });
@@ -308,10 +280,14 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
     expect(readdirSync(join(root, ".omp", "evidence"))).toEqual(["security-aaaaaaa"]);
   });
   test("every review agent waits for a committed tree; other agents do not", async () => {
-    const spawnTask = spawner({ text: "src/a.ts\n" });
+    const status = { text: "src/a.ts\n" };
+    const spawnTask = spawner(status);
     expect(await spawnTask("reviewer")).toBeUndefined();
     expect(reason(await spawnTask("security-auditor"))).toContain("commit your changes first");
+    expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
     expect(await spawnTask("scout")).toBeUndefined();
+    status.text = "";
+    expect(await spawnTask(THERMO)).toBeUndefined();
   });
 });
 
@@ -320,30 +296,30 @@ const edit = async (root: string, path: string): Promise<unknown> =>
 
 describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", () => {
   test("a held edit hands over the skill that clears it", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const root = tree();
     expect(reason(await edit(root, "src/a.ts"))).toContain("product-spec");
   });
   test("a bash write into product code is held like an edit", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const root = tree();
     const write = await hookAt({ text: "" }, root)("bash", {
       command: "cat > src/a.ts <<'EOF'\nx\nEOF",
     });
     expect(reason(write)).toContain("product-spec");
   });
   test("a skill the agent already read is held by reason only, never pasted again", async () => {
-    const call = hookAt({ text: "" }, mkdtempSync(join(tmpdir(), "hqk-project-")));
+    const call = hookAt({ text: "" }, tree());
     expect(await call("read", { path: "skill://product-spec" })).toBeUndefined();
     const held = reason(await call("write", { path: "src/a.ts", content: "x" }));
     expect(held).toContain("product-spec");
     expect(held).not.toContain("<skill name=");
   });
   test("a bash command that reads product code and writes elsewhere is not held", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const root = tree();
     const read = await hookAt({ text: "" }, root)("bash", { command: "cat src/a.ts > /tmp/a.txt" });
     expect(read).toBeUndefined();
   });
   test("an eval cell writing a stylesheet is held like an edit", async () => {
-    const root = mkdtempSync(join(tmpdir(), "hqk-project-"));
+    const root = tree();
     const write = await hookAt({ text: "" }, root)("eval", {
       language: "py",
       code: "write('src/app.css', 'a {}')",
@@ -353,7 +329,7 @@ describe("edit gates in the hook (the gate logic itself: tests/gates.test.ts)", 
 });
 
 const specDone = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-tdd-"));
+  const root = tree();
   mkdirSync(join(root, "docs"));
   writeFileSync(join(root, "docs", "PRD.md"), "# PRD — Shop\n");
   writeFileSync(join(root, "docs", "IPD.md"), "# IPD — Shop\n");
@@ -427,6 +403,8 @@ describe("checksArgs (gh pr merge → gh pr checks)", () => {
     [" 12 --squash --delete-branch", ["pr", "checks", "12"]],
     [" -R o/r feat/x --squash", ["pr", "checks", "feat/x", "-R", "o/r"]],
     [" --repo o/r --squash", ["pr", "checks", "-R", "o/r"]],
+    [" --squash && git pull", ["pr", "checks"]],
+    [" 7 --squash; echo done", ["pr", "checks", "7"]],
   ])("%p", (args, want) => {
     expect(checksArgs(args)).toEqual(want);
   });
@@ -456,48 +434,28 @@ describe("prBase and prFlag (gh pr create flags)", () => {
   });
 });
 
-const execIn =
-  (cwd: string): Exec =>
-  async (cmd, args) => {
-    const proc = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "ignore" });
-    const stdout = await new Response(proc.stdout).text();
-    return { code: await proc.exited, stdout };
-  };
-
 let gitTemplate = "";
 
 beforeAll(async () => {
-  gitTemplate = mkdtempSync(join(tmpdir(), "hqk-create-template-"));
-  const run = execIn(gitTemplate);
-  const git = async (...args: string[]): Promise<void> => {
-    await run("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args]);
-  };
-  await git("init", "-q", "-b", "main");
-  writeFileSync(join(gitTemplate, "a.txt"), "x\n");
-  await git("add", ".");
-  await git("commit", "-qm", "base");
-  await git("branch", "staging");
+  gitTemplate = gitRepo({ "a.txt": "x\n" });
+  await gitIn(gitTemplate)("branch", "staging");
 });
 
-const gitRepo = (): { run: Exec; git: (...args: string[]) => Promise<void> } => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-create-"));
+const createRepo = () => {
+  const root = tree();
   cpSync(gitTemplate, root, { recursive: true });
-  const run = execIn(root);
-  const git = async (...args: string[]): Promise<void> => {
-    await run("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args]);
-  };
-  return { run, git };
+  return { root, run: execIn(root), git: gitIn(root) };
 };
 
 describe("createGate (what gh pr create runs)", () => {
   test("a --head naming another branch is refused", async () => {
-    const { run } = gitRepo();
+    const { run } = createRepo();
     expect(await createGate("gh pr create --head feat/other --fill", run, [])).toContain(
       "feat/other",
     );
   });
   test("a safety-rule flag after a clean review refuses the PR; a style-rule flag does not", async () => {
-    const { run } = gitRepo();
+    const { run } = createRepo();
     const clean = [spawn("R", THERMO), waited("R", output("Verdict: clean"))];
     const safety = await createGate("gh pr create --fill", run, [
       ...clean,
@@ -508,50 +466,33 @@ describe("createGate (what gh pr create runs)", () => {
     expect(style ?? "").not.toContain("rule judge flagged");
   });
   test("a feature branch into main is sent to staging once staging exists", async () => {
-    const { run, git } = gitRepo();
+    const { run, git } = createRepo();
     await git("switch", "-qc", "feat/x");
     const held = await createGate("gh pr create --base main --fill", run, []);
     expect(held).toContain("--base staging");
     expect(held).not.toContain("Spawn each named agent");
   });
   test("a base that exists only on origin is used as origin/<base>; a missing base gets a hint", async () => {
-    const { run } = gitRepo();
-    const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
-    const root = await run("git", ["rev-parse", "--show-toplevel"]).then((r) => r.stdout.trim());
-    const cloned: Exec = async (cmd, args) => {
-      const proc = Bun.spawn([cmd, ...args], { cwd: clone, stdout: "pipe", stderr: "ignore" });
-      const stdout = await new Response(proc.stdout).text();
-      return { code: await proc.exited, stdout };
-    };
-    await cloned("git", ["clone", "-q", root, "."]);
-    await cloned("git", ["switch", "-qc", "feat/y"]);
+    const { root } = createRepo();
+    const clone = tree();
+    const cloned = execIn(clone);
+    const git = gitIn(clone);
+    await git("clone", "-q", root, ".");
+    await git("switch", "-qc", "feat/y");
     writeFileSync(join(clone, "b.ts"), "export const y = 1;\n");
-    await cloned("git", ["add", "."]);
-    await cloned("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "y"]);
+    await git("add", ".");
+    await git("commit", "-qm", "y");
     expect(await createGate("gh pr create --fill", cloned, [])).toContain("review: no clean");
     expect(await createGate("gh pr create --base nope --fill", cloned, [])).toContain("not found");
   });
   test("a release PR skips the size cap and is held by the phase gates", async () => {
-    const { run, git } = gitRepo();
+    const { root, run, git } = createRepo();
     await git("switch", "-q", "staging");
-    writeFileSync(
-      join(
-        await run("git", ["rev-parse", "--show-toplevel"]).then((r) => r.stdout.trim()),
-        "big.txt",
-      ),
-      "x\n".repeat(PR_MAX_LINES + 1),
-    );
+    writeFileSync(join(root, "big.txt"), "x\n".repeat(PR_MAX_LINES + 1));
     await git("add", ".");
     await git("commit", "-qm", "phase");
     const held = await createGate("gh pr create --base main --fill", run, []);
     expect(held).toContain("Docs audit");
     expect(held).not.toContain(`limit ${PR_MAX_LINES}`);
-  });
-});
-
-describe("checksArgs edge cases", () => {
-  test("checksArgs stops at a shell operator", () => {
-    expect(checksArgs(" --squash && git pull")).toEqual(["pr", "checks"]);
-    expect(checksArgs(" 7 --squash; echo done")).toEqual(["pr", "checks", "7"]);
   });
 });

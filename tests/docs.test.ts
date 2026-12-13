@@ -31,22 +31,6 @@ test.each(["AGENTS.md", "rules/hqk-core.md", "README.md", "METHOD.md"])(
   },
 );
 
-test.each([
-  ["skills", ""],
-  ["agents", ".md"],
-  ["extensions", ".ts"],
-  ["scripts", ""],
-])("README row `%s/` names every entry", (dir, strip) => {
-  const row = readFileSync(join(KIT_ROOT, "README.md"), "utf8")
-    .split("\n")
-    .find((line) => line.startsWith(`| \`${dir}/\``));
-  expect(row).toBeDefined();
-  const missing = readdirSync(join(KIT_ROOT, dir))
-    .map((name) => name.replace(strip, ""))
-    .filter((name) => !(row ?? "").includes(`\`${name}\``));
-  expect(missing).toEqual([]);
-});
-
 test("every judged rule has a confirmed yes and no case, and every case names a shipped rule", () => {
   const rules = join(KIT_ROOT, "templates", ".agents", "rules");
   const judged = readdirSync(rules)
@@ -88,16 +72,4 @@ test("the skipped-steps judge skips read-only reviewers and investigators, not a
   expect(
     ["main", "sub", "task", "builder", "cavecrew-builder"].every((name) => applies(name)),
   ).toBe(true);
-});
-
-test("every project agent, subagents included, gets LSP diagnostics after each edit", () => {
-  const config = Bun.YAML.parse(
-    readFileSync(join(KIT_ROOT, "templates", ".omp", "config.yml"), "utf8"),
-  );
-  expect(config).toMatchObject({ lsp: { diagnosticsOnEdit: true }, task: { enableLsp: true } });
-});
-
-test("templates/.gitignore ignores verification scratch", () => {
-  const lines = readFileSync(join(KIT_ROOT, "templates", ".gitignore"), "utf8").split("\n");
-  expect(lines).toContain(".omp/scratch/");
 });

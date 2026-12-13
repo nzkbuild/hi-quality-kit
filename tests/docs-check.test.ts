@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   checkCapabilities,
@@ -17,19 +16,12 @@ import {
   untestedSpecRows,
 } from "../templates/.omp/scripts/docs-check";
 import { KIT_ROOT } from "../scripts/lib";
+import { gitRepo, tree } from "./helpers";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const dirs: string[] = [];
-const tempDir = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "docs-check-"));
-  dirs.push(dir);
-  return dir;
-};
-afterEach(() => {
-  for (const dir of dirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+// Where and which rule; the message wording is free to change.
+const at = (found: Array<{ file: string; line: number; rule: string }>): string[] =>
+  found.map(({ file, line, rule }) => `${file}:${line} ${rule}`);
 
 describe("exactSpec", () => {
   test.each([
@@ -69,14 +61,7 @@ describe("exactSpec", () => {
 describe("checkVersions", () => {
   test("reports a range with its line and skips peerDependencies", () => {
     const text = `{\n  "dependencies": { "a": "1.0.0" },\n  "devDependencies": {\n    "b": "^2.0.0"\n  },\n  "peerDependencies": { "c": "^3.0.0" }\n}\n`;
-    expect(checkVersions("package.json", text)).toEqual([
-      {
-        file: "package.json",
-        line: 4,
-        rule: "exact-version",
-        message: 'b "^2.0.0" is not an exact version',
-      },
-    ]);
+    expect(at(checkVersions("package.json", text))).toEqual(["package.json:4 exact-version"]);
   });
 
   test("checks catalogs and optionalDependencies", () => {
@@ -115,13 +100,8 @@ describe("checkDecisionsAppendOnly", () => {
 
   test("refuses an edited row", () => {
     const edited = D1.replace("Use Bun", "Use Deno");
-    expect(checkDecisionsAppendOnly(decisions(D1, D2), decisions(edited, D2))).toEqual([
-      {
-        file: "docs/DECISIONS.md",
-        line: 5,
-        rule: "decisions-append-only",
-        message: "D1 was edited, moved or removed; never edit a row, add one that supersedes it",
-      },
+    expect(at(checkDecisionsAppendOnly(decisions(D1, D2), decisions(edited, D2)))).toEqual([
+      "docs/DECISIONS.md:5 decisions-append-only",
     ]);
   });
 
@@ -131,15 +111,7 @@ describe("checkDecisionsAppendOnly", () => {
   });
 
   test("compares the working tree with the last commit", () => {
-    const root = tempDir();
-    mkdirSync(join(root, "docs"));
-    writeFileSync(join(root, "docs/DECISIONS.md"), decisions(D1));
-    const git = (...args: string[]): void => {
-      Bun.spawnSync(["git", "-c", "user.email=t@t", "-c", "user.name=t", ...args], { cwd: root });
-    };
-    git("init", "-q");
-    git("add", "-A");
-    git("commit", "-q", "-m", "docs");
+    const root = gitRepo({ "docs/DECISIONS.md": decisions(D1) });
     expect(checkProject(root)).toEqual([]);
     writeFileSync(join(root, "docs/DECISIONS.md"), decisions(D1.replace("Fast", "Faster")));
     expect(checkProject(root).map((v) => v.rule)).toEqual(["decisions-append-only"]);
@@ -154,13 +126,8 @@ describe("checkDecisionRefs", () => {
   });
 
   test("reports a citation with no row", () => {
-    expect(checkDecisionRefs(ids, "docs/TRD.md", "ok\nRedis (D3).")).toEqual([
-      {
-        file: "docs/TRD.md",
-        line: 2,
-        rule: "decision-ref",
-        message: "D3 has no row in docs/DECISIONS.md",
-      },
+    expect(at(checkDecisionRefs(ids, "docs/TRD.md", "ok\nRedis (D3)."))).toEqual([
+      "docs/TRD.md:2 decision-ref",
     ]);
   });
 });
@@ -178,14 +145,7 @@ describe("checkPrd", () => {
     "| Q1 | Card or invoice? | Card | — | owner |",
     "| Q1 | Card or invoice? | <default> | <date> | owner |",
   ])("reports %s", (row) => {
-    expect(checkPrd(prd(row))).toEqual([
-      {
-        file: "docs/PRD.md",
-        line: 4,
-        rule: "prd-question",
-        message: "Q1 needs a default and an answer-by",
-      },
-    ]);
+    expect(at(checkPrd(prd(row)))).toEqual(["docs/PRD.md:4 prd-question"]);
   });
 });
 
@@ -198,13 +158,8 @@ describe("checkIpd", () => {
   });
 
   test("reports a task without a Done when", () => {
-    expect(checkIpd(ipd("| 1.1 | Login | 0.2 |  | [ ] |"))).toEqual([
-      {
-        file: "docs/IPD.md",
-        line: 3,
-        rule: "ipd-done-when",
-        message: "task 1.1 has no Done when",
-      },
+    expect(at(checkIpd(ipd("| 1.1 | Login | 0.2 |  | [ ] |")))).toEqual([
+      "docs/IPD.md:3 ipd-done-when",
     ]);
   });
 });
@@ -278,18 +233,18 @@ describe("checkPrdTests (rules and edge cases name the test that proves them)", 
 
 describe("checkProject", () => {
   test("passes a project with no docs", () => {
-    expect(checkProject(tempDir())).toEqual([]);
+    expect(checkProject(tree())).toEqual([]);
   });
 
   test("passes the fresh templates", () => {
-    const root = tempDir();
+    const root = tree();
     cpSync(join(KIT_ROOT, "templates", "docs"), join(root, "docs"), { recursive: true });
     cpSync(join(KIT_ROOT, "templates", "CLAUDE.md"), join(root, "CLAUDE.md"));
     expect(checkProject(root)).toEqual([]);
   });
 
   test("reads workspace package.json files", () => {
-    const root = tempDir();
+    const root = tree();
     mkdirSync(join(root, "apps", "web"), { recursive: true });
     writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { a: "1.0.0" } }));
     writeFileSync(

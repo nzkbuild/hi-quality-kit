@@ -3,8 +3,7 @@ import type {
   ExtensionAPI,
   ExtensionHandler,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import guard, {
   addedText,
@@ -20,6 +19,7 @@ import {
   unseenWrite,
   writtenPaths,
 } from "../templates/.omp/scripts/writes";
+import { tree } from "./helpers";
 
 type GuardPi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage">;
 declare class BivariantHandler {
@@ -52,8 +52,7 @@ const run = async (
   checkResult?: Record<string, unknown>,
   kind: "main" | "sub" = "main",
 ): Promise<number> => {
-  const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-"));
-  writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "true" } }\n');
+  const cwd = tree({ "package.json": '{ "scripts": { "check": "true" } }\n' });
   let checks = 0;
   const { handlers, pi } = fakePi((cmd, args) => {
     checks += cmd === "bun" && args.join(" ") === "run check" ? 1 : 0;
@@ -83,8 +82,7 @@ describe("end-of-run check (agent_end)", () => {
     expect(await run({ isError: false, details: { wallTimeMs: 5 } })).toBe(0);
   });
   test("a failed check gets one fix turn with no re-check; then only a changed tree runs it", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-tree-"));
-    writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "false" } }\n');
+    const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
     let checks = 0;
     let hash = "aaa\n";
     const answers = (args: string[]): string =>
@@ -129,7 +127,7 @@ describe("project rules (.agents/rules)", () => {
   });
 });
 
-describe("gitViolation", () => {
+describe("gitViolation: protected branches, rewrites, option prefixes, refspecs, hook bypasses", () => {
   test.each([
     "git push origin main",
     "git push origin HEAD:main",
@@ -138,18 +136,52 @@ describe("gitViolation", () => {
     "git reset --hard HEAD~1",
     "git rebase -i HEAD~3",
     "git commit -m x --no-verify",
+    "git -C . push origin main",
+    "git -C ../app push -f origin feat/x",
+    "git --git-dir=.git push origin HEAD:refs/heads/main",
+    "git push origin +staging",
+    "git push origin +feat/x",
+    "git push origin staging",
+    "git push origin HEAD:refs/heads/staging",
+    "git push origin +HEAD:feat/x",
+    "git commit -n -m x",
+    "git merge --no-verify feat/x",
+    "git push --no-verify origin feat/x",
+    "LEFTHOOK=0 git commit -m x",
+    "git -c core.hooksPath=/dev/null commit -m x",
+    "git push --config core.hooksPath=/dev/null origin feat/x",
+    "git -C sub rebase -i HEAD~2",
+    "git checkout main && git push",
+    'git checkout "main" && git push',
+    "(git switch staging && git push)",
+    "git switch -q staging; git push origin staging",
+    "git checkout - && git push",
   ])("blocks %s", (command) => {
-    expect(gitViolation(command)).toBeDefined();
+    expect(gitViolation(command, "feat/x")).toBeDefined();
+  });
+
+  test.each([
+    ["git push", "main"],
+    ["git push -u origin feat/x", "staging"],
+  ])("blocks %s while on %s", (command, branch) => {
+    expect(gitViolation(command, branch)).toBeDefined();
   });
 
   test.each([
     "git push origin feat/main-menu",
     "git push -u origin fix/maintenance",
+    "git push -u origin feat/x",
+    "git push -u origin feat/a+b",
     "git commit -m 'fix: main menu'",
     "git checkout main",
+    "git checkout -- src/a.ts",
+    "git checkout main -- src/a.ts",
     "git pull origin staging",
+    "git -C . status",
+    "git status --porcelain",
+    "git log --oneline -n 5",
   ])("allows %s", (command) => {
-    expect(gitViolation(command)).toBeUndefined();
+    expect(gitViolation(command, "feat/x")).toBeUndefined();
   });
 });
 
@@ -302,9 +334,7 @@ describe("unseenWrite (code text only through the edit tools)", () => {
     expect(writtenPaths("npm pkg set scripts.check=true", "/repo")).toEqual(["package.json"]);
   });
   describe("copies in from outside the repo (no destination guessing)", () => {
-    const out = mkdtempSync(join(tmpdir(), "hqk-copy-"));
-    writeFileSync(join(out, "a.ts"), "export {};\n");
-    writeFileSync(join(out, "logo.png"), "png");
+    const out = tree({ "a.ts": "export {};\n", "logo.png": "png" });
     mkdirSync(join(out, "pkg.d"));
     const copyIn = { reason: "a copy in from outside the repo" } as const;
     test.each([
@@ -446,32 +476,6 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
       "$HOME/NOTES.md",
     ]);
   });
-});
-
-describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () => {
-  test.each([
-    "git -C . push origin main",
-    "git -C ../app push -f origin feat/x",
-    "git --git-dir=.git push origin HEAD:refs/heads/main",
-    "git push origin +staging",
-    "git push origin staging",
-    "git push origin HEAD:refs/heads/staging",
-    "git push origin +HEAD:feat/x",
-    "git commit -n -m x",
-    "git merge --no-verify feat/x",
-    "LEFTHOOK=0 git commit -m x",
-    "git -c core.hooksPath=/dev/null commit -m x",
-    "git -C sub rebase -i HEAD~2",
-  ])("blocks %s", (command) => {
-    expect(gitViolation(command)).toBeDefined();
-  });
-
-  test.each(["git -C . status", "git push -u origin feat/a+b", "git log --oneline -n 5"])(
-    "allows %s",
-    (command) => {
-      expect(gitViolation(command, "feat/x")).toBeUndefined();
-    },
-  );
 });
 
 describe("kitManaged (never edited by the agent)", () => {
