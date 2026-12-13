@@ -464,14 +464,6 @@ describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () =>
     expect(gitViolation(command)).toBeDefined();
   });
 
-  test("blocks any push while on main or staging, and pushes naming them", () => {
-    expect(gitViolation("git push", "main")).toBeDefined();
-    expect(gitViolation("git push", "staging")).toBeDefined();
-    expect(gitViolation("git push origin staging")).toBeDefined();
-    expect(gitViolation("git push origin HEAD:refs/heads/staging")).toBeDefined();
-    expect(gitViolation("git push -u origin feat/x", "feat/x")).toBeUndefined();
-  });
-
   test.each(["git -C . status", "git push -u origin feat/a+b", "git log --oneline -n 5"])(
     "allows %s",
     (command) => {

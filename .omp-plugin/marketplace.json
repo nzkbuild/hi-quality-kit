@@ -3,12 +3,12 @@
 	"owner": { "name": "nzkbuild", "url": "https://github.com/nzkbuild" },
 	"metadata": {
 		"description": "Every OMP plugin the hi-quality-kit method uses, each pinned to an exact commit.",
-		"version": "2.1.1"
+		"version": "2.1.2"
 	},
 	"plugins": [
 		{
 			"name": "hi-quality-kit",
-			"version": "2.1.1",
+			"version": "2.1.2",
 			"description": "The kit's own skills (skills/), task agents (agents/), rules (rules/) and session health check (extensions/).",
 			"source": "./"
 		},
@@ -113,12 +113,6 @@
 			"version": "main.afa8da9",
 			"homepage": "https://github.com/addyosmani/web-quality-skills",
 			"source": { "source": "github", "repo": "addyosmani/web-quality-skills", "ref": "main", "sha": "afa8da942115f2961fdbfa80807ea0b232ff6c00" }
-		},
-		{
-			"name": "email-best-practices",
-			"version": "main.7135798",
-			"homepage": "https://github.com/resend/resend-skills",
-			"source": { "source": "git-subdir", "url": "resend/resend-skills", "path": "skills/email-best-practices", "ref": "main", "sha": "7135798c12daeed1ac05b0f3be6377188b2f24bd" }
 		},
 		{
 			"name": "modern-python",

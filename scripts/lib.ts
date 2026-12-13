@@ -18,8 +18,8 @@ import {
 } from "@oh-my-pi/pi-coding-agent/config/model-selector";
 
 export const KIT_ROOT = join(import.meta.dir, "..");
-export type Asset = { file: string; sha256: string };
-export type Binary = { version: string; url: string; assets: Record<string, Asset> };
+type Asset = { file: string; sha256: string };
+type Binary = { version: string; url: string; assets: Record<string, Asset> };
 export type Versions = {
   omp: { package: string; version: string };
   runtime: { bun: string; node: string };
@@ -35,7 +35,7 @@ export type Versions = {
 
 export const versions: Versions = pinned;
 export const MARKETPLACE = "hi-quality-kit";
-export const platformKey = `${process.platform}-${process.arch}`;
+const platformKey = `${process.platform}-${process.arch}`;
 
 /**
  * Pinned-plugin skills the method never uses, or whose job another pinned skill owns: hidden so their
@@ -180,6 +180,7 @@ export const MANUAL_SKILLS: string[] = [
   "ponytail-debt",
   "code-review",
   "handoff",
+  "ponytail-review",
   // emil: ux-motion and ux-ui read these by name; fix-layout-shift stays listed for the phase-end gate
   "animation-performance",
   "apple-design",
@@ -245,10 +246,10 @@ export const pluginsDir = join(homedir(), ".omp", "plugins");
 /** Read a JSON file through its schema; a missing file reads as `{}`. */
 export const readJsonFile = <T>(file: string, schema: z.ZodType<T>): T =>
   schema.parse(JSON.parse(existsSync(file) ? readFileSync(file, "utf8") : "{}"));
-export type SkillDir = [dir: string, name: string];
+type SkillDir = [dir: string, name: string];
 
 /** A skill's frontmatter name, which can differ from its folder (taste-skill). */
-export const declaredName = (skill: string, folder: string): string =>
+const declaredName = (skill: string, folder: string): string =>
   /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(readFileSync(skill, "utf8"))?.[1] ?? folder;
 
 /** Skills under `root`; a folder without SKILL.md is searched for nested skills. */
@@ -364,7 +365,7 @@ export const duplicateMoves = (
     });
 };
 
-export type RunResult = { code: number; stdout: string; stderr: string };
+type RunResult = { code: number; stdout: string; stderr: string };
 
 export const run = (cmd: string[], cwd?: string): RunResult => {
   const proc = Bun.spawnSync(cmd, {

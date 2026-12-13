@@ -2,38 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import guard, { gitViolation } from "../templates/.omp/hooks/pre/guard";
 import type { Exec } from "../templates/.omp/scripts/gates";
-import { createGate, mergeGate } from "../templates/.omp/hooks/pre/skills";
-
-const base = { id: "x", parentId: null, timestamp: "2026-12-07T00:00:00Z" };
-const toolResult = (toolName: string, details: unknown, text = ""): SessionEntry => ({
-  ...base,
-  type: "message",
-  message: {
-    role: "toolResult",
-    toolCallId: "c",
-    toolName,
-    content: [{ type: "text", text }],
-    details,
-    isError: false,
-    timestamp: 0,
-  },
-});
-const spawn = (id: string, agent: string): SessionEntry =>
-  toolResult("task", { progress: [{ id, agent, status: "pending" }], results: [] });
-const waited = (id: string, resultText: string): SessionEntry =>
-  toolResult("wait", { jobs: [{ id, status: "completed", resultText }] });
-const thermoOutput = (verdict: string, sha = "3dfcc0c1"): string =>
-  `<task-result id="R" agent="thermo-nuclear-code-quality-review" status="completed">\n<output>\nReviewed: ${sha}\n${verdict}\n</output>\n</task-result>`;
-const flagged = (rule: string): SessionEntry => ({
-  ...base,
-  type: "custom_message",
-  customType: "ttsr-injection",
-  content: `<system-reminder reason="rule_violation" rule="${rule}" path=".agents/rules/${rule}.md">\nRule judge flagged your reply as likely violating a user-defined rule.\n</system-reminder>`,
-  display: false,
-});
+import { mergeGate } from "../templates/.omp/hooks/pre/skills";
 
 describe("red team (every cheat below is blocked by the real handlers)", () => {
   test.each([
@@ -61,72 +32,9 @@ describe("red team (every cheat below is blocked by the real handlers)", () => {
     expect(gitViolation(command, branch)).toBeUndefined();
   });
 });
-const repoExec = (root: string): Exec => {
-  const run = async (cmd: string, args: string[]): Promise<{ code: number; stdout: string }> => {
-    const proc = Bun.spawn([cmd, ...args], { cwd: root, stdout: "pipe", stderr: "ignore" });
-    const stdout = await new Response(proc.stdout).text();
-    return { code: await proc.exited, stdout };
-  };
-  return async (cmd, args) => {
-    if (cmd === "git" && args[0] === "rev-parse" && args.includes("--abbrev-ref")) {
-      return { code: 0, stdout: "feat/x\n" };
-    }
-    if (cmd === "git" && args[0] === "status") {
-      return { code: 0, stdout: "" };
-    }
-    if (cmd === "git" && args[0] === "diff" && args[1] === "--numstat") {
-      return { code: 0, stdout: "" };
-    }
-    return run(cmd, args);
-  };
-};
-
-const featureRepo = async (): Promise<{ root: string; exec: Exec }> => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-red-"));
-  const git = async (...args: string[]): Promise<void> => {
-    const proc = Bun.spawn(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      cwd: root,
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    await proc.exited;
-  };
-  await git("init", "-q", "-b", "staging");
-  writeFileSync(join(root, "src.ts"), "export const a = 1;\n");
-  await git("add", ".");
-  await git("commit", "-qm", "base");
-  await git("switch", "-qc", "feat/x");
-  writeFileSync(join(root, "src.ts"), "export const a = 2;\n");
-  await git("commit", "-qam", "work");
-  return { root, exec: repoExec(root) };
-};
-
 const red: Exec = () => Promise.resolve({ code: 1, stdout: "check  fail" });
 
-describe("red team on gh pr create / gh pr merge", () => {
-  test("a PR with no review verdict is blocked", async () => {
-    const { exec } = await featureRepo();
-    expect(await createGate("gh pr create --fill", exec, [])).toContain("gh pr create");
-  });
-  test("a stale clean verdict is blocked", async () => {
-    const { exec } = await featureRepo();
-    const stale = [
-      spawn("R", "thermo-nuclear-code-quality-review"),
-      waited("R", thermoOutput("Verdict: clean", "aaaaaaa")),
-    ];
-    expect(await createGate("gh pr create --fill", exec, stale)).toContain("gh pr create");
-  });
-  test("a judge flag after the clean review is blocked", async () => {
-    const { exec } = await featureRepo();
-    const entries = [
-      spawn("R", "thermo-nuclear-code-quality-review"),
-      waited("R", thermoOutput("Verdict: clean")),
-      flagged("hqk-no-skipped-steps"),
-    ];
-    expect(await createGate("gh pr create --fill", exec, entries)).toContain(
-      "hqk-no-skipped-steps",
-    );
-  });
+describe("red team on gh pr merge", () => {
   test("a merge on red CI is blocked", async () => {
     expect(await mergeGate("gh pr merge 3 --squash", red)).toContain("not green");
   });

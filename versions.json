@@ -1,5 +1,4 @@
 {
-  "checked": "2026-12-05",
   "omp": {
     "package": "@oh-my-pi/pi-coding-agent",
     "version": "19.4.3"
@@ -114,13 +113,6 @@
       "sha": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
       "version": "main.afa8da9"
     },
-    "email-best-practices": {
-      "repo": "resend/resend-skills",
-      "path": "skills/email-best-practices",
-      "ref": "main",
-      "sha": "7135798c12daeed1ac05b0f3be6377188b2f24bd",
-      "version": "main.7135798"
-    },
     "modern-python": {
       "repo": "trailofbits/skills",
       "path": "plugins/modern-python/skills/modern-python",
@@ -219,9 +211,6 @@
     "@nkzw/eslint-plugin": "3.0.0",
     "eslint-plugin-no-only-tests": "3.4.0",
     "@vitest/coverage-v8": "5.1.2"
-  },
-  "python": {
-    "ruff": "0.17.6"
   },
   "actions": {
     "actions/checkout": {

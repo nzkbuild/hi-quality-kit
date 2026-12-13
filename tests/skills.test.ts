@@ -153,7 +153,18 @@ describe("reviewState flags (a judged kit rule flagged after the last clean revi
     ]);
   });
   test("a flag before a later clean review is closed by that review", () => {
-    expect(reviewState([flagged("hqk-ux-honesty"), ...clean]).flags).toEqual([]);
+    expect(reviewState([flagged("hqk-honest-done"), ...clean]).flags).toEqual([]);
+  });
+  test("style rule flags stay reminders: only the four safety rules hold the PR", () => {
+    const style = ["hqk-ui", "hqk-no-generic-ai"].map((rule) => flagged(rule));
+    expect(reviewState([...clean, ...style]).flags).toEqual([]);
+    const safety = [
+      "hqk-no-gaming-checks",
+      "hqk-untrusted-input",
+      "hqk-honest-done",
+      "hqk-no-skipped-steps",
+    ];
+    expect(reviewState([...clean, ...safety.map((rule) => flagged(rule))]).flags).toEqual(safety);
   });
   test("rules outside the kit, pattern reminders, and flag text quoted in tool output do not count", () => {
     const pattern = flagged(

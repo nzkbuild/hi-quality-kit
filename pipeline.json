@@ -47,7 +47,7 @@
       "lead": "thermo-nuclear-code-quality-review",
       "gate": "templates/.omp/scripts/gates.ts#prProblems",
       "proof": "tests/gates.test.ts: code changed after a verdict, a ref instead of a sha, or a verdict not added on the branch is stale",
-      "evidence": ".omp/evidence/review-<sha>, no open judge flag"
+      "evidence": ".omp/evidence/review-<sha>, no open safety-rule flag"
     },
     {
       "id": "ui",

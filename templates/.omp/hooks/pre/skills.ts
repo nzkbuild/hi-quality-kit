@@ -129,7 +129,7 @@ export const committed = async (exec: Exec): Promise<boolean> => {
   return diff.code === 0 && diff.stdout.trim() === "";
 };
 
-/** Blocks `gh pr create` on an open judge flag, uncommitted work, an oversized feature PR, or the pipeline gates. */
+/** Blocks `gh pr create` on an open safety-rule flag, uncommitted work, an oversized feature PR, or the pipeline gates. */
 export const createGate = async (
   command: string,
   exec: Exec,

@@ -12,33 +12,19 @@ You state goals and steer. The agent asks you only about money, steps that canno
 
 ## What the kit checks, and when
 
-| When | What happens |
-|---|---|
-| Before any code | The agent writes the spec with you: features, rules, edge cases, screens. Code stays blocked until `PRD.md` and `IPD.md` are filled, and screens stay blocked until their design passes. |
-| Before app logic | An agent cannot change app logic until it has written or run a test in that session. |
-| After every edit | Every agent, subagents included, sees lint and type errors from the edit that caused them. |
-| Before a pull request | The diff decides the single review: changed code gets a code-quality review, changed screens get a screen review, and money, sign-in, permissions, secrets or webhooks get a security audit. The agent drives `verify-<app>` itself. A docs-only PR needs none. Each clean verdict is saved as evidence the PR gate reads. |
-| Before a release | Every rule and edge case in the spec names the test that proves it, or the release waits. |
+Code waits for the spec, app logic waits for a test, every edit shows its lint and type errors, a pull request waits for its review, and a release waits for a test behind every spec rule. Each step and the check that holds it: `METHOD.md` §1, §2 and §5.
 
 Gates only get stricter. Loosening one needs your written decision in the project's `DECISIONS.md`, and a ratchet in CI fails any quiet loosening.
 
 ## What is packed in
 
 - **Kit skills** for spec, UI, motion, test design, code cleanup and review.
-- **Review agents** on the strong model: code quality, screens, and security.
+- **Review agents** on the strong model: code quality, screens, and security. Kit agents name a role (`task`, `slow`), never a model brand, so any provider works.
 - **Skill plugins** from the people who build the tools, pinned to exact commits: Stripe, Supabase, Vercel, Expo, Docker, Cloudflare security audit, Trail of Bits, Hono, PlanetScale and more (full list under Credits).
 - **Design tools**: Doop for drawing and checking screens, Mobbin for real app references.
 - **A pinned lint and test stack**: oxlint with type-aware rules, oxfmt, TypeScript, Vitest with a coverage floor, dependency-cruiser, jscpd, knip, gitleaks, commitlint and lefthook.
 - **Project templates**: project docs (spec, flows, data, security, runbook and more), git hooks, CI, and the kit's guard and gate scripts.
 - **codebase-memory-mcp**, so agents look up code structure instead of guessing.
-
-## What sets it apart
-
-- **Proof, not promises.** A step counts as done when its check passes. Reports list what was verified by running, what was checked by reading and what was not verified.
-- **Quality while writing.** Most agent setups review code after it is written. This kit also checks the test and every edit before the review.
-- **Any provider.** Kit agents name a role (`task`, `slow`), never a model brand. Your own OMP model settings decide which model runs, and the doctor shows what fills each role.
-- **Pinned and kept current.** Every plugin, tool and version is pinned. A weekly job reports what has a newer release.
-- **The kit runs its own method.** Every kit change goes through the same reviews, tests and release gates it ships to your projects.
 
 ## Install
 
@@ -83,19 +69,18 @@ Process: `METHOD.md`. Each pipeline step, its lead skill and the machine gate th
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `deslop`, `thermo-nuclear-code-quality-review`, `burn-down`, `create-verification-skill`, `create-formal-verification-skill` |
 | `agents/` | the review agents, whose clean verdicts the skills hook records as PR evidence: `thermo-nuclear-code-quality-review` (code), `interface-reviewer` (screens), `security-auditor` (money, sign-in, permissions, secrets, webhooks) |
 | `extensions/` | `kit-health`: shows `✔ hi-quality-kit <version>` in the OMP status line, or `⚠ hi-quality-kit out of date (N)` with the fix command |
-| `scripts/` | `check.ts` (the `bun run check` runner), `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts`, `freshness.ts`, `pipeline.ts` (reads `pipeline.json`), `bench.ts` (kit-on against kit-off on `bench/tasks`), `lib.ts` |
+| `scripts/` | `check.ts` (the `bun run check` runner), `install.ts`, `doctor.ts`, `init-project.ts`, `project-setup.ts`, `freshness.ts`, `pipeline.ts` (reads `pipeline.json`), `lib.ts` |
 
 ## Gaps (named, not hidden)
 - Stacks other than plain TypeScript/Bun are not yet proven (`STACKS.md`).
 - AI stand-in gates are procedures; no project has run them on a real UI yet.
-- A judged rule fires after the output it judges, so the output already ran; its flag then blocks `gh pr create` until the fix and a new clean review. Judged rules fire only when the judge role is a TypeSafe jev model, which `doctor` requires.
+- A judged rule fires after the output it judges, so the output already ran. A safety rule's flag (no gamed checks, untrusted input, honest done, no skipped steps) then blocks `gh pr create` until the fix and a new clean review; the other rules only remind. Judged rules fire only when the judge role is a TypeSafe jev model, which `doctor` requires.
 - Baselines cover oxlint with TypeScript diagnostics, dependency-cruiser edges and jscpd clones. knip, docs check and a scaffold's own `check-types` (vue-tsc, svelte-check) have none, so existing code clears them at adoption (`METHOD.md` §8.3).
 - The guard reads command text, not the shell: a write hidden behind a script file it cannot read (`bash x.sh` where `x.sh` writes code) passes the hook; `bun run check` and the diff review still see the result.
 - Nothing checks that a `verify-<app>` drive ran for a task beyond CI's `bun run journeys` when the project defines it; the PR's evidence paths and the reviewer are the check.
 - "Looks good" has no detector beyond the visual judge and the owner's eye.
 - An agent with full repo access can still edit the kit lock or CI; the ratchet makes it visible and fails by default, and the base-branch ratchet in CI plus diff review are the backstop.
 - Steps, docs or text that change nothing, and paid-for text that does nothing, have no detector.
-- `bun scripts/bench.ts` measures kit-on against kit-off on five tasks; the first run passed 5 of 5 both ways, so it does not yet separate them (D10). It does not measure cost.
 
 ## For maintainers
 
@@ -105,6 +90,6 @@ Process: `METHOD.md`. Each pipeline step, its lead skill and the machine gate th
 
 ## Credits
 
-Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [interfaces](https://github.com/jakubkrehel/skills), [emil](https://github.com/emilkowalski/skills), [hono](https://github.com/honojs/skills), [vercel agent-skills](https://github.com/vercel-labs/agent-skills), [expo](https://github.com/expo/skills), [stripe](https://github.com/stripe/ai), [docker](https://github.com/docker/skills), [antfu](https://github.com/antfu/skills), [playwright-best-practices](https://github.com/currents-dev/playwright-best-practices-skill), [supabase agent-skills](https://github.com/supabase/agent-skills), [opentelemetry-agent-skills](https://github.com/ollygarden/opentelemetry-agent-skills), [web-quality-skills](https://github.com/addyosmani/web-quality-skills), [resend-skills](https://github.com/resend/resend-skills), [trailofbits/skills](https://github.com/trailofbits/skills), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
+Plugins are pulled from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [interfaces](https://github.com/jakubkrehel/skills), [emil](https://github.com/emilkowalski/skills), [hono](https://github.com/honojs/skills), [vercel agent-skills](https://github.com/vercel-labs/agent-skills), [expo](https://github.com/expo/skills), [stripe](https://github.com/stripe/ai), [docker](https://github.com/docker/skills), [antfu](https://github.com/antfu/skills), [playwright-best-practices](https://github.com/currents-dev/playwright-best-practices-skill), [supabase agent-skills](https://github.com/supabase/agent-skills), [opentelemetry-agent-skills](https://github.com/ollygarden/opentelemetry-agent-skills), [web-quality-skills](https://github.com/addyosmani/web-quality-skills), [trailofbits/skills](https://github.com/trailofbits/skills), [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
 `skills/create-verification-skill` and `skills/create-formal-verification-skill` are adapted from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, Lauren Tan; `LICENSE` in each skill folder).
 `skills/deslop`, `skills/thermo-nuclear-code-quality-review` and `agents/thermo-nuclear-code-quality-review.md` are adapted from [cursor/plugins cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) (MIT, Cursor). The lint template's Cloudflare-parity rules follow [cloudflare/oxlint-config](https://github.com/cloudflare/oxlint-config) (Apache-2.0) and load [@nkzw/oxlint-config](https://github.com/nkzw-tech/oxlint-config) (MIT) plugins.

@@ -8,7 +8,6 @@ import {
   IGNORED_SKILLS,
   MARKETPLACE,
   SETTINGS,
-  PluginList,
   McpConfig,
   agentDir,
   binDir,
@@ -32,6 +31,7 @@ import {
 import type { FallbackRole } from "./lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
+import { driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
 
 const kitPlugin = z
   .object({ version: z.string() })
@@ -78,24 +78,11 @@ check(
   `${node || "missing"} (want >= 22.13.0; pinned ${versions.runtime.node})`,
 );
 
-const listed = PluginList.parse(
-  JSON.parse(run(["omp", "plugin", "list", "--json"]).stdout || "{}"),
+const gaps = pluginGaps(
+  { "hi-quality-kit": { version: kitPlugin.version }, ...versions.plugins },
+  installedPlugins(pluginsDir),
 );
-const pinned: Record<string, string> = { "hi-quality-kit": kitPlugin.version };
-for (const [name, pin] of Object.entries(versions.plugins)) {
-  pinned[name] = pin.version;
-}
-for (const [name, want] of Object.entries(pinned)) {
-  const entry = listed.marketplace?.find((plugin) => plugin.id === `${name}@${MARKETPLACE}`);
-  const have = entry?.entries[0]?.version;
-  check(`plugin ${name}`, have === want, `${have ?? "missing"} (want ${want} from ${MARKETPLACE})`);
-}
-const caveman = listed.npm?.find((plugin) => plugin.name === "caveman");
-check(
-  "plugin caveman absent",
-  caveman === undefined,
-  caveman === undefined ? "absent" : "installed: its hook overrides the kit voice; run install.ts",
-);
+check("plugins", gaps.length === 0, gaps.length === 0 ? "all at their pins" : gaps.join("; "));
 
 for (const [name, pin] of Object.entries(versions.binaries)) {
   const path = join(binDir, exe(name));
@@ -232,41 +219,26 @@ const installedKit = join(
   "plugins",
   `${MARKETPLACE}___hi-quality-kit___${kitPlugin.version}`,
 );
-const installedRules = join(installedKit, "rules");
 for (const rule of kitRules) {
-  const installed = join(installedRules, `${rule}.md`);
-  const text = readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8");
-  const same = existsSync(installed) && readFileSync(installed, "utf8") === text;
   // An always-apply rule rides in every system prompt; only trigger rules show in `omp ttsr list`.
-  const alwaysOn = /^alwaysApply: true$/mu.test(text);
+  const alwaysOn = /^alwaysApply: true$/mu.test(
+    readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8"),
+  );
   check(
     `rule ${rule}`,
-    (alwaysOn || registered.includes(rule)) && same,
-    same
-      ? `${alwaysOn ? "always on" : "registered"}, matches the kit`
-      : "installed copy differs or missing: bump the kit version and run install.ts",
+    alwaysOn || registered.includes(rule),
+    alwaysOn ? "always on" : "registered",
   );
 }
-// OMP loads task agents only from the registered install path; init-project copies project rules from it.
-const installedCopies: Array<[label: string, folder: string]> = [
-  ["project rule", join("templates", ".agents", "rules")],
-  ["agent", "agents"],
-];
-for (const [label, folder] of installedCopies) {
-  for (const file of readdirSync(join(KIT_ROOT, folder))) {
-    const installed = join(installedKit, folder, file);
-    const same =
-      existsSync(installed) &&
-      readFileSync(installed, "utf8") === readFileSync(join(KIT_ROOT, folder, file), "utf8");
-    check(
-      `${label} ${file.replace(/\.md$/u, "")}`,
-      same,
-      same
-        ? "installed, matches the kit"
-        : "missing or stale: bump the kit version and run install.ts",
-    );
-  }
-}
+// OMP loads rules and task agents only from the registered install path; init-project copies project rules from it.
+const drift = driftedFiles(KIT_ROOT, installedKit);
+check(
+  "installed kit",
+  drift.length === 0,
+  drift.length === 0
+    ? "matches the checkout"
+    : `differs: ${drift.slice(0, 5).join(", ")}; bump the kit version and run install.ts`,
+);
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
