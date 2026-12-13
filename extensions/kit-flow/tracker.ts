@@ -3,6 +3,7 @@
  * every event carries its time, so tests feed events and read states.
  */
 import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
+import { onCi } from "./ci";
 
 export type Mark = { start: number; end?: number };
 export type Pr = {
@@ -78,7 +79,7 @@ export const newTracker = (): Tracker => ({
   todoTotalAtTurn: 0,
 });
 
-type ResultEv = {
+export type ResultEv = {
   t: "result";
   at: number;
   id: string;
@@ -176,43 +177,6 @@ const syncTodos = (t: Tracker, phases: TodoPhase[], at: number): Tracker => {
   return next;
 };
 
-const CI_FAIL = /^(?:fail|failure|failed|error|cancel|cancelled|timed_out)/iu;
-const CI_PENDING = /^(?:pending|in_progress|queued|waiting|requested)/iu;
-const CI_PASS = /^(?:pass|passed|success|skipping|skipped|neutral)/iu;
-
-const verdict = (statuses: string[]): Pr["ci"] => {
-  if (statuses.some((s) => CI_FAIL.test(s))) {
-    return "fail";
-  }
-  if (statuses.some((s) => CI_PENDING.test(s))) {
-    return "pending";
-  }
-  return statuses.some((s) => CI_PASS.test(s)) ? "pass" : undefined;
-};
-
-/** Tab-separated rows of `gh` output; lines without a tab (such as `[exit code 8]`) are not rows. */
-const rowsOf = (text: string): string[][] =>
-  text
-    .split("\n")
-    .map((line) => line.split("\t"))
-    .filter((cells) => cells.length >= 2);
-
-/**
- * CI state from `gh pr checks` (the status column of every check) or `gh run list` (the newest run
- * only: its status, then its conclusion). `gh run watch` and `view` print a single run: whole text.
- */
-const ciOf = (text: string, cmd: string): Pr["ci"] => {
-  const rows = rowsOf(text);
-  if (/\bgh pr checks\b/u.test(cmd)) {
-    return verdict(rows.map((cells) => cells[1] ?? ""));
-  }
-  if (/\bgh run list\b/u.test(cmd)) {
-    const [status = "", conclusion = ""] = rows[0] ?? [];
-    return verdict(/^completed$/iu.test(status) ? [conclusion] : [status]);
-  }
-  return verdict(text.split(/\s+/u));
-};
-
 const counted = (text: string, word: "pass" | "fail"): string => {
   const hit = new RegExp(String.raw`(\d+) ${word}\b`, "u").exec(text);
   return hit === null ? "" : ` · ${hit[1]} ${word === "pass" ? "tests" : "failing"}`;
@@ -255,27 +219,14 @@ const onGh = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
   return t;
 };
 
-/** CI state from `gh pr checks` and `gh run`: read whatever the exit code, since `gh` exits 1 on a failed check and 8 on a pending one. */
-const onCi = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
-  const ci = ciOf(ev.text, cmd);
-  if (ci === undefined) {
-    return t;
-  }
-  return {
-    ...t,
-    pr: { ...t.pr, state: t.pr?.state ?? "open", ci },
-    last: { ok: ci !== "fail", label: "CI", text: `ci ${ci}`, at: ev.at },
-  };
-};
-
 const onBash = (t: Tracker, ev: ResultEv): Tracker => {
   const cmd = typeof ev.input["command"] === "string" ? ev.input["command"] : "";
   const failed = ev.isError || /\[exit code [1-9]/u.test(ev.text);
   if (PROVE.test(cmd)) {
     return onProve(t, ev, cmd, failed);
   }
-  if (/\bgh (?:pr checks|run (?:list|watch|view))\b/u.test(cmd)) {
-    return onCi(t, ev, cmd);
+  if (/\bgh pr checks\b/u.test(cmd)) {
+    return onCi(t, ev);
   }
   if (failed) {
     return t;

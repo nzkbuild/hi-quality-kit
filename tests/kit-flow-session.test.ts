@@ -266,7 +266,7 @@ const still = (): Motion => ({ animate: false, plain: true });
 const setup = (motion: () => Motion): { s: Session; ctx: ExtensionContext; calls: Calls } => {
   const { pi } = fakePi();
   const { ctx, calls } = fakeCtx("main", kitDir());
-  const s = new Session(pi, motion);
+  const s = new Session(pi, motion, () => 120);
   s.reset(ctx.ui);
   return { s, ctx, calls };
 };

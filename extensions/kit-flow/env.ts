@@ -1,6 +1,10 @@
 /** Motion and colour switches, read from the environment in one place. */
 export type Motion = { animate: boolean; plain: boolean };
 
+/** Width of the terminal, or 120 when stdout is not one. */
+export const terminalColumns = (columns: number = process.stdout.columns): number =>
+  columns > 0 ? columns : 120;
+
 type Env = Readonly<Record<string, string | undefined>>;
 
 /**

@@ -194,14 +194,20 @@ describe("tracker", () => {
     ).toBe("pass");
   });
 
-  test("gh run list reads the newest run only", () => {
-    const opened = fold([bash(1, "gh pr create", "https://github.com/o/r/pull/12")]);
-    const rows = "completed\tsuccess\tfix\tCI\tfeat/x\ncompleted\tfailure\told\tCI\tfeat/x";
-    expect(fold([bash(2, "gh run list --branch feat/x --limit 2", rows)], opened).pr?.ci).toBe(
-      "pass",
-    );
-    const running = "in_progress\t\tfix\tCI\tfeat/x\ncompleted\tfailure\told\tCI\tfeat/x";
-    expect(fold([bash(2, "gh run list --limit 2", running)], opened).pr?.ci).toBe("pending");
+  test("gh run is not read: no PR record, no CI, the step stays", () => {
+    const rows = "completed\tfailure\told\tCI\tfeat/x\ncompleted\tsuccess\tfix\tCI\tfeat/x";
+    for (const cmd of ["gh run list --limit 2", "gh run watch 9", "gh run view 9"]) {
+      const t = fold([{ t: "flow", at: 0, step: 3 }, bash(5, cmd, rows)]);
+      expect(t.pr).toBeUndefined();
+      expect(t.last).toBeUndefined();
+      expect(t.curStep).toBe(3);
+    }
+  });
+
+  test("status is the second column only: a check named password-reset that passes is a pass", () => {
+    const rows = "password-reset\tpass\t5s\turl\nfailover-test\tpass\t2s\turl";
+    expect(fold([bash(1, "gh pr checks", rows)]).pr?.ci).toBe("pass");
+    expect(fold([bash(1, "gh pr checks", "lint\tpassword\t1s")]).pr?.ci).toBeUndefined();
   });
 
   test("checks for a PR opened in an earlier session still record CI", () => {

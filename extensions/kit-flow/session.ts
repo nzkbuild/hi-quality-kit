@@ -6,7 +6,7 @@ import type {
 import { KIND_OF_AGENT, resolveRef } from "../../templates/.omp/scripts/gates";
 import type { Exec } from "../../templates/.omp/scripts/gates";
 import { reviewState } from "../../templates/.omp/scripts/reviews";
-import { motion } from "./env";
+import { motion, terminalColumns } from "./env";
 import type { Motion } from "./env";
 import type { FlowState } from "./model";
 import { flowState, strandMessage } from "./repo";
@@ -43,9 +43,16 @@ export class Session {
   private readonly pi: FlowApi;
   private readonly motionOf: () => Motion;
 
-  constructor(pi: FlowApi, motionOf: () => Motion = motion) {
+  private readonly columnsOf: () => number;
+
+  constructor(
+    pi: FlowApi,
+    motionOf: () => Motion = motion,
+    columnsOf: () => number = terminalColumns,
+  ) {
     this.pi = pi;
     this.motionOf = motionOf;
+    this.columnsOf = columnsOf;
   }
 
   /** A new session starts from nothing: fresh tracker, widget not yet mounted. */
@@ -168,8 +175,7 @@ export class Session {
     } else {
       this.redraw?.();
     }
-    const columns = process.stdout.columns > 0 ? process.stdout.columns : 120;
-    const foot = { ...this.opts(columns, ui.theme), panel: this.panel };
+    const foot = { ...this.opts(this.columnsOf(), ui.theme), panel: this.panel };
     ui.setStatus(KEY, footerLine(this.inputs(), foot));
   }
 
