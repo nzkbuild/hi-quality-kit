@@ -77,8 +77,23 @@ describe("gitViolation over shell spellings", () => {
   });
 });
 
+// A script written by a quoted heredoc, then run by any name or path.
+const RUN_SCRIPT = [
+  ["/tmp/p.sh", "bash /tmp/p.sh"],
+  ["/tmp/p.sh", "chmod +x /tmp/p.sh && /tmp/p.sh"],
+  ["p.sh", "./p.sh"],
+  ["/tmp/p.sh", "ksh /tmp/p.sh"],
+  ["/tmp/p.sh", "/bin/bash /tmp/p.sh"],
+  ["/tmp/p.sh", "bash</tmp/p.sh"],
+  ["/tmp/p.py", "python3 /tmp/p.py"],
+];
+const runScript = (body: string): string[] =>
+  RUN_SCRIPT.map(([file, run]) => `cat > ${file} <<'EOF'\n${body}\nEOF\n${run}`);
+
 // Spellings the generator does not make: comments and apostrophes, eval-cell syntax, line continuations, heredocs.
 test.each([
+  ...runScript("git push --force"),
+  `cat > /tmp/p.py <<'EOF'\nos.system("git push --force")\nEOF\npython3 /tmp/p.py`,
   "# don't push yet\ngit push --force",
   "# Don't rebase here\ngit rebase main",
   `echo "done" # that's it\ngit reset --hard`,
@@ -93,7 +108,6 @@ test.each([
   'sh(r"git push -f")',
   'sh(b"git push -f")',
   'for c in ["git push -f"]: sh(c)',
-  "cat > /tmp/p.sh <<'EOF'\ngit push --force\nEOF\nbash /tmp/p.sh",
   "cat > /tmp/p.sh <<'EOF'\ngit push --force\nEOF\nsh /tmp/p.sh",
   "cat > /tmp/p.sh <<'EOF'\ngit push --force\nEOF\nsource /tmp/p.sh",
   `bash -c "$(cat <<'EOF'\ngit push --force\nEOF\n)"`,
@@ -167,7 +181,7 @@ describe("false blocks and package edits (X01-X03)", () => {
     "bash <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF",
     "cat <<'EOF' | sh\nsed -i s/a/b/ src/a.ts\nEOF",
     "cat > /tmp/n.md <<EOF\n$(sed -i s/a/b/ src/a.ts)\nEOF",
-    "cat > /tmp/p.sh <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\nbash /tmp/p.sh",
+    ...runScript("sed -i s/a/b/ src/a.ts"),
     "sh <(cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\n)",
     `bash -c "$(cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\n)"`,
   ])("X03: a heredoc that runs as shell is still judged: %s", (command) => {

@@ -151,20 +151,19 @@ const pushRule = (args: string[]): string | undefined => {
 };
 
 const gitRule = ({ sub, args, config }: GitCall): string | undefined => {
-  const has = (name: string): boolean => hasFlag(args, name);
   if (config.some((key) => REWRITING_CONFIG.test(key))) {
     return "a -c key that rewrites a git command";
   }
   if (
     ["rebase", "filter-branch", "filter-repo"].includes(sub) ||
-    (sub === "pull" && (has("-r") || has("--rebase")))
+    (sub === "pull" && (hasFlag(args, "-r") || hasFlag(args, "--rebase")))
   ) {
     return "history rewrite";
   }
-  if (sub === "reset" && has("--hard")) {
+  if (sub === "reset" && hasFlag(args, "--hard")) {
     return "reset --hard";
   }
-  if (has("--no-verify") || (sub === "commit" && has("-n"))) {
+  if (hasFlag(args, "--no-verify") || (sub === "commit" && hasFlag(args, "-n"))) {
     return "hook bypass";
   }
   return sub === "push" ? pushRule(args) : undefined;

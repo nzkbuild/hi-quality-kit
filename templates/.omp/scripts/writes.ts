@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
-import { relative, resolve } from "node:path";
+import { basename, relative, resolve } from "node:path";
 import { CODE_FILE } from "./gates";
 
 /**
@@ -51,20 +51,20 @@ const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
-// A plain cat or tee command fed by a quoted heredoc and piped nowhere: its body is data, never run or expanded.
+// A plain cat or tee command fed by a quoted heredoc, writing files or stdout with nothing piped after.
 const DATA_HEREDOC =
-  /(?:^|[;&|])\s*(?:cat|tee)\s[^|;&]*<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))[^|;&]*$/u;
+  /(?:^|[;&|])\s*(?:cat|tee)\s([^|;&]*?)<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))([^|;&]*)$/u;
 // A command or process substitution on the opener line may run the body.
 const SUBSTITUTION = /[$<>]\(/u;
-// Text that runs a shell, which may run a body written to a file (`cat > p.sh <<'EOF' … bash p.sh`).
-const SHELL_RUNNER = /(?:^|[\s;&|(`])(?:(?:ba|z|da)?sh|source|eval|\.)(?=[\s)]|$)/mu;
 
 /**
- * The command without the bodies of data heredocs (`cat > notes.md <<'EOF'`). The command is kept whole when it
- * runs a shell anywhere or a heredoc never ends (a quoted or commented `<<'EOF'` starts none).
+ * The command without the bodies of data heredocs (`cat > notes.md <<'EOF'`). The command is kept whole when a
+ * heredoc never ends (a quoted or commented `<<'EOF'` starts none) or when a file it writes is named again, since
+ * any later word may run it (`./p.sh`, `python3 p.py`).
  */
 export const withoutDataHeredocs = (command: string): string => {
   let end: string | undefined;
+  const files: string[] = [];
   const text = command
     .split("\n")
     .filter((line) => {
@@ -73,11 +73,18 @@ export const withoutDataHeredocs = (command: string): string => {
         return false;
       }
       const open = SUBSTITUTION.test(line) ? null : DATA_HEREDOC.exec(line);
-      end = open === null ? undefined : (open[1] ?? open[2] ?? open[3]);
+      end = open === null ? undefined : (open[2] ?? open[3] ?? open[4]);
+      for (const word of `${open?.[1] ?? ""} ${open?.[5] ?? ""}`.split(/[\s<>]+/u)) {
+        const file = basename(word.replaceAll(/["']/gu, ""));
+        if (file !== "" && !word.startsWith("-")) {
+          files.push(file);
+        }
+      }
       return true;
     })
     .join("\n");
-  return end !== undefined || SHELL_RUNNER.test(text) ? command : text;
+  const reused = files.some((file) => text.split(file).length > 2);
+  return end !== undefined || reused ? command : text;
 };
 
 export const toolInput = (raw: unknown): ToolInput => {
