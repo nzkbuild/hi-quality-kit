@@ -223,6 +223,9 @@ const bunTargets = (rest: string[]): string[] =>
 
 /** Files a command writes, or UNVERIFIABLE when main may not run it at all. */
 const operandTargets = (name: string, rest: string[], dir: string): string[] => {
+  if (name === "") {
+    return [];
+  }
   if (name === "git") {
     return gitTargets(rest);
   }
@@ -260,9 +263,7 @@ const shellTargets = ({ dir, words, redirects }: Command): string[] => {
   const own =
     SHELL.test(name) && inner !== ""
       ? commands(inner, dir).flatMap((command) => shellTargets(command))
-      : first === ""
-        ? []
-        : operandTargets(name, rest, dir);
+      : operandTargets(name, rest, dir);
   return [...redirects.filter((file) => !/^(?:\d+|-|\/dev\/.*)$/u.test(file)), ...own].map((file) =>
     resolve(dir, tilde(file)),
   );
@@ -312,11 +313,14 @@ export const mainWriteBlock = (
   cwd: string,
 ): Block | undefined => {
   const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
-  const targets =
-    {
-      bash: () => shellTargetsOf(text, cwd),
-      eval: () => evalTargets(text, cwd),
-    }[toolName as "bash" | "eval"]?.() ?? editPaths(input, cwd);
+  let targets: string[];
+  if (toolName === "bash") {
+    targets = shellTargetsOf(text, cwd);
+  } else if (toolName === "eval") {
+    targets = evalTargets(text, cwd);
+  } else {
+    targets = editPaths(input, cwd);
+  }
   return targets.some((file) => UNKNOWN.test(file) || !mayWrite(file, cwd))
     ? block("main session plans and delegates; spawn a task agent to edit.")
     : undefined;
