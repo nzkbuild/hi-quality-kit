@@ -9,7 +9,6 @@ import {
   editProblem,
   evidenceFile,
   PR_MAX_LINES,
-  addedLines,
   gatePassed,
   prKind,
   prProblems,
@@ -335,58 +334,17 @@ describe("prKind (what a PR into main is)", () => {
   });
 });
 
-const execOf =
-  (answers: Record<string, { code: number; stdout: string }>): Exec =>
-  (cmd, args) =>
-    Promise.resolve(answers[`${cmd} ${args[0] ?? ""} ${args[1] ?? ""}`] ?? { code: 0, stdout: "" });
+const adds =
+  (n: number): Exec =>
+  () =>
+    Promise.resolve({ code: 0, stdout: `${n}\t0\tsrc/a.ts\n` });
 
+// Counting, deletions, binary rows and branch rows: tests/gates.props.test.ts. The rest run real git.
 describe("sizeGate (PRs stay reviewable)", () => {
-  const big = `${PR_MAX_LINES + 1}\t0\tsrc/a.ts\n`;
   test("a PR at the limit passes; one line over is blocked", async () => {
-    const atLimit = execOf({
-      "git --attr-source=staging diff": { code: 0, stdout: `${PR_MAX_LINES}\t0\tsrc/a.ts\n` },
-    });
-    expect(
-      await sizeGate(atLimit, { base: "staging", branch: "feat/x", head: "HEAD" }),
-    ).toBeUndefined();
-    const over = execOf({
-      "git --attr-source=staging diff": { code: 0, stdout: big },
-    });
-    expect(await sizeGate(over, { base: "staging", branch: "feat/big", head: "HEAD" })).toContain(
-      `adds ${PR_MAX_LINES + 1} lines`,
-    );
-  });
-  test("a DECISIONS row added on the branch naming it lets a big PR through", async () => {
-    const approved = execOf({
-      "git --attr-source=staging diff": { code: 0, stdout: big },
-      "git diff staging...HEAD": {
-        code: 0,
-        stdout: "+| D7 | 2026-12-07 | `feat/big` is one migration | x | agent |\n",
-      },
-    });
-    expect(
-      await sizeGate(approved, { base: "staging", branch: "feat/big", head: "HEAD" }),
-    ).toBeUndefined();
-  });
-  test("a detached HEAD cannot be approved by a DECISIONS row", async () => {
-    const detached = execOf({
-      "git --attr-source=staging diff": { code: 0, stdout: big },
-      "git diff staging...HEAD": {
-        code: 0,
-        stdout: "+| D8 | 2026-12-07 | HEAD is fine | x | agent |\n",
-      },
-    });
-    expect(await sizeGate(detached, { base: "staging", branch: "HEAD", head: "HEAD" })).toContain(
-      "Split it",
-    );
-  });
-  test("a PR that deletes 1,000 lines and adds 10 passes", async () => {
-    const cleanup = execOf({
-      "git --attr-source=staging diff": { code: 0, stdout: "10\t1000\tsrc/a.ts\n" },
-    });
-    expect(
-      await sizeGate(cleanup, { base: "staging", branch: "feat/clean", head: "HEAD" }),
-    ).toBeUndefined();
+    const pr = { base: "staging", branch: "feat/x", head: "HEAD" };
+    expect(await sizeGate(adds(PR_MAX_LINES), pr)).toBeUndefined();
+    expect(await sizeGate(adds(PR_MAX_LINES + 1), pr)).toContain(`adds ${PR_MAX_LINES + 1} lines`);
   });
   test("a PR's own .gitattributes cannot hide its lines (`* -diff`)", async () => {
     const { root, git } = repo();
@@ -442,8 +400,4 @@ describe("sizeGate (PRs stay reviewable)", () => {
       expect(problem).not.toContain("logo.png");
     },
   );
-  test("numstat sums added lines only; binary rows count 0", () => {
-    expect(addedLines("10\t5\tsrc/a.ts\n-\t-\timg.png\n3\t0\tdocs/PRD.md\n")).toBe(13);
-    expect(addedLines("")).toBe(0);
-  });
 });
