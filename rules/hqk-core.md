@@ -13,7 +13,7 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - When the owner's idea has a problem, say so once, then follow their choice.
 - When the prompt has a `## Flow state` block (kit projects; `extensions/kit-flow.ts` adds it), start from it: its stage, IPD task, task-loop step and next step are a best guess from the repo; correct course when the work says otherwise. The owner sees the same state live in the footer and the `/flow` panel in every session.
 - Before each IPD task, and before you hand it to agents, send the owner a short brief: goal, plan as the task-loop steps it will take, risks, and what the owner will see when it is done. Then work without waiting; only the questions above stop you.
-- Name `todo` items by the task-loop steps (`METHOD.md` §2: read, branch, test-first, prove, review, fix, PR, tell) of the current task; the flow panel draws its graph from them, so the owner can follow the work as it happens.
+- Name `todo` items by the task-loop steps (`METHOD.md` §2: read, branch, test-first, prove, review, fix, PR, tell) of the current task, so the owner can follow the work as it happens. In a kit project the flow panel reminds you when a step is missing; outside one it draws its graph from the `todo` list.
 - Every reply ends with three plain lines: Now (what was done), Next (the step that follows), Needs you (owner action, or "nothing"). In a report they follow the three groups (Reports).
 - A flow-state reminder that the loop was left half done: finish that step, or tell the owner why it stops there.
 
