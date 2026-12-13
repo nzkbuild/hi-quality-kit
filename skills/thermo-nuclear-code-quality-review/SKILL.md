@@ -9,8 +9,8 @@ Adapted from [cursor/plugins `cursor-team-kit/skills/thermo-nuclear-code-quality
 
 ## Run
 1. Commit first: `gh pr create` accepts only a clean verdict on the current HEAD with no uncommitted changes. Scope: the diff against the merge base with `staging` (or `main`).
-2. Spawn it once on the final committed HEAD (`METHOD.md` §2 step 5), passing the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first. A re-review also gets the last reviewed sha and that review's blockers; it applies the Rubric to `git diff <last sha>..HEAD` and checks each listed blocker is fixed.
-3. Fix every blocker in one commit, run `bun run check` and the touched tests, then re-run the reviewer that blocked and any reviewer whose area the fix touched. At most 2 rounds; after the second, report the open findings to the owner (`DECISIONS.md` D81).
+2. Spawn it once on the final committed HEAD (`METHOD.md` §2 step 5), passing the base ref and the changed file list. It reads the diff and files itself, through `codebase-memory` first. A re-review also gets the last reviewed sha, that review's blockers and the repro test names. The reviewer checks each blocker is fixed, applies the Rubric to `git diff <last sha>..HEAD`, and runs a parent-vs-HEAD differential probe on the fix delta: the earlier repros and edge inputs on both shas, flagging any behaviour the fix changed that no finding asked for.
+3. Every blocker the fix addresses first gets a test that reproduces it and fails on the reviewed sha; for a maintainability blocker the test pins behaviour, and for parser, lexer or path logic prefer a property test (fast-check). Repros from earlier rounds stay in the suite and must pass before the re-review spawn. Fix every blocker in one commit, run `bun run check` and the touched tests, then re-run the reviewer that blocked and any reviewer whose area the fix touched. At most 2 rounds; after the second, report the open findings to the owner (`DECISIONS.md` D81).
 4. Findings that are not blockers go in the PR body, unfixed.
 
 ## Rubric (the agent applies it)

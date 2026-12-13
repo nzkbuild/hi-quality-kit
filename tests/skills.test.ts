@@ -182,6 +182,7 @@ type Repo = {
   noBase?: boolean;
   diffFails?: boolean;
   head?: string;
+  branch?: string;
 };
 
 const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
@@ -197,6 +198,7 @@ const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
       const answers: Record<string, string> = {
         diff: repo.diff ?? "src/a.ts\n",
         ...(repo.head === undefined ? {} : { "rev-parse": `${repo.head}\n` }),
+        branch: `${repo.branch ?? "main"}\n`,
       };
       const stdout =
         (args[0] === "diff" && args[2] === "HEAD" ? repo.text : answers[args[0] ?? ""]) ??
@@ -276,6 +278,31 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
     expect(reason(await spawnTask(THERMO))).toContain("commit your changes first");
     expect(await spawnTask("scout")).toBeUndefined();
     status.text = "";
+    expect(await spawnTask(THERMO)).toBeUndefined();
+  });
+});
+
+describe("review round cap (D81: at most 2 spawns of one reviewer kind per branch)", () => {
+  test("the third spawn of one kind on a branch is blocked; two pass; another kind passes", async () => {
+    const spawnTask = spawner({ text: "" });
+    expect(await spawnTask(THERMO)).toBeUndefined();
+    expect(await spawnTask(THERMO)).toBeUndefined();
+    const held = reason(await spawnTask(THERMO));
+    expect(held).toContain("D81");
+    expect(held).toContain("report the open findings to the owner");
+    expect(await spawnTask("security-auditor")).toBeUndefined();
+  });
+  test("a blocked spawn is not counted, and a new branch resets the count", async () => {
+    const repo: Repo = { text: "x\n", branch: "a" };
+    const spawnTask = spawner(repo);
+    expect(await spawnTask(THERMO)).toBeDefined();
+    expect(await spawnTask(THERMO)).toBeDefined();
+    expect(await spawnTask(THERMO)).toBeDefined();
+    repo.text = "";
+    expect(await spawnTask(THERMO)).toBeUndefined();
+    expect(await spawnTask(THERMO)).toBeUndefined();
+    expect(reason(await spawnTask(THERMO))).toContain("D81");
+    repo.branch = "b";
     expect(await spawnTask(THERMO)).toBeUndefined();
   });
 });
