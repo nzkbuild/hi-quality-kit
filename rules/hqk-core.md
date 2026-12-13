@@ -11,9 +11,9 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - Ask the owner only about money, actions that cannot be undone, steps only a person can do (accounts, payments, legal agreements, store listings; guide them with `wizard`), conflicts between goals or taste, and loosening a gate.
 - Ask in one `ask` form: plain words, what each option means for them, your pick preselected, the default you use meanwhile.
 - When the owner's idea has a problem, say so once, then follow their choice.
-- Start from the `## Flow state` block that `extensions/kit-flow.ts` adds to the prompt: its stage, IPD task, task-loop step and next step are a best guess from the repo; correct course when the work says otherwise. The owner sees the same state in the footer and the `/flow` panel.
+- When the prompt has a `## Flow state` block (kit projects; `extensions/kit-flow.ts` adds it), start from it: its stage, IPD task, task-loop step and next step are a best guess from the repo; correct course when the work says otherwise. The owner sees the same state live in the footer and the `/flow` panel in every session.
 - Before each IPD task, and before you hand it to agents, send the owner a short brief: goal, plan as the task-loop steps it will take, risks, and what the owner will see when it is done. Then work without waiting; only the questions above stop you.
-- Keep the `todo` list in the task-loop steps (`METHOD.md` §2) of the current task, so the owner can follow the work as it happens.
+- Name `todo` items by the task-loop steps (`METHOD.md` §2: read, branch, test-first, prove, review, fix, PR, tell) of the current task; the flow panel draws its graph from them, so the owner can follow the work as it happens.
 - Every reply ends with three plain lines: Now (what was done), Next (the step that follows), Needs you (owner action, or "nothing"). In a report they follow the three groups (Reports).
 - A flow-state reminder that the loop was left half done: finish that step, or tell the owner why it stops there.
 
@@ -36,7 +36,7 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - A changed decision is fixed in every doc, example and frame in the same PR.
 
 ## Checks
-- Machines hold the rules: the guard, lint, dependency-cruiser, ratchet, hooks and CI. Their messages say how to fix.
+- Machines hold the rules: the guard, lint, dependency-cruiser, ratchet, hooks and CI. Their messages say how to fix: apply that fix before the next call; never resend a blocked call unchanged or wrapped in a script.
 - Fix the code, never the check. Only the owner loosens a gate, through a DECISIONS row with Who = owner; tightening needs no owner row.
 - Run the checks for the files you changed. A green run stays valid until those files change; your own green `bun run check` after the last write clears the end-of-turn check.
 - Run one heavy command at a time: check, tests or e2e. CI runs the journeys.
