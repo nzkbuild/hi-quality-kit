@@ -10,7 +10,7 @@ The owner states goals and steers. The agent does everything else and proves qua
 5. IPD task loop (§2) per task; phase exit (§5) per phase.
 6. Release: plain summary; owner-only steps as `wizard`. Operate per RUNBOOK. A new idea goes back to step 1.
 
-Each step's lead skill and the machine gate that holds it: `pipeline.json`. The owner is asked only at the points `rules/hqk-core.md` lists.
+Each step's lead skill and the machine gate that holds it: `pipeline.json`. The owner is asked only at the points `rules/hqk-core.md` lists. Where a project stands (step, IPD task, task-loop step, next, owner actions) is worked out from the repo by `extensions/kit-flow.ts`: in the footer, in the `/flow` panel and in the agent's prompt.
 
 ## 2. IPD task loop (every task)
 1. Read the task and the AFD, BSD, CAPABILITIES, DBD parts and Doop frames it names. A `draft` frame blocks the task.
