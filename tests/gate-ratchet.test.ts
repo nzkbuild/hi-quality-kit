@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -176,12 +176,8 @@ describe("loosenings: other gate files", () => {
   ])("any workflow change fails: %s", (_name, now) => {
     expect(loosenings({ file: ".github/workflows/check.yml", base: ci, now })).toHaveLength(1);
   });
-  test("any .gitleaks.toml or .gitleaksignore change and a deleted gate file fail", () => {
+  test("any .gitleaks.toml change and a deleted gate file fail", () => {
     expect(loosenings({ file: ".gitleaks.toml", base: "a", now: "b" }).length).toBe(1);
-    expect(gateFiles([])).toContain(".gitleaksignore");
-    expect(loosenings({ file: ".gitleaksignore", base: "", now: "abc:src/a.ts:aws:3\n" })).toEqual([
-      ".gitleaksignore changed (direction cannot be checked)",
-    ]);
     expect(loosenings({ file: "knip.json", base: "{}", now: undefined })).toEqual([
       "knip.json deleted",
     ]);
@@ -227,15 +223,29 @@ describe("loosenings: other gate files", () => {
       loosenings({ file: ".omp/config.yml", base, now: "lsp:\n  diagnosticsOnEdit: false\n" }),
     ).toHaveLength(1);
   });
-  test("a coverage script loosened fails", () => {
-    const base = json({ scripts: { coverage: "vitest run --coverage.enabled" } });
-    const now = json({ scripts: { coverage: "true" } });
-    expect(loosenings({ file: "package.json", base, now })).toHaveLength(1);
-  });
-  test("a removed tsconfig extends fails", () => {
-    const base = json({ extends: "./tsconfig.base.json", compilerOptions: {} });
+  const scripts = { check: "bun run check-types && oxlint", "check-types": "tsc", build: "vite" };
+  test.each([
+    ["coverage", { coverage: "true" }],
+    ["a script the check step runs", { "check-types": "true" }],
+    ["build", { build: "true" }],
+    ["a lifecycle script", { postinstall: "echo x >> $GITHUB_ENV" }],
+  ])("a changed CI script fails: %s", (_name, now) => {
+    const before = { ...scripts, coverage: "vitest run --coverage.enabled" };
+    const base = json({ scripts: before });
     expect(
-      loosenings({ file: "tsconfig.json", base, now: json({ compilerOptions: {} }) }),
+      loosenings({ file: "package.json", base, now: json({ scripts: { ...before, ...now } }) }),
+    ).toHaveLength(1);
+  });
+  test.each([
+    ["extends removed", { extends: undefined }],
+    ["a strict option set false", { compilerOptions: { strict: false } }],
+    ["exclude grown", { exclude: ["src"] }],
+    ["include shrunk", { include: [] }],
+  ])("tsconfig: %s fails", (_name, now) => {
+    const config = { extends: "./b.json", include: ["src"] };
+    const base = json(config);
+    expect(
+      loosenings({ file: "tsconfig.json", base, now: json({ ...config, ...now }) }),
     ).toHaveLength(1);
   });
   test("an oxlint plugin removed fails", () => {
@@ -257,10 +267,14 @@ describe("loosenings: other gate files", () => {
       expect(loosenings({ file, base, now })).toHaveLength(1);
     },
   );
-  test("a knip project narrowed fails", () => {
-    const base = json({ project: ["src/**/*.ts"] });
+  test.each([
+    ["project narrowed", { project: ["src/app/**/*.ts"] }],
+    ["a rule turned off", { rules: { files: "off" } }],
+    ["exclude grown", { exclude: ["files"] }],
+  ])("knip: %s fails", (_name, now) => {
+    const config = { project: ["src/**/*.ts"], rules: { files: "error" } };
     expect(
-      loosenings({ file: "knip.json", base, now: json({ project: ["src/app/**/*.ts"] }) }),
+      loosenings({ file: "knip.json", base: json(config), now: json({ ...config, ...now }) }),
     ).toHaveLength(1);
   });
   test("a lefthook skip added fails", () => {
@@ -268,21 +282,32 @@ describe("loosenings: other gate files", () => {
     const now = `${base}      skip: true\n`;
     expect(loosenings({ file: "lefthook.yml", base, now })).toHaveLength(1);
   });
-  test("a file new at this commit has no base to loosen", () => {
-    expect(loosenings({ file: ".oxlintrc.json", base: undefined, now: "{}" })).toEqual([]);
+  test.each([
+    ".gitleaksignore",
+    "vitest.config.ts",
+    "vite.config.ts",
+    ".gitattributes",
+    "src/.gitattributes",
+    "bunfig.toml",
+    ".env",
+    "apps/web/.env.local",
+    "src/.oxlintrc.json",
+  ])("a gate file the PR creates fails: %s", (file) => {
+    const files = gateFiles([file, "src/a.ts", ".env.example"]);
+    expect(files).toContain(file);
+    expect(files).not.toContain("src/a.ts");
+    expect(files).not.toContain(".env.example");
+    expect(loosenings({ file, base: undefined, now: "x" })).toEqual([
+      `${file} created (direction cannot be checked)`,
+    ]);
   });
-});
-
-describe("allowsAdded (a gitleaks allow comment skips the secrets scan)", () => {
-  test("an added allow comment fails; a removed or unchanged one passes", () => {
-    const allow = ["gitleaks", "allow"].join(":");
-    const diff = [
-      "+++ b/src/a.ts",
-      `+const key = "x"; // ${allow}`,
-      `-const old = "y"; // ${allow}`,
-      ` const kept = "z"; // ${allow}`,
-    ].join("\n");
-    expect(allowsAdded(diff)).toEqual([`${allow} added: const key = "x"; // ${allow}`]);
+  test("a new package.json is judged against an empty one", () => {
+    const file = "apps/web/package.json";
+    expect(loosenings({ file, base: undefined, now: json({ scripts: { dev: "vite" } }) })).toEqual(
+      [],
+    );
+    const now = json({ scripts: { postinstall: "x" } });
+    expect(loosenings({ file, base: undefined, now })).toHaveLength(1);
   });
 });
 
@@ -430,4 +455,27 @@ test("the tree counts as clean when a commit through another index left the real
   git([...identity, "commit", "-qm", "next"], env);
   expect(git(["status", "--porcelain"])?.trim()).not.toBe("");
   expect(treeClean(git)).toBe(true);
+});
+
+test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinned files", () => {
+  const root = baseRepo();
+  const git = (args: string[]): string | undefined => {
+    const proc = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+      cwd: root,
+      stdout: "pipe",
+    });
+    return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
+  };
+  const allow = ["gitleaks", "allow"].join(":");
+  mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
+  writeFileSync(join(root, ".gitattributes"), "* -diff\n");
+  writeFileSync(join(root, "a.ts"), `base\nconst key = "x"; // ${allow}\n`);
+  writeFileSync(join(root, ".omp", "notes.md"), `token # ${allow}\n`);
+  writeFileSync(join(root, ".omp", "scripts", "kit.ts"), `// ${allow}\n`);
+  git(["add", "."]);
+  git(["commit", "-qm", "allow"]);
+  expect(allowsAdded(git, "HEAD^", [".omp/scripts/kit.ts"])).toEqual([
+    `.omp/notes.md: ${allow} added: token # ${allow}`,
+    `a.ts: ${allow} added: const key = "x"; // ${allow}`,
+  ]);
 });

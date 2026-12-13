@@ -174,6 +174,14 @@ export const sizeGate = async (
     ]),
     git(exec, ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
   ]);
+  // numstat prints `-` for a file git takes as binary; a NUL byte does that to a code file.
+  const binary = numstat.split("\n").flatMap((line) => {
+    const [count, , file = ""] = line.split("\t");
+    return count === "-" && (CODE_FILE.test(file) || UI_FILE.test(file)) ? [file] : [];
+  });
+  if (binary.length > 0) {
+    return `size: git counts ${binary.join(", ")} as binary (a NUL byte?), so its added lines cannot be counted. Remove the binary content.`;
+  }
   const added = addedLines(numstat);
   // A detached HEAD has no branch to name, so no row can approve it.
   const approved =

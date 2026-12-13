@@ -1,0 +1,51 @@
+name: gates
+# A PR must not judge itself. pull_request_target runs this file as it is on the base branch, and every step
+# runs only scripts from the base tree against the PR head through git: nothing from the head is installed or
+# run, so its package.json scripts, bunfig.toml, .env and workflow edits cannot reach these gates. Each bun
+# line starts from an empty environment (env -i).
+on:
+  pull_request_target:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: base-tree scripts, and oxlint at the base's pinned version
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          t="$RUNNER_TEMP"
+          mkdir -p "$t/h" "$t/tools" "$t/base"
+          : > "$t/empty.toml"
+          echo '{}' > "$t/tools/package.json"
+          if git cat-file -e "$BASE:.omp/scripts/gates.ts" 2>/dev/null; then
+            git archive "$BASE" .omp/scripts | tar -x -C "$t/base"
+            git show "$BASE:package.json" | jq '{devDependencies: {oxlint: .devDependencies.oxlint}}' > "$t/tools/package.json"
+          fi
+      - name: install oxlint (no lifecycle scripts)
+        working-directory: ${{ runner.temp }}/tools
+        run: |
+          env -i PATH="$(dirname "$(command -v bun)"):/usr/bin:/bin" HOME="$RUNNER_TEMP/h" bun install --ignore-scripts
+      - name: gate-ratchet and pipeline gates from the base tree
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || format('fork/{0}', github.head_ref) }}
+        run: |
+          s="$RUNNER_TEMP/base/.omp/scripts"
+          [ -f "$s/gates.ts" ] || { echo "kit not installed at the base; skipped"; exit 0; }
+          p="$(dirname "$(command -v bun)"):/usr/bin:/bin"
+          env -i PATH="$p" HOME="$RUNNER_TEMP/h" GITHUB_BASE_REF="$BASE_REF" OXLINT_BIN="$RUNNER_TEMP/tools/node_modules/.bin/oxlint" bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/base/.omp/scripts/gate-ratchet.ts"
+          env -i PATH="$p" HOME="$RUNNER_TEMP/h" bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/base/.omp/scripts/gates.ts" "origin/$BASE_REF" "$BRANCH" "$HEAD_SHA"

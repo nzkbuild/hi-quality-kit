@@ -8,7 +8,7 @@
 // GITHUB_BASE_REF that does not resolve is an error: a missing base must not pass a loosening.
 // Usage: bun .omp/scripts/gate-ratchet.ts
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isObj, parse } from "./json";
@@ -91,14 +91,29 @@ const newRowsNaming = (base: string, now: string, file: string): string[] => {
     );
 };
 
-const ALLOW = "gitleaks:allow";
+// Joined, so this kit file itself never carries the comment.
+const ALLOW = ["gitleaks", "allow"].join(":");
 
-/** Added lines in a unified diff that carry a gitleaks allow comment, which skips the secrets scan. */
-export const allowsAdded = (diff: string): string[] =>
-  diff
-    .split("\n")
-    .filter((line) => line.startsWith("+") && !line.startsWith("+++") && line.includes(ALLOW))
-    .map((line) => `${ALLOW} added: ${line.slice(1)}`);
+/** Lines added since `base` that carry a gitleaks allow comment (it skips the secrets scan), read with the
+ * base's attributes as text so a PR's `-diff` cannot hide them; `pinned` (kit-lock files) are skipped. */
+export const allowsAdded = (
+  runGit: (args: string[]) => string | undefined,
+  base: string,
+  pinned: string[],
+): string[] => {
+  const exclude = pinned.map((file) => `:(exclude)${file}`);
+  const diff = runGit([`--attr-source=${base}`, "diff", "-a", "-U0", base, "--", ".", ...exclude]);
+  let file = "";
+  return (diff ?? "").split("\n").flatMap((line) => {
+    if (line.startsWith("+++ ")) {
+      file = line.slice("+++ b/".length);
+      return [];
+    }
+    return line.startsWith("+") && line.includes(ALLOW)
+      ? [`${file}: ${ALLOW} added: ${line.slice(1)}`]
+      : [];
+  });
+};
 
 /** True when a DECISIONS row new since base names the file and its last cell is `owner`. */
 export const ownerApproved = (base: string, now: string, file: string): boolean =>
@@ -124,11 +139,17 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
   );
 };
 
+// A created package.json or tsconfig is judged against an empty one; any other created gate file counts.
 const fileLoosenings = ({ file, base, now, category }: Gate): string[] => {
-  if (base === undefined) {
-    return [];
+  if (now === undefined) {
+    return base === undefined ? [] : [`${file} deleted`];
   }
-  return now === undefined ? [`${file} deleted`] : configLoosenings(file, base, now, category);
+  if (base !== undefined) {
+    return configLoosenings(file, base, now, category);
+  }
+  return /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u.test(file)
+    ? configLoosenings(file, "{}", now, category)
+    : [`${file} created (direction cannot be checked)`];
 };
 
 export const loosenings = (gate: Gate): string[] => {
@@ -197,46 +218,47 @@ const baseRef = (): string | undefined => {
   return merge === head && clean ? (git(["rev-parse", "HEAD^"])?.trim() ?? head) : merge;
 };
 
-const NESTED_GATE = /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$/u;
+const NESTED_GATE =
+  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.json|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
 
-/** Gate files; `baseFiles` lists `.github`, `apps` and `packages` at the base, so a deleted one still fails. A file absent at the base has nothing to loosen. */
-export const gateFiles = (baseFiles: string[]): string[] => [
-  ".oxlintrc.json",
-  "package.json",
-  "tsconfig.json",
-  "tsconfig.base.json",
-  "knip.json",
-  ".jscpd.json",
-  "lefthook.yml",
-  ".dependency-cruiser.mjs",
-  ".gitleaks.toml",
-  ".gitleaksignore",
-  "vitest.config.ts",
-  "vitest.config.mts",
-  "vitest.config.js",
-  "vitest.config.mjs",
-  "vite.config.ts",
-  "vite.config.mts",
-  "vite.config.js",
-  "vite.config.mjs",
-  ".oxfmtrc.json",
-  "commitlint.config.ts",
-  "ruff.toml",
-  ".omp/config.yml",
-  ".omp/lsp.json",
-  ".omp/tsconfig.json",
-  ".omp/baseline.json",
-  ".omp/depcruise-known.json",
-  ".omp/jscpd-baseline.json",
-  ".omp/coverage.json",
-  ...baseFiles.filter((file) => file.startsWith(".github/") || NESTED_GATE.test(file)),
+/** Gate files; `files` lists the tree at the base and now, so a deleted or created one still counts. */
+export const gateFiles = (files: string[]): string[] => [
+  ...new Set([
+    ".oxlintrc.json",
+    "package.json",
+    "tsconfig.json",
+    "tsconfig.base.json",
+    "knip.json",
+    ".jscpd.json",
+    "lefthook.yml",
+    ".dependency-cruiser.mjs",
+    ".gitleaks.toml",
+    ".gitleaksignore",
+    "bunfig.toml",
+    ...["vitest", "vite"].flatMap((tool) =>
+      ["ts", "mts", "cts", "js", "mjs", "cjs"].map((ext) => `${tool}.config.${ext}`),
+    ),
+    ".oxfmtrc.json",
+    "commitlint.config.ts",
+    "ruff.toml",
+    ".omp/config.yml",
+    ".omp/lsp.json",
+    ".omp/tsconfig.json",
+    ".omp/baseline.json",
+    ".omp/depcruise-known.json",
+    ".omp/jscpd-baseline.json",
+    ".omp/coverage.json",
+    ...files.filter((file) => file.startsWith(".github/") || NESTED_GATE.test(file)),
+  ]),
 ];
 
+// CI's gates job passes OXLINT_BIN, installed from the base's package.json, so the PR's own oxlint never runs.
 const ruleCategory = (): RuleCategory => {
-  // An empty bunfig and no .env, as CI starts this script: the PR's bunfig.toml must not preload code here.
-  const empty = join(tmpdir(), "hqk-empty-bunfig.toml");
+  // An empty bunfig and no .env: the PR's bunfig.toml must not preload code here.
+  const empty = join(mkdtempSync(join(tmpdir(), "hqk-ratchet-")), "bunfig.toml");
   writeFileSync(empty, "");
-  const oxlint = ["node_modules/.bin/oxlint", "--rules", "--format=json"];
+  const bin = process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint";
+  const oxlint = [bin, "--rules", "--format=json"];
   const proc = Bun.spawnSync([process.execPath, "--no-env-file", `--config=${empty}`, ...oxlint], {
     stdout: "pipe",
     stderr: "pipe",
@@ -256,6 +278,24 @@ const ruleCategory = (): RuleCategory => {
   return (rule) => categories.get(rule);
 };
 
+const lockFindings = (lockBase: string, decisionsBase: string, decisionsNow: string): string[] => {
+  const lockText = read(".omp/kit-lock.json");
+  if (lockText === undefined) {
+    return [".omp/kit-lock.json deleted: kit-managed files are no longer pinned"];
+  }
+  const mismatches = lockMismatches(parse(lockText), read);
+  const unrecorded =
+    lockBase !== lockText &&
+    !ownerApproved(decisionsBase, decisionsNow, "kit-lock.json") &&
+    !(mismatches.length === 0 && agentApproved(decisionsBase, decisionsNow, "kit-lock.json"));
+  return unrecorded
+    ? [
+        ...mismatches,
+        ".omp/kit-lock.json changed: kit upgrades need a DECISIONS row naming kit-lock.json with the kit version (Who = agent is fine when the locked files match; only gate weakening needs Who = owner)",
+      ]
+    : mismatches;
+};
+
 const main = (): void => {
   const base = baseRef();
   if (base === undefined) {
@@ -273,41 +313,17 @@ const main = (): void => {
   const decisionsNow = read("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base);
   const category = ruleCategory();
-  const baseFiles = git([
-    "ls-tree",
-    "-r",
-    "--name-only",
-    base,
-    "--",
-    ".github",
-    "apps",
-    "packages",
-  ]);
-  const findings = gateFiles((baseFiles ?? "").split("\n")).flatMap((file) =>
+  const files = `${git(["ls-tree", "-r", "--name-only", base]) ?? ""}\n${git(["ls-files"]) ?? ""}`;
+  const findings = gateFiles(files.split("\n")).flatMap((file) =>
     loosenings({ file, base: git(["show", `${base}:${file}`]), now: read(file), renames, category })
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),
   );
-  // Kit-managed .omp/ files are pinned by the lock; the kit's own scripts may name the comment.
   if (!ownerApproved(decisionsBase, decisionsNow, ALLOW)) {
-    findings.push(...allowsAdded(git(["diff", "-U0", base, "--", ".", ":!.omp"]) ?? ""));
+    const pinned = parse(lockBase)["files"];
+    findings.push(...allowsAdded(git, base, Object.keys(isObj(pinned) ? pinned : {})));
   }
-  const lockText = read(".omp/kit-lock.json");
-  if (lockText === undefined) {
-    findings.push(".omp/kit-lock.json deleted: kit-managed files are no longer pinned");
-  } else {
-    const mismatches = lockMismatches(parse(lockText), read);
-    findings.push(...mismatches);
-    if (
-      lockBase !== lockText &&
-      !ownerApproved(decisionsBase, decisionsNow, "kit-lock.json") &&
-      !(mismatches.length === 0 && agentApproved(decisionsBase, decisionsNow, "kit-lock.json"))
-    ) {
-      findings.push(
-        ".omp/kit-lock.json changed: kit upgrades need a DECISIONS row naming kit-lock.json with the kit version (Who = agent is fine when the locked files match; only gate weakening needs Who = owner)",
-      );
-    }
-  }
+  findings.push(...lockFindings(lockBase, decisionsBase, decisionsNow));
   for (const finding of findings) {
     console.error(`gate-ratchet: ${finding}`);
   }

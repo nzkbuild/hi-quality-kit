@@ -23,7 +23,11 @@
       "type": "required_status_checks",
       "parameters": {
         "strict_required_status_checks_policy": false,
-        "required_status_checks": [{ "context": "check" }, { "context": "clean-install" }]
+        "required_status_checks": [
+          { "context": "check", "integration_id": 15368 },
+          { "context": "clean-install", "integration_id": 15368 },
+          { "context": "gates", "integration_id": 15368 }
+        ]
       }
     }
   ]

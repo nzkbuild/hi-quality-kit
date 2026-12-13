@@ -102,8 +102,10 @@ const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] =
   ];
 };
 
-// Scripts CI runs besides `check`; their direction cannot be checked, so any change counts.
-const CI_SCRIPTS = ["coverage", "journeys"];
+// Scripts CI runs besides `check` (plus each `bun run X` a check step names); their direction cannot be
+// checked, so a change counts. Lifecycle scripts run on every install, so adding one counts too.
+const CI_SCRIPTS = ["coverage", "journeys", "build"];
+const LIFECYCLE = ["preinstall", "install", "postinstall", "prepare"];
 
 const checkSteps = (pkg: Obj): string[] => {
   const check = objectAt(pkg, "scripts")["check"];
@@ -112,30 +114,39 @@ const checkSteps = (pkg: Obj): string[] => {
 
 const scriptsLoosened = (base: Obj, now: Obj): string[] => {
   const kept = new Set(checkSteps(now));
+  const before = objectAt(base, "scripts");
+  const after = objectAt(now, "scripts");
+  const named = [...checkSteps(base), ...checkSteps(now)].flatMap(
+    (step) => /^bun run (\S+)/u.exec(step)?.slice(1) ?? [],
+  );
+  const watched = [...new Set([...CI_SCRIPTS, ...named])].filter((key) => key in before);
   return [
     ...checkSteps(base)
       .filter((step) => !kept.has(step))
       .map((step) => `check step removed: ${step}`),
-    ...CI_SCRIPTS.flatMap((key) => {
-      const before = objectAt(base, "scripts")[key];
-      return before === undefined || before === objectAt(now, "scripts")[key]
-        ? []
-        : [`script ${key} changed (direction cannot be checked)`];
-    }),
+    ...[...watched, ...LIFECYCLE].flatMap((key) =>
+      before[key] === after[key] ? [] : [`script ${key} changed (direction cannot be checked)`],
+    ),
   ];
 };
 
+const extendsChanged = (base: Obj, now: Obj): boolean =>
+  base["extends"] !== undefined &&
+  JSON.stringify(base["extends"]) !== JSON.stringify(now["extends"]);
+
+// A strict option set to anything but true here overrides the base config it extends.
 const tsconfigLoosened = (base: Obj, now: Obj): string[] => [
-  ...(base["extends"] === undefined ||
-  JSON.stringify(base["extends"]) === JSON.stringify(now["extends"])
-    ? []
-    : [`extends changed from ${JSON.stringify(base["extends"])}`]),
-  ...STRICT_OPTIONS.flatMap((key) =>
-    objectAt(base, "compilerOptions")[key] === true &&
-    objectAt(now, "compilerOptions")[key] !== true
-      ? [`compilerOptions.${key} turned off`]
-      : [],
-  ),
+  ...(extendsChanged(base, now) ? [`extends changed from ${JSON.stringify(base["extends"])}`] : []),
+  ...STRICT_OPTIONS.flatMap((key) => {
+    const value = objectAt(now, "compilerOptions")[key];
+    return value === true ||
+      (value === undefined && objectAt(base, "compilerOptions")[key] !== true)
+      ? []
+      : [`compilerOptions.${key} turned off`];
+  }),
+  ...grown(base["exclude"], now["exclude"], "exclude"),
+  ...grown(now["include"], base["include"], "include dropped; was"),
+  ...grown(now["files"], base["files"], "files dropped; was"),
 ];
 
 const leaves = (obj: Obj, prefix = ""): Array<[string, Json]> =>
@@ -156,6 +167,8 @@ const knipLoosened = (base: Obj, now: Obj): string[] => {
   const after = new Map(leaves(now));
   return [
     ...ignoresGrown(base, now),
+    ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
+    ...grown(base["exclude"], now["exclude"], "exclude"),
     ...[...before]
       .filter(([key]) => /(^|\.)project$/u.test(key))
       .flatMap(([key, value]) => grown(after.get(key), value, `${key} dropped; was`)),

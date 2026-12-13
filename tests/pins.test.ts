@@ -53,26 +53,39 @@ test("dev tools and binaries carry exact versions", () => {
   }
 });
 
-test.each([".github", "templates/.github"])(
-  "%s: base-run gates ignore the PR's bunfig.toml and .env",
-  (dir) => {
-    const workflow = readFileSync(join(KIT_ROOT, dir, "workflows", "check.yml"), "utf8");
-    // Every script started from the base tree, extracted under $RUNNER_TEMP.
-    const baseRuns = workflow
-      .split("\n")
-      .filter((line) => /\bbun\b.*"\$(?:RUNNER_TEMP|base)\/[^"]*\.ts"/u.test(line));
-    expect(baseRuns.length).toBeGreaterThan(0);
-    for (const line of baseRuns) {
-      expect(line.trim()).toStartWith('bun --no-env-file --config="$RUNNER_TEMP/empty.toml" ');
-    }
-  },
-);
+test.each([".github", "templates/.github"])("%s: the gates job runs no PR code", (dir) => {
+  const read = (file: string): string => readFileSync(join(KIT_ROOT, dir, file), "utf8");
+  const gates = read("workflows/gates.yml");
+  expect(gates).toContain("pull_request_target:");
+  expect(gates).toContain("persist-credentials: false");
+  expect(gates).not.toMatch(/bun run|\bnpm\b|bunx|\$GITHUB_HEAD_REF/u);
+  const runs = gates
+    .split("\n")
+    .filter((line) => /(?:^|\s)bun (?:install|run|x|--|"|\S+\.ts)/u.test(line));
+  expect(runs.length).toBeGreaterThan(0);
+  for (const line of runs) {
+    expect(line.trim()).toStartWith("env -i ");
+    expect(line).toMatch(
+      / bun (?:--no-env-file --config="\$RUNNER_TEMP\/empty\.toml" "\$RUNNER_TEMP\/|install --ignore-scripts)/u,
+    );
+  }
+  expect(read("workflows/check.yml")).not.toContain("from the base commit");
+  const Check = z.object({ context: z.string(), integration_id: z.literal(15368) });
+  const { rules } = z
+    .object({
+      rules: z.array(
+        z.object({
+          parameters: z.object({ required_status_checks: z.array(Check).optional() }).optional(),
+        }),
+      ),
+    })
+    .parse(JSON.parse(read("ruleset.json")));
+  const checks = rules.flatMap((rule) => rule.parameters?.required_status_checks ?? []);
+  expect(checks.map((check) => check.context)).toContain("gates");
+});
 
-test("CI actions are pinned by commit", () => {
-  const workflow = readFileSync(
-    join(KIT_ROOT, "templates", ".github", "workflows", "check.yml"),
-    "utf8",
-  );
+test.each(["check.yml", "gates.yml"])("CI actions in %s are pinned by commit", (file) => {
+  const workflow = readFileSync(join(KIT_ROOT, "templates", ".github", "workflows", file), "utf8");
   for (const line of workflow.split("\n").filter((row) => row.includes("uses:"))) {
     expect(line).toMatch(/@[0-9a-f]{40} #/u);
   }
