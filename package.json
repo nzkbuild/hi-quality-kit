@@ -31,7 +31,8 @@
   "packageManager": "bun@1.4.5",
   "omp": {
     "extensions": [
-      "./extensions/kit-health.ts"
+      "./extensions/kit-health.ts",
+      "./extensions/caveman-voice.ts"
     ]
   }
 }
