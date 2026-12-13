@@ -38,7 +38,11 @@ const oxlint = {
   ignorePatterns: ["dist"],
 };
 const ruleCategory = (rule: string): string | undefined =>
-  ({ "eslint/max-depth": "pedantic", "eslint/no-empty-function": "restriction" })[rule];
+  ({
+    "eslint/max-depth": "pedantic",
+    "eslint/no-console": "restriction",
+    "eslint/no-empty-function": "restriction",
+  })[rule];
 
 const bunLock = (ts: string, zod: string): string =>
   `{ "packages": { "typescript": ["typescript@7.0.2", "", {}, "${ts}"], "zod": ["zod@4", "", {}, "${zod}"], }, }`;

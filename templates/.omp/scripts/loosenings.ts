@@ -70,26 +70,6 @@ const objectAt = (obj: Obj, key: string): Obj => {
 
 // oxlint's level for a category a config leaves unset (oxlint 1.96 runs correctness at warn on `{}`).
 const OXLINT_CATEGORIES: Obj = { correctness: "warn" };
-// oxlint's rule-key aliases, as `oxlint --print-config` (1.96) resolves them; a bare rule is eslint's.
-const RULE_ALIASES: Array<[RegExp, string]> = [
-  [/^(?!.*\/)/u, "eslint/"],
-  [/^@typescript-eslint\//u, "typescript/"],
-  [/^import-x\//u, "import/"],
-  [/^react-hooks\//u, "react/"],
-  [/^@next\/next\//u, "nextjs/"],
-  [/^deepscan\//u, "oxc/"],
-  [/^(jsx|react)_/u, "$1-"],
-];
-const canonical = (rule: string): string => {
-  let key = rule;
-  for (const [alias, name] of RULE_ALIASES) {
-    key = key.replace(alias, name);
-  }
-  return key;
-};
-// Rules under their canonical names; of two keys for one rule, oxlint runs the later one.
-const oxlintRules = (config: Obj): Obj =>
-  Object.fromEntries(Object.entries(objectAt(config, "rules")).map(([k, v]) => [canonical(k), v]));
 const categoriesOf = (config: Obj): Obj => ({
   ...OXLINT_CATEGORIES,
   ...objectAt(config, "categories"),
@@ -100,9 +80,39 @@ const relaxedPairs = (config: Obj): Array<[string, string]> =>
     isObj(item)
       ? Object.entries(objectAt(item, "rules"))
           .filter(([, value]) => severity(value) < 2)
-          .map(([rule]): [string, string] => [JSON.stringify(item["files"]), canonical(rule)])
+          .map(([rule]): [string, string] => [JSON.stringify(item["files"]), rule])
       : [],
   );
+
+// Every rule setting, top level and per override, as `[where, rule, value]` JSON.
+const ruleSettings = (config: Obj): Array<[string, string, Json]> =>
+  [{ files: "*", rules: config["rules"] ?? {} }, ...list(config["overrides"])].flatMap((item) =>
+    isObj(item)
+      ? Object.entries(objectAt(item, "rules")).map(([rule, value]): [string, string, Json] => [
+          JSON.stringify(item["files"]),
+          rule,
+          value,
+        ])
+      : [],
+  );
+
+// A key oxlint's own rule list (`--rules`, the base's binary) does not name is an alias (`no-cycle`,
+// `typescript-eslint/x`) or a jsPlugin rule; oxlint may resolve it to any listed rule, which it then turns
+// off or strips of options. So a new or changed one below error, or with options, counts.
+const unlistedSet = (base: Obj, now: Obj, category: RuleCategory): string[] => {
+  const before = new Set(ruleSettings(base).map((setting) => JSON.stringify(setting)));
+  return ruleSettings(now)
+    .filter(
+      (setting) =>
+        category(setting[1]) === undefined &&
+        (severity(setting[2]) < 2 || Array.isArray(setting[2])) &&
+        !before.has(JSON.stringify(setting)),
+    )
+    .map(
+      ([, rule, value]) =>
+        `rule ${rule}: ${JSON.stringify(value)} set under a name oxlint's rule list does not have`,
+    );
+};
 
 const changed = (base: Json | undefined, now: Json | undefined): boolean =>
   JSON.stringify(base) !== JSON.stringify(now);
@@ -135,13 +145,14 @@ const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] =
   const level = (side: 0 | 1, rule: string): Json =>
     categoriesOf(sides[side])[category(rule) ?? ""] ?? "off";
   const onAtBase = (rule: string): boolean =>
-    severity(oxlintRules(base)[rule] ?? level(0, rule)) > 0;
+    severity(objectAt(base, "rules")[rule] ?? level(0, rule)) > 0;
   const overrides = relaxedPairs(now)
     .filter((pair) => !before.has(JSON.stringify(pair)) && onAtBase(pair[1]))
     .map(([, rule]) => `override relaxes ${rule}`);
   return [
     ...lowered(categoriesOf(base), categoriesOf(now), "category"),
-    ...rulesLowered([oxlintRules(base), oxlintRules(now)], level),
+    ...rulesLowered([objectAt(base, "rules"), objectAt(now, "rules")], level),
+    ...unlistedSet(base, now, category),
     ...options,
     ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
     ...grown(now["plugins"], base["plugins"], "plugin dropped; was"),

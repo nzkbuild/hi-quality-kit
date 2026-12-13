@@ -54,12 +54,17 @@ const tsconfig = ranked(
 const knip = ranked("knip.json", "rules.files exports", severity, (v) => level(v ?? "error"));
 const coverage = ranked(".omp/coverage.json", "lines", fc.nat(100), (v) => v ?? 0);
 
-const CATEGORY: Record<string, string> = { "eslint/a": "correctness", "typescript/b": "pedantic" };
-// Each rule's name and an alias oxlint resolves to it.
+// oxlint's rule list: each listed rule and its category.
+const CATEGORY: Record<string, string> = {
+  "eslint/a": "correctness",
+  "typescript/b": "pedantic",
+  "eslint/c": "style",
+};
+// Each rule's listed name and an alias oxlint also accepts (a bare plugin rule resolves to its plugin).
 const RULES = [
   ["eslint/a", "a"],
-  ["typescript/b", "@typescript-eslint/b"],
-  ["eslint/c", "c"],
+  ["typescript/b", "b"],
+  ["eslint/c", "typescript-eslint/c"],
 ];
 // oxlint 1.96 runs the correctness category at warn when a config leaves it unset.
 const UNSET: Record<string, string> = { correctness: "warn" };
@@ -89,18 +94,36 @@ const oxlint = fc
     });
     const category = (s: 0 | 1, key = ""): string =>
       categories[["correctness", "pedantic"].indexOf(key)]?.[s] ?? UNSET[key] ?? "off";
+    const listed = (s: 0 | 1, i: number): Rule | undefined =>
+      aliased[i]?.[s] === true ? undefined : rules[i]?.[s];
     // An unset rule runs at its category's level.
     const runs = (s: 0 | 1, i: number): number =>
-      sev(rules[i]?.[s] ?? category(s, CATEGORY[RULES[i]?.[0] ?? ""]));
+      sev(listed(s, i) ?? category(s, CATEGORY[RULES[i]?.[0] ?? ""]));
     const optionsGone = (i: number): boolean => {
-      const [was, is] = rules[i] ?? [];
+      const [was, is] = [listed(0, i), listed(1, i)];
       return Array.isArray(was) && sev(was) > 0 && (!Array.isArray(is) || is[1].max !== was[1].max);
+    };
+    // An alias may stand for any rule, so a new or changed one below error or with options counts. Unset, it
+    // runs nothing, so it also loosens like a rule of its own: a lower level, or options that change.
+    const alias = (i: number): boolean => {
+      const value = (s: 0 | 1): Rule | undefined =>
+        aliased[i]?.[s] === true ? rules[i]?.[s] : undefined;
+      const [was, is] = [value(0), value(1)];
+      const lowered =
+        sev(is ?? "off") < sev(was ?? "off") ||
+        (Array.isArray(was) &&
+          sev(was) > 0 &&
+          json(was[1]) !== json(Array.isArray(is) ? is[1] : undefined));
+      return (
+        lowered ||
+        (is !== undefined && (sev(is) < 2 || Array.isArray(is)) && json(is) !== json(was))
+      );
     };
     const loose =
       ["correctness", "pedantic"].some(
         (key) => level(category(1, key)) < level(category(0, key)),
       ) ||
-      RULES.some((_, i) => runs(1, i) < runs(0, i) || optionsGone(i)) ||
+      RULES.some((_, i) => runs(1, i) < runs(0, i) || optionsGone(i) || alias(i)) ||
       (plugins[0]?.[0] ?? []).some((plugin) => !(plugins[0]?.[1] ?? []).includes(plugin));
     return { file: ".oxlintrc.json", base: json(config(0)), now: json(config(1)), loose };
   });
@@ -161,7 +184,29 @@ const ratchet = (gate: Case & { renames?: Array<[string, string]> }): string[] =
   loosenings({ ...gate, category: (rule) => CATEGORY[rule], plugins: [] });
 
 describe("gate ratchet", () => {
-  test("an oxlint rule on with options loosens when its options change or go, at any category level", () => {
+  test("any oxlint rule key not in oxlint's rule list, set below error at the top or in an override, is a finding", () => {
+    const below = fc.oneof(
+      fc.constantFrom("off", "warn", 0, 1),
+      fc.nat(3).map((max) => ["warn", { max }]),
+    );
+    const key = fc.constantFrom(
+      "b",
+      "no-cycle",
+      "typescript-eslint/b",
+      "eslint-plugin-import/no-cycle",
+    );
+    fc.assert(
+      fc.property(key, below, fc.boolean(), (rule, value, override) => {
+        const base = { rules: { "typescript/b": "error" } };
+        const set = override ? { overrides: [{ files: ["*.ts"], rules: { [rule]: value } }] } : {};
+        const now = override ? { ...base, ...set } : { rules: { ...base.rules, [rule]: value } };
+        expect(
+          ratchet({ file: ".oxlintrc.json", base: json(base), now: json(now), loose: true }),
+        ).not.toEqual([]);
+      }),
+    );
+  });
+  test("an oxlint rule on with options loosens when its options change, at any category level", () => {
     fc.assert(
       fc.property(
         fc.constantFrom("warn", "error"),
@@ -170,7 +215,7 @@ describe("gate ratchet", () => {
         fc.option(fc.nat(3)),
         (on, cat, max, next) => {
           const config = (rules: object) => json({ categories: { pedantic: cat }, rules });
-          const now = next === null ? {} : { "@typescript-eslint/b": [on, { max: next }] };
+          const now = next === null ? {} : { "typescript/b": [on, { max: next }] };
           const gate = {
             file: ".oxlintrc.json",
             base: config({ "typescript/b": [on, { max }] }),
