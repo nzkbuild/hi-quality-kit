@@ -8,7 +8,7 @@ export const terminalColumns = (columns: number = process.stdout.columns): numbe
 type Env = Readonly<Record<string, string | undefined>>;
 
 /**
- * Static (no timer, spinner, fade or pulse) when stdout is not a TTY, or NO_COLOR, CI, NO_MOTION or
+ * Static (no spinner, fade or pulse; the clocks repaint once a second) when stdout is not a TTY, or NO_COLOR, CI, NO_MOTION or
  * REDUCED_MOTION is set non-empty, or TERM=dumb, or HQK_FLOW_STATIC=1. `plain` (glyphs carry the state,
  * no colour) follows NO_COLOR alone.
  */

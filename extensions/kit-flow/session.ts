@@ -23,6 +23,8 @@ export type FlowApi = Pick<
   "on" | "exec" | "sendMessage" | "registerCommand" | "getThinkingLevel"
 >;
 const TICK_MS = 100;
+/** Static mode keeps the clocks honest: no spinner or fade, just a repaint once a second. */
+const STATIC_TICK_MS = 1000;
 type Ui = ExtensionContext["ui"];
 
 export class Session {
@@ -80,15 +82,12 @@ export class Session {
     });
   }
 
-  /** /flow: show or hide the panel; the timer follows. */
+  /** /flow: show or hide the panel; the footer clock keeps running, at the rate the panel needs. */
   async toggle(ctx: ExtensionContext): Promise<void> {
     this.panel = !this.panel;
     this.ui = ctx.ui;
-    if (this.panel) {
-      this.start();
-    } else {
-      this.stop();
-    }
+    this.stop();
+    this.start();
     await this.refresh(ctx);
   }
 
@@ -150,14 +149,16 @@ export class Session {
   }
 
   /**
-   * The 100 ms timer runs only while the agent works and the panel is shown; it never touches git or
-   * files. It stops on agent_end, session_shutdown, reset and /flow hide.
+   * One timer (100 ms with the panel animated, else 1 s for the clocks) runs only while the agent
+   * works, panel shown or hidden; it never touches git or files. It stops on agent_end,
+   * session_shutdown and reset.
    */
   start(): void {
-    if (this.motionOf().animate && this.panel && this.t.running && this.timer === undefined) {
+    if (this.t.running && this.timer === undefined) {
+      const every = this.motionOf().animate && this.panel ? TICK_MS : STATIC_TICK_MS;
       this.timer = setInterval(() => {
         this.paint();
-      }, TICK_MS);
+      }, every);
       this.timer.unref();
     }
   }

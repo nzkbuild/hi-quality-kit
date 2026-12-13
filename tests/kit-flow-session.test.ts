@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, setSystemTime, test } from "bun:test";
 import type {
   ExtensionContext,
   ExtensionHandler,
@@ -258,16 +258,60 @@ describe("timer", () => {
     }
   });
 
-  test("no timer when static, when idle, or twice", () => {
+  test("static mode repaints once a second for the clocks, and stops like the animated timer", async () => {
     jest.useFakeTimers();
     try {
-      const quiet = setup(still);
-      quiet.s.feed(working);
-      quiet.s.start();
-      const n = quiet.calls.status.length;
-      jest.advanceTimersByTime(500);
-      expect(quiet.calls.status.length).toBe(n);
+      const { s, ctx, calls } = setup(still);
+      const start = 1_000_000;
+      setSystemTime(new Date(start));
+      s.feed({ t: "agent_start", at: start });
+      s.feed({
+        t: "result",
+        at: start,
+        id: "td",
+        name: "todo",
+        input: {},
+        isError: false,
+        text: "",
+        phases: [{ name: "A", tasks: [{ content: "Work", status: "in_progress" }] }],
+      });
+      s.start();
+      const before = calls.status.length;
+      jest.advanceTimersByTime(3000);
+      expect(calls.status.length).toBe(before + 3);
+      expect(calls.status.at(-1)).toContain("0:03");
+      s.note(ended);
+      s.stop();
+      const after = calls.status.length;
+      jest.advanceTimersByTime(3000);
+      expect(calls.status.length).toBe(after);
+      s.feed(working);
+      s.start();
+      await s.toggle(ctx);
+      const hidden = calls.status.length;
+      jest.advanceTimersByTime(3000);
+      expect(calls.status.length).toBe(hidden + 3);
+      expect(calls.status.at(-1)).toContain("/flow shows");
+      s.note(ended);
+      s.stop();
+      const stopped = calls.status.length;
+      jest.advanceTimersByTime(3000);
+      expect(calls.status.length).toBe(stopped);
+      s.feed(working);
+      await s.toggle(ctx);
+      const shown = calls.status.length;
+      jest.advanceTimersByTime(2000);
+      expect(calls.status.length).toBe(shown + 2);
+      expect(calls.status.at(-1)).toContain("/flow hides");
+      s.stop();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
+  test("no timer when idle, or twice", () => {
+    jest.useFakeTimers();
+    try {
       const idle = setup(animated);
       idle.s.start();
       jest.advanceTimersByTime(500);
@@ -286,7 +330,7 @@ describe("timer", () => {
     }
   });
 
-  test("/flow hide stops the timer, show restarts it while the agent works; reset stops it", async () => {
+  test("/flow hide slows the timer to the clock rate, show restores it; reset stops it", async () => {
     jest.useFakeTimers();
     try {
       const { s, ctx, calls } = setup(animated);
@@ -294,8 +338,8 @@ describe("timer", () => {
       s.start();
       await s.toggle(ctx);
       const hidden = calls.status.length;
-      jest.advanceTimersByTime(500);
-      expect(calls.status.length).toBe(hidden);
+      jest.advanceTimersByTime(2000);
+      expect(calls.status.length).toBe(hidden + 2);
       await s.toggle(ctx);
       const shown = calls.status.length;
       jest.advanceTimersByTime(200);

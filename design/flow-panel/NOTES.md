@@ -48,10 +48,10 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 ## Animation
 - Spinner 100 ms per frame on every running node; parallel running nodes share one frame index (spin in sync). Footer spinner is the same frame.
 - Done flash: node row `✓ label` on success background with success-hi text for 400 ms (4 ticks), same tick the next spinner starts; the edge into the next node is lit (accent `━▶`) from that tick until the next node completes.
-- Timer runs only while the agent is running and the panel is visible.
+- Timer runs only while the agent is running (panel shown or hidden: the footer carries clocks too).
 
 ## Static fallback (NO_COLOR, non-TTY, reduced motion)
-- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION`, `HQK_FLOW_STATIC=1`: no timer, no flash; current node glyph `▸`; repaint only on state change.
+- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION`, `HQK_FLOW_STATIC=1`: no spinner, flash or pulse; current node glyph `▸`; a 1 s repaint while the agent runs keeps the clocks true (2.6.1).
 - `NO_COLOR`: static motion; colour comes from the omp theme, which does not drop it (built differently, D108). State by glyph alone: `✓ ▸ ○ ◆ ⚠ ◇`; next node keeps `◆`; lit edge `═▶` instead of colour, traversed `──▶`, pending `┄▶`. No tint backgrounds.
 - Not built (D108 scope): an ASCII set for non-UTF-8 terminals; a non-TTY session gets the static panel, not a footer-only mode.
 
@@ -107,10 +107,10 @@ Source HTML: `<frame>.html` beside this file (generated, monospace, `ch` units =
 ## Motion
 - Spinner: braille frames `⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏`, 100 ms per frame, one repaint per tick. Only the in-progress row and footer spinner change; one active spinner at a time (panel and footer share the same frame).
 - Flash: when an item turns done, its row renders `✓ text` on the success background for 400 ms (4 ticks), then settles to the done style (muted text, success glyph). Spinner moves to the next item on the same tick the flash starts.
-- Timer runs only while the agent is running and the panel is visible; stop it on collapse, idle, exit.
+- Timer runs only while the agent is running, panel shown or hidden (the footer carries clocks); stop it on idle and exit.
 
 ## Static / reduced-motion fallback
-- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION` or `HQK_FLOW_STATIC=1` set: no timer. In-progress glyph is a static `▸`; no flash. Panel repaints only when state changes.
+- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION` or `HQK_FLOW_STATIC=1` set: in-progress glyph is a static `▸`; no flash; the panel repaints once a second while the agent runs so the clocks stay true.
 - `NO_COLOR` set: static motion; colours still come from the omp theme. State stays readable by glyph alone (`✓ ▸ ○ ⚠`); active item marked by `▸` and normal weight, pending/done keep their glyphs. Flash dropped.
 - Not built (D108 scope): the ASCII set for non-UTF-8 terminals and a footer-only non-TTY mode; non-TTY gets the static panel.
 
@@ -133,7 +133,7 @@ New tokens: `--color-accent-hi` (pulse head), `--color-success-bg-mid` (second f
 | Change | Why | Motion |
 |---|---|---|
 | Title carries `██████░░ 6/8 · 2:14 · ctx 38% · $0.42` (kit) or `33% · 3:20 · ctx · $` (todo) | The owner asks "how far, how long, how much". Answer in the border, no extra row. Solid glyphs, so it reads in `NO_COLOR` | none; changes only when a node completes or each second for the clock |
-| Elapsed `m:ss` on every running node | Tells "stuck" from "slow" at a glance. Parallel branches each have their own timer | clock text changes once per second; it rides the 100 ms spinner repaint, no timer of its own |
+| Elapsed `m:ss` on every running node | Tells "stuck" from "slow" at a glance. Parallel branches each have their own timer | clock text changes once per second; it rides the 100 ms repaint when animated and the 1 s repaint when static, no timer of its own |
 | Duration on done nodes, only when 10 s or more | Shows where time went. Below 10 s it is noise and costs columns | static |
 | `last` row: `✓ prove  bun run check green · 14 tests   3s ago` | The one fact missing in v1: what just happened. Also lets the AI's own statement be checked against evidence | the age (`just now`, `3s ago`) is success-hi for 1 s, then muted |
 | Pulse on the lit edge | Draws the eye to the edge that just fired, which is the "what changed" cue | one pass: a 2-cell bright head (`accent-hi` or `success-hi`) moves along the edge in about 300 ms (3 ticks), then the edge settles. Never loops. Not drawn under reduced motion or `NO_COLOR` |
