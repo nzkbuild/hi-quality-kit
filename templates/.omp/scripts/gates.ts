@@ -401,6 +401,10 @@ export const resolveRef = async (exec: Exec, name: string): Promise<string | und
   return local.code === 0 ? name : undefined;
 };
 
+/** The ref task branches are measured against: staging, else main; undefined when neither exists. */
+export const baseRef = async (exec: Exec): Promise<string | undefined> =>
+  (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
+
 /** Into main: staging is a release and fix/ a hotfix; any other branch goes to staging first, when it exists. */
 export const prKind = async (exec: Exec, base: string, branch: string): Promise<PrKind> => {
   if (!/(?:^|\/)main$/u.test(base)) {

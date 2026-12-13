@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
-import { flowState, panelLines, promptBlock, statusLine, titleLine } from "../extensions/kit-flow";
-import type { FlowState } from "../extensions/kit-flow";
+import { flowState, promptBlock } from "../extensions/kit-flow/repo";
+import type { FlowState } from "../extensions/kit-flow/model";
 import { execIn, gitRepo, gitSync } from "./helpers";
 
 const flow = (root: string): Promise<FlowState | undefined> => flowState(root, execIn(root));
@@ -184,42 +184,16 @@ describe("stages before the loop and after it", () => {
   });
 });
 
-describe("status, title and prompt text", () => {
-  test("carry the task, the step and what was left open", async () => {
+describe("prompt text", () => {
+  test("carries the task, the step and what was left open", async () => {
     const { root } = committed();
     const state = await flow(root);
     if (state === undefined) {
       throw new Error("expected a kit project");
     }
-    expect(statusLine(state)).toBe("⚠ ▶ loop 5/8 review · task 1.3 · next: fix · owner: 1");
-    expect(titleLine(state)).toBe("hqk · 1.3 review");
     const prompt = promptBlock(state);
     expect(prompt).toContain("- task: 1.3 Sign-in form (phase 1)");
     expect(prompt).toContain("- loop step: 5/8 review");
     expect(prompt).toContain(`- left open: ${state.stranded}`);
-  });
-});
-
-describe("panelLines", () => {
-  const state: FlowState = {
-    stage: "loop",
-    phase: 1,
-    task: { id: "1.3", title: "Sign-in form" },
-    step: 5,
-    next: "review the committed HEAD with the required agents",
-    owner: [],
-    stranded: "1 code file(s) changed and not committed",
-  };
-  const lines = panelLines(state);
-
-  test("fits 80 columns and 14 lines", () => {
-    expect(lines.length).toBeLessThanOrEqual(14);
-    expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(80);
-  });
-
-  test("done stages collapse, the active stage is expanded and marked", () => {
-    expect(lines[0]).toBe(" ✓ intake ─ ✓ stack ─ ✓ design ─ ✓ setup ─▶ LOOP ─ ○ release");
-    expect(lines.join("\n")).toContain("▶ review");
-    expect(lines.join("\n")).toContain("⚠ 1 code file(s)");
   });
 });

@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, cpSync, writeFileSync } from "nod
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import { PR_MAX_LINES } from "../templates/.omp/scripts/gates";
+import { PR_MAX_LINES, baseRef } from "../templates/.omp/scripts/gates";
 import skills, {
   checksArgs,
   leadSkill,
@@ -14,7 +14,7 @@ import skills, {
   prFlag,
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
-import { recordEvidence, reviewState } from "../templates/.omp/scripts/reviews";
+import { blockedOnBranch, recordEvidence, reviewState } from "../templates/.omp/scripts/reviews";
 import type { Exec } from "../templates/.omp/scripts/gates";
 import { execIn, gitIn, gitRepo, gitSync, tree } from "./helpers";
 
@@ -296,6 +296,50 @@ const spawnWith = (entries: SessionEntry[], repo?: Repo) => {
   const { call } = hookEvents(repo ?? { text: "" }, "/tmp", entries);
   return (agent: string): Promise<unknown> => call("task", { tasks: [{ agent, task: "x" }] });
 };
+
+const gitFake =
+  (refs: string[], listed: string): Exec =>
+  (_cmd, args) => {
+    const known = args[0] === "rev-parse" && refs.includes(args.at(-1) ?? "");
+    const stdout = args[0] === "rev-list" ? listed : "";
+    return Promise.resolve({ code: args[0] === "rev-list" || known ? 0 : 1, stdout });
+  };
+
+describe("blockedOnBranch (shared by the round cap and the flow panel)", () => {
+  const entries = [
+    ...blockedRound("A", THERMO, "aaaaaaa"),
+    ...blockedRound("B", THERMO, "bbbbbbb"),
+  ];
+  test("keeps the verdicts on commits since staging, else main", async () => {
+    const onStaging = gitFake(["refs/heads/staging"], "aaaaaaa1\nccccccc2\n");
+    const first = await blockedOnBranch(onStaging, entries, await baseRef(onStaging));
+    expect(first.map((v) => v.reviewed)).toEqual(["aaaaaaa"]);
+    const onMain = gitFake(["refs/remotes/origin/main"], "bbbbbbb9\n");
+    const second = await blockedOnBranch(onMain, entries, await baseRef(onMain));
+    expect(second.map((v) => v.reviewed)).toEqual(["bbbbbbb"]);
+  });
+
+  test("a branch with no commits since the base has no rounds, whatever the session saw before", async () => {
+    const none = gitFake(["refs/heads/staging"], "");
+    expect(await blockedOnBranch(none, entries, await baseRef(none))).toEqual([]);
+  });
+
+  test("no base at all gives none", async () => {
+    const bare = gitFake([], "aaaaaaa1\n");
+    expect(await baseRef(bare)).toBeUndefined();
+    expect(await blockedOnBranch(bare, entries, await baseRef(bare))).toEqual([]);
+  });
+
+  test("a given base is used as is, without resolving", async () => {
+    const calls: string[] = [];
+    const exec: Exec = (_cmd, args) => {
+      calls.push(args.join(" "));
+      return Promise.resolve({ code: 0, stdout: "aaaaaaa1\n" });
+    };
+    expect(await blockedOnBranch(exec, entries, "origin/staging")).toHaveLength(1);
+    expect(calls).toEqual(["rev-list origin/staging..HEAD"]);
+  });
+});
 
 describe("review round cap (D102: 2 blocked rounds of one reviewer kind on the branch)", () => {
   test("two clean verdicts and spawns alone do not use up the cap", async () => {

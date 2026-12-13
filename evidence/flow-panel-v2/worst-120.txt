@@ -1,0 +1,98 @@
+--- step 2, owner item, 1:02:05 timer, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──────────────── █░░░░░░░ 13% · 1/8 · 1:02:05 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│                              ┆                                                                                       │
+│                              ╰┄▶ ◇ owner now: run the GitHub protection commands (policy only if the repo is public) │
+│ loop ╰▶ ✓ read ──▶ ⠋ branch 1:02:05 ━━▶ ◆ test-first ──▶ ○ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                    │
+│                    ╰ expect: write the failing test first                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 branch 1:02:05 → test-first · 13% · 1/8 · ◇ owner now: run the GitHub protection commands … · $0.00 · /flow hides
+⠋ 2.11 branch 1:02:05 → test-first · 13% · 1/8 · ◇ owner now: run the GitHub protection commands … · $0.00 · /flow shows
+
+--- step 3, owner item, 1:02:05 timer, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──────────────── ██░░░░░░ 25% · 2/8 · 1:02:05 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│                              ┆                                                                                       │
+│                              ╰┄▶ ◇ owner now: run the GitHub protection commands (policy only if the repo is public) │
+│ loop ╰▶ ✓ read ──▶ ✓ branch ──▶ ⠋ test-first 1:02:05 ━━▶ ◆ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                    │
+│                                 ╰ expect: bun run check and tests green                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 test-first 1:02:05 → prove · 25% · 2/8 · ◇ owner now: run the GitHub protection commands (… · $0.00 · /flow hides
+⠋ 2.11 test-first 1:02:05 → prove · 25% · 2/8 · ◇ owner now: run the GitHub protection commands (… · $0.00 · /flow shows
+
+--- open question, review step, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ─────────────── ████░░░░ 50% · 4/8 · ◇ needs you 0:05 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│                                                  ┆                                                                   │
+│                                                  ╰┄▶ ◇ owner now: Approve the Stripe live-mode keys in the dashboard │
+│ loop ╰▶ ✓ read 0:20 ──▶ ✓ branch ──▶ ✓ test-first 0:40 ──▶ ✓ prove ──▶ ▸ review 1:20 ━━▶ ◆ PR ──▶ ○ tell             │
+│             ╰ ◇ needs you 0:05: Which of the three sign-in providers should the first release support before launch? │
+│                                                                        ╰ expect: clean → PR, CI runs                 │
+│ last ✓ test  bun run check green                                                                             10s ago │
+│ ▸ opus-5.5 main                                                                                                      │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────── … +2 fix loop ╯
+◇ needs you · Which of the three sign-in providers should the first release supp… 0:05 · 50% · 4/8 · ◇ owner now · /flow
+◇ needs you · Which of the three sign-in providers should the first release supp… 0:05 · 50% · 4/8 · ◇ owner now · /flow
+
+--- red CI on the PR step, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ───────── ██████░░ 75% · 6/8 · ⚠ blocked 0:21 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│ loop ╰▶ ✓ read ──▶ ✓ branch ──▶ ✓ test-first ──▶ ✓ prove ──▶ ✓ review ──▶ ⚠ PR #42 ci fail 0:21 ──▶ ○ tell           │
+│                                                                           ╰ checks failing                           │
+│                                                          ╰ expect: fix the failing checks, push, re-run gh pr checks │
+│ last ✗ CI  checks failing                                                                                    21s ago │
+│ ⠋ opus-5.5 main                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⚠ 2.11 PR blocked · checks failing 0:21 · 75% · 6/8 · $0.00 · /flow hides
+⚠ 2.11 PR blocked · checks failing 0:21 · 75% · 6/8 · $0.00 · /flow shows
+
+--- todo with long phase names, 120 columns ---
+╭─ todo · 2/7 ───────────────────────────────────────────────────────────────────── ██░░░░░░ 29% · 2/7 · 0:05 · $0.00 ─╮
+│ ✓ 1 done ──▶ ⠋ Implement the sign-in endpoint 0/2 0:05 ━━▶ ◆ Verify end to end ──▶ ○ Ship to staging ──▶ ○ … +1      │
+│              ╰─ ⠋ Implement the sign-in endpoint item 0 0:05                                                         │
+│                                                            ╰ expect: Verify end to end item 0                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ Implement the sign-in endpoint item 0 0:05 · 29% · 2/7 · Implement the sign-in endpoint · $0.00 · /flow hides
+⠋ Implement the sign-in endpoint item 0 0:05 · 29% · 2/7 · Implement the sign-in endpoint · $0.00 · /flow shows
+
+--- todo written with items already done, 120 columns ---
+╭─ todo · 3/6 ───────────────────────────────────────────────────────────────────── ████░░░░ 50% · 3/6 · 0:05 · $0.00 ─╮
+│ ⠋ Build 3/6 0:05                                                                                                     │
+│ ╰─ ⠋ Build item 3 0:05                                                                                               │
+│ ╰ expect: Build item 4                                                                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ Build item 3 0:05 · 50% · 3/6 · Build · $0.00 · /flow hides
+⠋ Build item 3 0:05 · 50% · 3/6 · Build · $0.00 · /flow shows
+
+--- wide and emoji todo text, 120 columns ---
+╭─ todo · 0/3 ────────────────────────────────────────────────────────────────────── ░░░░░░░░ 0% · 0/3 · 0:05 · $0.00 ─╮
+│ ⠋ ログインフォームを作る 0/2 0:05 ━━▶ ◆ 👍🏽 ship it                                                                   │
+│ ╰─ ⠋ ログインフォームを作る item 0 0:05                                                                              │
+│                                       ╰ expect: 👍🏽 ship it item 0                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ ログインフォームを作る item 0 0:05 · 0% · 0/3 · ログインフォームを作る · $0.00 · /flow hides
+⠋ ログインフォームを作る item 0 0:05 · 0% · 0/3 · ログインフォームを作る · $0.00 · /flow shows
+
+--- owner needed now, 120 columns ---
+╭─ Phase 2 · task 1.1 Sign-in form ─────────────────────────────────────────────────────── █████░░░ 67% · 4/6 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 1.1 ──▶ ○ release                                           │
+│                              ┆                                                                                       │
+│                              ╰┄▶ ◇ owner now: run the GitHub protection commands (policy only if the repo is public) │
+│ ╰ expect:                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+▶ 1.1 · 67% · 4/6 · ◇ owner now: run the GitHub protection commands (policy only if the repo is p… · $0.00 · /flow hides
+▶ 1.1 · 67% · 4/6 · ◇ owner now: run the GitHub protection commands (policy only if the repo is p… · $0.00 · /flow shows
+
+--- review step, agent working (back-edge dropped), 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ───────── ████░░░░ 50% · 4/8 · 2:20 · ctx 38% · $0.42 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│ loop ╰▶ ✓ read 0:20 ──▶ ✓ branch ──▶ ✓ test-first 0:40 ──▶ ✓ prove ──▶ ⠋ review 1:20 ━━▶ ◆ PR ──▶ ○ tell             │
+│                                                                        │        ▲ findings → fix, re-review          │
+│                                                                        ╰▶ ○ fix ╯                                    │
+│                                                                        ╰ expect: clean → PR, CI runs                 │
+│ last ✓ test  bun run check green                                                                             10s ago │
+│ ⠋ opus-5.5 main                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 review 1:20 → PR · 50% · 4/8 · $0.42 · /flow hides
+⠋ 2.11 review 1:20 → PR · 50% · 4/8 · $0.42 · /flow shows
+

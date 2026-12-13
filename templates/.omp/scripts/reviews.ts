@@ -142,6 +142,25 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   return { clean, blocked, flags: [...flags] };
 };
 
+/**
+ * Blocked verdicts on commits of this branch: those whose reviewed sha is in `<base>..HEAD`. The D102
+ * round cap and the flow panel count the same set; `base` comes from `baseRef`, none gives none.
+ */
+export const blockedOnBranch = async (
+  exec: Exec,
+  entries: readonly SessionEntry[],
+  base: string | undefined,
+): Promise<ReviewState["blocked"]> => {
+  if (base === undefined) {
+    return [];
+  }
+  const listed = await exec("git", ["rev-list", `${base}..HEAD`]);
+  const shas = listed.stdout.split("\n").filter((sha) => sha !== "");
+  return reviewState(entries).blocked.filter(({ reviewed }) =>
+    shas.some((sha) => sha.startsWith(reviewed)),
+  );
+};
+
 /** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */
 export const recordEvidence = async (
   exec: Exec,
