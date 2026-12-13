@@ -136,41 +136,72 @@ describe("the main session never codes", () => {
     ["write", { path: "/etc/x.conf", content: "x" }],
     ["ast_edit", { path: "src/a.py", pat: "a", out: "b" }],
     ["bash", { command: "echo x > src/a.ts" }],
-    ["eval", { code: "open('src/a.py','w').write('x')" }],
   ])("main: %s of code or config is blocked", async (toolName, input) => {
     expect(await call("main", toolName, input)).toMatchObject(blocked);
   });
-  test("main read tools pass on code paths; edit and eval block; lsp writes block", async () => {
-    for (const tool of ["read", "grep", "find", "glob"]) {
+  test.each(["read", "grep", "find", "glob", "ast_grep"])(
+    "main: read tool %s passes on code paths",
+    async (tool) => {
       expect(await call("main", tool, { path: "src/a.ts", pattern: "x" })).toBeUndefined();
-    }
-    expect(await call("main", "web_search", { query: "x" })).toBeUndefined();
-    expect(await call("main", "task", { agent: "task", tasks: [] })).toBeUndefined();
+    },
+  );
+  test.each([
+    ["web_search", { query: "x" }],
+    ["task", { agent: "task", tasks: [] }],
+    ["todo", {}],
+    ["ask", {}],
+    ["mcp__mobbin_search_screens", {}],
+    ["ninerouter_status", {}],
+    ["manage_skill", {}],
+  ])("main: non-writing tool %s passes", async (tool, input) => {
+    expect(await call("main", tool, input)).toBeUndefined();
+  });
+  test("main: edit of code blocks", async () => {
     expect(
       await call("main", "edit", { input: "@@:open src/a.ts\n@@:find\na\n@@:rep\nb" }),
     ).toMatchObject(blocked);
-    for (const code of [
-      "rows = await archive.stats(by='tool')",
-      "await judge(state, questions)",
-      "print(1)",
-      "judge = write; judge('src/a.ts','x')",
-    ]) {
-      expect(await call("main", "eval", { code })).toMatchObject({
-        reason: expect.stringContaining("eval runs in a subagent"),
-      });
-    }
-    const lsp = (input: Record<string, unknown>) => call("main", "lsp", input);
-    expect(await lsp({ action: "references", file: "a.ts" })).toBeUndefined();
-    expect(await lsp({ action: "rename", apply: false })).toBeUndefined();
-    expect(await lsp({ action: "code_actions" })).toBeUndefined();
-    for (const input of [
-      { action: "rename", file: "a.ts", new_name: "b" },
-      { action: "rename_file" },
-      { action: "code_actions", apply: true },
-      { action: "request" },
-    ]) {
-      expect(await lsp(input)).toMatchObject(blocked);
-    }
+  });
+  test.each([
+    "rows = await archive.stats(by='tool')",
+    "await judge(state, questions)",
+    "print(1)",
+    "judge = write; judge('src/a.ts','x')",
+  ])("main: eval %s blocks", async (code) => {
+    expect(await call("main", "eval", { code })).toMatchObject({
+      reason: expect.stringContaining("eval runs in a subagent"),
+    });
+  });
+  test.each([
+    { action: "references", file: "a.ts" },
+    { action: "rename", apply: false },
+    { action: "code_actions" },
+  ])("main: lsp %j passes", async (input) => {
+    expect(await call("main", "lsp", input)).toBeUndefined();
+  });
+  test.each([
+    { action: "rename", file: "a.ts", new_name: "b" },
+    { action: "rename_file" },
+    { action: "code_actions", apply: true },
+    { action: "request" },
+    { action: "unknown_action" },
+  ])("main: lsp %j blocks", async (input) => {
+    expect(await call("main", "lsp", input)).toMatchObject(blocked);
+  });
+  test.each([
+    ["debug", { action: "launch", program: "x" }],
+    ["foo_bar", {}],
+    ["github", { op: "pr_checkout", pr: "3" }],
+  ])("main: unlisted tool %s blocks by default", async (tool, input) => {
+    expect(await call("main", tool, input)).toMatchObject(blocked);
+  });
+  test.each([
+    "/root/.omp/agent/history.db?q=VACUUM INTO 'tests/x.test.ts'",
+    "/root/.omp/agent/history.db?q=/**/VACUUM INTO 'x'",
+  ])("main: read %s blocks a non-SELECT selector", async (path) => {
+    expect(await call("main", "read", { path })).toMatchObject(blocked);
+  });
+  test("main: read with a SELECT selector passes", async () => {
+    expect(await call("main", "read", { path: "/x/h.db?q=SELECT 1" })).toBeUndefined();
   });
   test("main may write Markdown, evidence/ and /tmp", async () => {
     expect(await call("main", "write", { path: "evidence/x.json", content: "{}" })).toBeUndefined();
@@ -257,9 +288,6 @@ describe("the main session never codes", () => {
     ["bash", { command: "find . -fls src/a.ts" }],
     ["bash", { command: "echo x >& src/a.ts" }],
     ["bash", { command: "echo x &> src/a.ts" }],
-    ["eval", { code: "sh('echo ' + x)" }],
-    ["eval", { code: "print(__builtins__)" }],
-    ["eval", { code: "print(a[0](1))" }],
   ])("main: %s %j is blocked", async (toolName, input) => {
     expect(await call("main", toolName, input)).toMatchObject(blocked);
   });
@@ -275,9 +303,6 @@ describe("the main session never codes", () => {
     ["bash", { command: "env FOO=1 /usr/bin/python3.12 -c 'x'" }],
     ["bash", { command: "git cherry-pick abc" }],
     ["bash", { command: "git stash drop" }],
-    ["eval", { code: "import os; os.system('x')" }],
-    ["eval", { code: "tool.write({'path': 'a.md'})" }],
-    ["eval", { code: "sh('touch src/a.ts')" }],
     ["bash", { command: "git apply x.diff" }],
     ["bash", { command: "patch -p1 < x.diff" }],
   ])("main: %s %j is blocked", async (toolName, input) => {

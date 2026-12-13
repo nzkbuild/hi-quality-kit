@@ -305,18 +305,78 @@ const shellTargetsOf = (text: string, cwd: string): string[] =>
     ? [UNVERIFIABLE]
     : commands(text, cwd).flatMap((command) => shellTargets(command));
 
-const READ_TOOLS = new Set(["read", "grep", "find", "glob", "web_search", "task", "agent"]);
+const READ_TOOLS = new Set([
+  "read",
+  "grep",
+  "find",
+  "glob",
+  "ast_grep",
+  "web_search",
+  "task",
+  "agent",
+]);
 
-/** lsp actions that change files: rename and rename_file apply unless `apply: false`; code_actions only with `apply`; raw requests can do anything. */
+// Classified against omp BUILTIN_TOOL_NAMES: read tools above; lsp, bash and edit tools get their own checks; these only touch session or external state (`manage_skill` writes ~/.omp); `mcp__*` and `ninerouter_*` match by prefix. Everything else (debug, eval, unknown) blocks.
+const HARNESS_TOOLS = new Set([
+  "ask",
+  "todo",
+  "wait",
+  "yield",
+  "think",
+  "checkpoint",
+  "rewind",
+  "context_notes",
+  "new_context",
+  "retain",
+  "recall",
+  "reflect",
+  "memory_edit",
+  "learn",
+  "security_scan",
+  "exit_plan_mode",
+  "report_issue",
+  "manage_skill",
+]);
+const EDIT_TOOLS = new Set(["write", "edit", "ast_edit"]);
+
+const passesUnchecked = (name: string): boolean =>
+  READ_TOOLS.has(name) ||
+  HARNESS_TOOLS.has(name) ||
+  name.startsWith("mcp__") ||
+  name.startsWith("ninerouter_");
+
+/** `read` runs the SQLite `q` selector as SQL: `VACUUM INTO 'file'` creates a file; only SELECT or WITH may run. */
+const readWrites = (input: ToolInput): boolean => {
+  const [path = ""] = strings(input, ["path"]);
+  const at = path.indexOf("?");
+  const query = at === -1 ? null : new URLSearchParams(path.slice(at + 1)).get("q");
+  return query !== null && !/^\s*(?:select|with)\b/iu.test(query);
+};
+
+const LSP_READ = new Set([
+  "diagnostics",
+  "definition",
+  "references",
+  "hover",
+  "symbols",
+  "type_definition",
+  "implementation",
+  "status",
+  "reload",
+  "capabilities",
+]);
+
+/** Non-read lsp actions: those with `apply` pass only as a preview (`rename`, `rename_file` need `apply: false`; `code_actions` lists unless `apply: true`); raw `request` and unknown actions block. */
 const lspWrites = (input: ToolInput): boolean => {
-  const [action] = strings(input, ["action"]);
+  const [action = ""] = strings(input, ["action"]);
   const [apply] = strings(input, ["apply"]);
+  if (LSP_READ.has(action)) {
+    return false;
+  }
   if (action === "code_actions") {
     return apply === "true";
   }
-  return (
-    action === "request" || ((action === "rename" || action === "rename_file") && apply !== "false")
-  );
+  return !((action === "rename" || action === "rename_file") && apply === "false");
 };
 
 const editPaths = (input: ToolInput, cwd: string): string[] =>
@@ -330,18 +390,23 @@ export const mainWriteBlock = (
   input: ToolInput,
   cwd: string,
 ): Block | undefined => {
-  if (READ_TOOLS.has(toolName)) {
+  const denied = block("main session plans and delegates; spawn a task agent to edit.");
+  if (toolName === "read") {
+    return readWrites(input) ? denied : undefined;
+  }
+  if (passesUnchecked(toolName)) {
     return undefined;
   }
   if (toolName === "lsp") {
-    return lspWrites(input)
-      ? block("main session plans and delegates; spawn a task agent to edit.")
-      : undefined;
+    return lspWrites(input) ? denied : undefined;
   }
   if (toolName === "eval") {
     return block(
       "main session: eval runs in a subagent; spawn a task agent (archive, judge and commit included), or use bash git for Markdown commits.",
     );
+  }
+  if (toolName !== "bash" && !EDIT_TOOLS.has(toolName)) {
+    return denied;
   }
   const [text = ""] = strings(input, ["command"]);
   const targets = toolName === "bash" ? shellTargetsOf(text, cwd) : editPaths(input, cwd);

@@ -1,5 +1,7 @@
 # Agent efficiency research (2026-12-13)
 
+The tables below are a snapshot from before D102 (the reviewer round cap is now enforced) and D103 (main-session tool restrictions).
+
 ## Our measured data vs borrowed evidence
 
 Measured in our own session logs (omp archive, 2026-12-05 to 2026-12-13, 22 sessions; small sample):
