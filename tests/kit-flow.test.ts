@@ -197,22 +197,3 @@ describe("prompt text", () => {
     expect(prompt).toContain(`- left open: ${state.stranded}`);
   });
 });
-
-describe("pushed, no PR", () => {
-  test("a pushed branch at step 7 reports pushed", async () => {
-    const { root, git } = committed();
-    writeVerdict(root, `review-${sha(git)}`);
-    git(["add", "."]);
-    git(["commit", "-qm", "evidence"]);
-    git(["update-ref", "refs/remotes/origin/feat/signin", "HEAD"]);
-    const state = await flow(root);
-    expect(state?.step).toBe(7);
-    expect(state?.pushed).toBe(true);
-  });
-
-  test("an unpushed branch does not", async () => {
-    const { root } = committed();
-    const state = await flow(root);
-    expect(state?.pushed).toBe(false);
-  });
-});

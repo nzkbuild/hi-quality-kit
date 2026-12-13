@@ -41,8 +41,6 @@ export type FlowState = {
   /** Things only the owner can do now, as plain action text. */
   owner: string[];
   stranded: string | undefined;
-  /** The task branch has a remote-tracking ref (it was pushed). */
-  pushed: boolean;
   /** The base ref (`staging` or `main`) the task branch is measured against, when resolved. */
   base: string | undefined;
   /** The checked-out branch; with the task id it scopes the tracker's task state. */

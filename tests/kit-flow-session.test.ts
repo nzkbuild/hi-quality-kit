@@ -213,77 +213,15 @@ const flowAt = (over: Partial<FlowState> = {}): FlowState => ({
   next: "",
   owner: [],
   stranded: undefined,
-  pushed: true,
   base: undefined,
   branch: undefined,
   ahead: undefined,
   ...over,
 });
-const run = (command: string, text = "ok") => ({
-  t: "result" as const,
-  at: 1,
-  id: "b",
-  name: "bash",
-  input: { command },
-  isError: false,
-  text,
-});
-
-describe("pushed, no PR", () => {
-  test("a new session on a pushed branch does not nag", () => {
+describe("stranded loop", () => {
+  test("a stranded loop is reported", () => {
     const { pi, sent } = fakePi();
-    new Session(pi).nudgeStranded(flowAt());
-    expect(sent.length).toBe(0);
-  });
-
-  test("after this session pushed, it nags once", () => {
-    const { pi, sent } = fakePi();
-    const s = new Session(pi);
-    s.adopt(flowAt({ pushed: false }));
-    s.adopt(flowAt());
-    s.nudgeStranded(flowAt());
-    s.nudgeStranded(flowAt());
-    expect(sent.length).toBe(1);
-    expect(sent[0]?.content).toContain("branch pushed, no PR opened");
-  });
-
-  test("a push and a PR in one command line do not nag", () => {
-    const { pi, sent } = fakePi();
-    const s = new Session(pi);
-    s.adopt(flowAt({ pushed: false }));
-    s.feed(
-      run("git push -u origin feat/x && gh pr create --fill", "https://github.com/o/r/pull/9"),
-    );
-    s.adopt(flowAt());
-    s.nudgeStranded(flowAt());
-    expect(sent.length).toBe(0);
-  });
-
-  test("once the session opened the PR it does not nag", () => {
-    const { pi, sent } = fakePi();
-    const s = new Session(pi);
-    s.adopt(flowAt({ pushed: false }));
-    s.feed(run("gh pr create", "https://github.com/o/r/pull/9"));
-    s.adopt(flowAt());
-    s.nudgeStranded(flowAt());
-    expect(sent.length).toBe(0);
-  });
-
-  test("a new session that pushes to a branch with an open PR sends nothing", () => {
-    const { pi, sent } = fakePi();
-    const s = new Session(pi);
-    s.adopt(flowAt());
-    s.feed(run("git push"));
-    s.adopt(flowAt());
-    s.nudgeStranded(flowAt());
-    expect(sent.length).toBe(0);
-  });
-
-  test("a stranded loop is still reported", () => {
-    const { pi, sent } = fakePi();
-    new Session(pi).nudgeStranded(
-      flowAt({ pushed: false, stranded: "1 code file(s) not committed" }),
-    );
+    new Session(pi).nudgeStranded(flowAt({ stranded: "1 code file(s) not committed" }));
     expect(sent[0]?.content).toContain("1 code file(s) not committed");
   });
 });

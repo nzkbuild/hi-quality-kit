@@ -40,7 +40,6 @@ const ipdTasks = (ipd: string): Task[] =>
 type Loop = {
   step: number;
   stranded: string | undefined;
-  pushed: boolean;
   base: string | undefined;
   branch: string | undefined;
   /** The branch has commits ahead of base: the work is committed. */
@@ -98,7 +97,6 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
     return {
       step: dirty.length > 0 ? 2 : 1,
       stranded: dirtyNote,
-      pushed: false,
       base,
       branch: name,
       ahead: false,
@@ -108,20 +106,15 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
     base === undefined ? undefined : await exec("git", ["rev-list", "--count", `${base}..HEAD`]);
   const ahead = Number(count?.stdout) > 0;
   if (base === undefined || !ahead || dirty.length > 0) {
-    return { step: 3, stranded: dirtyNote, pushed: false, base, branch: name, ahead };
+    return { step: 3, stranded: dirtyNote, base, branch: name, ahead };
   }
-  const [problems, remote] = await Promise.all([
-    evidenceProblems(exec, base, "HEAD"),
-    exec("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`]),
-  ]);
-  const pushed = remote.code === 0;
+  const problems = await evidenceProblems(exec, base, "HEAD");
   if (problems.length === 0) {
-    return { step: 7, stranded: undefined, pushed, base, branch: name, ahead };
+    return { step: 7, stranded: undefined, base, branch: name, ahead };
   }
   return {
     step: 5,
     stranded: `HEAD ${head.stdout.trim().slice(0, 7)}: ${problems.join("; ")}`,
-    pushed,
     base,
     branch: name,
     ahead,
@@ -198,7 +191,6 @@ export const flowState = async (dir: string, exec: Exec): Promise<FlowState | un
     next: nextLine(stage, loop.step, open),
     owner: ownerItems(stage, tasks),
     stranded: loop.stranded,
-    pushed: loop.pushed === true,
     base: loop.base,
     branch: loop.branch,
     ahead: loop.ahead,

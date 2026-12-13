@@ -31,7 +31,6 @@ export class Session {
   private panel = true;
   private ui: Ui | undefined;
   private reminded = false;
-  private nagged = false;
   private ctxPct: number | undefined;
   private thinking: string | undefined;
   private model: string | undefined;
@@ -61,7 +60,6 @@ export class Session {
     this.ui = ui;
     this.mounted = false;
     this.reminded = false;
-    this.nagged = false;
   }
 
   /** The repo state the system prompt was built from; the panel reuses it until the next refresh. */
@@ -80,7 +78,6 @@ export class Session {
       task: scopeOf(flow),
       // Outside a kit project there is no loop: nothing is committed work, so no check is a red prove.
       ahead: flow === undefined ? false : flow.ahead,
-      pushed: flow?.pushed,
     });
   }
 
@@ -108,15 +105,11 @@ export class Session {
     }
   }
 
-  /** The turn ended with the loop half done: a strand, or a branch this session pushed with no PR (once). */
+  /** The turn ended with the loop half done: say what is left open. */
   nudgeStranded(state: FlowState | undefined): void {
-    const unopened =
-      state?.pushed === true && this.t.pushedHere && this.t.pr === undefined && !this.nagged;
-    const stranded = state?.stranded ?? (unopened ? "branch pushed, no PR opened" : undefined);
-    if (stranded !== undefined) {
-      this.nagged ||= unopened;
+    if (state?.stranded !== undefined) {
       this.pi.sendMessage(
-        { customType: KEY, content: strandMessage(stranded), display: true },
+        { customType: KEY, content: strandMessage(state.stranded), display: true },
         { deliverAs: "nextTurn" },
       );
     }

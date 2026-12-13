@@ -124,15 +124,15 @@ const stepLabel = ({ inp }: Ctx, s: number): string => {
 };
 
 /** While a step is red nothing is "next": what follows waits for the fix. */
-const stepState = (s: number, cur: number, problem: boolean): NodeState => {
-  if (s === stepAfter(cur) && !problem) {
+const stepState = (s: number, cur: number, red: Red | undefined): NodeState => {
+  if (s === stepAfter(cur) && red === undefined) {
     return "next";
   }
   if (s < nodeOf(cur)) {
     return "done";
   }
   if (s === cur) {
-    return problem ? "problem" : "run";
+    return red === undefined ? "run" : "problem";
   }
   return "pending";
 };
@@ -140,14 +140,13 @@ const stepState = (s: number, cur: number, problem: boolean): NodeState => {
 const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number; red?: Reason } => {
   const { t } = ctx.inp;
   const { cur, red: kind } = stepOf(flow, t);
-  const problem = kind !== undefined;
   const red = problemOf(ctx);
   const nodes = CHAIN.map((s): Node => {
     const key = `step:${s}`;
-    const state = stepState(s, cur, problem);
+    const state = stepState(s, cur, kind);
     const n: Node = { label: stepLabel(ctx, s), state, key, ms: markMs(t, key, ctx.o.now) };
-    if (state === "problem") {
-      n.ms = ctx.o.now - redSince(t, kind ?? "check", ctx.o.now);
+    if (state === "problem" && kind !== undefined) {
+      n.ms = ctx.o.now - redSince(t, kind, ctx.o.now);
     }
     if (s === STEP.review && t.rounds >= 2 && state !== "done") {
       n.color = "warning";

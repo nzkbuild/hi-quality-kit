@@ -24,6 +24,8 @@ type Piece = {
   label?: boolean;
   /** The lead in its shortest form, for when the hint would otherwise be cut. */
   short?: string;
+  /** What the piece is, for the last-resort steps that treat the lead, the owner cue and the hint apart. */
+  kind?: "lead" | "owner" | "hint";
 };
 const FIXED = Number.POSITIVE_INFINITY;
 const OWNER_MIN = 12;
@@ -77,6 +79,21 @@ const fit = (pieces: Piece[], max: number): Piece[] => {
   return out.filter((p) => `${p.pre}${p.flex}${p.post}` !== "");
 };
 
+const wholly = (p: Piece): Piece => ({ ...p, whole: true });
+
+/**
+ * Last resorts, in order, until the line fits: the hint loses its verb, the owner cue goes, the
+ * lead keeps only its short form. The hint itself is never cut.
+ */
+const withHint = (fitted: Piece[], max: number): Piece[] => {
+  const bare = fitted.map((p) => (p.kind === "hint" ? { ...p, pre: "/flow" } : p));
+  const noOwner = bare.filter((p) => p.kind !== "owner");
+  const tight = noOwner.map((p) =>
+    p.kind === "lead" && p.short !== undefined ? { ...p, pre: p.short, flex: "", post: "" } : p,
+  );
+  return [fitted, bare, noOwner, tight].find((c) => total(c) <= max) ?? tight;
+};
+
 const plainSession = (ctx: Ctx): Seg[] => {
   const { inp } = ctx;
   const { t } = inp;
@@ -87,25 +104,16 @@ const plainSession = (ctx: Ctx): Seg[] => {
     usd(t.cost),
     ...(inp.ctxPct === undefined ? [] : [`ctx ${Math.round(inp.ctxPct)}%`]),
   ].filter((b) => b !== "");
-  const head: Seg[] = t.running ? [["accent", `${liveGlyph(ctx)} `]] : [];
-  return join([
-    [...head, [undefined, "no todo"]],
-    ...bits.map((b): Seg[] => [["muted", b]]),
-    [["muted", "/flow"]],
-  ]);
-};
-
-/**
- * Last resorts, in order, until the line fits: the hint loses its verb, the owner cue goes, the
- * lead keeps only its short form. The hint itself is never cut.
- */
-const withHint = (fitted: Piece[], hint: string, max: number): Piece[] => {
-  const bare = fitted.map((p) => (p.pre === hint ? { ...p, pre: "/flow" } : p));
-  const noOwner = bare.filter((p) => !p.pre.startsWith("◇ owner now"));
-  const tight = noOwner.map((p, i) =>
-    i === 0 && p.short !== undefined ? { ...p, pre: p.short, flex: "", post: "" } : p,
+  const lead = fixed(
+    t.running ? "accent" : "muted",
+    `${t.running ? `${liveGlyph(ctx)} ` : ""}no todo`,
   );
-  return [fitted, bare, noOwner, tight].find((c) => total(c) <= max) ?? tight;
+  const pieces: Piece[] = [
+    { ...lead, kind: "lead" },
+    ...bits.map((b, i) => wholly(flexible("muted", { pre: "", flex: b, post: "" }, 0, i))),
+    { ...fixed("muted", "/flow"), kind: "hint" },
+  ];
+  return join(withHint(fit(pieces, ctx.o.width), ctx.o.width).map((p) => seg(p)));
 };
 
 type Common = {
@@ -133,19 +141,20 @@ const line = (lead: Piece, extras: Piece[], c: Common, ctx: Ctx) => {
             post: "",
             min: OWNER_MIN,
             rank: 1,
+            kind: "owner",
           },
         ];
   const pieces = [
-    lead,
+    { ...lead, kind: "lead" as const },
     fixed("muted", c.pct),
     fixed("muted", c.count),
     ...ownerPiece,
     ...extras,
     { ...flexible("muted", { pre: "", flex: c.cost, post: "" }, 0, 5), whole: true },
-    fixed("muted", c.hint),
+    { ...fixed("muted", c.hint), kind: "hint" as const },
   ];
   const fitted = fit(pieces, ctx.o.width);
-  return join(withHint(fitted, c.hint, ctx.o.width).map((p) => seg(p)));
+  return join(withHint(fitted, ctx.o.width).map((p) => seg(p)));
 };
 
 const todoSession = (ctx: Ctx, c: Common): Seg[] => {

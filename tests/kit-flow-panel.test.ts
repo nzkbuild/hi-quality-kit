@@ -60,7 +60,6 @@ const kit = (step: number, over: Partial<FlowState> = {}): FlowState => ({
   next: "",
   owner: [],
   stranded: undefined,
-  pushed: false,
   base: undefined,
   branch: undefined,
   ahead: undefined,
@@ -80,14 +79,6 @@ const reviewEvents = (): Ev[] => [
 ];
 const atReview = (): Tracker => fold(reviewEvents());
 const idleReview = (): Tracker => fold([{ t: "agent_end", at: T0 + 139_000 }], atReview());
-
-const pushedAt = (at: number, pushed: boolean): Ev => ({
-  t: "flow",
-  at,
-  step: 7,
-  task: "b",
-  pushed,
-});
 
 describe("tracker", () => {
   test("cost sums over messages", () => {
@@ -223,12 +214,6 @@ describe("tracker", () => {
   test("checks for a PR opened in an earlier session still record CI", () => {
     const t = fold([bash(1, "gh pr checks", "build\tpass\t5s")]);
     expect(t.pr).toMatchObject({ state: "open", ci: "pass" });
-  });
-
-  test("a push is remembered only when the branch goes from unpushed to pushed here", () => {
-    expect(fold([pushedAt(1, false), pushedAt(2, true)]).pushedHere).toBe(true);
-    expect(fold([pushedAt(1, true), pushedAt(2, true)]).pushedHere).toBe(false);
-    expect(fold([pushedAt(1, false), pushedAt(2, false)]).pushedHere).toBe(false);
   });
 
   test("subagents live from the task call to its result", () => {
@@ -729,7 +714,7 @@ describe("task scope", () => {
     ]);
     expect(old.curStep).toBe(6);
     const next = fold([{ t: "flow", at: 9, step: 1, task: "1.3" }], old);
-    expect(next).toMatchObject({ curStep: 1, rounds: 0, fixing: false, pushedHere: false });
+    expect(next).toMatchObject({ curStep: 1, rounds: 0, fixing: false });
     expect(next.prove.status).toBe("none");
     expect(next.marks.has("step:5")).toBe(false);
     expect(fold([{ t: "call", at: 10, id: "w", name: "write", input: {} }], next).fixing).toBe(
@@ -1058,6 +1043,17 @@ describe("compact view", () => {
     };
     view({ flow: kit(3), t }, 120, 5000, { paint });
     expect(colours).toEqual(["muted"]);
+  });
+});
+
+describe("the plain-session footer", () => {
+  test("drops its bits whole and keeps /flow on a narrow line", () => {
+    const t = fold([{ t: "agent_start", at: T0 }, cost(1.5)]);
+    for (const width of [60, 24, 18]) {
+      const line = foot({ t }, width, false);
+      expect(line).toMatch(/\/flow$/u);
+      expect(Bun.stringWidth(line)).toBeLessThanOrEqual(width);
+    }
   });
 });
 

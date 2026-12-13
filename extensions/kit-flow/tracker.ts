@@ -57,10 +57,6 @@ export type Tracker = {
   ahead: boolean | undefined;
   /** Effective loop step, with start and end times in `marks`. */
   curStep: number | undefined;
-  /** This session saw the branch go from unpushed to pushed: no PR can exist for it yet. */
-  pushedHere: boolean;
-  /** The last pushed state the repo reported. */
-  pushedSeen: boolean | undefined;
   todos: TodoPhase[];
   todoGrew: boolean;
   todoTotalAtTurn: number;
@@ -91,8 +87,6 @@ export const newTracker = (): Tracker => ({
   gitStep: undefined,
   ahead: undefined,
   curStep: undefined,
-  pushedHere: false,
-  pushedSeen: undefined,
   todos: [],
   todoGrew: false,
   todoTotalAtTurn: 0,
@@ -129,7 +123,6 @@ export type Ev =
       step: number | undefined;
       task?: string | undefined;
       ahead?: boolean | undefined;
-      pushed?: boolean | undefined;
     };
 
 /** A spawn of a review agent (the kit's reviewers, or the plain `reviewer`) reviews, it does not write. */
@@ -344,21 +337,11 @@ const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
         fixing: false,
         rounds: 0,
         roundsHandled: 0,
-        pushedHere: false,
-        pushedSeen: undefined,
         curStep: undefined,
         marks: new Map([...t.marks].filter(([key]) => !key.startsWith("step:"))),
       }
     : t;
-  const pushedHere = base.pushedHere || (base.pushedSeen === false && ev.pushed === true);
-  return {
-    ...base,
-    taskKey: ev.task,
-    gitStep: ev.step,
-    ahead: ev.ahead,
-    pushedHere,
-    pushedSeen: ev.pushed,
-  };
+  return { ...base, taskKey: ev.task, gitStep: ev.step, ahead: ev.ahead };
 };
 
 /** Session lifecycle events: agent and turn boundaries and the running tool. */
