@@ -19,7 +19,7 @@ Supersedes the checklist frames below (kept for sizes and colours only). Doop ca
 | pending | `○` | muted |
 | next | `◆` + label on accent-tint background | accent |
 | problem | `⚠` + label | error (failed gate) or warning (needs attention) |
-| owner needed | `◇ owner: <reason>` on a dashed branch | warning |
+| owner needed | `◇ owner now: <action>` on a dashed branch under the current stage | warning |
 | current stage with expanded sub-graph | `▶ LOOP 1.3` | accent |
 | expect label | `╰ expect: <what happens next>` under the next node, one line | `expect:` accent, text default |
 
@@ -37,7 +37,7 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 - Height cap 10 lines including borders (8 content). Kit full view: stage row, owner branch row (2 rows when shown), loop row, back-edge rows (2), expect row = 8 lines with borders max. Todo view: phase row, up to 3 branch rows, expect row.
 - Frame a draws 7 content rows; f drops the owner and back-edge rows for the reason row. Rows with nothing to show are omitted, not blank.
 - Title: kit `Phase n · task id title`; todo `todo · done/total`.
-- Footer unchanged: `<spinner> <current> → <next> · <context> · owner: <who> · /flow hides`. Collapsed (e): panel gone, footer keeps `current → next`, ends `/flow shows`. Problem: `⚠` replaces spinner, footer in error colour.
+- Footer order: `<spinner> <current> <elapsed> → <next> · <percent> · <done/total> · ◇ owner now: <action> · $<cost> · /flow hides`; the lead, percent, count, owner item and hint are kept, the rest is cut first. Collapsed (e): panel gone, footer ends `/flow shows`. Problem: `⚠` replaces spinner, footer in error colour.
 
 ## Truncation (80 cols)
 - Row width = cols − 4. 80 cols uses the compact view (d): one graph row `✓ stages ━▶ ▶ LOOP ▸ ✓ prove ━▶ ⠹ review ━▶ ◆ PR ─ ○ tell` plus one `expect:` row. Only the current sub-step ±1 is shown; earlier stages fold to `✓ stages`, loop steps before current fold to the last done one, later ones to `○ tell` / `… +N`.
@@ -48,11 +48,11 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 ## Animation
 - Spinner 100 ms per frame on every running node; parallel running nodes share one frame index (spin in sync). Footer spinner is the same frame.
 - Done flash: node row `✓ label` on success background with success-hi text for 400 ms (4 ticks), same tick the next spinner starts; the edge into the next node is lit (accent `━▶`) from that tick until the next node completes.
-- Timer runs only while a node is in progress and the panel is visible.
+- Timer runs only while the agent is running and the panel is visible.
 
 ## Static fallback (NO_COLOR, non-TTY, reduced motion)
 - Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION`, `HQK_FLOW_STATIC=1`: no timer, no flash; current node glyph `▸`; repaint only on state change.
-- `NO_COLOR`: no colour codes. State by glyph alone: `✓ ▸ ○ ◆ ⚠ ◇`; next node keeps `◆`; lit edge `═▶` instead of colour, traversed `──▶`, pending `┄▶`. No tint backgrounds.
+- `NO_COLOR`: static motion; colour comes from the omp theme, which does not drop it (built differently, D108). State by glyph alone: `✓ ▸ ○ ◆ ⚠ ◇`; next node keeps `◆`; lit edge `═▶` instead of colour, traversed `──▶`, pending `┄▶`. No tint backgrounds.
 - Not built (D108 scope): an ASCII set for non-UTF-8 terminals; a non-TTY session gets the static panel, not a footer-only mode.
 
 # omp flow panel: design notes
@@ -107,11 +107,11 @@ Source HTML: `<frame>.html` beside this file (generated, monospace, `ch` units =
 ## Motion
 - Spinner: braille frames `⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏`, 100 ms per frame, one repaint per tick. Only the in-progress row and footer spinner change; one active spinner at a time (panel and footer share the same frame).
 - Flash: when an item turns done, its row renders `✓ text` on the success background for 400 ms (4 ticks), then settles to the done style (muted text, success glyph). Spinner moves to the next item on the same tick the flash starts.
-- Timer runs only while an item is in progress and the panel is visible; stop it on collapse, idle, exit.
+- Timer runs only while the agent is running and the panel is visible; stop it on collapse, idle, exit.
 
 ## Static / reduced-motion fallback
 - Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION` or `HQK_FLOW_STATIC=1` set: no timer. In-progress glyph is a static `▸`; no flash. Panel repaints only when state changes.
-- `NO_COLOR` set (or no colour support): no colour codes. State stays readable by glyph alone (`✓ ▸ ○ ⚠`); active item marked by `▸` and normal weight, pending/done keep their glyphs. Flash dropped.
+- `NO_COLOR` set: static motion; colours still come from the omp theme. State stays readable by glyph alone (`✓ ▸ ○ ⚠`); active item marked by `▸` and normal weight, pending/done keep their glyphs. Flash dropped.
 - Not built (D108 scope): the ASCII set for non-UTF-8 terminals and a footer-only non-TTY mode; non-TTY gets the static panel.
 
 # omp flow panel: v2 (livelier, calm)
