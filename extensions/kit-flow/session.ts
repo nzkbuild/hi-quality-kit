@@ -76,8 +76,7 @@ export class Session {
       at: Date.now(),
       step: flow?.step,
       task: scopeOf(flow),
-      // Outside a kit project there is no loop: nothing is committed work, so no check is a red prove.
-      ahead: flow === undefined ? false : flow.ahead,
+      ahead: flow?.ahead ?? false,
     });
   }
 

@@ -215,7 +215,7 @@ const flowAt = (over: Partial<FlowState> = {}): FlowState => ({
   stranded: undefined,
   base: undefined,
   branch: undefined,
-  ahead: undefined,
+  ahead: true,
   ...over,
 });
 describe("stranded loop", () => {

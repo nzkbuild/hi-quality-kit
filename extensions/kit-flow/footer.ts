@@ -6,7 +6,7 @@ import { clock, cols, cut, join, liveGlyph, markMs, paintSegs, shorten, usd, wid
 import type { Color, Ctx, Inputs, Opts, Seg } from "./draw";
 import { reasonOf } from "./kit-view";
 import type { Lead } from "./kit-view";
-import { progressOf, stepAfter, stepOf } from "./progress";
+import { progressOf, stepAfter } from "./progress";
 
 type Foot = Opts & { panel: boolean };
 
@@ -26,6 +26,8 @@ type Piece = {
   attempt?: string;
 };
 const OWNER_MIN = 12;
+/** The lead keeps this much of its text while the owner cue is still on the line. */
+const LEAD_MIN = 4;
 
 const fixed = (color: Color, text: string, kind: Piece["kind"] = "fixed"): Piece => ({
   color,
@@ -83,11 +85,15 @@ const dropBits: Step = (pieces, max) => {
   return cur;
 };
 const bareHint: Step = (pieces) => onKind(pieces, "hint", bare);
+/** The last room: the lead's glyph goes, its timer stays. */
+const noGlyph = (p: Piece): Piece => ({ ...p, pre: "", post: p.post.trimStart() });
+const dropGlyph: Step = (pieces) => onKind(pieces, "lead", noGlyph);
 
 /**
  * What gives way, in this order, each step only while the line is still too long: the owner text
- * (to 12 columns), the next step, the cost, the owner text to its cue, the hint to `/flow`, the owner
- * cue, then the lead's text (its timer stays). The percent, count and hint are never cut.
+ * (to 12 columns), the next step, the plain bits, the cost, the owner text to its cue, the hint to
+ * `/flow`, the attempt count, the lead's text (to 4 columns), the owner cue, the rest of the lead's
+ * text, the lead's glyph. The percent, count, timer and hint are never cut; 30 columns is the floor.
  */
 const STEPS_OF_GIVING_WAY: Step[] = [
   shrink("owner", OWNER_MIN),
@@ -96,9 +102,11 @@ const STEPS_OF_GIVING_WAY: Step[] = [
   drop("cost"),
   shrink("owner", 0),
   bareHint,
+  dropAttempt,
+  shrink("lead", LEAD_MIN),
   drop("owner"),
   shrink("lead", 0),
-  dropAttempt,
+  dropGlyph,
 ];
 
 const fit = (pieces: Piece[], max: number): Piece[] => {
@@ -122,7 +130,7 @@ const plainSession = (ctx: Ctx): Seg[] => {
     ...(inp.ctxPct === undefined ? [] : [`ctx ${Math.round(inp.ctxPct)}%`]),
   ].filter((b) => b !== "");
   const lead = part(t.running ? "accent" : "muted", "lead", {
-    pre: t.running ? `${liveGlyph(ctx)} ` : "",
+    pre: `${liveGlyph(ctx)} `,
     flex: "no todo",
     post: "",
   });
@@ -190,10 +198,10 @@ const todoSession = (ctx: Ctx, c: Common): Seg[] => {
 const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   const { t } = ctx.inp;
   const id = flow.task?.id ?? flow.stage;
-  if (flow.step === undefined) {
+  const cur = t.curStep;
+  if (flow.step === undefined || cur === undefined) {
     return part("accent", "lead", { pre: `${liveGlyph(ctx)} `, flex: id, post: "" });
   }
-  const { cur } = stepOf(flow, t);
   const e = markMs(t, `step:${cur}`, ctx.o.now);
   const after = stepAfter(cur);
   const next = after === 0 ? "" : ` → ${STEPS[after - 1] ?? ""}`;

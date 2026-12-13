@@ -125,9 +125,11 @@ export const join = (parts: Seg[][], sep = " · "): Seg[] =>
 export const paintSegs = (segs: Seg[], o: Opts): string =>
   segs.map(([c, text, bold]) => (c === undefined ? text : o.paint(c, text, bold))).join("");
 
+/** How long a node ran; a running one counts to `now`, or to when the agent went idle. */
 export const markMs = (t: Tracker, key: string, now: number): number | undefined => {
   const m = t.marks.get(key);
-  return m === undefined ? undefined : (m.end ?? now) - m.start;
+  const until = t.running ? now : Math.min(now, t.stoppedAt ?? now);
+  return m === undefined ? undefined : Math.max(0, (m.end ?? until) - m.start);
 };
 
 const doneSegs = (n: Node, text: string, { inp, o }: Ctx): Seg[] => {
@@ -160,7 +162,7 @@ export const nodeSegs = (n: Node, ctx: Ctx): Seg[] => {
     return [["error", `⚠ ${n.label}${dur}`]];
   }
   if (n.state === "next") {
-    return [["accent", `◆ ${n.label}`, true]];
+    return [[n.color ?? "accent", `◆ ${n.label}`, true]];
   }
   return [["muted", `○ ${n.label}`]];
 };

@@ -22,11 +22,11 @@
 │ ╰ ◇ needs you 0:05: Which of the three sign-in provider… │
 │ ◇ owner now: Approve the Stripe live-mode keys in th…    │
 │ ╰ expect: clean → PR, CI runs                            │
-│ last ✓ prove  bun run check green · 14 tests     10s ago │
+│ last ✓ test  bun run check green                 10s ago │
 │ ▸ opus-5.5 main                                          │
 ╰──────────────────────────────────────────────────────────╯
-◇ needs you · Which of the three s… 0:05 · 50% · 4/8 · /flow
-◇ needs you · Which of the three s… 0:05 · 50% · 4/8 · /flow
+◇ needs you · Which … 0:05 · 50% · 4/8 · ◇ owner now · /flow
+◇ needs you · Which … 0:05 · 50% · 4/8 · ◇ owner now · /flow
 
 --- red CI on the PR step, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ██████░░ 75% · 6/8 ─╮
@@ -67,19 +67,19 @@
 ⠋ ログインフォームを作る item 0 0:05 · 0% · 0/3 · /flow
 
 --- owner needed now, 60 columns ---
-╭─ Phase 2 · task 1.1 Sign-in fo… ───── ░░░░░░░░ 0% · 0/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 1.1 › ▶ read ━━▶ ◆ branch ──▶ ○ … +5 │
+╭─ Phase 2 · task 1.1 Sign-in fo… ──── █████░░░ 67% · 4/6 ─╮
+│ ✓ 3 done ──▶ ✓ setup ━━▶ ▶ LOOP 1.1 ──▶ ○ release        │
 │ ◇ owner now: run the GitHub protection commands (pol…    │
-│ ╰ expect: branch feat/<task> from staging                │
+│ ╰ expect:                                                │
 ╰──────────────────────────────────────────────────────────╯
-▶ 1.1 read · 0% · 0/8 · ◇ owner now: run the … · /flow hides
-▶ 1.1 read · 0% · 0/8 · ◇ owner now: run the … · /flow shows
+▶ 1.1 · 67% · 4/6 · ◇ owner now: run the Git… · /flow hides
+▶ 1.1 · 67% · 4/6 · ◇ owner now: run the Git… · /flow shows
 
 --- review step, agent working (back-edge dropped), 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ████░░░░ 50% · 4/8 ─╮
 │ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ review 1:20 ━━▶ ◆ PR        │
 │ ╰ expect: clean → PR, CI runs                            │
-│ last ✓ prove  bun run check green · 14 tests     10s ago │
+│ last ✓ test  bun run check green                 10s ago │
 │ ⠋ opus-5.5 main                                          │
 ╰──────────────────────────────────────────────────────────╯
 ⠋ 2.11 review 1:20 → PR · 50% · 4/8 · $0.42 · /flow hides

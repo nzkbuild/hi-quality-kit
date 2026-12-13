@@ -24,9 +24,6 @@ export const STEP = {
   tell: 8,
 } as const;
 
-/** The branch has commits ahead of base; without repo facts, assume it has. */
-export const committed = (ahead: boolean | undefined): boolean => ahead ?? true;
-
 /** The loop node that shows step `cur`: a fix hangs under review. */
 export const nodeOf = (cur: number): number => (cur === STEP.fix ? STEP.review : cur);
 
@@ -45,6 +42,6 @@ export type FlowState = {
   base: string | undefined;
   /** The checked-out branch; with the task id it scopes the tracker's task state. */
   branch: string | undefined;
-  /** The branch has commits ahead of base (the work is committed); undefined outside a loop step. */
-  ahead: boolean | undefined;
+  /** The branch has commits ahead of base (the work is committed); false when no task is worked. */
+  ahead: boolean;
 };

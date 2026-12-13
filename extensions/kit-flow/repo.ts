@@ -122,12 +122,12 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
 };
 
 /** Next text per step, for the steps `loopStep` can reach (1, 2, 3, 5, 7). */
-const STEP_NEXT: Record<number, string> = {
-  1: "read the task and the docs it names",
-  2: "branch from staging: feat/<task> or fix/<thing>",
-  3: "write the failing test, then the smallest code that passes",
-  5: "review the committed HEAD with the required agents, then commit .omp/evidence/",
-  7: "open the PR into staging",
+const STEP_NEXT: Record<number, (base: string) => string> = {
+  1: () => "read the task and the docs it names",
+  2: (base) => `branch from ${base}: feat/<task> or fix/<thing>`,
+  3: () => "write the failing test, then the smallest code that passes",
+  5: () => "review the committed HEAD with the required agents, then commit .omp/evidence/",
+  7: (base) => `open the PR into ${base}`,
 };
 
 const STAGE_NEXT: Partial<Record<Stage, string>> = {
@@ -137,8 +137,14 @@ const STAGE_NEXT: Partial<Record<Stage, string>> = {
   release: "release summary for the owner; owner-only steps via wizard",
 };
 
-const nextLine = (stage: Stage, step: number | undefined, task: Task | undefined): string =>
-  STAGE_NEXT[stage] ?? `task ${task?.id ?? ""}: ${STEP_NEXT[step ?? 1] ?? ""}`;
+const nextLine = (
+  stage: Stage,
+  step: number | undefined,
+  task: Task | undefined,
+  base: string | undefined,
+): string =>
+  STAGE_NEXT[stage] ??
+  `task ${task?.id ?? ""}: ${STEP_NEXT[step ?? 1]?.(base ?? "the base branch") ?? ""}`;
 
 const ownerItems = (stage: Stage, tasks: Task[]): string[] => {
   if (stage === "design") {
@@ -188,12 +194,12 @@ export const flowState = async (dir: string, exec: Exec): Promise<FlowState | un
     phase: working ? open?.phase : undefined,
     task: working && open !== undefined ? { id: open.id, title: open.title } : undefined,
     step: loop.step,
-    next: nextLine(stage, loop.step, open),
+    next: nextLine(stage, loop.step, open, loop.base),
     owner: ownerItems(stage, tasks),
     stranded: loop.stranded,
     base: loop.base,
     branch: loop.branch,
-    ahead: loop.ahead,
+    ahead: loop.ahead === true,
   };
 };
 

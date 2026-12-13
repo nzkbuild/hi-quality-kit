@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 import { markMs } from "../extensions/kit-flow/draw";
+import { panelLines } from "../extensions/kit-flow/render";
 import type { Inputs, Opts } from "../extensions/kit-flow/draw";
 import { footerLine } from "../extensions/kit-flow/footer";
 import type { FlowState } from "../extensions/kit-flow/model";
@@ -63,6 +64,14 @@ const todoList = (...status: TodoStatus[]): Ev => {
   ];
   return result(T0, "todo", "", { phases });
 };
+
+const manyItems = (n: number, done: number): TodoStatus[] =>
+  Array.from({ length: n }, (_, i): TodoStatus => {
+    if (i < done) {
+      return "completed";
+    }
+    return i === done ? "in_progress" : "pending";
+  });
 
 type Case = { name: string; inp: Inputs; at: number; timer: string | undefined };
 
@@ -150,7 +159,7 @@ const CASES: Case[] = [
         task: undefined,
         next: "design in Doop, pass the design gate and set the frames ready for dev",
         owner: ["sign in to Doop and Mobbin"],
-        ahead: undefined,
+        ahead: false,
       }),
       t: newTracker(),
     },
@@ -179,6 +188,45 @@ const CASES: Case[] = [
     timer: undefined,
   },
   {
+    name: "15-item todo, grown this turn, running 1:02:04",
+    inp: {
+      t: fold([
+        { t: "agent_start", at: T0 },
+        { t: "turn_start", at: T0 },
+        todoList("completed", "completed", "in_progress"),
+        { ...todoList(...manyItems(10, 9)), at: T0 + 1 },
+        { ...todoList(...manyItems(15, 10)), at: T0 + 2 },
+      ]),
+    },
+    at: T0 + AFTER,
+    timer: "1:02:04",
+  },
+  {
+    name: "15-item todo with an open ask",
+    inp: {
+      t: fold([
+        { t: "agent_start", at: T0 },
+        todoList(...manyItems(15, 10)),
+        { t: "call", at: T0, id: "a", name: "ask", input: { question: "Which database?" } },
+      ]),
+    },
+    at: T0 + AFTER,
+    timer: "1:02:05",
+  },
+  {
+    name: "15 of 15 done, idle",
+    inp: {
+      t: fold([
+        { t: "agent_start", at: T0 },
+        todoList(...manyItems(15, 14)),
+        { ...todoList(...manyItems(15, 15)), at: T0 + 60_000 },
+        { t: "agent_end", at: T0 + 61_000 },
+      ]),
+    },
+    at: T0 + AFTER,
+    timer: undefined,
+  },
+  {
     name: "plain session",
     inp: {
       t: fold([
@@ -199,6 +247,74 @@ const opts = (width: number, now: number): Opts => ({
   animate: false,
   plain: true,
   paint: (_c, text) => text,
+});
+
+const THERMO = "thermo-nuclear-code-quality-review";
+const twoRounds: Ev = {
+  t: "reviews",
+  at: T0 + 1,
+  blocked: [
+    { agent: THERMO, reviewed: "aaaaaaa" },
+    { agent: THERMO, reviewed: "bbbbbbb" },
+  ],
+};
+const edit = (at: number): Ev => ({ t: "call", at, id: `e${at}`, name: "edit", input: {} });
+
+describe("what the tracker and views count", () => {
+  test("a read-only spawn after a red check is not a fix, an edit is", () => {
+    const red = fold([...loopAt(5), bash(T0, "bun run check", "1 fail", true)]);
+    for (const agent of ["scout", "explore", "codebase-memory-search"]) {
+      const spawn: Ev = {
+        t: "call",
+        at: T0 + 1,
+        id: agent,
+        name: "task",
+        input: { agent, name: "A" },
+      };
+      expect(track(red, spawn).fixing).toBe(false);
+    }
+    expect(track(red, edit(T0 + 2)).fixing).toBe(true);
+  });
+
+  test("the done count reaches 8 of 8 once the PR is merged", () => {
+    const t = fold([
+      ...loopAt(7),
+      bash(T0, "gh pr create", "https://github.com/o/r/pull/5"),
+      bash(T0 + 1, "gh pr merge 5", "merged"),
+    ]);
+    expect(progressOf({ flow: kit(7), t }, T0 + 2)).toMatchObject({ done: 8, total: 8, pct: 100 });
+  });
+
+  test("an idle agent stops the step clock", () => {
+    const t = fold([...loopAt(5), { t: "agent_end", at: T0 + 10_000 }]);
+    expect(markMs(t, "step:5", T0 + 1_000_000)).toBe(10_000);
+  });
+
+  test("the first hint names the real base branch", () => {
+    const flow = kit(1, { base: "main" });
+    const text = panelLines({ flow, t: fold(loopAt(1)) }, opts(120, T0)).join("\n");
+    expect(text).toContain("from main");
+    expect(text).not.toContain("staging");
+  });
+
+  test("a review node over its limit keeps the warning colour while it is next", () => {
+    const t = fold([...loopAt(5), twoRounds, edit(T0 + 2)]);
+    const seen: string[] = [];
+    const paint: Opts["paint"] = (c, text) => {
+      if (text.includes("◆ review")) {
+        seen.push(c);
+      }
+      return text;
+    };
+    panelLines({ flow: kit(5), t }, { ...opts(120, T0 + 3), paint });
+    expect(seen).toEqual(["warning"]);
+  });
+
+  test("an idle plain session still leads with a glyph", () => {
+    const plain = footerLine({ t: newTracker() }, { ...opts(60, T0), panel: false });
+    expect(plain).toMatch(/^\S \S/u);
+    expect(plain).toContain("no todo");
+  });
 });
 
 describe("plain session bits", () => {
@@ -245,6 +361,8 @@ describe("the footer at every width from 30 to 120", () => {
     for (const panel of [true, false]) {
       test(`${c.name}, panel ${panel ? "shown" : "hidden"}`, () => {
         const p = progressOf(c.inp, c.at);
+        const wide = footerLine(c.inp, { ...opts(MAX_WIDTH, c.at), panel });
+        const lead = wide.replace(/^\S+ /u, "").slice(0, 2);
         for (let width = MIN_WIDTH; width <= MAX_WIDTH; width += 1) {
           const line = footerLine(c.inp, { ...opts(width, c.at), panel });
           const why = `${c.name} at ${width}: ${line}`;
@@ -256,6 +374,10 @@ describe("the footer at every width from 30 to 120", () => {
           expect(line, why).toMatch(/\/flow( hides| shows)?$/u);
           if (c.timer !== undefined) {
             expect(line, why).toContain(c.timer);
+          }
+          // From 40 columns the lead keeps some of its own text (its first two letters).
+          if (width >= 40) {
+            expect(line, why).toContain(lead);
           }
         }
       });

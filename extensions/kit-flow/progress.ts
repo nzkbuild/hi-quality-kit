@@ -1,7 +1,6 @@
 import { STAGES, STEP, STEPS, nodeOf } from "./model";
-import type { FlowState } from "./model";
-import { effectiveStep, isDone, todoTotal } from "./tracker";
-import type { Red, Tracker } from "./tracker";
+import { isDone, todoTotal } from "./tracker";
+import type { Tracker } from "./tracker";
 import { markMs } from "./draw";
 import type { Inputs } from "./draw";
 
@@ -15,10 +14,6 @@ export type Progress = {
   etaMs: number | undefined;
   approx: boolean;
 };
-
-/** Effective step of the flow's task: the repo's git guess corrected by what the tracker saw run. */
-export const stepOf = (flow: FlowState, t: Tracker): { cur: number; red: Red | undefined } =>
-  effectiveStep(flow.step ?? 1, t);
 
 /** Position in `CHAIN` of the node that shows `cur`; a fix sits under review. */
 export const chainIdx = (cur: number): number => Math.max(0, CHAIN.indexOf(nodeOf(cur)));
@@ -60,12 +55,13 @@ const counts = ({ flow, t }: Inputs): Counts => {
       ...(running === undefined ? {} : { running }),
     };
   }
-  if (flow.step === undefined) {
+  const cur = t.curStep;
+  if (flow.step === undefined || cur === undefined) {
     return { done: STAGES.indexOf(flow.stage), total: STAGES.length, durations: [] };
   }
-  const { cur } = stepOf(flow, t);
   return {
-    done: cur - 1,
+    // The last step done is all eight: `tell` counts as finished.
+    done: cur === STEP.tell ? STEPS.length : cur - 1,
     total: STEPS.length,
     durations: finishedMs(t, "step:"),
     running: `step:${cur}`,

@@ -5,7 +5,7 @@
 import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 import { KIND_OF_AGENT } from "../../templates/.omp/scripts/gates";
 import { onBash } from "./bash";
-import { STEP, committed } from "./model";
+import { STEP } from "./model";
 
 /** `unseen`: finished the first time the tracker looked, so its duration is unknown. */
 export type Mark = { start: number; end?: number; unseen?: boolean };
@@ -54,9 +54,11 @@ export type Tracker = {
   /** Loop step the repo's git state suggests (a `flow` event); the tracker corrects it into `curStep`. */
   gitStep: number | undefined;
   /** The task branch has commits ahead of base; prove and fix corrections apply only then. */
-  ahead: boolean | undefined;
-  /** Effective loop step, with start and end times in `marks`. */
+  ahead: boolean;
+  /** Effective loop step, with start and end times in `marks`; every view reads it from here. */
   curStep: number | undefined;
+  /** What is red at `curStep`: the local check, or CI at the PR step. */
+  red: Red | undefined;
   todos: TodoPhase[];
   todoGrew: boolean;
   todoTotalAtTurn: number;
@@ -85,8 +87,9 @@ export const newTracker = (): Tracker => ({
   stoppedAt: undefined,
   taskKey: undefined,
   gitStep: undefined,
-  ahead: undefined,
+  ahead: false,
   curStep: undefined,
+  red: undefined,
   todos: [],
   todoGrew: false,
   todoTotalAtTurn: 0,
@@ -121,12 +124,13 @@ export type Ev =
       t: "flow";
       at: number;
       step: number | undefined;
-      task?: string | undefined;
-      ahead?: boolean | undefined;
+      task: string | undefined;
+      ahead: boolean;
     };
 
-/** A spawn of a review agent (the kit's reviewers, or the plain `reviewer`) reviews, it does not write. */
-const reviews = (agent: string): boolean => KIND_OF_AGENT.has(agent) || agent === "reviewer";
+/** A spawn that only reads or reviews (the kit's reviewers, `reviewer`, scouts, explorers, memory) is no fix. */
+const READ_ONLY = /^(reviewer|scout|explore|codebase-memory.*)$/u;
+const readsOnly = (agent: string): boolean => KIND_OF_AGENT.has(agent) || READ_ONLY.test(agent);
 
 export const todoTotal = (phases: TodoPhase[]): number =>
   phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
@@ -247,9 +251,9 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
       ),
     };
   }
-  const reviewing = agents.some((s) => reviews(s.agent));
-  const writes = ev.name === "edit" || ev.name === "write" || (ev.name === "task" && !reviewing);
-  if (committed(t.ahead) && writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
+  const reading = agents.length > 0 && agents.every((s) => readsOnly(s.agent));
+  const writes = ev.name === "edit" || ev.name === "write" || (ev.name === "task" && !reading);
+  if (t.ahead && writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
     return { ...next, fixing: true, roundsHandled: t.rounds };
   }
   return next;
@@ -264,7 +268,7 @@ type Stepped = { cur: number; red: Red | undefined };
 
 /** The step the local check and fix imply. A red check before the first commit is METHOD §2's failing test. */
 const fromCheck = (git: number, t: Tracker): Stepped => {
-  if (!committed(t.ahead)) {
+  if (!t.ahead) {
     return { cur: git, red: undefined };
   }
   if (t.fixing) {
@@ -294,21 +298,22 @@ export const effectiveStep = (git: number, t: Tracker): Stepped => {
 };
 
 const onStep = (t: Tracker, at: number): Tracker => {
-  const step = t.gitStep === undefined ? undefined : effectiveStep(t.gitStep, t).cur;
+  const eff = t.gitStep === undefined ? undefined : effectiveStep(t.gitStep, t);
+  const step = eff?.cur;
+  const red = eff?.red;
   if (step === t.curStep) {
-    return t;
+    return red === t.red ? t : { ...t, red };
   }
   let next = t;
   if (t.curStep !== undefined) {
     next = mark(next, `step:${t.curStep}`, { running: false, finished: true }, at);
   }
-  // Entering a step again (review after a fix) starts its clock over.
-  if (step !== undefined && next.marks.get(`step:${step}`)?.end !== undefined) {
-    next = { ...next, marks: withEntry(next.marks, `step:${step}`, { start: at }) };
-  } else if (step !== undefined && !next.marks.has(`step:${step}`)) {
+  // A step entered for the first time, or again (review after a fix), starts its clock.
+  const entered = step === undefined ? undefined : next.marks.get(`step:${step}`);
+  if (step !== undefined && (entered === undefined || entered.end !== undefined)) {
     next = { ...next, marks: withEntry(next.marks, `step:${step}`, { start: at }) };
   }
-  return { ...next, curStep: step };
+  return { ...next, curStep: step, red };
 };
 
 const onMessage = (t: Tracker, ev: Extract<Ev, { t: "message" }>): Tracker => {
@@ -347,29 +352,10 @@ const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
   return { ...base, taskKey: ev.task, gitStep: ev.step, ahead: ev.ahead };
 };
 
-/** Session lifecycle events: agent and turn boundaries and the running tool. */
-const onLifecycle = (t: Tracker, ev: Ev): Tracker | undefined => {
-  if (ev.t === "agent_start") {
-    return { ...t, running: true, startedAt: t.startedAt ?? ev.at, stoppedAt: undefined };
-  }
-  if (ev.t === "agent_end") {
-    return { ...t, running: false, stoppedAt: ev.at, tools: new Map() };
-  }
-  if (ev.t === "turn_start") {
-    return { ...t, turnStartedAt: ev.at, todoTotalAtTurn: todoTotal(t.todos) };
-  }
-  if (ev.t === "turn_end") {
-    return todoTotal(t.todos) === t.todoTotalAtTurn ? { ...t, todoGrew: false } : t;
-  }
-  if (ev.t === "tool_start") {
-    return { ...t, tools: withEntry(t.tools, ev.id, { name: ev.name, since: ev.at }) };
-  }
-  if (ev.t === "tool_end") {
-    const tools = new Map(t.tools);
-    tools.delete(ev.id);
-    return { ...t, tools };
-  }
-  return undefined;
+const toolEnd = (t: Tracker, id: string): Tracker => {
+  const tools = new Map(t.tools);
+  tools.delete(id);
+  return { ...t, tools };
 };
 
 /** The tool started last among those still running. */
@@ -377,23 +363,44 @@ export const currentTool = (t: Tracker): { name: string; since: number } | undef
   [...t.tools.values()].at(-1);
 
 const reduce = (t: Tracker, ev: Ev): Tracker => {
-  const life = onLifecycle(t, ev);
-  if (life !== undefined) {
-    return life;
+  switch (ev.t) {
+    case "agent_start": {
+      return { ...t, running: true, startedAt: t.startedAt ?? ev.at, stoppedAt: undefined };
+    }
+    case "agent_end": {
+      return { ...t, running: false, stoppedAt: ev.at, tools: new Map() };
+    }
+    case "turn_start": {
+      return { ...t, turnStartedAt: ev.at, todoTotalAtTurn: todoTotal(t.todos) };
+    }
+    case "turn_end": {
+      return todoTotal(t.todos) === t.todoTotalAtTurn ? { ...t, todoGrew: false } : t;
+    }
+    case "tool_start": {
+      return { ...t, tools: withEntry(t.tools, ev.id, { name: ev.name, since: ev.at }) };
+    }
+    case "tool_end": {
+      return toolEnd(t, ev.id);
+    }
+    case "call": {
+      return onCall(t, ev);
+    }
+    case "result": {
+      return onResult(t, ev);
+    }
+    case "message": {
+      return onMessage(t, ev);
+    }
+    case "reviews": {
+      return onReviews(t, ev);
+    }
+    case "flow": {
+      return onFlow(t, ev);
+    }
+    default: {
+      return ev satisfies never;
+    }
   }
-  if (ev.t === "call") {
-    return onCall(t, ev);
-  }
-  if (ev.t === "result") {
-    return onResult(t, ev);
-  }
-  if (ev.t === "message") {
-    return onMessage(t, ev);
-  }
-  if (ev.t === "reviews") {
-    return onReviews(t, ev);
-  }
-  return ev.t === "flow" ? onFlow(t, ev) : t;
 };
 
 /** Next state. After every event the effective loop step is re-derived, so step marks follow what ran. */

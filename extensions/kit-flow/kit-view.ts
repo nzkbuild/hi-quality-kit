@@ -1,7 +1,7 @@
 /** Kit-project rows: the IPD stage chain, the task-loop chain, owner branch, back-edge, expect. */
 import { STAGES, STEP, STEPS, nodeOf } from "./model";
 import type { FlowState } from "./model";
-import { CHAIN, chainIdx, stepAfter, stepOf } from "./progress";
+import { CHAIN, chainIdx, stepAfter } from "./progress";
 import {
   chain,
   clock,
@@ -19,7 +19,6 @@ import type { Color, Ctx, Node, NodeState, Row, Seg } from "./draw";
 import type { Red, Tracker } from "./tracker";
 
 const EXPECT: Record<number, string> = {
-  [STEP.read]: "branch feat/<task> from staging",
   [STEP.branch]: "write the failing test first",
   [STEP.testFirst]: "bun run check and tests green",
   [STEP.prove]: "review the committed HEAD",
@@ -28,6 +27,8 @@ const EXPECT: Record<number, string> = {
   [STEP.pr]: "CI green, then tell the owner",
   [STEP.tell]: "Now / Next / Needs you",
 };
+const expectFor = (cur: number, base: string | undefined): string =>
+  cur === STEP.read ? `branch feat/<task> from ${base ?? "the base branch"}` : (EXPECT[cur] ?? "");
 const FIX_CHECK = "fix the errors, re-run bun run check, then review";
 const FIX_CI = "fix the failing checks, push, re-run gh pr checks";
 const WIDE = 100;
@@ -56,11 +57,8 @@ const redSince = (t: Tracker, red: Red, now: number): number =>
 /** The red step, if any: a failed check, or failed CI at the PR step. */
 const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
   const { t, flow } = inp;
-  if (flow?.step === undefined) {
-    return undefined;
-  }
-  const { cur, red } = stepOf(flow, t);
-  if (red === undefined) {
+  const { curStep: cur, red } = t;
+  if (flow?.step === undefined || cur === undefined || red === undefined) {
     return undefined;
   }
   const ci = red === "ci";
@@ -135,9 +133,9 @@ const stepState = (s: number, cur: number, red: Red | undefined): NodeState => {
   return "pending";
 };
 
-const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number; red?: Reason } => {
+const loopNodes = (ctx: Ctx, cur: number): { nodes: Node[]; red?: Reason } => {
   const { t } = ctx.inp;
-  const { cur, red: kind } = stepOf(flow, t);
+  const kind = t.red;
   const red = problemOf(ctx);
   const nodes = CHAIN.map((s): Node => {
     const key = `step:${s}`;
@@ -151,7 +149,7 @@ const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number; red
     }
     return n;
   });
-  return red === undefined ? { nodes, cur } : { nodes, cur, red };
+  return red === undefined ? { nodes } : { nodes, red };
 };
 
 const stageNodes = (flow: FlowState): Node[] => {
@@ -216,8 +214,8 @@ const withFix = (nodes: Node[], cur: number, ctx: Ctx): Node[] => {
 };
 
 /** 80 columns: the stages fold to one node, then the loop; done and pending nodes fold to fit. */
-const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row[] => {
-  const { nodes, cur, red } = loopNodes(flow, ctx);
+const compactRows = (flow: FlowState, ctx: Ctx, cur: number, reason: Reason | undefined): Row[] => {
+  const { nodes, red } = loopNodes(ctx, cur);
   const at = STAGES.indexOf(flow.stage);
   const stage = stageNodes(flow).filter((_, i) => i === at);
   const sep: Seg = ["muted", " › "];
@@ -240,7 +238,7 @@ const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row
       ? []
       : [row("main", [reason.color, `╰ ${shorten(reason.text, ctx.o.width - 6)}`])]),
     ...ownerRows(flow, [], ctx),
-    expectRow(red?.expect ?? EXPECT[cur] ?? "", 0, ctx),
+    expectRow(red?.expect ?? expectFor(cur, flow.base), 0, ctx),
   ];
 };
 
@@ -259,14 +257,15 @@ const stageOnlyRows = (flow: FlowState, ctx: Ctx): Row[] => {
 };
 
 export const kitRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row[] => {
-  if (flow.step === undefined) {
+  const cur = ctx.inp.t.curStep;
+  if (flow.step === undefined || cur === undefined) {
     return stageOnlyRows(flow, ctx);
   }
   if (ctx.o.width < WIDE) {
-    return compactRows(flow, ctx, reason);
+    return compactRows(flow, ctx, cur, reason);
   }
   const inner = ctx.o.width - 4;
-  const { nodes, cur, red } = loopNodes(flow, ctx);
+  const { nodes, red } = loopNodes(ctx, cur);
   const top = fitChain(stageNodes(flow), inner, false, ctx);
   const loop = fitChain(nodes, inner - LOOP_PREFIX, true, ctx);
   const col = LOOP_PREFIX + (loop.cols[chainIdx(cur)] ?? 0);
@@ -279,6 +278,6 @@ export const kitRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): 
     ...(reason === undefined
       ? []
       : [row("main", pad(hang(col, `╰ ${reason.text}`, ctx)), [reason.color, `╰ ${reason.text}`])]),
-    expectRow(red?.expect ?? EXPECT[cur] ?? "", col, ctx),
+    expectRow(red?.expect ?? expectFor(cur, flow.base), col, ctx),
   ];
 };

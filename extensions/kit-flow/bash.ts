@@ -1,6 +1,5 @@
 /** What a finished bash command tells the tracker: checks run, PRs and CI the agent made itself. */
 import { onCi } from "./ci";
-import { committed } from "./model";
 import type { Last, Pr, ResultEv, Tracker } from "./tracker";
 
 const PROVE = /\bbun (?:run check|test)\b/u;
@@ -23,7 +22,7 @@ const beforeCommit = (t: Tracker, at: number, label: string, failed: boolean): L
 
 const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracker => {
   const label = /bun run check/u.test(cmd) ? "bun run check" : "bun test";
-  if (!committed(t.ahead)) {
+  if (!t.ahead) {
     return { ...t, last: beforeCommit(t, ev.at, label, failed) };
   }
   const detail = failed

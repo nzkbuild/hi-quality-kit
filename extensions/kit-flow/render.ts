@@ -21,7 +21,7 @@ import {
 import type { Ctx, Inputs, Opts, Row, Seg } from "./draw";
 import { kitRows, reasonOf } from "./kit-view";
 import type { Reason } from "./kit-view";
-import { progressOf, stepOf, todoCounts } from "./progress";
+import { progressOf, todoCounts } from "./progress";
 import type { Progress } from "./progress";
 import { todoRows } from "./todo-view";
 
@@ -215,6 +215,6 @@ export const panelLines = (inp: Inputs, o: Opts): string[] => {
 
 /** Terminal tab title: `hqk · 1.3 prove`. */
 export const titleLine = (flow: FlowState, t: Tracker): string => {
-  const step = flow.step === undefined ? "" : ` ${STEPS[stepOf(flow, t).cur - 1]}`;
+  const step = t.curStep === undefined ? "" : ` ${STEPS[t.curStep - 1]}`;
   return `hqk · ${flow.task?.id ?? flow.stage}${step}`;
 };
