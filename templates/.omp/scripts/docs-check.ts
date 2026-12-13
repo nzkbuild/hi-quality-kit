@@ -11,6 +11,8 @@ type Row = { cells: string[]; line: number };
 type Table = { header: string[]; rows: Row[] };
 
 const DECISIONS = "docs/DECISIONS.md";
+/** A DECISIONS row signed by the owner: its last cell is `owner`. Only such rows unlock a gate loosening. */
+export const OWNER_ROW = /\|\s*owner\s*\|\s*$/iu;
 const EXACT = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu;
 const LOCAL = /^(?:workspace|file|link|catalog):/u;
 const NPM_ALIAS = /^npm:(?:@[^/@]+\/)?[^@]+@(.+)$/u;

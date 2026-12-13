@@ -19,7 +19,7 @@ export const sep = fc.constantFrom(" && ", "; ", ";", "&&", " || ", "\n", " | ",
 export const sibling = fc.constantFrom("echo ok", "git status", "cd tests", "true", "bun test");
 
 /** 0-2 programs that run the next word as a command. */
-const wrappers = fc
+export const wrappers = fc
   .array(
     fc.constantFrom(
       ..."env |env FOO=1 |env -u HOME |command |sudo |sudo -u root |time |nohup |nice -n 5 |timeout 60 |xargs |xargs -I{} |exec ".split(
@@ -91,6 +91,22 @@ export const git = (spec: string, globals = gitGlobals): fc.Arbitrary<string> =>
       [word, global, sub, ...rest].filter((part) => part !== "").join(" "),
     );
 };
+
+/** Spellings of `docs/DECISIONS.md` in any quoting, with the `cd` a relative spelling needs. */
+export const decisionsPath = (cwd: string): fc.Arbitrary<{ cd: string; path: string }> =>
+  fc
+    .constantFrom(
+      ["", "docs/DECISIONS.md"],
+      ["", "./docs/DECISIONS.md"],
+      ["", "docs//DECISIONS.md"],
+      ["", "docs/../docs/DECISIONS.md"],
+      ["", `${cwd}/docs/DECISIONS.md`],
+      ["cd docs && ", "DECISIONS.md"],
+      ["cd src; ", "../docs/DECISIONS.md"],
+    )
+    .chain(([cd = "", path = ""]) =>
+      fc.constantFrom(path, `'${path}'`, `"${path}"`).map((spelled) => ({ cd, path: spelled })),
+    );
 
 /** Repo directories, from the root to a nested workspace. */
 export const repoDir = fc.constantFrom(
