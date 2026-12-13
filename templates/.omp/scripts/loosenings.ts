@@ -48,9 +48,16 @@ const lowered = (base: Obj, now: Obj, what: string): string[] =>
         `${what} ${key}: ${JSON.stringify(value)} -> ${JSON.stringify(now[key] ?? "removed")}`,
     );
 
+const list = (value: Json | undefined): Json[] => {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  return value === undefined ? [] : [value];
+};
+
 const grown = (base: Json | undefined, now: Json | undefined, what: string): string[] => {
-  const before = new Set((Array.isArray(base) ? base : []).map((item) => JSON.stringify(item)));
-  return (Array.isArray(now) ? now : [])
+  const before = new Set(list(base).map((item) => JSON.stringify(item)));
+  return list(now)
     .map((item) => JSON.stringify(item))
     .filter((item) => !before.has(item))
     .map((item) => `${what} added ${item}`);
@@ -69,6 +76,9 @@ const relaxedPairs = (config: Obj): Array<[string, string]> =>
           .map(([rule]): [string, string] => [JSON.stringify(item["files"]), rule])
       : [],
   );
+
+const changed = (base: Json | undefined, now: Json | undefined): boolean =>
+  JSON.stringify(base) !== JSON.stringify(now);
 
 const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] => {
   const options = Object.entries(objectAt(base, "options"))
@@ -89,39 +99,142 @@ const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] =
     ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
     ...options,
     ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
+    ...grown(now["plugins"], base["plugins"], "plugin dropped; was"),
+    // A jsPlugin's code runs inside the linter, so any change either way counts.
+    ...(changed(base["jsPlugins"], now["jsPlugins"])
+      ? ["jsPlugins changed (direction cannot be checked)"]
+      : []),
     ...overrides,
   ];
 };
+
+// Scripts CI runs besides `check` (plus each `bun run X` a check step names); their direction cannot be
+// checked, so a change counts. Lifecycle scripts run on every install, so adding one counts too.
+const CI_SCRIPTS = ["coverage", "journeys", "build"];
+const LIFECYCLE = ["preinstall", "install", "postinstall", "prepare"];
 
 const checkSteps = (pkg: Obj): string[] => {
   const check = objectAt(pkg, "scripts")["check"];
   return typeof check === "string" ? check.split("&&").map((step) => step.trim()) : [];
 };
 
-const checkStepsRemoved = (base: Obj, now: Obj): string[] => {
-  const kept = new Set(checkSteps(now));
-  return checkSteps(base)
-    .filter((step) => !kept.has(step))
-    .map((step) => `check step removed: ${step}`);
+// Fields that decide which code an install runs or which package a name resolves to.
+const INSTALL_FIELDS = [
+  "trustedDependencies",
+  "patchedDependencies",
+  "overrides",
+  "resolutions",
+  "workspaces",
+];
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+];
+// The packages the gates run: a changed spec or lock entry can swap a checker for one that always passes.
+const CHECKER =
+  /^(?:oxlint(?:-tsgolint)?|oxfmt|typescript|knip|jscpd|dependency-cruiser|vitest|@(?:vitest|commitlint|oxlint|oxfmt|typescript)\/.+)$/u;
+
+const lockPackages = (text: string): Obj => {
+  const lock: unknown = Bun.JSONC.parse(text);
+  return isObj(lock) ? objectAt(lock, "packages") : {};
 };
 
-const strictOptionsOff = (base: Obj, now: Obj): string[] =>
-  STRICT_OPTIONS.flatMap((key) =>
-    objectAt(base, "compilerOptions")[key] === true &&
-    objectAt(now, "compilerOptions")[key] !== true
-      ? [`compilerOptions.${key} turned off`]
+// `plugins`: the packages the base oxlint config loads as jsPlugins; they run inside the linter.
+const checker = (name: string, plugins: string[]): boolean =>
+  CHECKER.test(name) || plugins.includes(name);
+
+const lockLoosened = (base: string, now: string, plugins: string[]): string[] => {
+  const before = lockPackages(base);
+  const after = lockPackages(now);
+  return Object.keys(after).flatMap((name) =>
+    checker(name, plugins) && changed(before[name], after[name])
+      ? [`checker package ${name} changed in the lockfile: ${JSON.stringify(after[name])}`]
       : [],
+  );
+};
+
+const scriptsLoosened = (base: Obj, now: Obj): string[] => {
+  const kept = new Set(checkSteps(now));
+  const before = objectAt(base, "scripts");
+  const after = objectAt(now, "scripts");
+  const named = [...checkSteps(base), ...checkSteps(now)].flatMap(
+    (step) => /^bun run (\S+)/u.exec(step)?.slice(1) ?? [],
+  );
+  const watched = [...new Set([...CI_SCRIPTS, ...named])].filter((key) => key in before);
+  return [
+    ...checkSteps(base)
+      .filter((step) => !kept.has(step))
+      .map((step) => `check step removed: ${step}`),
+    ...[...watched, ...LIFECYCLE].flatMap((key) =>
+      before[key] === after[key] ? [] : [`script ${key} changed (direction cannot be checked)`],
+    ),
+  ];
+};
+
+const extendsChanged = (base: Obj, now: Obj): boolean =>
+  base["extends"] !== undefined &&
+  JSON.stringify(base["extends"]) !== JSON.stringify(now["extends"]);
+
+const packageLoosened = (base: Obj, now: Obj, plugins: string[]): string[] => [
+  ...scriptsLoosened(base, now),
+  ...INSTALL_FIELDS.flatMap((key) =>
+    changed(base[key], now[key]) ? [`${key} changed (direction cannot be checked)`] : [],
+  ),
+  ...DEPENDENCY_FIELDS.flatMap((field) => {
+    const before = objectAt(base, field);
+    const after = objectAt(now, field);
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((name) =>
+      checker(name, plugins) && changed(before[name], after[name])
+        ? [`checker package ${name} changed in ${field}`]
+        : [],
+    );
+  }),
+];
+
+// A strict option set to anything but true here overrides the base config it extends.
+const tsconfigLoosened = (base: Obj, now: Obj): string[] => [
+  ...(extendsChanged(base, now) ? [`extends changed from ${JSON.stringify(base["extends"])}`] : []),
+  ...STRICT_OPTIONS.flatMap((key) => {
+    const value = objectAt(now, "compilerOptions")[key];
+    return value === true ||
+      (value === undefined && objectAt(base, "compilerOptions")[key] !== true)
+      ? []
+      : [`compilerOptions.${key} turned off`];
+  }),
+  ...grown(base["exclude"], now["exclude"], "exclude"),
+  ...grown(now["include"], base["include"], "include dropped; was"),
+  ...grown(now["files"], base["files"], "files dropped; was"),
+];
+
+const leaves = (obj: Obj, prefix = ""): Array<[string, Json]> =>
+  Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
+    isObj(value) ? leaves(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
   );
 
 const ignoresGrown = (base: Obj, now: Obj): string[] => {
-  const keys = (obj: Obj, prefix: string): Array<[string, Json]> =>
-    Object.entries(obj).flatMap(([key, value]): Array<[string, Json]> =>
-      isObj(value) ? keys(value, `${prefix}${key}.`) : [[`${prefix}${key}`, value]],
-    );
-  const before = new Map(keys(base, ""));
-  return keys(now, "")
+  const before = new Map(leaves(base));
+  return leaves(now)
     .filter(([key]) => /(^|\.)ignore\w*$/u.test(key))
     .flatMap(([key, value]) => grown(before.get(key), value, key));
+};
+
+// knip: a `project` glob dropped or an `entry` glob added hides unused files.
+const knipLoosened = (base: Obj, now: Obj): string[] => {
+  const before = new Map(leaves(base));
+  const after = new Map(leaves(now));
+  return [
+    ...ignoresGrown(base, now),
+    ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
+    ...grown(base["exclude"], now["exclude"], "exclude"),
+    ...[...before]
+      .filter(([key]) => /(^|\.)project$/u.test(key))
+      .flatMap(([key, value]) => grown(after.get(key), value, `${key} dropped; was`)),
+    ...[...after]
+      .filter(([key]) => /(^|\.)entry$/u.test(key))
+      .flatMap(([key, value]) => grown(before.get(key), value, key)),
+  ];
 };
 
 const jscpdLimit = (obj: Obj, key: string): number | undefined => {
@@ -153,22 +266,13 @@ const linesRemoved = (base: string, now: string, pattern: RegExp, what: string):
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => pattern.test(line) && !kept.has(line))
-    .map((line) => `${what} removed: ${line}`);
+    .map((line) => `${what}: ${line}`);
 };
 
-const workflowLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^-?\s*(run|uses):/u, "CI step"),
-  ...(/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(now) &&
-  !/continue-on-error:\s*true|^\s*if:\s*(false|\$\{\{\s*false)/mu.test(base)
-    ? ["CI step made optional (continue-on-error or if: false)"]
-    : []),
-];
-
-const errorCount = (text: string): number => text.match(/severity:\s*["']error["']/gu)?.length ?? 0;
-
-const depcruiseLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^name:\s*["']/u, "dependency rule"),
-  ...(errorCount(now) < errorCount(base) ? ["dependency rule severity lowered"] : []),
+// lefthook: a removed command, or a new skip/only/exclude/glob that narrows when a job runs.
+const lefthookLoosened = (base: string, now: string): string[] => [
+  ...linesRemoved(base, now, /^-?\s*run:/u, "hook command removed"),
+  ...linesRemoved(now, base, /^-?\s*(skip|only|exclude|glob):/u, "hook narrowed"),
 ];
 
 // Which skills are listed (init-project's stack profile) gates nothing.
@@ -184,38 +288,36 @@ const ompGates = (text: string): string => {
   });
 };
 
-// Every gate file without a dedicated check above (.gitleaks.toml, .oxfmtrc.json, commitlint, ruff, .omp
-// config and lsp, non-workflow .github files): any change needs an owner row.
+// Every gate file without a dedicated check above (.gitleaks.toml, .gitleaksignore, vitest config, .oxfmtrc.json,
+// commitlint, ruff, .omp config and lsp, every .github file including workflows, and executable config:
+// .dependency-cruiser.mjs and local jsPlugin files): any change needs an owner row.
 export const configLoosenings = (
   file: string,
   base: string,
   now: string,
-  category: RuleCategory,
+  { category, plugins }: { category: RuleCategory; plugins: string[] },
 ): string[] => {
   const name = file.split("/").at(-1) ?? file;
   if (name === ".oxlintrc.json") {
     return oxlintLoosened(parse(base), parse(now), category);
   }
   if (name === "package.json") {
-    return checkStepsRemoved(parse(base), parse(now));
+    return packageLoosened(parse(base), parse(now), plugins);
+  }
+  if (name === "bun.lock") {
+    return lockLoosened(base, now, plugins);
   }
   if (/^tsconfig.*\.json$/u.test(name)) {
-    return strictOptionsOff(parse(base), parse(now));
+    return tsconfigLoosened(parse(base), parse(now));
   }
   if (name === "knip.json") {
-    return ignoresGrown(parse(base), parse(now));
+    return knipLoosened(parse(base), parse(now));
   }
   if (name === ".jscpd.json") {
     return jscpdLoosened(parse(base), parse(now));
   }
   if (name === "lefthook.yml") {
-    return linesRemoved(base, now, /^-?\s*run:/u, "hook command");
-  }
-  if (name === ".dependency-cruiser.mjs") {
-    return depcruiseLoosened(base, now);
-  }
-  if (file.startsWith(".github/workflows/")) {
-    return workflowLoosened(base, now);
+    return lefthookLoosened(base, now);
   }
   if (file === ".omp/config.yml") {
     return ompGates(base) === ompGates(now)

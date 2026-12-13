@@ -1,0 +1,35 @@
+name: gates
+# A PR must not judge itself. pull_request_target runs this file as it is on main, and the step runs only the
+# base tree's templates/.omp/scripts/gates.ts against the PR head through git: nothing from the head is
+# installed or run. The kit repo has no kit-lock, so no gate-ratchet; docs/DECISIONS.md says why.
+on:
+  pull_request_target:
+    # edited: a PR whose base branch changes is judged again against the new base.
+    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: pipeline gates from the base tree
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || format('fork/{0}', github.head_ref) }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/h"
+          : > "$RUNNER_TEMP/empty.toml"
+          git archive "origin/$BASE_REF" templates/.omp/scripts | tar -x -C "$RUNNER_TEMP"
+          env -i PATH="$(dirname "$(command -v bun)"):/usr/bin:/bin" HOME="$RUNNER_TEMP/h" bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/templates/.omp/scripts/gates.ts" "origin/$BASE_REF" "$BRANCH" "$HEAD_SHA"

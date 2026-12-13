@@ -20,18 +20,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run test
-      - name: pipeline gates from the base commit
-        if: github.event_name == 'pull_request'
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          branch="$GITHUB_HEAD_REF"
-          [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] || branch="fork/$branch"
-          if git cat-file -e "origin/${GITHUB_BASE_REF}:templates/.omp/scripts/gates.ts" 2>/dev/null; then
-            git archive "origin/${GITHUB_BASE_REF}" templates/.omp/scripts | tar -x -C "$RUNNER_TEMP"
-            bun "$RUNNER_TEMP/templates/.omp/scripts/gates.ts" "origin/${GITHUB_BASE_REF}" "$branch" "$HEAD_SHA"
-          fi
 
   clean-install:
     runs-on: ubuntu-24.04

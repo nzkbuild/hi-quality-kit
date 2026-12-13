@@ -11,8 +11,8 @@ import { loosenings as ratchet } from "../templates/.omp/scripts/gate-ratchet";
 import type { Gate } from "../templates/.omp/scripts/gate-ratchet";
 
 const noCategory = (): string | undefined => undefined;
-const loosenings = (gate: Omit<Gate, "category">): string[] =>
-  ratchet({ ...gate, category: noCategory });
+const loosenings = (gate: Omit<Gate, "category" | "plugins">): string[] =>
+  ratchet({ ...gate, category: noCategory, plugins: [] });
 
 const hit = (filename: string, code: string): unknown => ({
   filename,

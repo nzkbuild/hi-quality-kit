@@ -53,11 +53,73 @@ test("dev tools and binaries carry exact versions", () => {
   }
 });
 
-test("CI actions are pinned by commit", () => {
-  const workflow = readFileSync(
-    join(KIT_ROOT, "templates", ".github", "workflows", "check.yml"),
-    "utf8",
+test.each([".github", "templates/.github"])("%s: the gates job runs no PR code", (dir) => {
+  const read = (file: string): string => readFileSync(join(KIT_ROOT, dir, file), "utf8");
+  const gates = read("workflows/gates.yml");
+  expect(gates).toContain("pull_request_target:");
+  expect(gates).toContain("persist-credentials: false");
+  expect(gates).not.toMatch(/bun run|\bnpm\b|bunx|\$GITHUB_HEAD_REF/u);
+  const runs = gates
+    .split("\n")
+    .filter((line) => /(?:^|\s)bun (?:install|run|x|--|"|\S+\.ts)/u.test(line));
+  expect(runs.length).toBeGreaterThan(0);
+  for (const line of runs) {
+    expect(line.trim()).toStartWith("env -i ");
+    expect(line).toMatch(
+      / bun (?:--no-env-file --config="\$RUNNER_TEMP\/empty\.toml" "\$RUNNER_TEMP\/|install --ignore-scripts)/u,
+    );
+  }
+  expect(read("workflows/check.yml")).not.toContain("from the base commit");
+  const Check = z.object({ context: z.string(), integration_id: z.literal(15368) });
+  const { rules } = z
+    .object({
+      rules: z.array(
+        z.object({
+          parameters: z.object({ required_status_checks: z.array(Check).optional() }).optional(),
+        }),
+      ),
+    })
+    .parse(JSON.parse(read("ruleset.json")));
+  const checks = rules.flatMap((rule) => rule.parameters?.required_status_checks ?? []);
+  expect(checks.map((check) => check.context)).toContain("gates");
+});
+
+test("the template gates job scans secrets with the base's gitleaks config, isolated", () => {
+  const gates = readFileSync(join(KIT_ROOT, "templates/.github/workflows/gates.yml"), "utf8");
+  expect(gates).toMatch(
+    /gitleaks_8\.30\.1_linux_x64\.tar\.gz\n.*[0-9a-f]{64} {2}gl\.tgz" \| sha256sum -c -/u,
   );
+  const scan = gates.split("\n").filter((line) => line.includes('gitleaks" git '));
+  expect(scan).toHaveLength(1);
+  expect(scan[0]?.trim()).toStartWith("env -i ");
+  expect(scan[0]).toContain('--config="$RUNNER_TEMP/base/.gitleaks.toml"');
+  expect(scan[0]).toContain('--gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore"');
+  expect(scan[0]).toContain("GIT_ATTR_SOURCE=");
+  // A merge commit's own changes and NUL-byte files: the whole PR diff, as text, through stdin.
+  const piped = gates.split("\n").filter((line) => line.includes(" stdin "));
+  expect(piped).toHaveLength(1);
+  expect(piped[0]?.trim()).toStartWith('git -C "$repo" -c core.attributesFile=/dev/null diff -a ');
+  expect(piped[0]).toContain('"origin/$BASE_REF...$HEAD_SHA" | env -i ');
+  for (const line of [...scan, ...piped]) {
+    expect(line).toContain('--config="$RUNNER_TEMP/base/.gitleaks.toml"');
+    expect(line).toContain('--gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore"');
+  }
+  // gitleaks loads the scanned repo's .gitleaksignore too, so the PR's copy is removed before any scan.
+  const lines = gates.split("\n").map((line) => line.trim());
+  const removed = lines.indexOf('rm -f "$repo/.gitleaksignore"');
+  expect(removed).toBeGreaterThan(-1);
+  expect(removed).toBeLessThan(lines.findIndex((line) => line.includes('gitleaks" git ')));
+  expect(scan[0]).toContain('--log-opts="-a -m origin/$BASE_REF..$HEAD_SHA"');
+  expect(lines.indexOf("set -o pipefail")).toBeGreaterThan(-1);
+  expect(lines.indexOf("set -o pipefail")).toBeLessThan(removed);
+  // No base config: gitleaks' default rules, never an empty file (which has no rules).
+  expect(gates).toContain(
+    String.raw`.gitleaks.toml" 2>/dev/null || printf '[extend]\nuseDefault = true\n' >`,
+  );
+});
+
+test.each(["check.yml", "gates.yml"])("CI actions in %s are pinned by commit", (file) => {
+  const workflow = readFileSync(join(KIT_ROOT, "templates", ".github", "workflows", file), "utf8");
   for (const line of workflow.split("\n").filter((row) => row.includes("uses:"))) {
     expect(line).toMatch(/@[0-9a-f]{40} #/u);
   }
