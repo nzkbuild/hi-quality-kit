@@ -212,9 +212,19 @@ export const treeClean = (runGit: (args: string[]) => string | undefined): boole
   runGit(["diff", "--name-only", "HEAD", "--"]) === "" &&
   runGit(["ls-files", "--others", "--exclude-standard"]) === "";
 
-/** `[old, new]` paths git sees as moved between `ref` and the working tree (staged moves included). */
-export const gitRenames = (ref: string): Array<[string, string]> =>
-  (git(["diff", "-M", "--name-status", "--diff-filter=R", ref]) ?? "")
+/** `[old, new]` paths git sees as moved between `ref` and `target`; without `target`, the working tree
+ * (staged moves included). The ratchet passes `HEAD`, so renames come from the commit its "now" files do. */
+export const gitRenames = (ref: string, target?: string): Array<[string, string]> =>
+  (
+    git([
+      "diff",
+      "-M",
+      "--name-status",
+      "--diff-filter=R",
+      ref,
+      ...(target === undefined ? [] : [target]),
+    ]) ?? ""
+  )
     .split("\n")
     .flatMap((line): Array<[string, string]> => {
       const [, from, to] = line.split("\t");
@@ -363,7 +373,7 @@ const main = (): void => {
   }
   const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
   const decisionsNow = committed("docs/DECISIONS.md") ?? "";
-  const renames = gitRenames(base);
+  const renames = gitRenames(base, "HEAD");
   const category = ruleCategory(resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"));
   const { packages: plugins, files: pluginFiles } = jsPlugins(
     git(["show", `${base}:.oxlintrc.json`]),

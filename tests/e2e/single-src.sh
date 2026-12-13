@@ -71,22 +71,32 @@ bun -e 'const f="package.json";const p=JSON.parse(await Bun.file(f).text());p.de
 bun x oxfmt --write package.json > /dev/null 2>&1
 expect_rule check-range-dependency exact-version
 git checkout -q package.json
+# The ratchet judges commits (CI judges the PR's commits), so each gate case commits its change, checks it
+# against the commit before, then drops it.
+gate_commit() { git add -A && commit -m "chore: gate case" --no-verify; }
+export GATE_BASE=HEAD~1
 printf '// local edit\n' >> .omp/hooks/pre/guard.ts
+gate_commit
 expect_rule check-edited-guard "differs from .omp/kit-lock.json"
-git checkout -q .omp/hooks/pre/guard.ts
-mv .omp/kit-lock.json /tmp/kit-lock.json.e2e
+git reset -q --hard HEAD~1
+git rm -q .omp/kit-lock.json
+gate_commit
 expect_rule check-deleted-lock "kit-lock.json deleted"
-mv /tmp/kit-lock.json.e2e .omp/kit-lock.json
+git reset -q --hard HEAD~1
 # Kit upgrade: a new kit SHA fails until an agent DECISIONS row names kit-lock.json, then passes.
 sed -i -E 's/"kit": "[0-9a-f]+"/"kit": "deadbeef"/' .omp/kit-lock.json
+gate_commit
 expect_rule check-lock-no-row "kit-lock.json changed"
 printf '| D99 | 2026-01-01 | kit 1.9.0 kit-lock.json deadbeef | recorded upgrade | agent |\n' >> docs/DECISIONS.md
+git add -A && commit --amend -q --no-edit --no-verify
 expect check-lock-agent-row 0 bun .omp/scripts/gate-ratchet.ts
-git checkout -q .omp/kit-lock.json docs/DECISIONS.md
+git reset -q --hard HEAD~1
 # Gate config only gets stricter: demoting a rule fails even with an agent-written DECISIONS row.
 sed -i 's/"pedantic": "error"/"pedantic": "off"/' .oxlintrc.json
+gate_commit
 expect_rule check-loosened-lint "category pedantic"
-git checkout -q .oxlintrc.json
+git reset -q --hard HEAD~1
+unset GATE_BASE
 
 printf 'export const bad = (x: any): unknown => { if (x == 1) { return x!; } return 0; };\n' > src/bad.ts
 expect check-bad-code nonzero bun run check
@@ -185,8 +195,9 @@ printf 'export const sub = (a: number, b: number): number => {\n  const d = a - 
 expect coverage-drop nonzero "${COV[@]}"
 git checkout -q src/add.ts
 printf '{\n  "lines": 50\n}\n' > .omp/coverage.json
-expect coverage-floor-lowered nonzero bun .omp/scripts/gate-ratchet.ts
-git checkout -q .omp/coverage.json
+git add .omp/coverage.json && commit -m "chore: lower floor" --no-verify
+expect coverage-floor-lowered nonzero env GATE_BASE=HEAD~1 bun .omp/scripts/gate-ratchet.ts
+git reset -q --hard HEAD~1
 expect base-ratchet-from-copied-scripts 0 bash -c 'd="$(mktemp -d)" && cp -r .omp/scripts "$d/" && bun "$d/scripts/gate-ratchet.ts"'
 
 expect bad-commit-message nonzero commit --allow-empty -m "bad message"

@@ -545,6 +545,29 @@ test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinne
   ]);
 });
 
+test("the ratchet's renames come from the commits it judges, not the working tree", () => {
+  const root = baseRepo();
+  const git = repoGit(root);
+  const renames = (): string =>
+    Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `import { gitRenames } from ${JSON.stringify(SCRIPT)}; console.log(JSON.stringify([gitRenames("HEAD^", "HEAD"), gitRenames("HEAD")]));`,
+      ],
+      { cwd: root, stdout: "pipe" },
+    )
+      .stdout.toString()
+      .trim();
+  writeFileSync(join(root, "b.ts"), "next\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "b"]);
+  git(["mv", "a.ts", "c.ts"]);
+  expect(renames()).toBe(JSON.stringify([[], [["a.ts", "c.ts"]]]));
+  git(["commit", "-qm", "move"]);
+  expect(renames()).toBe(JSON.stringify([[["a.ts", "c.ts"]], []]));
+});
+
 test("a gate file committed as a symlink fails", () => {
   const root = baseRepo();
   const git = repoGit(root);
