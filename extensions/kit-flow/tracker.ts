@@ -48,6 +48,8 @@ export type Tracker = {
   taskKey: string | undefined;
   /** Loop step the repo's git state suggests (a `flow` event); the tracker corrects it into `curStep`. */
   gitStep: number | undefined;
+  /** The task branch has commits ahead of base; prove and fix corrections apply only then. */
+  ahead: boolean | undefined;
   /** Effective loop step, with start and end times in `marks`. */
   curStep: number | undefined;
   /** The agent ran a successful `git push` this session. */
@@ -79,6 +81,7 @@ export const newTracker = (): Tracker => ({
   lastDone: undefined,
   taskKey: undefined,
   gitStep: undefined,
+  ahead: undefined,
   curStep: undefined,
   pushedHere: false,
   todos: [],
@@ -111,7 +114,13 @@ export type Ev =
   | ResultEv
   | { t: "message"; at: number; model: string; output: number; cost: number }
   | { t: "reviews"; blocked: Array<{ agent: string; reviewed: string }> }
-  | { t: "flow"; at: number; step: number | undefined; task?: string | undefined };
+  | {
+      t: "flow";
+      at: number;
+      step: number | undefined;
+      task?: string | undefined;
+      ahead?: boolean | undefined;
+    };
 
 export const REVIEWERS = [
   "thermo-nuclear-code-quality-review",
@@ -240,7 +249,7 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
   }
   const reviewing = agents.some((s) => REVIEWERS.includes(s.agent));
   const writes = ev.name === "edit" || ev.name === "write" || (ev.name === "task" && !reviewing);
-  if (committed(t.gitStep) && writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
+  if (committed(t.ahead) && writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
     return { ...next, fixing: true, roundsHandled: t.rounds };
   }
   return next;
@@ -254,7 +263,7 @@ export const effectiveStep = (git: number, t: Tracker): { cur: number; problem: 
   let cur = git;
   let problem = false;
   // A red check before the first commit is the failing test METHOD §2 asks for, not a problem.
-  const past = committed(git);
+  const past = committed(t.ahead);
   if (past && t.fixing) {
     cur = STEP.fix;
   } else if (past && t.prove.status === "fail") {
@@ -321,7 +330,7 @@ const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
         marks: new Map([...t.marks].filter(([key]) => !key.startsWith("step:"))),
       }
     : t;
-  return { ...base, taskKey: ev.task, gitStep: ev.step };
+  return { ...base, taskKey: ev.task, gitStep: ev.step, ahead: ev.ahead };
 };
 
 /** Session lifecycle events: agent and turn boundaries and the running tool. */

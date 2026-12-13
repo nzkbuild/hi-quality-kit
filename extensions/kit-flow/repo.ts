@@ -43,6 +43,8 @@ type Loop = {
   pushed: boolean;
   base: string | undefined;
   branch: string | undefined;
+  /** The branch has commits ahead of base: the work is committed. */
+  ahead: boolean;
 };
 
 /** Code paths in `git status --porcelain -z`: entries are `XY path`; a rename or copy is followed by its old path. */
@@ -99,12 +101,14 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
       pushed: false,
       base,
       branch: name,
+      ahead: false,
     };
   }
-  const ahead =
+  const count =
     base === undefined ? undefined : await exec("git", ["rev-list", "--count", `${base}..HEAD`]);
-  if (base === undefined || Number(ahead?.stdout) === 0 || dirty.length > 0) {
-    return { step: 3, stranded: dirtyNote, pushed: false, base, branch: name };
+  const ahead = Number(count?.stdout) > 0;
+  if (base === undefined || !ahead || dirty.length > 0) {
+    return { step: 3, stranded: dirtyNote, pushed: false, base, branch: name, ahead };
   }
   const problems = await evidenceProblems(exec, base, "HEAD");
   const remote = await exec("git", [
@@ -115,7 +119,7 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
   ]);
   const pushed = remote.code === 0;
   if (problems.length === 0) {
-    return { step: 7, stranded: undefined, pushed, base, branch: name };
+    return { step: 7, stranded: undefined, pushed, base, branch: name, ahead };
   }
   return {
     step: 5,
@@ -123,6 +127,7 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
     pushed,
     base,
     branch: name,
+    ahead,
   };
 };
 
@@ -199,6 +204,7 @@ export const flowState = async (dir: string, exec: Exec): Promise<FlowState | un
     pushed: loop.pushed === true,
     base: loop.base,
     branch: loop.branch,
+    ahead: loop.ahead,
   };
 };
 

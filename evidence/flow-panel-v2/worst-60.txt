@@ -1,3 +1,21 @@
+--- step 2, owner item, 1:02:05 timer, 60 columns ---
+╭─ Phase 2 · task 2.11 Guest che… ──── █░░░░░░░ 13% · 1/8 ─╮
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ branch 1:02:05 ━━▶ ◆ test-… │
+│ ◇ owner now: run the GitHub protection commands (pol…    │
+│ ╰ expect: write the failing test first                   │
+╰──────────────────────────────────────────────────────────╯
+⠋ 2.11 branch 1:02:05 · 13% · 1/8 · ◇ owner now · /flow
+⠋ 2.11 branch 1:02:05 · 13% · 1/8 · ◇ owner now · /flow
+
+--- step 3, owner item, 1:02:05 timer, 60 columns ---
+╭─ Phase 2 · task 2.11 Guest che… ──── ██░░░░░░ 25% · 2/8 ─╮
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ test-f… 1:02:05 ━━▶ ◆ prove │
+│ ◇ owner now: run the GitHub protection commands (pol…    │
+│ ╰ expect: bun run check and tests green                  │
+╰──────────────────────────────────────────────────────────╯
+⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now · /flow
+⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now · /flow
+
 --- open question, review step, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ████░░░░ 50% · 4/8 ─╮
 │ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ review 1:20 ━━▶ ◆ PR        │
@@ -53,8 +71,8 @@
 │ ◇ owner now: run the GitHub protection commands (pol…    │
 │ ╰ expect: branch feat/<task> from staging                │
 ╰──────────────────────────────────────────────────────────╯
-▶ 1.1 read → branch · 0% · 0/8 · ◇ owner now · /flow hides
-▶ 1.1 read → branch · 0% · 0/8 · ◇ owner now · /flow shows
+▶ 1.1 read · 0% · 0/8 · ◇ owner now: run t… · /flow hides
+▶ 1.1 read · 0% · 0/8 · ◇ owner now: run t… · /flow shows
 
 --- review step, agent working (back-edge dropped), 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ████░░░░ 50% · 4/8 ─╮

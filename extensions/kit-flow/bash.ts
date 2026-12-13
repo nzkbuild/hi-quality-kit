@@ -11,7 +11,7 @@ const counted = (text: string, word: "pass" | "fail"): string => {
 };
 
 const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracker => {
-  if (!committed(t.gitStep)) {
+  if (!committed(t.ahead)) {
     // Before the first commit a red run is the failing test of test-first: shown as last, no state.
     const label = /bun run check/u.test(cmd) ? "bun run check" : "bun test";
     const text = `${label} ${failed ? "red" : "green"}`;

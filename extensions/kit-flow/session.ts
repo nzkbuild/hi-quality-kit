@@ -198,7 +198,8 @@ export class Session {
     const exec = this.exec(ctx);
     this.flow = await flowState(ctx.cwd, exec);
     const task = scopeOf(this.flow);
-    this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step, task });
+    const ahead = this.flow?.ahead;
+    this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step, task, ahead });
     if (this.flow?.step !== undefined) {
       const blocked = await blockedOnBranch(exec, ctx.sessionManager.getBranch(), this.flow.base);
       this.t = track(this.t, { t: "reviews", blocked });

@@ -11,7 +11,18 @@ import { progressOf, stepAfter, stepOf } from "./progress";
 type Foot = Opts & { panel: boolean };
 
 /** One footer part. Only `flex` may be shortened (down to `min` columns); `pre` and `post` stay whole. */
-type Piece = { color: Color; pre: string; flex: string; post: string; min: number; rank: number };
+type Piece = {
+  color: Color;
+  pre: string;
+  flex: string;
+  post: string;
+  min: number;
+  rank: number;
+  /** All or nothing: the flex text is dropped whole rather than cut with `…`. */
+  whole?: boolean;
+  /** A label that goes with its flex text: nothing is left of it when the text is dropped. */
+  label?: boolean;
+};
 const FIXED = Number.POSITIVE_INFINITY;
 const OWNER_MIN = 12;
 const STUB = 0;
@@ -40,8 +51,8 @@ const squeeze = (p: Piece, over: number): Piece => {
   if (target >= cols(p.flex)) {
     return p;
   }
-  return target <= 1
-    ? { ...p, flex: "", pre: p.pre.replace(/[\s·:]+$/u, "") }
+  return target <= 1 || p.whole === true
+    ? { ...p, flex: "", pre: p.label === true ? "" : p.pre.replace(/[\s·:]+$/u, "") }
     : { ...p, flex: shorten(p.flex, target) };
 };
 
@@ -162,7 +173,8 @@ const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   const after = stepAfter(cur);
   const next = after === 0 ? "" : ` → ${STEPS[after - 1] ?? ""}`;
   const head = `${liveGlyph(ctx)} ${id} ${STEPS[cur - 1] ?? ""}`;
-  return fixed("accent", `${head}${e === undefined ? "" : ` ${clock(e)}`}${next}`);
+  const pre = `${head}${e === undefined ? "" : ` ${clock(e)}`}`;
+  return { ...flexible("accent", { pre, flex: next, post: "" }, 0, 3), whole: true };
 };
 
 const kitSession = (flow: FlowState, ctx: Ctx, c: Common): Seg[] => {
@@ -171,7 +183,7 @@ const kitSession = (flow: FlowState, ctx: Ctx, c: Common): Seg[] => {
     reason?.foot === undefined ? stepLead(flow, ctx) : flexible(reason.color, reason.foot, 0, 3);
   const next =
     flow.step === undefined
-      ? [flexible("muted", { pre: "next: ", flex: flow.next, post: "" }, 0, 0)]
+      ? [{ ...flexible("muted", { pre: "next: ", flex: flow.next, post: "" }, 0, 0), label: true }]
       : [];
   return line(lead, next, { ...c, owner: flow.owner[0] }, ctx);
 };

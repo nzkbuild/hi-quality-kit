@@ -1,3 +1,21 @@
+--- step 2, owner item, 1:02:05 timer, 80 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout with… ──── █░░░░░░░ 13% · 1/8 · 1:02:05 ─╮
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ branch 1:02:05 ━━▶ ◆ test-first ──▶ ○ … +4      │
+│ ◇ owner now: run the GitHub protection commands (policy only if the repo…    │
+│ ╰ expect: write the failing test first                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 branch 1:02:05 · 13% · 1/8 · ◇ owner now: run the Git… · $… · /flow hides
+⠋ 2.11 branch 1:02:05 · 13% · 1/8 · ◇ owner now: run the Git… · $… · /flow shows
+
+--- step 3, owner item, 1:02:05 timer, 80 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout with… ──── ██░░░░░░ 25% · 2/8 · 1:02:05 ─╮
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ test-first 1:02:05 ━━▶ ◆ prove ──▶ ○ … +3       │
+│ ◇ owner now: run the GitHub protection commands (policy only if the repo…    │
+│ ╰ expect: bun run check and tests green                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now: run the G… · /flow hides
+⠋ 2.11 test-first 1:02:05 · 25% · 2/8 · ◇ owner now: run the G… · /flow shows
+
 --- open question, review step, 80 columns ---
 ╭─ Phase 2 · task 2.11 Guest checkout with… ────────────── ████░░░░ 50% · 4/8 ─╮
 │ ✓ stages ━━▶ ▶ LOOP 2.11 › ✓ 4 done ──▶ ⠋ review 1:20 ━━▶ ◆ PR ──▶ ○ tell    │

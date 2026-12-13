@@ -1,3 +1,25 @@
+--- step 2, owner item, 1:02:05 timer, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──────────────── █░░░░░░░ 13% · 1/8 · 1:02:05 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│                              ┆                                                                                       │
+│                              ╰┄▶ ◇ owner now: run the GitHub protection commands (policy only if the repo is public) │
+│ loop ╰▶ ✓ read ──▶ ⠋ branch 1:02:05 ━━▶ ◆ test-first ──▶ ○ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                    │
+│                    ╰ expect: write the failing test first                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 branch 1:02:05 → test-first · 13% · 1/8 · ◇ owner now: run the GitHub protection commands … · $0.00 · /flow hides
+⠋ 2.11 branch 1:02:05 → test-first · 13% · 1/8 · ◇ owner now: run the GitHub protection commands … · $0.00 · /flow shows
+
+--- step 3, owner item, 1:02:05 timer, 120 columns ---
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──────────────── ██░░░░░░ 25% · 2/8 · 1:02:05 · $0.00 ─╮
+│ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
+│                              ┆                                                                                       │
+│                              ╰┄▶ ◇ owner now: run the GitHub protection commands (policy only if the repo is public) │
+│ loop ╰▶ ✓ read ──▶ ✓ branch ──▶ ⠋ test-first 1:02:05 ━━▶ ◆ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                    │
+│                                 ╰ expect: bun run check and tests green                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+⠋ 2.11 test-first 1:02:05 → prove · 25% · 2/8 · ◇ owner now: run the GitHub protection commands (… · $0.00 · /flow hides
+⠋ 2.11 test-first 1:02:05 → prove · 25% · 2/8 · ◇ owner now: run the GitHub protection commands (… · $0.00 · /flow shows
+
 --- open question, review step, 120 columns ---
 ╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──── ████░░░░ 50% · ~2m left · 4/8 · ◇ needs you 0:05 ─╮
 │ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
