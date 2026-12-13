@@ -454,6 +454,8 @@ describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () =>
     "git -C ../app push -f origin feat/x",
     "git --git-dir=.git push origin HEAD:refs/heads/main",
     "git push origin +staging",
+    "git push origin staging",
+    "git push origin HEAD:refs/heads/staging",
     "git push origin +HEAD:feat/x",
     "git commit -n -m x",
     "git merge --no-verify feat/x",

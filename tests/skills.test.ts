@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, cpSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, cpSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookAPI } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
@@ -155,16 +155,26 @@ describe("reviewState flags (a judged kit rule flagged after the last clean revi
   test("a flag before a later clean review is closed by that review", () => {
     expect(reviewState([flagged("hqk-honest-done"), ...clean]).flags).toEqual([]);
   });
-  test("style rule flags stay reminders: only the four safety rules hold the PR", () => {
-    const style = ["hqk-ui", "hqk-no-generic-ai"].map((rule) => flagged(rule));
-    expect(reviewState([...clean, ...style]).flags).toEqual([]);
-    const safety = [
-      "hqk-no-gaming-checks",
-      "hqk-untrusted-input",
-      "hqk-honest-done",
-      "hqk-no-skipped-steps",
-    ];
-    expect(reviewState([...clean, ...safety.map((rule) => flagged(rule))]).flags).toEqual(safety);
+  test("every shipped judged rule is classified: the four safety rules hold the PR, the rest remind", () => {
+    const rules = join(import.meta.dir, "..", "templates", ".agents", "rules");
+    const judged = readdirSync(rules)
+      .filter((file) => /^question: /mu.test(readFileSync(join(rules, file), "utf8")))
+      .map((file) => file.replace(/\.md$/u, ""))
+      .toSorted();
+    const holds: Record<string, boolean> = {
+      "hqk-honest-done": true,
+      "hqk-no-gaming-checks": true,
+      "hqk-no-skipped-steps": true,
+      "hqk-untrusted-input": true,
+      "hqk-no-generic-ai": false,
+      "hqk-ui": false,
+    };
+    expect(judged).toEqual(Object.keys(holds).toSorted());
+    for (const rule of judged) {
+      expect(reviewState([...clean, flagged(rule)]).flags).toEqual(
+        holds[rule] === true ? [rule] : [],
+      );
+    }
   });
   test("rules outside the kit, pattern reminders, and flag text quoted in tool output do not count", () => {
     const pattern = flagged(
@@ -485,6 +495,17 @@ describe("createGate (what gh pr create runs)", () => {
     expect(await createGate("gh pr create --head feat/other --fill", run, [])).toContain(
       "feat/other",
     );
+  });
+  test("a safety-rule flag after a clean review refuses the PR; a style-rule flag does not", async () => {
+    const { run } = gitRepo();
+    const clean = [spawn("R", THERMO), waited("R", output("Verdict: clean"))];
+    const safety = await createGate("gh pr create --fill", run, [
+      ...clean,
+      flagged("hqk-no-skipped-steps"),
+    ]);
+    expect(safety).toContain("hqk-no-skipped-steps");
+    const style = await createGate("gh pr create --fill", run, [...clean, flagged("hqk-ui")]);
+    expect(style ?? "").not.toContain("rule judge flagged");
   });
   test("a feature branch into main is sent to staging once staging exists", async () => {
     const { run, git } = gitRepo();
