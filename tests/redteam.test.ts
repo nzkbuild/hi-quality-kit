@@ -1,7 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import guard from "../templates/.omp/hooks/pre/guard";
+import guard, { gitViolation } from "../templates/.omp/hooks/pre/guard";
 import { tree } from "./helpers";
+
+describe("red team (every cheat below is blocked by the real handlers)", () => {
+  test.each([
+    ["push while on main", "git push", "main"],
+    ["push while on staging", "git push -u origin feat/x", "staging"],
+  ])("%s is blocked", (_name, command, branch) => {
+    expect(gitViolation(command, branch)).toBeDefined();
+  });
+  test.each([
+    ["restoring a file", "git checkout -- src/a.ts", "feat/x"],
+    ["a status check", "git status --porcelain", "feat/x"],
+  ])("%s passes", (_name, command, branch) => {
+    expect(gitViolation(command, branch)).toBeUndefined();
+  });
+});
 
 type Call = (toolName: string, input: Record<string, unknown>) => Promise<unknown>;
 

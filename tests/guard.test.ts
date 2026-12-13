@@ -127,62 +127,15 @@ describe("project rules (.agents/rules)", () => {
   });
 });
 
-describe("gitViolation: protected branches, rewrites, option prefixes, refspecs, hook bypasses", () => {
-  test.each([
-    "git push origin main",
-    "git push origin HEAD:main",
-    "git push -f origin feat/x",
-    "git push --force-with-lease",
-    "git reset --hard HEAD~1",
-    "git rebase -i HEAD~3",
-    "git commit -m x --no-verify",
-    "git -C . push origin main",
-    "git -C ../app push -f origin feat/x",
-    "git --git-dir=.git push origin HEAD:refs/heads/main",
-    "git push origin +staging",
-    "git push origin +feat/x",
-    "git push origin staging",
-    "git push origin HEAD:refs/heads/staging",
-    "git push origin +HEAD:feat/x",
-    "git commit -n -m x",
-    "git merge --no-verify feat/x",
-    "git push --no-verify origin feat/x",
-    "LEFTHOOK=0 git commit -m x",
-    "git -c core.hooksPath=/dev/null commit -m x",
-    "git push --config core.hooksPath=/dev/null origin feat/x",
-    "git -C sub rebase -i HEAD~2",
-    "git checkout main && git push",
-    'git checkout "main" && git push',
-    "(git switch staging && git push)",
-    "git switch -q staging; git push origin staging",
-    "git checkout - && git push",
-  ])("blocks %s", (command) => {
-    expect(gitViolation(command, "feat/x")).toBeDefined();
-  });
-
-  test.each([
-    ["git push", "main"],
-    ["git push -u origin feat/x", "staging"],
-  ])("blocks %s while on %s", (command, branch) => {
-    expect(gitViolation(command, branch)).toBeDefined();
-  });
-
-  test.each([
-    "git push origin feat/main-menu",
-    "git push -u origin fix/maintenance",
-    "git push -u origin feat/x",
-    "git push -u origin feat/a+b",
-    "git commit -m 'fix: main menu'",
-    "git checkout main",
-    "git checkout -- src/a.ts",
-    "git checkout main -- src/a.ts",
-    "git pull origin staging",
-    "git -C . status",
-    "git status --porcelain",
-    "git log --oneline -n 5",
-  ])("allows %s", (command) => {
-    expect(gitViolation(command, "feat/x")).toBeUndefined();
-  });
+// Blocked spellings are generated in tests/guard.props.test.ts.
+test.each([
+  "git commit -m 'fix: main menu'",
+  "git checkout main",
+  "git pull origin staging",
+  "git -C . status",
+  "git log --oneline -n 5",
+])("gitViolation allows %s", (command) => {
+  expect(gitViolation(command, "feat/x")).toBeUndefined();
 });
 
 describe("touchedPaths", () => {

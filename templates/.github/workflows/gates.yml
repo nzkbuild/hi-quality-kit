@@ -1,5 +1,5 @@
 name: gates
-# A PR must not judge itself. pull_request_target runs this file as it is on the base branch, and every step
+# A PR must not judge itself. pull_request_target runs this file as it is on the default branch, and every step
 # runs only scripts from the base tree against the PR head through git: nothing from the head is installed or
 # run, so its package.json scripts, bunfig.toml, .env and workflow edits cannot reach these gates. Each bun
 # line starts from an empty environment (env -i).
