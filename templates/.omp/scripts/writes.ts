@@ -1,6 +1,6 @@
-import { statSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { CODE_FILE } from "./gates";
 
 /**
@@ -11,9 +11,18 @@ export type ToolInput = Record<string, string | string[]>;
 
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
 
-const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const WRAPPER = "xargs|env|sudo|time|nohup|command";
+const REDIRECT = /(?:^|[^>=-])(?:&|\d*)>>?\|?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
+// tee and sponge, at the start of a pipe stage or a group (past a wrapper and its arguments), write every file named.
+const TEE =
+  /(?:^|[|(&{])\s*(?:(?:sudo|env|xargs|nice|time|timeout|nohup|command|exec|stdbuf)\b[^|;&]*?\s)?(?:tee|sponge)((?:\s+[^\s`;&|<>()]+)+)/gmu;
+// A command that restores a whole tree, so a folder it writes may hold any file in it.
+const TREE_RESTORE = /\bgit\s+(?:checkout|restore)\b|(?<![\w-])(?:cp|mv|rsync)\s/u;
+// An interpreter running code from the command line or a heredoc, which may write any path the command names.
+const INTERPRETER =
+  /(?:^|[\s;&|(/])(?:python3?|node|bun|deno)\s+(?:[^\n|;&]*\s)?(?:-c|-e|--eval|-|<<-?)(?=[\s'"]|$)/mu;
+// Git plumbing that writes the work tree without naming a path (`checkout-index -a`).
+const TREE_WRITE = /\bgit\s+checkout-index\b/u;
+const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
 const IN_PLACE = new RegExp(
   String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
   "mu",
@@ -24,7 +33,7 @@ const LEADING_WRAPPER = new RegExp(
 );
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
-  String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
+  String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm|update-index)\b|${PKG_EDIT.source}`,
   "u",
 );
 // Not after a dash: `grep -ln` names no copy tool.
@@ -32,7 +41,8 @@ const COPY = /(?<![\w-])(cp|mv|install|rsync|ln|dd)\s/u;
 const EXPANDED = /[$`*?[]/u;
 const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
 const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
-const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
+const FILE_API =
+  /\bwriteFile|\bappendFile|\bBun\.write\b|\.write_(?:text|bytes)\(|\bopen\([^)]*["'][wa]/u;
 const REWRITE =
   /(?:^|[;&|(]\s*)patch\s|\bgit\s+apply\b|\b(?:sg|ast-grep)\b[^\n|;&]*\s(?:-r|--rewrite)\b|\bawk\s[^|;&]*-i\s*inplace\b/mu;
 const WRITES = [PATH_WRITE, FILE_API, REWRITE];
@@ -125,14 +135,24 @@ export const repoPath = (file: string, cwd: string): string | undefined => {
   return file.includes("://") || rel.startsWith("..") ? undefined : rel;
 };
 
+/** The path of an `@@:open` header: JSON-quoted or bare, without a trailing ` all`. */
+const openPath = (header: string): string => {
+  const raw = header.trim().replace(/\s+all$/iu, "");
+  try {
+    return raw.startsWith('"') ? String(JSON.parse(raw)) : raw;
+  } catch {
+    return raw;
+  }
+};
+
 /** Repo-relative paths an edit writes; internal URLs and paths outside the repo are dropped. */
 export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
   const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
   for (const text of strings(input, ["input"])) {
     for (const match of text.matchAll(
-      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+))$/gmu,
+      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+)|@@:open (.+))$/gmu,
     )) {
-      found.add(match[1] ?? match[2] ?? "");
+      found.add(match[1] ?? match[2] ?? openPath(match[3] ?? ""));
     }
   }
   found.delete("");
@@ -209,9 +229,15 @@ export const bashPaths = (command: string, cwd: string): string[] =>
   );
 
 const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
-  [...text.matchAll(REDIRECT), ...text.matchAll(TEE), ...text.matchAll(OUTPUT_FLAG)]
-    .map((match) => match[2] ?? "")
-    .flatMap((token) => segmentPath(token, dir, cwd) ?? []);
+  [
+    ...[...text.matchAll(REDIRECT), ...text.matchAll(OUTPUT_FLAG)].map((match) => match[2] ?? ""),
+    ...[...text.matchAll(TEE)].flatMap((match) =>
+      (match[1] ?? "")
+        .split(/\s+/u)
+        .filter((word) => !word.startsWith("-"))
+        .map((word) => word.replaceAll(/["']/gu, "")),
+    ),
+  ].flatMap((token) => segmentPath(token, dir, cwd) ?? []);
 
 const contentTargets = (text: string, dir: string, cwd: string): string[] =>
   IN_PLACE.test(text)
@@ -234,6 +260,9 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
   if (PKG_EDIT.test(text)) {
     return ["package.json"].flatMap((file) => segmentPath(file, dir, cwd) ?? []);
   }
+  if (TREE_WRITE.test(text)) {
+    return [segmentPath(".", dir, cwd) ?? []].flat();
+  }
   return WRITES.some((pattern) => pattern.test(text))
     ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])
     : contentTargets(text, dir, cwd);
@@ -241,6 +270,12 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
 
 export const writtenPaths = (command: string, cwd: string): string[] =>
   segments(command, cwd).flatMap((segment) => segmentWrites(segment, cwd));
+
+/** Paths written by commands that restore a whole tree (`git checkout <ref> -- docs`, `cp -r`, `rsync`). */
+export const treeWrites = (command: string, cwd: string): string[] =>
+  segments(command, cwd)
+    .filter(({ text }) => TREE_RESTORE.test(text) || TREE_WRITE.test(text))
+    .flatMap((segment) => segmentWrites(segment, cwd));
 
 const checkedText = (file: string): boolean =>
   CODE_FILE.test(file) || file.endsWith("DECISIONS.md");
@@ -322,13 +357,15 @@ export const writtenBy = (toolName: string, input: ToolInput, cwd: string): Tool
   if (EDIT_TOOLS.has(toolName)) {
     return { text: "", written: touchedPaths(input, cwd) };
   }
-  const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
-  if (toolName === "eval") {
-    const shell = writtenPaths(text, cwd);
-    const written = EVAL_WRITE.test(text) ? [...bashPaths(text, cwd), ...shell] : shell;
-    return { text, written: [...new Set(written)] };
+  if (toolName !== "eval" && toolName !== "bash") {
+    return { text: "", written: [] };
   }
-  return { text, written: toolName === "bash" ? writtenPaths(text, cwd) : [] };
+  const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
+  // A file API in eval or a command-line interpreter may write any path the text names, also across statements.
+  const runsCode = toolName === "eval" || INTERPRETER.test(text);
+  const named =
+    runsCode && EVAL_WRITE.test(text) ? bashPaths(text.replaceAll(String.raw`\n`, "\n"), cwd) : [];
+  return { text, written: [...new Set([...named, ...writtenPaths(text, cwd)])] };
 };
 
 export const evalUnseenWrite = (
@@ -343,3 +380,72 @@ export const evalUnseenWrite = (
   const path = EVAL_WRITE.test(code) ? written.find((file) => checkedText(file)) : undefined;
   return path === undefined ? undefined : { path };
 };
+
+type Section = { op: string; arg: string; body: string };
+
+/** The sections of an `@@:open` edit (`@@:find`, `@@:rep`, …) with their bodies; undefined for other formats. */
+export const colonSections = (text: string): Section[] | undefined => {
+  if (!/^\s*@@:(?:open|begin)\b/u.test(text)) {
+    return undefined;
+  }
+  const sections: Section[] = [];
+  for (const line of text.split("\n")) {
+    const header = /^@@:(\w+) ?(.*)$/u.exec(line);
+    const last = sections.at(-1);
+    if (header !== null) {
+      sections.push({ op: header[1] ?? "", arg: header[2] ?? "", body: "" });
+    } else if (last !== undefined) {
+      // A body row equal to a header carries one extra leading backslash.
+      last.body += `${last.body === "" ? "" : "\n"}${line.replace(/^\\(?=\\*@@:)/u, "")}`;
+    }
+  }
+  return sections;
+};
+
+/** One literal replacement an edit makes in `file` (as the tool names it). */
+export type Replacement = { file: string; old: string; now: string };
+
+/** Replacements of an edit: `old_string`/`new_string`, `pat`/`out` and `@@:find` followed by `@@:rep`. */
+export const replacements = (input: ToolInput): Replacement[] => {
+  const [path = ""] = strings(input, ["path", "file_path", "paths"]);
+  const pairs = (olds: string, news: string): Replacement[] => {
+    const now = strings(input, [news]);
+    return strings(input, [olds]).map((old, at) => ({ file: path, old, now: now[at] ?? "" }));
+  };
+  const found = [
+    ...pairs("old_string", "new_string"),
+    ...pairs("oldText", "newText"),
+    ...pairs("pat", "out"),
+  ];
+  for (const sections of strings(input, ["input"]).map((text) => colonSections(text) ?? [])) {
+    let file = "";
+    for (const [at, section] of sections.entries()) {
+      file = section.op === "open" ? openPath(section.arg) : file;
+      const find = sections[at - 1];
+      if (section.op.startsWith("rep") && find?.op === "find") {
+        found.push({ file, old: find.body, now: section.body });
+      }
+    }
+  }
+  return found.filter((pair) => pair.old !== "");
+};
+
+/**
+ * Each path as the file it reaches: through symlink aliases (`docs/notes.md` -> `DECISIONS.md`), one hop for a
+ * dangling one, with folders in their on-disk case. A path that cannot be resolved stays as it is.
+ */
+export const realPaths = (paths: string[], cwd: string): string[] =>
+  paths.map((file) => {
+    try {
+      const full = join(cwd, file);
+      const dangling =
+        !existsSync(full) && lstatSync(full, { throwIfNoEntry: false }) !== undefined;
+      const target = dangling ? resolve(dirname(full), readlinkSync(full)) : full;
+      const real = existsSync(target)
+        ? realpathSync.native(target)
+        : join(realpathSync.native(dirname(target)), basename(target));
+      return relative(realpathSync.native(cwd), real).split("\\").join("/");
+    } catch {
+      return file;
+    }
+  });

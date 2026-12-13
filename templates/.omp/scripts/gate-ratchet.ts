@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { OWNER_ROW } from "./docs-check";
 import { isObj, parse } from "./json";
 import type { Json, Obj } from "./json";
 import { configLoosenings } from "./loosenings";
@@ -121,7 +122,7 @@ export const allowsAdded = (
 
 /** True when a DECISIONS row new since base names the file and its last cell is `owner`. */
 export const ownerApproved = (base: string, now: string, file: string): boolean =>
-  newRowsNaming(base, now, file).some((line) => /\|\s*owner\s*\|\s*$/iu.test(line));
+  newRowsNaming(base, now, file).some((line) => OWNER_ROW.test(line));
 
 /** New DECISIONS rows (absent at base) that name the file, any Who. Covers kit upgrades the agent records. */
 export const agentApproved = (base: string, now: string, file: string): boolean =>
