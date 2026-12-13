@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join, relative } from "node:path";
 import type {
   BashToolResultEvent,
   ExtensionAPI,
@@ -260,8 +260,14 @@ const kitGate = (file: string, cwd: string): Block | undefined => {
 
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
+// A symlink alias (`docs/notes.md` -> `DECISIONS.md`) is judged as the file it points to.
+const realPaths = (paths: string[], cwd: string): string[] =>
+  paths.map((file) =>
+    existsSync(join(cwd, file)) ? relative(realpathSync(cwd), realpathSync(join(cwd, file))) : file,
+  );
+
 const writeGate = (paths: string[], text: string, cwd: string): Block | undefined =>
-  forgesOwnerRow(paths, text)
+  forgesOwnerRow(realPaths(paths, cwd), text)
     ? block(
         "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
       )
@@ -287,13 +293,11 @@ const bashGate = async (
       `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`,
     );
   }
-  const unseen = unseenWrite(command, cwd);
-  if (unseen !== undefined) {
-    return unseenBlock(unseen);
-  }
-  return written.length === 0
-    ? undefined
-    : writeGate(written, command.replaceAll(String.raw`\n`, "\n"), cwd);
+  // Bash never writes DECISIONS.md: a copy, move or dd brings rows the guard cannot read.
+  const decisions = written.find((file) => file.endsWith("DECISIONS.md"));
+  const unseen =
+    unseenWrite(command, cwd) ?? (decisions === undefined ? undefined : { path: decisions });
+  return unseen === undefined ? writeGate(written, "", cwd) : unseenBlock(unseen);
 };
 
 const evalGate = (code: string, written: string[], cwd: string): Block | undefined => {

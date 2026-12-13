@@ -11,9 +11,10 @@ export type ToolInput = Record<string, string | string[]>;
 
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
 
-const REDIRECT = /(?:^|[^\d&>=-])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const TEE = /\btee\s+(?:-a\s+)?(["']?)([^\s"'`;&|<>()]+)\1/gu;
-const WRAPPER = "xargs|env|sudo|time|nohup|command";
+const REDIRECT = /(?:^|[^>=-])(?:&|\d*)>>?\|?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
+// tee and sponge write every file they name.
+const TEE = /\b(?:tee|sponge)((?:\s+[^\s`;&|<>()]+)+)/gu;
+const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
 const IN_PLACE = new RegExp(
   String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
   "mu",
@@ -24,7 +25,7 @@ const LEADING_WRAPPER = new RegExp(
 );
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
-  String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
+  String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm|update-index)\b|${PKG_EDIT.source}`,
   "u",
 );
 // Not after a dash: `grep -ln` names no copy tool.
@@ -32,7 +33,8 @@ const COPY = /(?<![\w-])(cp|mv|install|rsync|ln|dd)\s/u;
 const EXPANDED = /[$`*?[]/u;
 const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
 const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
-const FILE_API = /\bwriteFile|\bappendFile|\bBun\.write\b|\bopen\([^)]*["'][wa]/u;
+const FILE_API =
+  /\bwriteFile|\bappendFile|\bBun\.write\b|\.write_(?:text|bytes)\(|\bopen\([^)]*["'][wa]/u;
 const REWRITE =
   /(?:^|[;&|(]\s*)patch\s|\bgit\s+apply\b|\b(?:sg|ast-grep)\b[^\n|;&]*\s(?:-r|--rewrite)\b|\bawk\s[^|;&]*-i\s*inplace\b/mu;
 const WRITES = [PATH_WRITE, FILE_API, REWRITE];
@@ -209,9 +211,15 @@ export const bashPaths = (command: string, cwd: string): string[] =>
   );
 
 const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
-  [...text.matchAll(REDIRECT), ...text.matchAll(TEE), ...text.matchAll(OUTPUT_FLAG)]
-    .map((match) => match[2] ?? "")
-    .flatMap((token) => segmentPath(token, dir, cwd) ?? []);
+  [
+    ...[...text.matchAll(REDIRECT), ...text.matchAll(OUTPUT_FLAG)].map((match) => match[2] ?? ""),
+    ...[...text.matchAll(TEE)].flatMap((match) =>
+      (match[1] ?? "")
+        .split(/\s+/u)
+        .filter((word) => !word.startsWith("-"))
+        .map((word) => word.replaceAll(/["']/gu, "")),
+    ),
+  ].flatMap((token) => segmentPath(token, dir, cwd) ?? []);
 
 const contentTargets = (text: string, dir: string, cwd: string): string[] =>
   IN_PLACE.test(text)
