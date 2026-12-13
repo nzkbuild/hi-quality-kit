@@ -237,15 +237,18 @@ export const SETTINGS: Record<string, string> = {
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
   "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
+  "task.autoParallel": "on",
+  "task.agentPrewalkAuto": JSON.stringify({ task: "on" }),
 };
 
 /**
- * Cheap models (D99): subagents and smol work on sonnet at low thinking; reviews (`@slow` kit agents) on opus.
+ * Cheap models (D99, smol changed by D105): subagents work on sonnet at low thinking, smol (scout, sonic, prewalk
+ * hand-off target) on haiku at low thinking; reviews (`@slow` kit agents) on opus.
  * The default model only plans; the owner picks it with /model.
  */
 export const MODEL_ROLES = {
   task: "anthropic/claude-sonnet-5-5:low",
-  smol: "anthropic/claude-sonnet-5-5:low",
+  smol: "anthropic/claude-haiku-5-5:low",
   slow: "anthropic/claude-opus-5-5:medium",
 } as const;
 

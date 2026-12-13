@@ -2,6 +2,11 @@
 name: thermo-nuclear-code-quality-review
 description: Read-only strict maintainability reviewer for a branch diff. Spawned by the thermo-nuclear-code-quality-review skill with a base ref and the changed files.
 model: "@slow"
+memory: false
+skills:
+  - codebase-memory
+mcp:
+  - codebase-memory-mcp
 tools:
   - read
   - grep
