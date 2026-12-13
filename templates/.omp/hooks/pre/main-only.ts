@@ -144,7 +144,7 @@ const commands = (text: string, cwd: string): Command[] => {
     if (kind === "end") {
       end();
     } else if (kind === "redirect") {
-      redirecting = !value.endsWith("&");
+      redirecting = true;
     } else {
       (redirecting ? current.redirects : current.words).push(value);
       redirecting = false;
@@ -174,13 +174,17 @@ const copied = (rest: string[], dir: string): string[] => {
 const UNVERIFIABLE = "*";
 // Commands the main session may run; each writes only what its redirects and operands name (judged below).
 const READ_ONLY = new Set(
-  "gh cat ls grep rg head tail wc find diff jq sort uniq cut tr sed cd pwd echo printf sleep wait true test [ mkdir pidwait".split(
+  "gh cat ls grep rg head tail wc find diff jq sort uniq cut tr sed cd pwd echo printf sleep wait true test [ mkdir pidwait which date stat file du tree".split(
     " ",
   ),
 );
 const SHELL = /^(?:ba|z|da)?sh$/u;
 const SHELL_FLAG = /^-[a-z]*c$/u;
-const RUNS_CODE = /^(?:-exec|-execdir|-ok|-delete|-fprint|--pre|-i|--in-place)/u;
+const FIND_WRITES = /^-(?:exec|execdir|ok|okdir|delete|fprint0?|fprintf|fls)$/u;
+const SED_IN_PLACE = /^(?:-[A-Za-z]*i|--in-place)/u;
+// A sed script command that writes or runs: `w file`, `e`, or the `w`/`e` flag of `s///`.
+const SED_WRITES = /(?:^|[;{}\n])\s*[we](?:\s|$)|\/[gpIiMm0-9]*[we](?:\s|$|;)/u;
+const VERSION_COMMAND = /^(?:bun|node|omp)$/u;
 const BUN_SCRIPT = /^(?:\.\/)?(?:\.omp\/)?scripts\/.*\.ts$/u;
 
 /** `/usr/bin/python3.12` reads as `python`. */
@@ -213,17 +217,42 @@ const gitTargets = (words: string[]): string[] => {
   return sub === "restore" && !staged ? paths : [];
 };
 
-/** Targets of the one `bun` form main may run: `run`, `test`, `install`, `x oxlint`, a kit script. */
-const bunTargets = (rest: string[]): string[] =>
-  /^(?:run|test|install)$/u.test(rest[0] ?? "") ||
-  (rest[0] === "x" && rest[1] === "oxlint") ||
-  BUN_SCRIPT.test(rest[0] ?? "")
-    ? []
-    : [UNVERIFIABLE];
+// Per read command: true when its flags or operands make it write or run code.
+const WRITES_OR_RUNS = new Map<string, (rest: string[]) => boolean>([
+  ["find", (rest) => rest.some((word) => FIND_WRITES.test(word))],
+  ["sed", (rest) => rest.some((word) => SED_IN_PLACE.test(word) || SED_WRITES.test(word))],
+  ["rg", (rest) => rest.includes("--pre")],
+  ["sort", (rest) => rest.some((word) => /^(?:-[A-Za-z]*o|--output)/u.test(word))],
+  ["uniq", (rest) => rest.filter((word) => !isFlag(word)).length > 1],
+]);
+
+const bunRunsScript = (plain: string[]): boolean =>
+  /^[\w:.-]+$/u.test(plain[0] ?? "") && !/\.[cm]?[jt]sx?$/u.test(plain[0] ?? "");
+
+/** Targets of the `bun` forms main may run: a package script, `test`, a bare `install`, `x oxlint`, a kit script. */
+const bunTargets = (rest: string[]): string[] => {
+  const [sub = "", second = ""] = rest;
+  const args = rest.slice(1);
+  const plain = args.filter((word) => !isFlag(word));
+  const allowed =
+    BUN_SCRIPT.test(sub) ||
+    (sub === "run" && bunRunsScript(plain)) ||
+    (sub === "test" && !args.some((word) => /^(?:-u|--update-snapshots)$/u.test(word))) ||
+    (sub === "install" && plain.length === 0) ||
+    (sub === "x" && second === "oxlint" && !args.some((word) => word.startsWith("--fix")));
+  return allowed ? [] : [UNVERIFIABLE];
+};
 
 /** Files a command writes, or UNVERIFIABLE when main may not run it at all. */
 const operandTargets = (name: string, rest: string[], dir: string): string[] => {
   if (name === "") {
+    return [];
+  }
+  if (
+    VERSION_COMMAND.test(name) &&
+    rest.length === 1 &&
+    /^(?:--version|-v)$/u.test(rest[0] ?? "")
+  ) {
     return [];
   }
   if (name === "git") {
@@ -238,14 +267,15 @@ const operandTargets = (name: string, rest: string[], dir: string): string[] => 
   if (name === "cp" || name === "mv") {
     return copied(rest, dir);
   }
-  const runsCode =
-    rest.some((word) => RUNS_CODE.test(word)) && ["find", "sed", "rg"].includes(name);
-  return READ_ONLY.has(name) && !runsCode ? [] : [UNVERIFIABLE];
+  return READ_ONLY.has(name) && WRITES_OR_RUNS.get(name)?.(rest) !== true ? [] : [UNVERIFIABLE];
 };
 
 /** Files a command writes: its redirects and operands; an unlisted command is unverifiable; `sh -c` is lexed. */
 const shellTargets = ({ dir, words, redirects }: Command): string[] => {
   const args = [...words];
+  if (args[0] === "command" && /^-[vV]$/u.test(args[1] ?? "")) {
+    return [];
+  }
   while (
     args[0] !== undefined &&
     (WRAPPER.has(commandName(args[0])) ||
@@ -283,7 +313,8 @@ const SAFE_CALLS = new Set(
 );
 const EVAL_ESCAPE =
   /\b(?:import|require|__import__|exec|eval|subprocess|os|Deno|process|Bun|globalThis|getattr)\b/u;
-const SH_CALL = /\bsh\s*\(?\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/gu;
+const SH_CALL = /\bsh\s*\(\s*(["'`])((?:\\.|(?!\1)[^\\$])*)\1\s*\)/gu;
+const EVAL_CALL_FORMS = /__builtins__|__dict__|\]\s*\(|\)\s*\(|\bsh\b/u;
 
 /** Eval cells main may run: read tools, `task`/`agent`, `sh` with allowlisted commands, and plain data code. */
 const evalTargets = (code: string, cwd: string): string[] => {
@@ -296,7 +327,7 @@ const evalTargets = (code: string, cwd: string): string[] => {
       ? READ_TOOLS.has(last)
       : SAFE_CALLS.has(last) || READ_TOOLS.has(call);
   });
-  return !safe || EVAL_ESCAPE.test(bare) || /\bsh\s*`/u.test(bare)
+  return !safe || EVAL_ESCAPE.test(bare) || EVAL_CALL_FORMS.test(bare)
     ? [UNVERIFIABLE]
     : shells.flatMap((text) => shellTargetsOf(text, cwd));
 };
@@ -321,7 +352,11 @@ export const mainWriteBlock = (
   } else {
     targets = editPaths(input, cwd);
   }
-  return targets.some((file) => UNKNOWN.test(file) || !mayWrite(file, cwd))
-    ? block("main session plans and delegates; spawn a task agent to edit.")
-    : undefined;
+  if (!targets.some((file) => UNKNOWN.test(file) || !mayWrite(file, cwd))) {
+    return undefined;
+  }
+  const git = /\bgit\b[^;&|]*\b(?:checkout|stash|restore)\b/u.test(text)
+    ? " Use `git switch <branch>` to change branch; a subagent runs checkout of paths, stash pop or restore."
+    : "";
+  return block(`main session plans and delegates; spawn a task agent to edit.${git}`);
 };

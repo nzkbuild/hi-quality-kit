@@ -164,6 +164,14 @@ describe("the main session never codes", () => {
     ["bash", { command: "gh pr view 3 --json title" }],
     ["bash", { command: "bun run check && bun test tests/a.test.ts" }],
     ["bash", { command: "rg -n foo src | head" }],
+    ["bash", { command: "sort -u a.md | uniq" }],
+    ["bash", { command: "command -v git" }],
+    ["bash", { command: "date && stat a.ts && du -sh . && which bun" }],
+    ["bash", { command: "bun --version && node --version" }],
+    ["bash", { command: "bun install" }],
+    ["bash", { command: "bun test tests/a.test.ts" }],
+    ["bash", { command: "echo x 2>&1 | head" }],
+    ["eval", { code: "print(sh('git status'))" }],
     ["eval", { code: "print(tool.read({'path': 'a.md'}))" }],
     ["bash", { command: "cat > notes.md <<'EOF'\nx > y.ts\nEOF" }],
   ])("main: %s %j is allowed", async (toolName, input) => {
@@ -205,6 +213,32 @@ describe("the main session never codes", () => {
     ["bash", { command: "curl -LO https://x.y/a.ts" }],
     ["bash", { command: "git -C other restore src/a.ts" }],
     ["bash", { command: "curl -o evidence/a.png https://x.y" }],
+    ["bash", { command: "sed -Ei 's/a/b/' src/a.ts" }],
+    ["bash", { command: "sed -ni 's/a/b/p' src/a.ts" }],
+    ["bash", { command: "sed -Ei.bak 's/a/b/' src/a.ts" }],
+    ["bash", { command: "sed 'w src/a.ts' a.md" }],
+    ["bash", { command: "bun x oxlint --fix src" }],
+    ["bash", { command: "bun install zod" }],
+    ["bash", { command: "bun test -u" }],
+    ["bash", { command: "bun run scripts/x.ts" }],
+    ["bash", { command: "sort -o src/a.ts a.md" }],
+    ["bash", { command: "uniq a.md src/a.ts" }],
+    ["bash", { command: "find . -fprint src/a.ts" }],
+    ["bash", { command: "find . -fls src/a.ts" }],
+    ["bash", { command: "echo x >& src/a.ts" }],
+    ["bash", { command: "echo x &> src/a.ts" }],
+    ["eval", { code: "sh('echo ' + x)" }],
+    ["eval", { code: "print(__builtins__)" }],
+    ["eval", { code: "print(a[0](1))" }],
+  ])("main: %s %j is blocked", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toMatchObject(blocked);
+  });
+  test("a blocked git checkout names git switch and a subagent", async () => {
+    expect(await call("main", "bash", { command: "git checkout main" })).toMatchObject({
+      reason: expect.stringContaining("git switch"),
+    });
+  });
+  test.each([
     ["bash", { command: "find . -exec rm {} ;" }],
     ["bash", { command: "echo $(touch a.md)" }],
     ["bash", { command: "bun x prettier --write src" }],
