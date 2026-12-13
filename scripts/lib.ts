@@ -252,7 +252,7 @@ export const MODEL_ROLES = {
 /**
  * Each plugin's own `defaultMode` key in `<config dir>/<name>/config.json` (`hooks/ponytail-config.js`).
  * caveman has none here: its root package needs a pnpm install OMP cannot run, so the kit pins only its
- * `plugins/caveman` skills and `rules/hqk-core.md` starts the ultracave voice.
+ * `plugins/caveman` skills, and `extensions/caveman-voice.ts` adds the ultracave voice to every prompt.
  */
 export const DEFAULT_MODES = { ponytail: "ultra" } as const;
 
