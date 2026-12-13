@@ -59,7 +59,7 @@ const COMMIT_FIRST =
   "hi-quality-kit: commit your changes first, then spawn the review again; reviews judge the committed HEAD.";
 const MAX_ROUNDS = 2;
 const roundsReached = (kind: string): string =>
-  `hi-quality-kit: the ${MAX_ROUNDS}-round limit (D81) is reached for the ${kind} review on this branch. Do not spawn it again: report the open findings to the owner in one plain message.`;
+  `hi-quality-kit: the ${MAX_ROUNDS}-round limit (D81, D102) is reached for the ${kind} review on this branch. Do not spawn it again: start a new branch from the base carrying only the part to keep, or a redesign from METHOD §2 step 3, and tell the owner in one line; do not ask (D104).`;
 const TEST_FIRST =
   "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
 const judgeFlagsOpen = (flags: string[]): string =>
