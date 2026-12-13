@@ -12,7 +12,8 @@ export const block = (reason: string): Block => ({
 
 const MARKDOWN = /\.mdx?$/u;
 // Report and media types: gate scans read json and html.
-const EVIDENCE = /^evidence(?:\/.+\.(?:md|txt|json|html|png|jpe?g|webm|mp4))?$/u;
+const EVIDENCE =
+  /^evidence(?:\/.+\.(?:md|txt|json|html|png|jpe?g|webm|mp4|zip|log|svg|csv|webp))?$/u;
 const UNKNOWN = /[$`*?[]/u;
 const WRAPPER = new Set([
   "sudo",
@@ -192,24 +193,78 @@ const copied = (rest: string[], dir: string): string[] => {
   return folder ? plain.map((source) => join(to, basename(source))) : [to];
 };
 
-/** Files a command writes: its redirects and, by command, its exact write operands. */
+// A target no one can read from the command: judged as outside the allowlist.
+const UNVERIFIABLE = "*";
+const INLINE = /^(?:python3?|node|bun|deno)$/u;
+const INLINE_FLAG = /^(?:-[a-z]*[ce]|--eval|-)$/u;
+const SHELL = /^(?:ba|z|da)?sh$/u;
+
+/** The file a download writes: `-o file`, `--output file`, `--output=file` (curl `-O` names it remotely). */
+const downloadTargets = (name: string, rest: string[]): string[] => {
+  const flags = name === "curl" ? ["-o", "--output"] : ["-O", "--output-document"];
+  const named = rest.flatMap((word, i) =>
+    flags.includes(word)
+      ? (rest[i + 1] ?? [])
+      : (/^--output(?:-document)?=(.*)$/u.exec(word)?.[1] ?? []),
+  );
+  return name === "curl" && rest.includes("-O") ? [UNVERIFIABLE, ...named] : named;
+};
+
+/** Paths a `git` subcommand restores or patches into the work tree. */
+const gitTargets = (rest: string[]): string[] => {
+  const sub = rest.find((word) => !isFlag(word)) ?? "";
+  const dash = rest.indexOf("--");
+  if (sub === "apply") {
+    return [UNVERIFIABLE];
+  }
+  if (sub === "checkout") {
+    return dash === -1 ? [] : rest.slice(dash + 1);
+  }
+  return sub === "restore" ? rest.filter((word) => !isFlag(word) && word !== sub) : [];
+};
+
+/** A command whose writes the text does not name: an inline interpreter or `patch`. */
+const unverifiable = (name: string, rest: string[]): boolean =>
+  name === "patch" || (INLINE.test(name) && rest.some((word) => INLINE_FLAG.test(word)));
+
+/** Files a command writes by its own name and operands (redirects are added by the caller). */
+const operandTargets = (name: string, rest: string[], dir: string): string[] => {
+  if (name === "git") {
+    return gitTargets(rest);
+  }
+  if (name === "tee" || name === "sponge" || name === "touch") {
+    return rest.filter((word) => !isFlag(word));
+  }
+  if (name === "dd") {
+    return rest.flatMap((word) => (word.startsWith("of=") ? word.slice(3) : []));
+  }
+  if (name === "sd" || ((name === "sed" || name === "perl") && inPlace(rest))) {
+    return editedFiles(name, rest);
+  }
+  if (["cp", "mv", "install", "rsync", "ln"].includes(name)) {
+    return copied(rest, dir);
+  }
+  if (name === "curl" || name === "wget") {
+    return downloadTargets(name, rest);
+  }
+  return unverifiable(name, rest) ? [UNVERIFIABLE] : [];
+};
+
+/** Files a command writes: its redirects and exact write operands; `sh -c` strings are lexed too. */
 const shellTargets = ({ dir, words, redirects }: Command): string[] => {
   const args = [...words];
   while (args[0] !== undefined && (WRAPPER.has(args[0]) || /^\w+=/u.test(args[0]))) {
     args.shift();
   }
   const [name = "", ...rest] = args;
-  const out = redirects.filter((file) => !/^(?:\d+|-|\/dev\/.*)$/u.test(file));
-  if (name === "tee" || name === "sponge") {
-    out.push(...rest.filter((word) => !isFlag(word)));
-  } else if (name === "dd") {
-    out.push(...rest.filter((word) => word.startsWith("of=")).map((word) => word.slice(3)));
-  } else if (name === "sd" || ((name === "sed" || name === "perl") && inPlace(rest))) {
-    out.push(...editedFiles(name, rest));
-  } else if (["cp", "mv", "install", "rsync"].includes(name)) {
-    out.push(...copied(rest, dir));
-  }
-  return out.map((file) => resolve(dir, tilde(file)));
+  const out = [
+    ...redirects.filter((file) => !/^(?:\d+|-|\/dev\/.*)$/u.test(file)),
+    ...operandTargets(name, rest, dir),
+  ].map((file) => resolve(dir, tilde(file)));
+  const inner = SHELL.test(name) ? (rest[rest.indexOf("-c") + 1] ?? "") : "";
+  return inner === ""
+    ? out
+    : [...out, ...commands(inner, dir).flatMap((command) => shellTargets(command))];
 };
 
 const editPaths = (input: ToolInput, cwd: string): string[] =>

@@ -156,6 +156,9 @@ describe("the main session never codes", () => {
     ["bash", { command: "git commit -m 'x > y.json'" }],
     ["bash", { command: "cp a.png evidence/" }],
     ["bash", { command: "mkdir -p src/new" }],
+    ["bash", { command: "git restore README.md" }],
+    ["bash", { command: "bash -c 'echo x > notes.md'" }],
+    ["bash", { command: "curl -o evidence/a.png https://x.y" }],
     ["bash", { command: "cat > notes.md <<'EOF'\nx > y.ts\nEOF" }],
   ])("main: %s %j is allowed", async (toolName, input) => {
     expect(await call("main", toolName, input)).toBeUndefined();
@@ -172,6 +175,18 @@ describe("the main session never codes", () => {
     ["bash", { command: "cp a.md src/a.ts" }],
     ["bash", { command: "cp a.ts evidence/" }],
     ["bash", { command: "dd if=a of=src/a.ts" }],
+    ["bash", { command: "python3 -c \"open('src/a.ts','w')\"" }],
+    ["bash", { command: "node -e 'x'" }],
+    ["bash", { command: "bash -c 'echo x > src/a.ts'" }],
+    ["bash", { command: 'sh -c "cp a.md src/a.ts"' }],
+    ["bash", { command: "touch src/a.ts" }],
+    ["bash", { command: "ln -s a.md src/a.ts" }],
+    ["bash", { command: "curl -o src/a.ts https://x.y" }],
+    ["bash", { command: "wget -O src/a.ts https://x.y" }],
+    ["bash", { command: "git checkout HEAD -- src/a.ts" }],
+    ["bash", { command: "git restore src/a.ts" }],
+    ["bash", { command: "git apply x.diff" }],
+    ["bash", { command: "patch -p1 < x.diff" }],
   ])("main: %s %j is blocked", async (toolName, input) => {
     expect(await call("main", toolName, input)).toMatchObject(blocked);
   });
