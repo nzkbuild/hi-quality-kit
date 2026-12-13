@@ -12,6 +12,7 @@ import {
   strings,
   toolInput,
   unseenWrite,
+  withoutDataHeredocs,
   writtenBy,
 } from "../../scripts/writes";
 import type { ToolInput, UnseenWrite } from "../../scripts/writes";
@@ -24,23 +25,21 @@ const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
 const KIT_MANAGED =
   /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
-// `git` plus any global options (`-C dir`, `-c key=value`, `--git-dir=...`) before the subcommand.
-const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--?[\w-]+(?:=\S+)?))*\s+`;
-const BLOCKED_GIT = [
-  new RegExp(
-    String.raw`${GIT}push\b[^\n]*\s(-f|--force|--force-with-lease|--force-if-includes)\b`,
-    "u",
-  ),
-  new RegExp(String.raw`${GIT}push\b[^\n]*\s\+\S`, "u"),
-  new RegExp(
-    String.raw`${GIT}push\b[^\n]*([\s:](main|staging)(\s|$)|refs/heads/(main|staging)\b)`,
-    "u",
-  ),
-  new RegExp(String.raw`${GIT}(reset\s+--hard|rebase|filter-branch|filter-repo)\b`, "u"),
-  new RegExp(String.raw`${GIT}(commit|push|merge)\b[^\n]*(--no-verify\b|\s-n(\s|$))`, "u"),
-  /\bcore\.hooksPath\b|\bLEFTHOOK(_\w+)?=/u,
-];
-const PUSH = new RegExp(String.raw`${GIT}push\b`, "u");
+const LEFTHOOK_OFF = /\bLEFTHOOK\w*=/u;
+// A word that runs git, also with a path, a `!` magic, or a Python string prefix glued on in an eval cell.
+const GIT_WORD = /^(?:.*[/![]|[bfru]{1,2})?git$/iu;
+// Git global options that take the next word as their value.
+const GIT_VALUE_OPTION =
+  /^(?:-[Cc]|--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix|attr-source))$/u;
+// Short flags whose value may follow in the same word (`-mwip`), per subcommand.
+const SHORT_VALUE = new Map(Object.entries({ commit: "mFcCt", merge: "msXF", push: "o" }));
+// A `-c` key that rewrites what a later git word does: an alias, a push refspec, a rebasing pull.
+const REWRITING_CONFIG = /^(?:alias\.|remote\..*\.(?:push|mirror)$|(?:pull|branch\..*)\.rebase$)/u;
+const PROTECTED = new Set(["main", "staging"]);
+const SHELL_TEXT = /[\s;&|]/u;
+// One shell token: a quoted or escaped piece of a word, an operator that ends a command, a word break, a bare piece.
+const SHELL_TOKEN =
+  /'([^']*)'?|"((?:[^"\\]|\\.)*)"?|\\(.?)|([;&|()`\n])|([\s<>])|([^\s'"\\;&|()`<>]+)/gsu;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 type Block = { block: true; reason: string };
@@ -58,44 +57,155 @@ export const addedText = (input: ToolInput): string =>
     .filter((line) => !line.startsWith("-") && !line.startsWith("*** "))
     .join("\n");
 
-const SWITCH = new RegExp(String.raw`${GIT}(checkout|switch)\s+(.*?)\s*(?:;|&&|\|\||\||$|\n)`, "u");
-const PREVIOUS_BRANCH = "-";
-
-const switchesToProtected = (segment: string): boolean => {
-  const sub = SWITCH.exec(segment);
-  if (sub === null) {
-    return false;
+/**
+ * The simple commands of shell text as unquoted argv lists. Operators, parentheses, backticks and newlines end a
+ * command; `<` and `>` end a word. A word that still holds shell text (`sh -c '…'`, `eval "…"`, `sh("…")` in an
+ * eval cell) is split again.
+ */
+const commands = (text: string): string[][] => {
+  const out: string[][] = [[]];
+  let word: string | undefined;
+  for (const [, single, double, escaped, operator, space, bare] of text.matchAll(SHELL_TOKEN)) {
+    if (escaped === "\n") {
+      continue;
+    }
+    if (operator === undefined && space === undefined) {
+      word = (word ?? "") + (single ?? double?.replaceAll(/\\(.)/gsu, "$1") ?? escaped ?? bare);
+      continue;
+    }
+    if (word !== undefined) {
+      out.at(-1)?.push(word);
+    }
+    word = undefined;
+    if (operator !== undefined) {
+      out.push([]);
+    }
   }
-  const tokens = (sub[2] ?? "")
-    .split(/\s+/u)
-    .filter((token) => token !== "")
-    .map((token) => token.replaceAll(/^["']|["']$/gu, ""));
-  if (tokens.includes("--")) {
-    return false;
+  // An unclosed quote reads to the end; that word is split again below like any shell text.
+  if (word !== undefined) {
+    out.at(-1)?.push(word);
   }
-  const [first = ""] = tokens;
-  if (first === PREVIOUS_BRANCH) {
-    return true;
-  }
-  const target = tokens.find((token) => !token.startsWith("-")) ?? "";
-  return target === "main" || target === "staging";
+  const argvs = out.filter((argv) => argv.length > 0);
+  const nested = argvs.flat().filter((part) => SHELL_TEXT.test(part));
+  return [...argvs, ...nested.flatMap((part) => commands(part))];
 };
+
+type GitCall = { sub: string; args: string[]; config: string[] };
+
+/** Every git run in the argv (any word named git starts one, past wrappers), its `-c` keys and its flags one per word. */
+const gitCalls = (argv: string[]): GitCall[] =>
+  argv.flatMap((word, start) => {
+    if (!GIT_WORD.test(word)) {
+      return [];
+    }
+    const config: string[] = [];
+    let at = start + 1;
+    for (; argv[at]?.startsWith("-") === true; at++) {
+      const option = argv[at] ?? "";
+      const attached = /^(?:-c|--config-env=)(.+)$/u.exec(option)?.[1];
+      const value = attached ?? (GIT_VALUE_OPTION.test(option) ? (argv[++at] ?? "") : "");
+      if (attached !== undefined || option === "-c" || option === "--config-env") {
+        config.push((value.split("=")[0] ?? "").toLowerCase());
+      }
+    }
+    const sub = argv[at];
+    const args = argv.slice(at + 1).flatMap((arg) => {
+      if (!/^-[^-]/u.test(arg)) {
+        return [arg];
+      }
+      const flags: string[] = [];
+      for (const flag of arg.slice(1)) {
+        flags.push(`-${flag}`);
+        if (SHORT_VALUE.get(sub ?? "")?.includes(flag) === true) {
+          break;
+        }
+      }
+      return flags;
+    });
+    return sub === undefined ? [] : [{ sub, args, config }];
+  });
+
+// A long option matches any prefix of at least one letter, as git accepts unambiguous abbreviations.
+const hasFlag = (args: string[], name: string): boolean =>
+  args.some((arg) => {
+    const given = arg.split("=")[0] ?? "";
+    return name.startsWith("--") ? given.length > 2 && name.startsWith(given) : arg === name;
+  });
+
+const pushRule = (args: string[]): string | undefined => {
+  const refs = args.filter((arg) => !arg.startsWith("-"));
+  if (
+    ["-f", "--force", "--force-with-lease", "--force-if-includes"].some((flag) =>
+      hasFlag(args, flag),
+    ) ||
+    refs.some((ref) => ref.startsWith("+"))
+  ) {
+    return "force push";
+  }
+  // `--all` and `--mirror` push every branch, main and staging too.
+  return hasFlag(args, "--all") ||
+    hasFlag(args, "--mirror") ||
+    refs.some((ref) => PROTECTED.has((ref.split(":").at(-1) ?? "").replace(/^refs\/heads\//u, "")))
+    ? "push to main or staging"
+    : undefined;
+};
+
+const gitRule = ({ sub, args, config }: GitCall): string | undefined => {
+  if (config.some((key) => REWRITING_CONFIG.test(key))) {
+    return "a -c key that rewrites a git command";
+  }
+  if (
+    ["rebase", "filter-branch", "filter-repo"].includes(sub) ||
+    (sub === "pull" && (hasFlag(args, "-r") || hasFlag(args, "--rebase")))
+  ) {
+    return "history rewrite";
+  }
+  if (sub === "reset" && hasFlag(args, "--hard")) {
+    return "reset --hard";
+  }
+  if (hasFlag(args, "--no-verify") || (sub === "commit" && hasFlag(args, "-n"))) {
+    return "hook bypass";
+  }
+  return sub === "push" ? pushRule(args) : undefined;
+};
+
+const switchesToProtected = ({ sub, args }: GitCall): boolean => {
+  const target = args.find((arg) => arg === "-" || !arg.startsWith("-")) ?? "";
+  return (
+    (sub === "checkout" || sub === "switch") &&
+    !args.includes("--") &&
+    (target === "-" || target.startsWith("@{-") || PROTECTED.has(target))
+  );
+};
+
+const gitRuns = (command: string) => {
+  const argvs = commands(withoutDataHeredocs(command));
+  return { argvs, calls: argvs.flatMap((argv) => gitCalls(argv)) };
+};
+
+/** True when the command runs `git push` in any spelling the guard reads. */
+export const pushes = (command: string): boolean =>
+  gitRuns(command).calls.some((call) => call.sub === "push");
 
 /** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` or `staging` too). */
 export const gitViolation = (command: string, branch = ""): string | undefined => {
-  const rule = BLOCKED_GIT.find((pattern) => pattern.test(command));
-  if (rule !== undefined) {
-    return rule.source;
-  }
+  const { argvs, calls } = gitRuns(command);
   if (
-    PUSH.test(command) &&
-    command.split(/&&|\|\||[;|\n]/u).some((segment) => switchesToProtected(segment))
+    argvs.some((argv) => {
+      const line = argv.join(" ");
+      return line.toLowerCase().includes("core.hookspath") || LEFTHOOK_OFF.test(line);
+    })
   ) {
+    return "hook bypass (core.hooksPath or LEFTHOOK)";
+  }
+  const rule = calls.map((call) => gitRule(call)).find((found) => found !== undefined);
+  if (rule !== undefined || !calls.some((call) => call.sub === "push")) {
+    return rule;
+  }
+  if (calls.some((call) => switchesToProtected(call))) {
     return "switch to main|staging and push in one command";
   }
-  return (branch === "main" || branch === "staging") && PUSH.test(command)
-    ? `push while on ${branch}`
-    : undefined;
+  return PROTECTED.has(branch) ? `push while on ${branch}` : undefined;
 };
 
 export const suppressionViolation = (text: string): string | undefined =>
@@ -170,7 +280,7 @@ const bashGate = async (
   cwd: string,
   git: GitOut,
 ): Promise<Block | undefined> => {
-  const head = PUSH.test(command) ? await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]) : "";
+  const head = pushes(command) ? await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]) : "";
   const rule = gitViolation(command, head.trim());
   if (rule !== undefined) {
     return block(

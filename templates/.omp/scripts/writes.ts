@@ -1,6 +1,6 @@
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
-import { relative, resolve } from "node:path";
+import { basename, relative, resolve } from "node:path";
 import { CODE_FILE } from "./gates";
 
 /**
@@ -24,10 +24,11 @@ const LEADING_WRAPPER = new RegExp(
 );
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
-  String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
+  String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
   "u",
 );
-const COPY = /\b(cp|mv|install|rsync|ln|dd)\s/u;
+// Not after a dash: `grep -ln` names no copy tool.
+const COPY = /(?<![\w-])(cp|mv|install|rsync|ln|dd)\s/u;
 const EXPANDED = /[$`*?[]/u;
 const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
 const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
@@ -50,6 +51,41 @@ const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
+// A plain cat or tee command fed by a quoted heredoc, writing files or stdout with nothing piped after.
+const DATA_HEREDOC =
+  /(?:^|[;&|])\s*(?:cat|tee)\s([^|;&]*?)<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))([^|;&]*)$/u;
+// A command or process substitution on the opener line may run the body.
+const SUBSTITUTION = /[$<>]\(/u;
+
+/**
+ * The command without the bodies of data heredocs (`cat > notes.md <<'EOF'`). The command is kept whole when a
+ * heredoc never ends (a quoted or commented `<<'EOF'` starts none) or when a file it writes is named again, since
+ * any later word may run it (`./p.sh`, `python3 p.py`).
+ */
+export const withoutDataHeredocs = (command: string): string => {
+  let end: string | undefined;
+  const files: string[] = [];
+  const text = command
+    .split("\n")
+    .filter((line) => {
+      if (end !== undefined) {
+        end = line.replace(/^\t+/u, "") === end ? undefined : end;
+        return false;
+      }
+      const open = SUBSTITUTION.test(line) ? null : DATA_HEREDOC.exec(line);
+      end = open === null ? undefined : (open[2] ?? open[3] ?? open[4]);
+      for (const word of `${open?.[1] ?? ""} ${open?.[5] ?? ""}`.split(/[\s<>]+/u)) {
+        const file = basename(word.replaceAll(/["']/gu, ""));
+        if (file !== "" && !word.startsWith("-")) {
+          files.push(file);
+        }
+      }
+      return true;
+    })
+    .join("\n");
+  const reused = files.some((file) => text.split(file).length > 2);
+  return end !== undefined || reused ? command : text;
+};
 
 export const toolInput = (raw: unknown): ToolInput => {
   const out = new Map<string, string | string[]>();
@@ -127,7 +163,7 @@ const readerText = (text: string): string | undefined => {
 };
 
 const segments = (command: string, cwd: string): Segment[] => {
-  const expanded = command.replaceAll(HOME_WORD, (word) =>
+  const expanded = withoutDataHeredocs(command).replaceAll(HOME_WORD, (word) =>
     word.startsWith("'")
       ? word
       : word.replaceAll(HOME_VALUE, (value) => (value.startsWith("\\") ? value : homedir())),
@@ -196,7 +232,7 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
     return redirectTargets(reader, dir, cwd);
   }
   if (PKG_EDIT.test(text)) {
-    return ["package.json"];
+    return ["package.json"].flatMap((file) => segmentPath(file, dir, cwd) ?? []);
   }
   return WRITES.some((pattern) => pattern.test(text))
     ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])

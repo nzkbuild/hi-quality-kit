@@ -129,28 +129,15 @@ describe("project rules (.agents/rules)", () => {
   });
 });
 
-describe("gitViolation", () => {
-  test.each([
-    "git push origin main",
-    "git push origin HEAD:main",
-    "git push -f origin feat/x",
-    "git push --force-with-lease",
-    "git reset --hard HEAD~1",
-    "git rebase -i HEAD~3",
-    "git commit -m x --no-verify",
-  ])("blocks %s", (command) => {
-    expect(gitViolation(command)).toBeDefined();
-  });
-
-  test.each([
-    "git push origin feat/main-menu",
-    "git push -u origin fix/maintenance",
-    "git commit -m 'fix: main menu'",
-    "git checkout main",
-    "git pull origin staging",
-  ])("allows %s", (command) => {
-    expect(gitViolation(command)).toBeUndefined();
-  });
+// Blocked spellings are generated in tests/guard.props.test.ts.
+test.each([
+  "git commit -m 'fix: main menu'",
+  "git checkout main",
+  "git pull origin staging",
+  "git -C . status",
+  "git log --oneline -n 5",
+])("gitViolation allows %s", (command) => {
+  expect(gitViolation(command, "feat/x")).toBeUndefined();
 });
 
 describe("touchedPaths", () => {
@@ -446,32 +433,6 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
       "$HOME/NOTES.md",
     ]);
   });
-});
-
-describe("gitViolation: option prefixes, refspecs, hook bypasses, branch", () => {
-  test.each([
-    "git -C . push origin main",
-    "git -C ../app push -f origin feat/x",
-    "git --git-dir=.git push origin HEAD:refs/heads/main",
-    "git push origin +staging",
-    "git push origin staging",
-    "git push origin HEAD:refs/heads/staging",
-    "git push origin +HEAD:feat/x",
-    "git commit -n -m x",
-    "git merge --no-verify feat/x",
-    "LEFTHOOK=0 git commit -m x",
-    "git -c core.hooksPath=/dev/null commit -m x",
-    "git -C sub rebase -i HEAD~2",
-  ])("blocks %s", (command) => {
-    expect(gitViolation(command)).toBeDefined();
-  });
-
-  test.each(["git -C . status", "git push -u origin feat/a+b", "git log --oneline -n 5"])(
-    "allows %s",
-    (command) => {
-      expect(gitViolation(command, "feat/x")).toBeUndefined();
-    },
-  );
 });
 
 describe("kitManaged (never edited by the agent)", () => {
