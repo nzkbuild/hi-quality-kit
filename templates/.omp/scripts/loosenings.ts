@@ -80,6 +80,14 @@ const relaxedPairs = (config: Obj): Array<[string, string]> =>
 const changed = (base: Json | undefined, now: Json | undefined): boolean =>
   JSON.stringify(base) !== JSON.stringify(now);
 
+// Every rule either side names, at the level it runs; `unset` is the tool's level for a rule left unset.
+const rulesLowered = (base: Obj, now: Obj, unset: (c: Obj, rule: string) => Json): string[] => {
+  const rules = Object.keys({ ...objectAt(base, "rules"), ...objectAt(now, "rules") });
+  const levels = (c: Obj): Obj =>
+    Object.fromEntries(rules.map((rule) => [rule, objectAt(c, "rules")[rule] ?? unset(c, rule)]));
+  return lowered(levels(base), levels(now), "rule");
+};
+
 const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] => {
   const options = Object.entries(objectAt(base, "options"))
     .filter(([key, value]) => value === true && objectAt(now, "options")[key] !== true)
@@ -96,7 +104,7 @@ const oxlintLoosened = (base: Obj, now: Obj, category: RuleCategory): string[] =
     .map(([, rule]) => `override relaxes ${rule}`);
   return [
     ...lowered(objectAt(base, "categories"), objectAt(now, "categories"), "category"),
-    ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
+    ...rulesLowered(base, now, (c, rule) => objectAt(c, "categories")[category(rule) ?? ""] ?? 0),
     ...options,
     ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
     ...grown(now["plugins"], base["plugins"], "plugin dropped; was"),
@@ -193,16 +201,17 @@ const packageLoosened = (base: Obj, now: Obj, plugins: string[]): string[] => [
   }),
 ];
 
-// A strict option set to anything but true here overrides the base config it extends.
+// A strict option: true is on, unset inherits the base config it extends, anything else turns it off here.
+const strictLevel = (config: Obj, key: string): number => {
+  const value = objectAt(config, "compilerOptions")[key];
+  return value === true ? 2 : Number(value === undefined);
+};
+
 const tsconfigLoosened = (base: Obj, now: Obj): string[] => [
   ...(extendsChanged(base, now) ? [`extends changed from ${JSON.stringify(base["extends"])}`] : []),
-  ...STRICT_OPTIONS.flatMap((key) => {
-    const value = objectAt(now, "compilerOptions")[key];
-    return value === true ||
-      (value === undefined && objectAt(base, "compilerOptions")[key] !== true)
-      ? []
-      : [`compilerOptions.${key} turned off`];
-  }),
+  ...STRICT_OPTIONS.flatMap((key) =>
+    strictLevel(now, key) < strictLevel(base, key) ? [`compilerOptions.${key} turned off`] : [],
+  ),
   ...grown(base["exclude"], now["exclude"], "exclude"),
   ...grown(now["include"], base["include"], "include dropped; was"),
   ...grown(now["files"], base["files"], "files dropped; was"),
@@ -226,7 +235,8 @@ const knipLoosened = (base: Obj, now: Obj): string[] => {
   const after = new Map(leaves(now));
   return [
     ...ignoresGrown(base, now),
-    ...lowered(objectAt(base, "rules"), objectAt(now, "rules"), "rule"),
+    // knip reports every issue type at "error" unless a rule says otherwise.
+    ...rulesLowered(base, now, () => "error"),
     ...grown(base["exclude"], now["exclude"], "exclude"),
     ...[...before]
       .filter(([key]) => /(^|\.)project$/u.test(key))

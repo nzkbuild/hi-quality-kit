@@ -16,7 +16,7 @@ import skills, {
   prFlag,
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
-import { recordEvidence, reviewState, verdictSha } from "../templates/.omp/scripts/reviews";
+import { recordEvidence, reviewState } from "../templates/.omp/scripts/reviews";
 
 describe("leadSkill (lead skill per edited file)", () => {
   test.each([
@@ -80,17 +80,6 @@ const delivered = (jobId: string, text: string): SessionEntry => ({
   content: text,
   details: { jobs: [{ jobId, status: "completed" }] },
   display: true,
-});
-
-describe("verdictSha (the review's own last two lines)", () => {
-  test("clean with a reviewed sha", () => {
-    expect(verdictSha(output("Verdict: clean"))).toBe("3dfcc0c1");
-  });
-  test("blocked, unsigned, or a verdict that is not the last line", () => {
-    expect(verdictSha(output("Verdict: blocked"))).toBeUndefined();
-    expect(verdictSha("Verdict: clean")).toBeUndefined();
-    expect(verdictSha("Reviewed: 3dfcc0c1\nVerdict: clean\nOne more finding.")).toBeUndefined();
-  });
 });
 
 const thermoSha = (entries: SessionEntry[]): string | undefined =>

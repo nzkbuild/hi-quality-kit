@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { REVIEW_AGENT } from "../templates/.omp/scripts/gates";
 import {
   KIT_ROOT,
   MANUAL_SKILLS,
@@ -39,6 +40,34 @@ test("every kit agent picks its model by role, never by provider", () => {
       /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu,
     );
   }
+});
+
+test("every review agent is read-only: a tools list without edit, write or ast_edit", () => {
+  for (const agent of Object.values(REVIEW_AGENT)) {
+    const head = readFileSync(join(KIT_ROOT, "agents", `${agent}.md`), "utf8").split("\n---\n")[0];
+    const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head ?? "")?.[1];
+    expect(tools).toBeDefined();
+    expect(tools).not.toMatch(/\b(?:edit|write|ast_edit)\b/u);
+  }
+});
+
+test("without --yes, install stops at its question instead of waiting for an answer", () => {
+  const bin = mkdtempSync(join(tmpdir(), "hqk-fake-omp-"));
+  const listed = JSON.stringify({ marketplace: [{ id: "ponytail@ponytail", entries: [] }] });
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\ncase "$*" in\n  --version) echo omp/19.4.3 ;;\n  "plugin list --json") echo '${listed}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync([process.execPath, join(KIT_ROOT, "scripts", "install.ts")], {
+    env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 20_000,
+  });
+  expect(proc.exitCode).not.toBe(0);
+  expect(proc.stderr.toString()).toContain("stopped: nothing changed. Ask the owner");
 });
 
 test("a role differs from the default only when set to another model", () => {

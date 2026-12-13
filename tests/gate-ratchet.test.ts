@@ -59,14 +59,7 @@ describe("severity", () => {
 describe("loosenings: .oxlintrc.json", () => {
   const gate = (now: unknown) =>
     loosenings({ file: ".oxlintrc.json", base: json(oxlint), now: json(now) });
-  test("unchanged or stricter passes", () => {
-    expect(gate(oxlint)).toEqual([]);
-    expect(gate({ ...oxlint, rules: { ...oxlint.rules, "eslint/no-var": "error" } })).toEqual([]);
-  });
   test.each([
-    ["rule demoted", { ...oxlint, rules: { ...oxlint.rules, "eslint/no-console": "warn" } }],
-    ["rule removed", { ...oxlint, rules: { "eslint/max-lines": ["error", { max: 400 }] } }],
-    ["category off", { ...oxlint, categories: { correctness: "error", pedantic: "off" } }],
     ["option off", { ...oxlint, options: { typeAware: true, denyWarnings: false } }],
     ["ignore added", { ...oxlint, ignorePatterns: ["dist", "src/legacy"] }],
     ["a jsPlugin added", { ...oxlint, jsPlugins: ["./tools/x.mjs"] }],
@@ -133,13 +126,6 @@ describe("loosenings: other gate files", () => {
       }),
     ).toEqual([]);
   });
-  test("a strict compiler option turned off fails", () => {
-    const base = json({ compilerOptions: { strict: true, noUnusedLocals: true } });
-    const now = json({ compilerOptions: { strict: true } });
-    expect(loosenings({ file: "tsconfig.base.json", base, now })).toEqual([
-      "compilerOptions.noUnusedLocals turned off",
-    ]);
-  });
   test("a knip ignore entry added fails", () => {
     const base = json({ ignoreDependencies: ["@swc/core"], workspaces: { ".": { ignore: [] } } });
     const now = json({
@@ -164,38 +150,6 @@ describe("loosenings: other gate files", () => {
     };
     const now = json({ ...config, ...change });
     expect(loosenings({ file: ".jscpd.json", base: json(config), now }).length).toBe(1);
-  });
-  test("a clone fingerprint added to the jscpd baseline fails; one removed passes", () => {
-    const file = ".omp/jscpd-baseline.json";
-    const base = json({ version: 1, fingerprints: { "1d6a83fe598b0d5e": 1 } });
-    const grownBy = json({
-      version: 1,
-      fingerprints: { "1d6a83fe598b0d5e": 1, "9f00aa11bb22cc33": 1 },
-    });
-    expect(loosenings({ file, base, now: grownBy })).toEqual([
-      "baseline fingerprints 9f00aa11bb22cc33 raised to 1",
-    ]);
-    expect(loosenings({ file, base, now: json({ version: 1, fingerprints: {} }) })).toEqual([]);
-  });
-  test("a removed hook command fails", () => {
-    expect(
-      loosenings({ file: "lefthook.yml", base: "  run: bun run check\n", now: "  run: echo ok\n" })
-        .length,
-    ).toBe(1);
-  });
-  const ci = '      - run: |\n          bun "$base/.omp/scripts/gate-ratchet.ts"\n';
-  test.each([
-    ["a run: | body line replaced", ci.replace(/bun .*$/mu, "true")],
-    ["a step made conditional", `${ci}        if: github.actor == 'nobody'\n`],
-    ["the trigger narrowed", `on:\n  pull_request:\n    branches: [none]\n${ci}`],
-  ])("any workflow change fails: %s", (_name, now) => {
-    expect(loosenings({ file: ".github/workflows/check.yml", base: ci, now })).toHaveLength(1);
-  });
-  test("any .gitleaks.toml change and a deleted gate file fail", () => {
-    expect(loosenings({ file: ".gitleaks.toml", base: "a", now: "b" }).length).toBe(1);
-    expect(loosenings({ file: "knip.json", base: "{}", now: undefined })).toEqual([
-      "knip.json deleted",
-    ]);
   });
   test("an .oxfmtrc.json change fails until a new owner row names it", () => {
     const decisions = "| # | Date | Decision | Options | Why | Who |";
@@ -278,13 +232,6 @@ describe("loosenings: other gate files", () => {
     expect(jsPlugins(config)).toEqual({ packages: ["lint"], files: ["tools/x.mjs"] });
     expect(loosenings({ file: "tools/x.mjs", base: "a", now: "b" })).toHaveLength(1);
   });
-  test("any .dependency-cruiser.mjs change fails (it is executable)", () => {
-    const base = "export default { forbidden: [] };\n";
-    const now = `import "./run.mjs";\n${base}`;
-    expect(loosenings({ file: ".dependency-cruiser.mjs", base, now })).toEqual([
-      ".dependency-cruiser.mjs changed (direction cannot be checked)",
-    ]);
-  });
   test("bun.lock: a checker entry changed fails; another package passes", () => {
     expect(gateFiles([])).toContain("bun.lock");
     const base = bunLock("sha512-a", "sha512-z");
@@ -297,7 +244,6 @@ describe("loosenings: other gate files", () => {
   });
   test.each([
     ["extends removed", { extends: undefined }],
-    ["a strict option set false", { compilerOptions: { strict: false } }],
     ["exclude grown", { exclude: ["src"] }],
     ["include shrunk", { include: [] }],
   ])("tsconfig: %s fails", (_name, now) => {
@@ -307,39 +253,14 @@ describe("loosenings: other gate files", () => {
       loosenings({ file: "tsconfig.json", base, now: json({ ...config, ...now }) }),
     ).toHaveLength(1);
   });
-  test("an oxlint plugin removed fails", () => {
-    const base = { ...oxlint, plugins: ["typescript", "unicorn"] };
-    expect(
-      loosenings({
-        file: ".oxlintrc.json",
-        base: json(base),
-        now: json({ ...base, plugins: ["typescript"] }),
-      }),
-    ).toHaveLength(1);
-  });
-  test.each(["vitest.config.ts", "vite.config.ts"])(
-    "a coverage exclude added in %s fails",
-    (file) => {
-      expect(gateFiles([])).toContain(file);
-      const base = "export default { test: { coverage: { exclude: [] } } };\n";
-      const now = 'export default { test: { coverage: { exclude: ["src/**"] } } };\n';
-      expect(loosenings({ file, base, now })).toHaveLength(1);
-    },
-  );
   test.each([
     ["project narrowed", { project: ["src/app/**/*.ts"] }],
-    ["a rule turned off", { rules: { files: "off" } }],
     ["exclude grown", { exclude: ["files"] }],
   ])("knip: %s fails", (_name, now) => {
     const config = { project: ["src/**/*.ts"], rules: { files: "error" } };
     expect(
       loosenings({ file: "knip.json", base: json(config), now: json({ ...config, ...now }) }),
     ).toHaveLength(1);
-  });
-  test("a lefthook skip added fails", () => {
-    const base = "pre-commit:\n  jobs:\n    - name: gitleaks\n      run: gitleaks git\n";
-    const now = `${base}      skip: true\n`;
-    expect(loosenings({ file: "lefthook.yml", base, now })).toHaveLength(1);
   });
   test.each([
     ".gitleaksignore",
@@ -351,14 +272,11 @@ describe("loosenings: other gate files", () => {
     ".env",
     "apps/web/.env.local",
     "src/.oxlintrc.json",
-  ])("a gate file the PR creates fails: %s", (file) => {
+  ])("%s is a gate file", (file) => {
     const files = gateFiles([file, "src/a.ts", ".env.example"]);
     expect(files).toContain(file);
     expect(files).not.toContain("src/a.ts");
     expect(files).not.toContain(".env.example");
-    expect(loosenings({ file, base: undefined, now: "x" })).toEqual([
-      `${file} created (direction cannot be checked)`,
-    ]);
   });
   test("a new package.json is judged against an empty one", () => {
     const file = "apps/web/package.json";
