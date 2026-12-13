@@ -1,4 +1,5 @@
 lsp:
   diagnosticsOnEdit: true
+  formatOnWrite: true
 task:
   enableLsp: true

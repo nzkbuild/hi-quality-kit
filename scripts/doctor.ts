@@ -20,8 +20,8 @@ import {
   installedVersion,
   loadedSkillDirs,
   looseSkillRoots,
-  ompConfig,
-  ompModels,
+  parseConfigList,
+  parseModelCatalog,
   pinnedSkillNames,
   pinnedSkillRoots,
   pluginsDir,
@@ -32,6 +32,7 @@ import {
   KIT_ROOT,
 } from "./lib";
 import type { FallbackRole } from "./lib";
+import { mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
@@ -60,9 +61,36 @@ const semverAtLeast = (have: string, want: string): boolean => {
   return true;
 };
 
-const omp = run(["omp", "--version"])
-  .stdout.trim()
-  .replace(/^omp\//u, "");
+// Every OMP start costs seconds of CPU: launch all of them now (one per core at a time) and read results where needed.
+const pinnedDirs = pinnedSkillRoots();
+const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
+const ompVersionRun = runAsync(["omp", "--version"]);
+const configRun = mustRunAsync(["omp", "config", "list", "--json"]);
+// runAsync rejects only when the binary is missing, not on a non-zero exit; `model catalog` awaits it.
+const modelsCmd = ["omp", "models", "--json"];
+const modelsRun = runAsync(modelsCmd);
+const ttsrRun = runAsync(["omp", "ttsr", "list"]);
+// Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
+const probes = [
+  ...new Set([
+    ...readdirSync(join(import.meta.dir, "..", "skills")),
+    ...pinnedDirs
+      .map((root) =>
+        loadedSkillDirs(root)
+          .map(([, name]) => name)
+          .find((name) => !ignored.some((glob) => glob.match(name))),
+      )
+      .filter((name) => name !== undefined),
+  ]),
+];
+const resolvedRuns = probes.map(async (name) => {
+  const read = await runAsync(["omp", "read", `skill://${name}`]);
+  const first = read.stdout.split("\n")[0] ?? "";
+  return { name, path: /^\[Skill file: (.+)\]$/u.exec(first)?.[1] ?? "unknown skill" };
+});
+
+const ompVersion = await ompVersionRun;
+const omp = ompVersion.stdout.trim().replace(/^omp\//u, "");
 check(
   "omp",
   semverAtLeast(omp, versions.omp.version),
@@ -174,7 +202,7 @@ check(
     : "off: projects stay unindexed",
 );
 
-const config = ompConfig();
+const config = parseConfigList(await configRun);
 for (const [key, want] of Object.entries(SETTINGS)) {
   const value = config.get(key) ?? "";
   check(key, value === want, value === "" ? "unset" : value.slice(-80));
@@ -202,7 +230,10 @@ check(
   true,
 );
 try {
-  for (const [role, model, known] of kitRoleModels(ompModels(), roles)) {
+  for (const [role, model, known] of kitRoleModels(
+    parseModelCatalog(stdoutOrThrow(modelsCmd, await modelsRun)),
+    roles,
+  )) {
     check(
       `${role} model exists`,
       known,
@@ -226,7 +257,7 @@ check("ttsr.judge", ttsrMode !== "off", ttsrMode ?? "unset");
 const kitRules = readdirSync(join(KIT_ROOT, "rules"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => name.slice(0, -3));
-const registered = run(["omp", "ttsr", "list"]).stdout;
+const { stdout: registered } = await ttsrRun;
 const installedKit = join(
   pluginsDir,
   "cache",
@@ -256,9 +287,7 @@ check(
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
-const pinnedDirs = pinnedSkillRoots();
 const pinnedSkills = pinnedSkillNames();
-const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
 for (const root of looseSkillRoots(dir)) {
   const shadows = skillDirs(root)
     .map(([, name]) => name)
@@ -271,27 +300,7 @@ for (const root of looseSkillRoots(dir)) {
       : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts`,
   );
 }
-// Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
-const probes = [
-  ...new Set([
-    ...readdirSync(join(import.meta.dir, "..", "skills")),
-    ...pinnedDirs
-      .map((root) =>
-        loadedSkillDirs(root)
-          .map(([, name]) => name)
-          .find((name) => !ignored.some((glob) => glob.match(name))),
-      )
-      .filter((name) => name !== undefined),
-  ]),
-];
-const resolved = await Promise.all(
-  probes.map(async (name) => {
-    const proc = Bun.spawn(["omp", "read", `skill://${name}`], { stdout: "pipe", stderr: "pipe" });
-    const out = await new Response(proc.stdout).text();
-    const first = out.split("\n")[0] ?? "";
-    return { name, path: /^\[Skill file: (.+)\]$/u.exec(first)?.[1] ?? "unknown skill" };
-  }),
-);
+const resolved = await Promise.all(resolvedRuns);
 for (const { name, path } of resolved) {
   check(
     `skill ${name} loads pinned copy`,
