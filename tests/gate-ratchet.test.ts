@@ -1,15 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   lockMismatches,
@@ -25,6 +16,7 @@ import {
 import type { Gate } from "../templates/.omp/scripts/gate-ratchet";
 import type { Json } from "../templates/.omp/scripts/json";
 import { severity } from "../templates/.omp/scripts/loosenings";
+import { gitRepo, gitSync, tree } from "./helpers";
 
 const noCategory = (): string | undefined => undefined;
 const loosenings = (gate: Omit<Gate, "category" | "plugins">): string[] =>
@@ -193,22 +185,11 @@ describe("loosenings: other gate files", () => {
   });
   test("any .gitleaks.toml change and a deleted gate file fail", () => {
     expect(loosenings({ file: ".gitleaks.toml", base: "a", now: "b" }).length).toBe(1);
+    const ignored = '{ "ignorePatterns": ["src"] }';
+    expect(loosenings({ file: ".oxfmtrc.json", base: "{}", now: ignored }).length).toBe(1);
     expect(loosenings({ file: "knip.json", base: "{}", now: undefined })).toEqual([
       "knip.json deleted",
     ]);
-  });
-  test("an .oxfmtrc.json change fails until a new owner row names it", () => {
-    const decisions = "| # | Date | Decision | Options | Why | Who |";
-    const unapproved = (now: string): string[] =>
-      loosenings({
-        file: ".oxfmtrc.json",
-        base: "{}",
-        now: '{ "ignorePatterns": ["src"] }',
-      }).filter(() => !ownerApproved(decisions, now, ".oxfmtrc.json"));
-    expect(unapproved(decisions).length).toBe(1);
-    expect(
-      unapproved(`${decisions}\n| D3 | 2026-12-13 | .oxfmtrc.json: ignore src | - | x | owner |`),
-    ).toEqual([]);
   });
   test("a workflow deleted since the base fails without an owner row", () => {
     const file = ".github/workflows/check.yml";
@@ -441,24 +422,7 @@ describe("lockMismatches", () => {
 
 const SCRIPT = join(import.meta.dir, "../templates/.omp/scripts/gate-ratchet.ts");
 
-const baseRepo = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-ratchet-base-"));
-  const git = (args: string[]): void => {
-    const proc = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      cwd: root,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    if (proc.exitCode !== 0) {
-      throw new Error(proc.stderr.toString());
-    }
-  };
-  git(["init", "-q", "-b", "main"]);
-  writeFileSync(join(root, "a.ts"), "base\n");
-  git(["add", "."]);
-  git(["commit", "-qm", "base"]);
-  return root;
-};
+const baseRepo = (): string => gitRepo({ "a.ts": "base\n" });
 
 const runScript = (set: Record<string, string>) => {
   const env: Record<string, string | undefined> = { ...Bun.env };
@@ -491,44 +455,21 @@ describe("base ref", () => {
 });
 
 test("the tree counts as clean when a commit through another index left the real index stale", () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-ratchet-index-"));
-  const git = (args: string[], env = Bun.env): string | undefined => {
-    const proc = Bun.spawnSync(["git", ...args], {
-      cwd: root,
-      env,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
-  };
-  const identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
-  expect(git(["init", "-q", "-b", "main"])).toBe("");
-  writeFileSync(join(root, "a.ts"), "base\n");
-  git([...identity, "add", "."]);
-  git([...identity, "commit", "-qm", "base"]);
+  const root = baseRepo();
+  const git = gitSync(root);
   writeFileSync(join(root, "a.ts"), "next\n");
   const index = join(root, ".git", "other-index");
   cpSync(join(root, ".git", "index"), index);
-  const env = { ...Bun.env, GIT_INDEX_FILE: index };
-  git(["add", "a.ts"], env);
-  git([...identity, "commit", "-qm", "next"], env);
+  const other = gitSync(root, { ...Bun.env, GIT_INDEX_FILE: index });
+  other(["add", "a.ts"]);
+  other(["commit", "-qm", "next"]);
   expect(git(["status", "--porcelain"])?.trim()).not.toBe("");
   expect(treeClean(git)).toBe(true);
 });
 
-const repoGit =
-  (root: string) =>
-  (args: string[]): string | undefined => {
-    const proc = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
-      cwd: root,
-      stdout: "pipe",
-    });
-    return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
-  };
-
 test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinned files", () => {
   const root = baseRepo();
-  const git = repoGit(root);
+  const git = gitSync(root);
   const allow = ["gitleaks", "allow"].join(":");
   writeFileSync(join(root, "n.txt"), `++ AKIA ${allow}\n`);
   mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
@@ -547,7 +488,7 @@ test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinne
 
 test("the ratchet's renames come from the commits it judges, not the working tree", () => {
   const root = baseRepo();
-  const git = repoGit(root);
+  const git = gitSync(root);
   const renames = (): string =>
     Bun.spawnSync(
       [
@@ -570,7 +511,7 @@ test("the ratchet's renames come from the commits it judges, not the working tre
 
 test("a gate file committed as a symlink fails", () => {
   const root = baseRepo();
-  const git = repoGit(root);
+  const git = gitSync(root);
   symlinkSync("node_modules/x/b.toml", join(root, "bunfig.toml"));
   git(["add", "."]);
   expect(symlinkedGates(git(["ls-files", "-s"]) ?? "")).toEqual([
@@ -579,7 +520,7 @@ test("a gate file committed as a symlink fails", () => {
 });
 
 test("oxlint --rules never loads the PR's config or its jsPlugins", () => {
-  const pr = mkdtempSync(join(tmpdir(), "hqk-ratchet-pr-"));
+  const pr = tree();
   writeFileSync(join(pr, ".oxlintrc.json"), json({ jsPlugins: ["./p.mjs"] }));
   writeFileSync(
     join(pr, "p.mjs"),

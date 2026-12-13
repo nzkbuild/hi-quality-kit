@@ -3,7 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "bun scripts/check.ts",
+    "check": "bun run --parallel --no-exit-on-error lint:kit lint:tpl fmt tsc jscpd",
+    "lint:kit": "oxlint -c .oxlintrc.json --type-aware scripts tests extensions templates/.omp templates/commitlint.config.ts",
+    "lint:tpl": "oxlint -c templates/.oxlintrc.json --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs",
+    "fmt": "oxfmt --check scripts tests extensions templates/.omp templates/commitlint.config.ts",
+    "tsc": "tsc -p tsconfig.json",
+    "jscpd": "jscpd scripts extensions templates/.omp --fail-on-empty",
     "test": "bun test --parallel",
     "prepare": "git config core.hooksPath .githooks"
   },

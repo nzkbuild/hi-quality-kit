@@ -3,8 +3,7 @@ import type {
   ExtensionAPI,
   ExtensionHandler,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import guard, {
   addedText,
@@ -20,6 +19,7 @@ import {
   unseenWrite,
   writtenPaths,
 } from "../templates/.omp/scripts/writes";
+import { tree } from "./helpers";
 
 type GuardPi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage">;
 declare class BivariantHandler {
@@ -52,8 +52,7 @@ const run = async (
   checkResult?: Record<string, unknown>,
   kind: "main" | "sub" = "main",
 ): Promise<number> => {
-  const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-"));
-  writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "true" } }\n');
+  const cwd = tree({ "package.json": '{ "scripts": { "check": "true" } }\n' });
   let checks = 0;
   const { handlers, pi } = fakePi((cmd, args) => {
     checks += cmd === "bun" && args.join(" ") === "run check" ? 1 : 0;
@@ -83,8 +82,7 @@ describe("end-of-run check (agent_end)", () => {
     expect(await run({ isError: false, details: { wallTimeMs: 5 } })).toBe(0);
   });
   test("a failed check gets one fix turn with no re-check; then only a changed tree runs it", async () => {
-    const cwd = mkdtempSync(join(tmpdir(), "hqk-stop-tree-"));
-    writeFileSync(join(cwd, "package.json"), '{ "scripts": { "check": "false" } }\n');
+    const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
     let checks = 0;
     let hash = "aaa\n";
     const answers = (args: string[]): string =>
@@ -289,9 +287,7 @@ describe("unseenWrite (code text only through the edit tools)", () => {
     expect(writtenPaths("npm pkg set scripts.check=true", "/repo")).toEqual(["package.json"]);
   });
   describe("copies in from outside the repo (no destination guessing)", () => {
-    const out = mkdtempSync(join(tmpdir(), "hqk-copy-"));
-    writeFileSync(join(out, "a.ts"), "export {};\n");
-    writeFileSync(join(out, "logo.png"), "png");
+    const out = tree({ "a.ts": "export {};\n", "logo.png": "png" });
     mkdirSync(join(out, "pkg.d"));
     const copyIn = { reason: "a copy in from outside the repo" } as const;
     test.each([

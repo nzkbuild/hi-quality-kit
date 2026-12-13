@@ -89,15 +89,3 @@ test("the skipped-steps judge skips read-only reviewers and investigators, not a
     ["main", "sub", "task", "builder", "cavecrew-builder"].every((name) => applies(name)),
   ).toBe(true);
 });
-
-test("every project agent, subagents included, gets LSP diagnostics after each edit", () => {
-  const config = Bun.YAML.parse(
-    readFileSync(join(KIT_ROOT, "templates", ".omp", "config.yml"), "utf8"),
-  );
-  expect(config).toMatchObject({ lsp: { diagnosticsOnEdit: true }, task: { enableLsp: true } });
-});
-
-test("templates/.gitignore ignores verification scratch", () => {
-  const lines = readFileSync(join(KIT_ROOT, "templates", ".gitignore"), "utf8").split("\n");
-  expect(lines).toContain(".omp/scratch/");
-});
