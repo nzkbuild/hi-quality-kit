@@ -158,6 +158,16 @@ test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL
   expect(names("one")).toEqual(["lone"]);
 });
 
+test("install.ts hands off to the README step after Kit install", () => {
+  const next = /README\.md "Install" step (\d+)/u.exec(
+    readFileSync(join(KIT_ROOT, "scripts", "install.ts"), "utf8"),
+  )?.[1];
+  const kitInstall = /^(\d+)\. \*\*Kit install\.\*\*/mu.exec(
+    readFileSync(join(KIT_ROOT, "README.md"), "utf8"),
+  )?.[1];
+  expect(Number(next)).toBe(Number(kitInstall) + 1);
+});
+
 test("a fresh clone gets every tracked and new file, never an ignored env or generated file", () => {
   const root = gitRepo({
     ".gitignore": "node_modules/\n.env\napps/web/src/routeTree.gen.ts\n",
@@ -259,8 +269,8 @@ test("an upgrade removes retired kit scripts and unedited retired docs; edited d
     "templates/docs/RISKS.md": "# Risks\n",
   });
   const git = gitSync(kit);
-  git(["rm", "-q", "templates/docs/RISKS.md"]);
-  git(["commit", "-qm", "retire"]);
+  expect(git(["rm", "-q", "templates/docs/RISKS.md"])).toBe("");
+  expect(git(["commit", "-qm", "retire"])).toBe("");
 
   const docs = [
     "KEEP docs/MIGRATION.md (edited): delete it by hand unless it holds a real migration",

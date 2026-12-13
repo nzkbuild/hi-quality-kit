@@ -24,11 +24,14 @@ export const execIn =
     return { code: await proc.exited, stdout };
   };
 
-/** git in `cwd` with a test identity; resolves to trimmed stdout. */
+/** git in `cwd` with a test identity; resolves to trimmed stdout, throws on a non-zero exit. */
 export const gitIn =
   (cwd: string) =>
   async (...args: string[]): Promise<string> => {
-    const { stdout } = await execIn(cwd)("git", [...IDENTITY, ...args]);
+    const { code, stdout } = await execIn(cwd)("git", [...IDENTITY, ...args]);
+    if (code !== 0) {
+      throw new Error(`git ${args.join(" ")} exited ${code} in ${cwd}`);
+    }
     return stdout.trim();
   };
 

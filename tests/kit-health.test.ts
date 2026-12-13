@@ -3,8 +3,8 @@ import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import type { InstalledPluginsRegistry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
-import { driftedFiles, pluginGaps } from "../extensions/kit-health";
-import { gitRepo, tree } from "./helpers";
+import { commitsBehind, driftedFiles, pluginGaps } from "../extensions/kit-health";
+import { gitIn, gitRepo, tree } from "./helpers";
 
 test("the extension loads from an installed copy that has no node_modules", () => {
   const copy = tree();
@@ -70,5 +70,34 @@ describe("pluginGaps (pinned plugins against installed_plugins.json)", () => {
       "ponytail: installed 5.3.2, pinned 5.3.3",
       "emil: missing, pinned main.f2a50de",
     ]);
+  });
+});
+
+const clones = async (): Promise<{ mine: string; theirs: string }> => {
+  const root = tree();
+  await gitIn(root)("init", "-q", "--bare", "-b", "main", "origin.git");
+  await gitIn(root)("clone", "-q", "origin.git", "mine");
+  const mine = join(root, "mine");
+  await gitIn(mine)("commit", "-q", "--allow-empty", "-m", "one");
+  await gitIn(mine)("push", "-q", "-u", "origin", "HEAD:main");
+  await gitIn(root)("clone", "-q", "origin.git", "theirs");
+  return { mine, theirs: join(root, "theirs") };
+};
+
+describe("commitsBehind (checkout against its upstream branch)", () => {
+  test("a merge pushed elsewhere shows as behind after a fetch", async () => {
+    const { mine, theirs } = await clones();
+    await gitIn(theirs)("commit", "-q", "--allow-empty", "-m", "two");
+    await gitIn(theirs)("push", "-q", "origin", "HEAD:main");
+    expect(commitsBehind(mine)).toBe(0);
+    await gitIn(mine)("fetch", "-q");
+    expect(commitsBehind(mine)).toBe(1);
+  });
+  test("an up-to-date checkout, or one with no upstream, is not behind", async () => {
+    const { mine } = await clones();
+    await gitIn(mine)("fetch", "-q");
+    expect(commitsBehind(mine)).toBe(0);
+    await gitIn(mine)("switch", "-q", "-c", "local-only");
+    expect(commitsBehind(mine)).toBe(0);
   });
 });

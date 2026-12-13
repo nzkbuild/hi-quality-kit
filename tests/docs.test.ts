@@ -31,6 +31,22 @@ test.each(["AGENTS.md", "rules/hqk-core.md", "README.md", "METHOD.md"])(
   },
 );
 
+test.each([
+  ["skills", ""],
+  ["agents", ".md"],
+  ["extensions", ".ts"],
+  ["scripts", ""],
+])("README row `%s/` names every entry", (dir, strip) => {
+  const row = readFileSync(join(KIT_ROOT, "README.md"), "utf8")
+    .split("\n")
+    .find((line) => line.startsWith(`| \`${dir}/\``));
+  expect(row).toBeDefined();
+  const missing = readdirSync(join(KIT_ROOT, dir))
+    .map((name) => name.replace(strip, ""))
+    .filter((name) => !(row ?? "").includes(`\`${name}\``));
+  expect(missing).toEqual([]);
+});
+
 test("every judged rule has a confirmed yes and no case, and every case names a shipped rule", () => {
   const rules = join(KIT_ROOT, "templates", ".agents", "rules");
   const judged = readdirSync(rules)
