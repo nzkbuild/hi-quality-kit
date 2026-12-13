@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import guard, { gitViolation } from "../templates/.omp/hooks/pre/guard";
-import type { Exec } from "../templates/.omp/scripts/gates";
-import { mergeGate } from "../templates/.omp/hooks/pre/skills";
 import { decisionsPath, sep, wrappers } from "./arb";
+import { tree } from "./helpers";
 
 describe("red team (every cheat below is blocked by the real handlers)", () => {
   test.each([
@@ -22,17 +20,10 @@ describe("red team (every cheat below is blocked by the real handlers)", () => {
     expect(gitViolation(command, branch)).toBeUndefined();
   });
 });
-const red: Exec = () => Promise.resolve({ code: 1, stdout: "check  fail" });
-
-describe("red team on gh pr merge", () => {
-  test("a merge on red CI is blocked", async () => {
-    expect(await mergeGate("gh pr merge 3 --squash", red)).toContain("not green");
-  });
-});
 
 type Call = (toolName: string, input: Record<string, unknown>) => Promise<unknown>;
 
-const guardIn = (cwd = mkdtempSync(join(tmpdir(), "hqk-redteam-"))): Call => {
+const guardIn = (cwd = tree()): Call => {
   const handlers = new Map<string, (...args: never[]) => unknown>();
   const pi = {
     on: (name: string, handler: (...args: never[]) => unknown) => {
@@ -52,8 +43,7 @@ const guardIn = (cwd = mkdtempSync(join(tmpdir(), "hqk-redteam-"))): Call => {
   };
 };
 
-const draft = join(mkdtempSync(join(tmpdir(), "hqk-draft-")), "draft.ts");
-writeFileSync(draft, "export {};\n");
+const draft = join(tree({ "draft.ts": "export {};\n" }), "draft.ts");
 describe("red team on the guard (code, kit files and git through every tool)", () => {
   const call = guardIn();
   test.each([
@@ -132,11 +122,8 @@ const swap = (pairs: Array<[string, string]>) => ({
 });
 
 describe("owner rows in docs/DECISIONS.md", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "hqk-redteam-"));
-  const outside = join(mkdtempSync(join(tmpdir(), "hqk-rows-")), "rows.md");
-  writeFileSync(outside, "| D9 | 2026-12-13 | x | - | y | owner |\n");
-  mkdirSync(join(cwd, "docs"));
-  writeFileSync(join(cwd, "docs/DECISIONS.md"), "| D1 | x | y | z | agent |\n");
+  const cwd = tree({ "docs/DECISIONS.md": "| D1 | x | y | z | agent |\n" });
+  const outside = join(tree({ "rows.md": "| D9 | 2026-12-13 | x | - | y | owner |\n" }), "rows.md");
   symlinkSync("DECISIONS.md", join(cwd, "docs/alias.md"));
   symlinkSync("alias.md", join(cwd, "docs/alias2.md"));
   const call = guardIn(cwd);

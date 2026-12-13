@@ -1,14 +1,14 @@
 /** Property tests for the CI gates: the ratchet, the size cap, required reviews, verdict lines and upgrade cleanup. */
 import { describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import * as fc from "fast-check";
 import { removeRetired } from "../scripts/project-setup";
 import { gateFiles, loosenings } from "../templates/.omp/scripts/gate-ratchet";
 import * as gates from "../templates/.omp/scripts/gates";
 import { verdictSha } from "../templates/.omp/scripts/reviews";
 import { repoDir } from "./arb";
+import { tree } from "./helpers";
 
 const json = (value: unknown): string => JSON.stringify(value);
 const SEVERITY = ["off", "warn", "error"];
@@ -364,17 +364,13 @@ test("verdictSha: only an exact final `Reviewed: <sha>` then `Verdict: clean` co
   );
 });
 
-const put = (dir: string, files: readonly string[]): void => {
-  for (const file of files) {
-    fs.mkdirSync(dirname(join(dir, file)), { recursive: true });
-    fs.writeFileSync(join(dir, file), "x");
-  }
-};
+const files = (paths: readonly string[]): Record<string, string> =>
+  Object.fromEntries(paths.map((path) => [path, "x"]));
 
 test("removeRetired deletes only regular files under the kit prefixes, listed in the old lock and gone from the kit", () => {
   const KIT = [".omp/scripts/a.ts", ".omp/hooks/pre/b.ts", ".agents/rules/c.md"];
   const OTHER = ["docs/x.md", "src/a.ts", ".omp/notes.md", ".omp/scripts/kept.ts"];
-  const outside = fs.mkdtempSync(join(tmpdir(), "hqk-outside-"));
+  const outside = tree();
   // Climbing out, absolute, through a symlinked folder, a folder, or below a file.
   const hostile = [
     `../${basename(outside)}/victim`,
@@ -389,12 +385,12 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
       fc.subarray([...KIT, ...OTHER]),
       fc.subarray([...KIT, ...OTHER, ...hostile]),
       fc.subarray(KIT),
-      (tree, lock, shipped) => {
-        put(outside, ["victim"]);
-        const root = fs.mkdtempSync(join(tmpdir(), "hqk-retire-"));
-        const kit = fs.mkdtempSync(join(tmpdir(), "hqk-kit-"));
-        put(root, [...tree, ".omp/scripts/dir/x"]);
-        put(join(kit, "templates"), [...shipped, ".omp/scripts/kept.ts"]);
+      (inTree, lock, shipped) => {
+        fs.writeFileSync(join(outside, "victim"), "x");
+        const root = tree(files([...inTree, ".omp/scripts/dir/x"]));
+        const kit = tree(
+          files([...shipped, ".omp/scripts/kept.ts"].map((path) => `templates/${path}`)),
+        );
         fs.mkdirSync(join(root, ".agents", "rules"), { recursive: true });
         fs.symlinkSync(outside, join(root, ".agents", "rules", "link"));
         fs.writeFileSync(
@@ -402,12 +398,12 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
           json({ files: Object.fromEntries(lock.map((key) => [key, "0"])) }),
         );
         const gone = lock.filter(
-          (key) => KIT.includes(key) && tree.includes(key) && !shipped.includes(key),
+          (key) => KIT.includes(key) && inTree.includes(key) && !shipped.includes(key),
         );
         expect(removeRetired(root, kit)).toEqual(
           gone.map((key) => `gone ${key} (no longer in the kit)`),
         );
-        expect(tree.filter((file) => !fs.existsSync(join(root, file))).toSorted()).toEqual(
+        expect(inTree.filter((file) => !fs.existsSync(join(root, file))).toSorted()).toEqual(
           gone.toSorted(),
         );
         expect(fs.readdirSync(outside)).toEqual(["victim"]);

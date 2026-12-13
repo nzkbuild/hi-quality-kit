@@ -1,22 +1,19 @@
 import { expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
+import { tree } from "./helpers";
 
 const SCRIPT = join(KIT_ROOT, "templates", ".omp", "scripts", "depcruise.ts");
 
 const fixture = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-depcruise-"));
+  const root = tree({
+    "node_modules/.bin/depcruise":
+      '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\necho "[]" > "$2"\nsleep 0.3\n',
+  });
   mkdirSync(join(root, "src"));
   mkdirSync(join(root, ".omp"));
-  mkdirSync(join(root, "node_modules", ".bin"), { recursive: true });
-  const stub = join(root, "node_modules", ".bin", "depcruise");
-  writeFileSync(
-    stub,
-    '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\necho "[]" > "$2"\nsleep 0.3\n',
-  );
-  chmodSync(stub, 0o755);
+  chmodSync(join(root, "node_modules", ".bin", "depcruise"), 0o755);
   Bun.spawnSync(["git", "init", "-q"], { cwd: root });
   return root;
 };

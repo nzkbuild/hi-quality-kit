@@ -16,7 +16,7 @@ import { z } from "zod";
 import { MANUAL_SKILLS, STACK_SKILLS, mustRun, readJsonFile, run } from "./lib";
 import type { Stack } from "./lib";
 
-export const unignoreRouteTrees = (text: string): string =>
+const unignoreRouteTrees = (text: string): string =>
   text
     .split("\n")
     .filter((line) => !/(?:^|\/)routeTree[.]gen[.]ts$/u.test(line.trim().replace(/^!/u, "")))
@@ -32,7 +32,7 @@ export const workspaces = (root: string): string[] =>
   );
 
 /** The root app and workspaces that have routes but no generated tree yet (knip names it as an entry). */
-export const missingRouteTrees = (root: string): string[] =>
+const missingRouteTrees = (root: string): string[] =>
   [".", ...workspaces(root)].filter(
     (workspace) =>
       existsSync(join(root, workspace, "src", "routes")) &&

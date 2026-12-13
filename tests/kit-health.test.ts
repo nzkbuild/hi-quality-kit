@@ -1,29 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import type { InstalledPluginsRegistry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
 import { commitsBehind, driftedFiles, pluginGaps } from "../extensions/kit-health";
-
-const tree = (files: Record<string, string>): string => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-health-"));
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(join(root, path, ".."), { recursive: true });
-    writeFileSync(join(root, path), text);
-  }
-  return root;
-};
-
-const gitTree = (files: Record<string, string>): string => {
-  const root = tree(files);
-  Bun.spawnSync(["git", "init", "-q"], { cwd: root });
-  Bun.spawnSync(["git", "add", "-A"], { cwd: root });
-  return root;
-};
+import { gitIn, gitRepo, tree } from "./helpers";
 
 test("the extension loads from an installed copy that has no node_modules", () => {
-  const copy = tree({});
+  const copy = tree();
   cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
   cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
   cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
@@ -44,7 +28,7 @@ describe("driftedFiles (installed kit copy against its source checkout)", () => 
   const files = { "AGENTS.md": "rules\n", "rules/a.md": "rule a\n" };
 
   test("an exact copy has no drift, and untracked source files are ignored", () => {
-    const source = gitTree(files);
+    const source = gitRepo(files);
     writeFileSync(join(source, "scratch.log"), "local only\n");
     expect(driftedFiles(source, tree(files))).toEqual([]);
   });
@@ -52,7 +36,7 @@ describe("driftedFiles (installed kit copy against its source checkout)", () => 
   test("a changed or missing installed file is drift", () => {
     const installed = tree({ ...files, "rules/a.md": "old rule a\n" });
     rmSync(join(installed, "AGENTS.md"));
-    expect(driftedFiles(gitTree(files), installed)).toEqual(["AGENTS.md", "rules/a.md"]);
+    expect(driftedFiles(gitRepo(files), installed)).toEqual(["AGENTS.md", "rules/a.md"]);
   });
 
   test("a source that is not a git checkout is reported, not compared", () => {
@@ -89,40 +73,31 @@ describe("pluginGaps (pinned plugins against installed_plugins.json)", () => {
   });
 });
 
-const git = async (cwd: string, ...args: string[]): Promise<void> => {
-  const run = Bun.spawn(["git", "-c", "user.email=t@t", "-c", "user.name=t", ...args], {
-    cwd,
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  expect(await run.exited).toBe(0);
-};
-
 const clones = async (): Promise<{ mine: string; theirs: string }> => {
-  const root = tree({});
-  await git(root, "init", "-q", "--bare", "-b", "main", "origin.git");
-  await git(root, "clone", "-q", "origin.git", "mine");
+  const root = tree();
+  await gitIn(root)("init", "-q", "--bare", "-b", "main", "origin.git");
+  await gitIn(root)("clone", "-q", "origin.git", "mine");
   const mine = join(root, "mine");
-  await git(mine, "commit", "-q", "--allow-empty", "-m", "one");
-  await git(mine, "push", "-q", "-u", "origin", "HEAD:main");
-  await git(root, "clone", "-q", "origin.git", "theirs");
+  await gitIn(mine)("commit", "-q", "--allow-empty", "-m", "one");
+  await gitIn(mine)("push", "-q", "-u", "origin", "HEAD:main");
+  await gitIn(root)("clone", "-q", "origin.git", "theirs");
   return { mine, theirs: join(root, "theirs") };
 };
 
 describe("commitsBehind (checkout against its upstream branch)", () => {
   test("a merge pushed elsewhere shows as behind after a fetch", async () => {
     const { mine, theirs } = await clones();
-    await git(theirs, "commit", "-q", "--allow-empty", "-m", "two");
-    await git(theirs, "push", "-q", "origin", "HEAD:main");
+    await gitIn(theirs)("commit", "-q", "--allow-empty", "-m", "two");
+    await gitIn(theirs)("push", "-q", "origin", "HEAD:main");
     expect(commitsBehind(mine)).toBe(0);
-    await git(mine, "fetch", "-q");
+    await gitIn(mine)("fetch", "-q");
     expect(commitsBehind(mine)).toBe(1);
   });
   test("an up-to-date checkout, or one with no upstream, is not behind", async () => {
     const { mine } = await clones();
-    await git(mine, "fetch", "-q");
+    await gitIn(mine)("fetch", "-q");
     expect(commitsBehind(mine)).toBe(0);
-    await git(mine, "switch", "-q", "-c", "local-only");
+    await gitIn(mine)("switch", "-q", "-c", "local-only");
     expect(commitsBehind(mine)).toBe(0);
   });
 });
