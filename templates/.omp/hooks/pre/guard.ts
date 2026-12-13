@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type {
   BashToolResultEvent,
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import { block, mainWriteBlock } from "./main-only";
+import type { Block } from "./main-only";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
 import {
@@ -46,15 +48,7 @@ const SHELL_TEXT = /[\s;&|]/u;
 // One shell token: a quoted or escaped piece of a word, an operator that ends a command, a word break, a bare piece.
 const SHELL_TOKEN =
   /'([^']*)'?|"((?:[^"\\]|\\.)*)"?|\\(.?)|([;&|()`\n])|([\s<>])|([^\s'"\\;&|()`<>]+)/gsu;
-const MAIN_MAY_WRITE = /\.mdx?$|^evidence\//u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
-
-type Block = { block: true; reason: string };
-
-const block = (reason: string): Block => ({
-  block: true,
-  reason: `hi-quality-kit: ${reason}`,
-});
 
 const ADDING = new Set(["rep", "repn", "before", "after"]);
 
@@ -290,20 +284,6 @@ const kitGate = (file: string, cwd: string): Block | undefined => {
   );
 };
 
-/** The main session writes only Markdown and `evidence/` (and /tmp outside the repo); everything else is a subagent's job. */
-export const mainWriteBlock = (paths: string[], input: ToolInput, cwd: string) => {
-  const outside = strings(input, ["path", "file_path", "paths"]).filter(
-    (file) => file.startsWith("/") && repoPath(file, cwd) === undefined,
-  );
-  return [...realPaths(paths, cwd), ...outside].some((file) =>
-    /^\.{0,2}\//u.test(file)
-      ? !/\.mdx?$/u.test(file) && !resolve(cwd, file).startsWith("/tmp/")
-      : !MAIN_MAY_WRITE.test(file),
-  )
-    ? block("main session plans and delegates; spawn a task agent to edit.")
-    : undefined;
-};
-
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
 const kitRefusal = (paths: string[], cwd: string): Block | undefined =>
@@ -394,7 +374,8 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     const input = toolInput(event.input);
     const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
-    const refusal = ctx.agent.kind === "main" ? mainWriteBlock(written, input, ctx.cwd) : undefined;
+    const refusal =
+      ctx.agent.kind === "main" ? mainWriteBlock(event.toolName, input, ctx.cwd) : undefined;
     if (refusal !== undefined) {
       return refusal;
     }

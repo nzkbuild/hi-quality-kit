@@ -3,7 +3,8 @@ import type {
   ExtensionAPI,
   ExtensionHandler,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import guard, {
   addedText,
@@ -148,6 +149,44 @@ describe("the main session never codes", () => {
     ).toBeUndefined();
     expect(await call("main", "write", { path: "docs/PRD.md", content: "x" })).toBeUndefined();
     expect(await call("main", "bash", { command: "echo x > docs/plan.md" })).toBeUndefined();
+  });
+  test.each([
+    ["bash", { command: "git checkout -b feat/x" }],
+    ["bash", { command: "git stash && git stash pop" }],
+    ["bash", { command: "git commit -m 'x > y.json'" }],
+    ["bash", { command: "cp a.png evidence/" }],
+    ["bash", { command: "mkdir -p src/new" }],
+    ["bash", { command: "cat > notes.md <<'EOF'\nx > y.ts\nEOF" }],
+  ])("main: %s %j is allowed", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toBeUndefined();
+  });
+  test.each([
+    ["edit", { input: "@@:open /abs/x.ts\n@@:find\na\n@@:rep\nb" }],
+    ["write", { path: "~/x/a.ts", content: "x" }],
+    ["write", { path: "../../other/a.ts", content: "x" }],
+    ["write", { path: "a.md", rename: "a.ts", content: "x" }],
+    ["write", { path: "evidence/a.ts", content: "x" }],
+    ["bash", { command: "echo x > ../../other/a.go" }],
+    ["bash", { command: "echo x | tee src/a.ts" }],
+    ["bash", { command: "sed -i 's/a/b/' src/a.ts" }],
+    ["bash", { command: "cp a.md src/a.ts" }],
+    ["bash", { command: "cp a.ts evidence/" }],
+    ["bash", { command: "dd if=a of=src/a.ts" }],
+  ])("main: %s %j is blocked", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toMatchObject(blocked);
+  });
+  test("main is blocked through a /tmp symlink to the repo", async () => {
+    const cwd = tree();
+    const link = join(mkdtempSync(join(tmpdir(), "hqk-l-")), "l");
+    symlinkSync(cwd, link);
+    const { handlers, pi } = fakePi(() =>
+      Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false }),
+    );
+    guard(pi);
+    const event = { toolName: "write", input: { path: join(link, "a.ts"), content: "x" } };
+    expect(
+      await handlers.get("tool_call")?.(event, { cwd, agent: { kind: "main" } }),
+    ).toMatchObject(blocked);
   });
   test("a subagent may write code", async () => {
     expect(await call("sub", "write", { path: "src/a.ts", content: "x" })).toBeUndefined();
