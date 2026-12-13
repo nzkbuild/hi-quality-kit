@@ -57,6 +57,9 @@ const COMMIT_ALL =
   "hi-quality-kit: `gh pr create` needs every change committed; the gates judge the committed code. Commit, then create the PR.";
 const COMMIT_FIRST =
   "hi-quality-kit: commit your changes first, then spawn the review again; reviews judge the committed HEAD.";
+const MAX_ROUNDS = 2;
+const roundsReached = (kind: string): string =>
+  `hi-quality-kit: the ${MAX_ROUNDS}-round limit (D81) is reached for the ${kind} review on this branch. Do not spawn it again: report the open findings to the owner in one plain message.`;
 const TEST_FIRST =
   "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
 const judgeFlagsOpen = (flags: string[]): string =>
@@ -229,11 +232,31 @@ export default function skills(pi: HookAPI): void {
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
     if (event.toolName === "task") {
-      const agents = strings(input, ["agent"]);
-      if (!agents.some((agent) => KIND_OF_AGENT.has(agent))) {
+      const agents = strings(input, ["agent"]).filter((agent) => KIND_OF_AGENT.has(agent));
+      if (agents.length === 0) {
         return undefined;
       }
-      return (await committed(exec)) ? undefined : { block: true, reason: COMMIT_FIRST };
+      if (!(await committed(exec))) {
+        return { block: true, reason: COMMIT_FIRST };
+      }
+      const { blocked } = reviewState(ctx.sessionManager.getBranch());
+      const base = (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
+      const listed =
+        base === undefined ? undefined : await exec("git", ["rev-list", `${base}..HEAD`]);
+      const shas = (listed?.stdout ?? "").split("\n");
+      const onBranch = blocked.filter(({ reviewed }) =>
+        shas.some((sha) => sha.startsWith(reviewed)),
+      );
+      const capped = agents
+        .map((agent) => KIND_OF_AGENT.get(agent))
+        .find(
+          (kind) =>
+            onBranch.filter(({ agent }) => KIND_OF_AGENT.get(agent) === kind).length >= MAX_ROUNDS,
+        );
+      if (capped !== undefined) {
+        return { block: true, reason: roundsReached(capped) };
+      }
+      return undefined;
     }
     if (typeof command !== "string") {
       return undefined;

@@ -54,10 +54,17 @@ const linesBeforeHostNotes = (output: string): string[] => {
     .filter((line) => line !== "" && !HOST_TRAILER.test(line));
 };
 
-/** The reviewed sha when an output's last lines are `Reviewed: <sha>` then `Verdict: clean`. */
-export const verdictSha = (output: string): string | undefined => {
-  const [reviewed = "", verdict] = linesBeforeHostNotes(output).slice(-2);
-  return verdict === "Verdict: clean" ? REVIEWED.exec(reviewed)?.[1] : undefined;
+/** The verdict and reviewed sha when an output's last lines are `Reviewed: <sha>` then `Verdict: clean|blocked`. */
+export const verdictSha = (
+  output: string,
+): { verdict: "clean" | "blocked"; sha: string } | undefined => {
+  const [reviewed = "", line] = linesBeforeHostNotes(output).slice(-2);
+  const verdict = /^Verdict: (clean|blocked)$/u.exec(line ?? "")?.[1];
+  const sha = REVIEWED.exec(reviewed)?.[1];
+  if ((verdict !== "clean" && verdict !== "blocked") || sha === undefined) {
+    return undefined;
+  }
+  return { verdict, sha };
 };
 
 const trackedSpawns = (entry: SessionEntry): Run[] => {
@@ -99,26 +106,28 @@ const trackedOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>):
     : [];
 };
 
-/** Clean review verdicts (agent, reviewed HEAD) and safety rules flagged since the last clean thermo. */
+/** Clean and blocked review verdicts (agent, reviewed HEAD) and safety rules flagged since the last clean thermo. */
 export type ReviewState = {
   clean: Array<{ agent: string; reviewed: string }>;
+  blocked: Array<{ agent: string; reviewed: string }>;
   flags: string[];
 };
 
 export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
   const jobs = new Map<string, string>();
   const clean: ReviewState["clean"] = [];
+  const blocked: ReviewState["blocked"] = [];
   const flags = new Set<string>();
   for (const entry of entries) {
     for (const { id, agent } of trackedSpawns(entry)) {
       jobs.set(id, agent);
     }
     for (const { agent, output } of trackedOutputs(entry, jobs)) {
-      const reviewed = verdictSha(output);
-      if (reviewed !== undefined) {
-        clean.push({ agent, reviewed });
+      const result = verdictSha(output);
+      if (result !== undefined) {
+        (result.verdict === "clean" ? clean : blocked).push({ agent, reviewed: result.sha });
       }
-      if (reviewed !== undefined && agent === THERMO) {
+      if (result?.verdict === "clean" && agent === THERMO) {
         flags.clear();
       }
     }
@@ -130,7 +139,7 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       }
     }
   }
-  return { clean, flags: [...flags] };
+  return { clean, blocked, flags: [...flags] };
 };
 
 /** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */

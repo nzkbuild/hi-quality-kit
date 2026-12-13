@@ -358,8 +358,11 @@ test("verdictSha: only an exact final `Reviewed: <sha>` then `Verdict: clean` co
     );
   fc.assert(
     fc.property(body, sha, sha.chain(broken), (lines, good, bad) => {
-      expect(verdictSha(output([...lines, `Reviewed: ${good}`, "Verdict: clean"]))).toBe(good);
-      expect(verdictSha(output([...lines, ...bad]))).toBeUndefined();
+      expect(verdictSha(output([...lines, `Reviewed: ${good}`, "Verdict: clean"]))).toEqual({
+        verdict: "clean",
+        sha: good,
+      });
+      expect(verdictSha(output([...lines, ...bad]))?.verdict).not.toBe("clean");
     }),
   );
 });

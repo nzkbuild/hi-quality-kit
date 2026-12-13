@@ -182,6 +182,8 @@ type Repo = {
   noBase?: boolean;
   diffFails?: boolean;
   head?: string;
+  branch?: string;
+  sinceBase?: string[];
 };
 
 const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
@@ -197,6 +199,8 @@ const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
       const answers: Record<string, string> = {
         diff: repo.diff ?? "src/a.ts\n",
         ...(repo.head === undefined ? {} : { "rev-parse": `${repo.head}\n` }),
+        branch: `${repo.branch ?? "main"}\n`,
+        "rev-list": `${(repo.sinceBase ?? ["aaaaaaa", "bbbbbbb"]).join("\n")}\n`,
       };
       const stdout =
         (args[0] === "diff" && args[2] === "HEAD" ? repo.text : answers[args[0] ?? ""]) ??
@@ -277,6 +281,60 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
     expect(await spawnTask("scout")).toBeUndefined();
     status.text = "";
     expect(await spawnTask(THERMO)).toBeUndefined();
+  });
+});
+
+const blockedRound = (id: string, agent: string, sha: string): SessionEntry[] => [
+  spawn(id, agent),
+  waited(id, output("Verdict: blocked", sha)),
+];
+const cleanRound = (id: string, sha: string): SessionEntry[] => [
+  spawn(id, THERMO),
+  waited(id, output("Verdict: clean", sha)),
+];
+const spawnWith = (entries: SessionEntry[], repo?: Repo) => {
+  const { call } = hookEvents(repo ?? { text: "" }, "/tmp", entries);
+  return (agent: string): Promise<unknown> => call("task", { tasks: [{ agent, task: "x" }] });
+};
+
+describe("review round cap (D81: 2 blocked rounds of one reviewer kind on the branch)", () => {
+  test("two clean verdicts and spawns alone do not use up the cap", async () => {
+    const clean = spawnWith([...cleanRound("A", "aaaaaaa"), ...cleanRound("B", "bbbbbbb")]);
+    expect(await clean(THERMO)).toBeUndefined();
+    const spawned = spawnWith([spawn("A", THERMO), spawn("B", THERMO)]);
+    expect(await spawned(THERMO)).toBeUndefined();
+  });
+  test("two blocked verdicts on ancestors of HEAD block the third spawn", async () => {
+    const spawnTask = spawnWith([
+      ...blockedRound("A", THERMO, "aaaaaaa"),
+      ...blockedRound("B", THERMO, "bbbbbbb"),
+    ]);
+    const held = reason(await spawnTask(THERMO));
+    expect(held).toContain("D81");
+    expect(held).toContain("report the open findings to the owner");
+  });
+  test("blocked verdicts on commits already in the base (merged branch, release PR) do not count", async () => {
+    const spawnTask = spawnWith(
+      [...blockedRound("A", THERMO, "aaaaaaa"), ...blockedRound("B", THERMO, "bbbbbbb")],
+      { text: "", sinceBase: ["ccccccc"] },
+    );
+    expect(await spawnTask(THERMO)).toBeUndefined();
+  });
+  test("blocked verdicts of another kind do not count", async () => {
+    const spawnTask = spawnWith([
+      ...blockedRound("A", "security-auditor", "aaaaaaa"),
+      ...blockedRound("B", "security-auditor", "bbbbbbb"),
+    ]);
+    expect(await spawnTask(THERMO)).toBeUndefined();
+    expect(reason(await spawnTask("security-auditor"))).toContain("D81");
+  });
+  test("state is rebuilt from session entries on each hook instance", async () => {
+    const entries = [
+      ...blockedRound("A", THERMO, "aaaaaaa"),
+      ...blockedRound("B", THERMO, "bbbbbbb"),
+    ];
+    expect(reason(await spawnWith(entries)(THERMO))).toContain("D81");
+    expect(await spawnWith([])(THERMO)).toBeUndefined();
   });
 });
 
