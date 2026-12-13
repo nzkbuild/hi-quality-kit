@@ -425,6 +425,25 @@ describe("sizeGate (PRs stay reviewable)", () => {
       await sizeGate(exec(root), { base: "staging", branch: "feat/login", head: "HEAD" }),
     ).toContain("Split it");
   });
+  test("a branch row approves a binary file of an unlisted type; a .glb needs none", async () => {
+    const { root, git } = repo();
+    mkdirSync(join(root, "docs"), { recursive: true });
+    writeFileSync(join(root, "src", "scene.glb"), "\0glTF");
+    await git("add", ".");
+    await git("commit", "-qm", "glb");
+    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toBeUndefined();
+    writeFileSync(join(root, "src", "model.dat"), "\0data");
+    await git("add", ".");
+    await git("commit", "-qm", "dat");
+    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toContain("model.dat");
+    writeFileSync(
+      join(root, "docs", "DECISIONS.md"),
+      "| D1 | 2026-12-13 | `feat/login` ships a model | x | agent |\n",
+    );
+    await git("add", ".");
+    await git("commit", "-qm", "row");
+    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toBeUndefined();
+  });
   test.each(["src/nul.ts", "src/1.sql"])(
     "a text file a NUL byte makes binary is blocked, whatever its size: %s",
     async (file) => {

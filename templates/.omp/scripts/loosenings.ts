@@ -138,11 +138,15 @@ const lockPackages = (text: string): Obj => {
   return isObj(lock) ? objectAt(lock, "packages") : {};
 };
 
-const lockLoosened = (base: string, now: string): string[] => {
+// `plugins`: the packages the base oxlint config loads as jsPlugins; they run inside the linter.
+const checker = (name: string, plugins: string[]): boolean =>
+  CHECKER.test(name) || plugins.includes(name);
+
+const lockLoosened = (base: string, now: string, plugins: string[]): string[] => {
   const before = lockPackages(base);
   const after = lockPackages(now);
   return Object.keys(after).flatMap((name) =>
-    CHECKER.test(name) && changed(before[name], after[name])
+    checker(name, plugins) && changed(before[name], after[name])
       ? [`checker package ${name} changed in the lockfile: ${JSON.stringify(after[name])}`]
       : [],
   );
@@ -170,7 +174,7 @@ const extendsChanged = (base: Obj, now: Obj): boolean =>
   base["extends"] !== undefined &&
   JSON.stringify(base["extends"]) !== JSON.stringify(now["extends"]);
 
-const packageLoosened = (base: Obj, now: Obj): string[] => [
+const packageLoosened = (base: Obj, now: Obj, plugins: string[]): string[] => [
   ...scriptsLoosened(base, now),
   ...INSTALL_FIELDS.flatMap((key) =>
     changed(base[key], now[key]) ? [`${key} changed (direction cannot be checked)`] : [],
@@ -179,7 +183,7 @@ const packageLoosened = (base: Obj, now: Obj): string[] => [
     const before = objectAt(base, field);
     const after = objectAt(now, field);
     return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((name) =>
-      CHECKER.test(name) && changed(before[name], after[name])
+      checker(name, plugins) && changed(before[name], after[name])
         ? [`checker package ${name} changed in ${field}`]
         : [],
     );
@@ -294,17 +298,17 @@ export const configLoosenings = (
   file: string,
   base: string,
   now: string,
-  category: RuleCategory,
+  { category, plugins = [] }: { category: RuleCategory; plugins?: string[] },
 ): string[] => {
   const name = file.split("/").at(-1) ?? file;
   if (name === ".oxlintrc.json") {
     return oxlintLoosened(parse(base), parse(now), category);
   }
   if (name === "package.json") {
-    return packageLoosened(parse(base), parse(now));
+    return packageLoosened(parse(base), parse(now), plugins);
   }
   if (name === "bun.lock") {
-    return lockLoosened(base, now);
+    return lockLoosened(base, now, plugins);
   }
   if (/^tsconfig.*\.json$/u.test(name)) {
     return tsconfigLoosened(parse(base), parse(now));

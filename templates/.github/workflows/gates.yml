@@ -35,7 +35,15 @@ jobs:
           if git cat-file -e "$BASE:.omp/scripts/gates.ts" 2>/dev/null; then
             git archive "$BASE" .omp/scripts | tar -x -C "$t/base"
             git show "$BASE:package.json" | jq '{devDependencies: {oxlint: .devDependencies.oxlint}}' > "$t/tools/package.json"
+            git show "$BASE:.gitleaks.toml" > "$t/base/.gitleaks.toml"
+            git show "$BASE:.gitleaksignore" > "$t/base/.gitleaksignore" 2>/dev/null || : > "$t/base/.gitleaksignore"
           fi
+      - name: gitleaks 8.30.1
+        working-directory: ${{ runner.temp }}/tools
+        run: |
+          curl -fsSLo gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tgz" | sha256sum -c -
+          tar -xzf gl.tgz gitleaks
       - name: install oxlint (no lifecycle scripts)
         working-directory: ${{ runner.temp }}/tools
         run: |
@@ -51,3 +59,6 @@ jobs:
           p="$(dirname "$(command -v bun)"):/usr/bin:/bin"
           env -i PATH="$p" HOME="$RUNNER_TEMP/h" GITHUB_BASE_REF="$BASE_REF" OXLINT_BIN="$RUNNER_TEMP/tools/node_modules/.bin/oxlint" bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/base/.omp/scripts/gate-ratchet.ts"
           env -i PATH="$p" HOME="$RUNNER_TEMP/h" bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/base/.omp/scripts/gates.ts" "origin/$BASE_REF" "$BRANCH" "$HEAD_SHA"
+          # Secrets in the PR's commits, judged by the base's gitleaks config and ignore list and read with the
+          # base's .gitattributes, so the PR's own copies cannot allowlist a secret or mark a file -diff.
+          env -i PATH="$p" HOME="$RUNNER_TEMP/h" GIT_ATTR_SOURCE="$(git rev-parse "origin/$BASE_REF")" "$RUNNER_TEMP/tools/gitleaks" git --config="$RUNNER_TEMP/base/.gitleaks.toml" --gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore" --log-opts="origin/$BASE_REF..$HEAD_SHA" --redact --no-banner

@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -10,6 +18,7 @@ import {
   allowsAdded,
   gateFiles,
   ownerApproved,
+  pluginPackages,
   symlinkedGates,
   treeClean,
 } from "../templates/.omp/scripts/gate-ratchet";
@@ -251,6 +260,15 @@ describe("loosenings: other gate files", () => {
     const base = { devDependencies: { typescript: "7.0.2", zod: "4" } };
     const now = json({ ...base, ...change });
     expect(loosenings({ file: "package.json", base: json(base), now })).toHaveLength(1);
+  });
+  test("a package the base oxlint config loads as a jsPlugin is a checker", () => {
+    const config = readFileSync(join(import.meta.dir, "../templates/.oxlintrc.json"), "utf8");
+    const plugins = pluginPackages(config);
+    expect(plugins).toContain("@nkzw/oxlint-config");
+    const base = json({ devDependencies: { "@nkzw/oxlint-config": "4.1.1", zod: "4" } });
+    const now = json({ devDependencies: { "@nkzw/oxlint-config": "file:./fake", zod: "4" } });
+    expect(loosenings({ file: "package.json", base, now, plugins })).toHaveLength(1);
+    expect(loosenings({ file: "package.json", base, now })).toEqual([]);
   });
   test("bun.lock: a checker entry changed fails; another package passes", () => {
     expect(gateFiles([])).toContain("bun.lock");

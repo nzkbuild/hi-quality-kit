@@ -8,7 +8,7 @@
 // GITHUB_BASE_REF that does not resolve is an error: a missing base must not pass a loosening.
 // Usage: bun .omp/scripts/gate-ratchet.ts
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isObj, parse } from "./json";
@@ -133,6 +133,24 @@ export type Gate = {
   now: string | undefined;
   renames?: Array<[string, string]>;
   category: RuleCategory;
+  plugins?: string[];
+};
+
+/** Package names the oxlint config loads as jsPlugins (the name before any subpath; local paths skipped). */
+export const pluginPackages = (oxlintrc: string | undefined): string[] => {
+  const plugins = oxlintrc === undefined ? undefined : parse(oxlintrc)["jsPlugins"];
+  return (Array.isArray(plugins) ? plugins : []).flatMap((entry) => {
+    const spec = isObj(entry) ? entry["specifier"] : entry;
+    if (typeof spec !== "string" || /^[./]/u.test(spec)) {
+      return [];
+    }
+    return [
+      spec
+        .split("/")
+        .slice(0, spec.startsWith("@") ? 2 : 1)
+        .join("/"),
+    ];
+  });
 };
 
 /** Counts keyed by file, with each renamed file under its new path. */
@@ -144,15 +162,15 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
 };
 
 // A created package.json or tsconfig is judged against an empty one; any other created gate file counts.
-const fileLoosenings = ({ file, base, now, category }: Gate): string[] => {
+const fileLoosenings = ({ file, base, now, ...linter }: Gate): string[] => {
   if (now === undefined) {
     return base === undefined ? [] : [`${file} deleted`];
   }
   if (base !== undefined) {
-    return configLoosenings(file, base, now, category);
+    return configLoosenings(file, base, now, linter);
   }
   return /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u.test(file)
-    ? configLoosenings(file, "{}", now, category)
+    ? configLoosenings(file, "{}", now, linter)
     : [`${file} created (direction cannot be checked)`];
 };
 
@@ -171,13 +189,14 @@ export const loosenings = (gate: Gate): string[] => {
     : fileLoosenings(gate);
 };
 
-const read = (path: string): string | undefined =>
-  existsSync(path) ? readFileSync(path, "utf8") : undefined;
-
 const git = (args: string[]): string | undefined => {
   const proc = Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe" });
   return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
 };
+
+// The one reader of "now": the committed HEAD, never the file system, so a symlink or a file an install
+// creates later is never what the ratchet judges.
+const committed = (path: string): string | undefined => git(["show", `HEAD:${path}`]);
 
 /** True when the working tree matches HEAD and has no untracked files; the index may be stale. */
 export const treeClean = (runGit: (args: string[]) => string | undefined): boolean =>
@@ -303,11 +322,11 @@ export const ruleCategory = (bin: string): RuleCategory => {
 };
 
 const lockFindings = (lockBase: string, decisionsBase: string, decisionsNow: string): string[] => {
-  const lockText = read(".omp/kit-lock.json");
+  const lockText = committed(".omp/kit-lock.json");
   if (lockText === undefined) {
     return [".omp/kit-lock.json deleted: kit-managed files are no longer pinned"];
   }
-  const mismatches = lockMismatches(parse(lockText), read);
+  const mismatches = lockMismatches(parse(lockText), committed);
   const unrecorded =
     lockBase !== lockText &&
     !ownerApproved(decisionsBase, decisionsNow, "kit-lock.json") &&
@@ -334,10 +353,10 @@ const main = (): void => {
     return;
   }
   const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
-  const decisionsNow = read("docs/DECISIONS.md") ?? "";
+  const decisionsNow = committed("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base);
   const category = ruleCategory(resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"));
-  // "Now" is the committed HEAD, never the file system: a symlink or a file an install creates is not seen.
+  const plugins = pluginPackages(git(["show", `${base}:.oxlintrc.json`]));
   const staged = git(["ls-files", "-s"]) ?? "";
   const paths = staged.split("\n").map((line) => line.split("\t")[1] ?? "");
   const tree = [...(git(["ls-tree", "-r", "--name-only", base]) ?? "").split("\n"), ...paths];
@@ -345,9 +364,10 @@ const main = (): void => {
     loosenings({
       file,
       base: git(["show", `${base}:${file}`]),
-      now: git(["show", `HEAD:${file}`]),
+      now: committed(file),
       renames,
       category,
+      plugins,
     })
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),

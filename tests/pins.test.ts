@@ -84,6 +84,19 @@ test.each([".github", "templates/.github"])("%s: the gates job runs no PR code",
   expect(checks.map((check) => check.context)).toContain("gates");
 });
 
+test("the template gates job scans secrets with the base's gitleaks config, isolated", () => {
+  const gates = readFileSync(join(KIT_ROOT, "templates/.github/workflows/gates.yml"), "utf8");
+  expect(gates).toMatch(
+    /gitleaks_8\.30\.1_linux_x64\.tar\.gz\n.*[0-9a-f]{64} {2}gl\.tgz" \| sha256sum -c -/u,
+  );
+  const scan = gates.split("\n").filter((line) => line.includes(" git --"));
+  expect(scan).toHaveLength(1);
+  expect(scan[0]?.trim()).toStartWith("env -i ");
+  expect(scan[0]).toContain('--config="$RUNNER_TEMP/base/.gitleaks.toml"');
+  expect(scan[0]).toContain('--gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore"');
+  expect(scan[0]).toContain("GIT_ATTR_SOURCE=");
+});
+
 test.each(["check.yml", "gates.yml"])("CI actions in %s are pinned by commit", (file) => {
   const workflow = readFileSync(join(KIT_ROOT, "templates", ".github", "workflows", file), "utf8");
   for (const line of workflow.split("\n").filter((row) => row.includes("uses:"))) {

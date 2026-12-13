@@ -57,7 +57,7 @@ export const PR_MAX_LINES = 400;
 const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
 // Files that are binary by type; any other file git counts as binary fails the size gate.
 const BINARY_FILE =
-  /\.(?:png|jpe?g|gif|webp|avif|bmp|tiff?|ico|icns|woff2?|ttf|otf|eot|zip|gz|tgz|bz2|xz|7z|rar|tar|pdf|wasm|mp[34]|webm|mov|wav|ogg)$/iu;
+  /(?:\.(?:png|jpe?g|gif|webp|avif|heic|bmp|tiff?|ico|icns|psd|woff2?|ttf|otf|eot|zip|gz|tgz|bz2|xz|7z|rar|tar|jar|pdf|docx|xlsx|wasm|glb|riv|lottie|sqlite|mp[34]|webm|mov|wav|ogg)|(?:^|\/)bun\.lockb)$/iu;
 export const EVIDENCE_DIR = ".omp/evidence";
 export const GATE_EVIDENCE_DIR = "evidence/";
 const RECORDED_EVIDENCE = [`:!${EVIDENCE_DIR}`, `:!${GATE_EVIDENCE_DIR}`, ":!docs/VERIFICATION.md"];
@@ -177,20 +177,20 @@ export const sizeGate = async (
     ]),
     git(exec, ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
   ]);
-  // numstat prints `-` for a file git takes as binary; a NUL byte does that to any text file.
-  const binary = numstat.split("\n").flatMap((line) => {
-    const [count, , file = ""] = line.split("\t");
-    return count === "-" && !BINARY_FILE.test(file) ? [file] : [];
-  });
-  if (binary.length > 0) {
-    return `size: git counts ${binary.join(", ")} as binary (a NUL byte?), so its added lines cannot be counted. Remove the binary content.`;
-  }
-  const added = addedLines(numstat);
   // A detached HEAD has no branch to name, so no row can approve it.
   const approved =
     branch !== "" &&
     branch !== "HEAD" &&
     decisions.split("\n").some((line) => line.startsWith("+|") && line.includes(`\`${branch}\``));
+  // numstat prints `-` for a file git takes as binary; a NUL byte does that to any text file.
+  const binary = numstat.split("\n").flatMap((line) => {
+    const [count, , file = ""] = line.split("\t");
+    return count === "-" && !BINARY_FILE.test(file) ? [file] : [];
+  });
+  if (binary.length > 0 && !approved) {
+    return `size: git counts ${binary.join(", ")} as binary (a NUL byte?), so its added lines cannot be counted. Remove the binary content, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why the file is binary.`;
+  }
+  const added = addedLines(numstat);
   return added <= PR_MAX_LINES || approved
     ? undefined
     : `size: this PR adds ${added} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
