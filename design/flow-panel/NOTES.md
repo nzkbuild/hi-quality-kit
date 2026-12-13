@@ -37,7 +37,7 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 - Height cap 10 lines including borders (8 content). Kit full view: stage row, owner branch row (2 rows when shown), loop row, back-edge rows (2), expect row = 8 lines with borders max. Todo view: phase row, up to 3 branch rows, expect row.
 - Frame a draws 7 content rows; f drops the owner and back-edge rows for the reason row. Rows with nothing to show are omitted, not blank.
 - Title: kit `Phase n · task id title`; todo `todo · done/total`.
-- Footer order: `<spinner> <current> <elapsed> → <next> · <percent> · <done/total> · ◇ owner now: <action> · $<cost> · /flow hides`; the lead, percent, count, owner item and hint are kept, the rest is cut first. Collapsed (e): panel gone, footer ends `/flow shows`. Problem: `⚠` replaces spinner, footer in error colour.
+- Footer order: `<spinner> <current> <elapsed> · <percent> · <done/total> · ◇ owner now: <action> · → <next> or phase · $<cost> · /flow hides`. The step timer, percent, count and hint are never cut; when tight, the next text shrinks first, then the phase, the owner text (to 12 columns), the lead text, the cost, and last the hint to `/flow`. Collapsed (e): panel gone, footer ends `/flow shows`. Problem: `⚠` replaces spinner, footer in error colour.
 
 ## Truncation (80 cols)
 - Row width = cols − 4. 80 cols uses the compact view (d): one graph row `✓ stages ━▶ ▶ LOOP ▸ ✓ prove ━▶ ⠹ review ━▶ ◆ PR ─ ○ tell` plus one `expect:` row. Only the current sub-step ±1 is shown; earlier stages fold to `✓ stages`, loop steps before current fold to the last done one, later ones to `○ tell` / `… +N`.
