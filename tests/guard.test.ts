@@ -111,6 +111,37 @@ describe("end-of-run check (agent_end)", () => {
   });
 });
 
+const call = (kind: "main" | "sub", toolName: string, input: Record<string, unknown>): unknown => {
+  const cwd = tree();
+  const { handlers, pi } = fakePi(() =>
+    Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false }),
+  );
+  guard(pi);
+  return handlers.get("tool_call")?.({ toolName, input }, { cwd, agent: { kind } });
+};
+
+describe("the main session never codes", () => {
+  const blocked = { block: true, reason: expect.stringContaining("spawn a task agent") };
+  test.each([
+    ["write", { path: "src/a.ts", content: "x" }],
+    ["write", { path: "src/App.tsx", content: "x" }],
+    ["write", { path: "package.json", content: "{}" }],
+    ["ast_edit", { path: "src/a.py", pat: "a", out: "b" }],
+    ["bash", { command: "echo x > src/a.ts" }],
+    ["eval", { code: "open('src/a.py','w').write('x')" }],
+  ])("main: %s of code or config is blocked", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toMatchObject(blocked);
+  });
+  test("main may write docs and evidence", async () => {
+    expect(await call("main", "write", { path: "docs/PRD.md", content: "x" })).toBeUndefined();
+    expect(await call("main", "bash", { command: "echo x > docs/plan.md" })).toBeUndefined();
+  });
+  test("a subagent may write code", async () => {
+    expect(await call("sub", "write", { path: "src/a.ts", content: "x" })).toBeUndefined();
+    expect(await call("sub", "write", { path: "package.json", content: "{}" })).toBeUndefined();
+  });
+});
+
 describe("project rules (.agents/rules)", () => {
   test("adopted rules are kit-managed", () => {
     expect(kitManaged(".agents/rules/hqk-no-gaming-checks.md")).toBe(true);

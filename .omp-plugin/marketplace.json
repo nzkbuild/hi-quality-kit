@@ -3,12 +3,12 @@
 	"owner": { "name": "nzkbuild", "url": "https://github.com/nzkbuild" },
 	"metadata": {
 		"description": "Every OMP plugin the hi-quality-kit method uses, each pinned to an exact commit.",
-		"version": "2.1.7"
+		"version": "2.2.0"
 	},
 	"plugins": [
 		{
 			"name": "hi-quality-kit",
-			"version": "2.1.7",
+			"version": "2.2.0",
 			"description": "The kit's own skills (skills/), task agents (agents/), rules (rules/) and session health check (extensions/).",
 			"source": "./"
 		},
@@ -17,6 +17,12 @@
 			"version": "5.3.3",
 			"homepage": "https://github.com/DietrichGebert/ponytail",
 			"source": { "source": "github", "repo": "DietrichGebert/ponytail", "ref": "v5.3.3", "sha": "7801d061243d7b753bad0e0b3c057cd250b11755" }
+		},
+		{
+			"name": "caveman",
+			"version": "5.1.0",
+			"homepage": "https://github.com/JuliusBrussee/caveman",
+			"source": { "source": "github", "repo": "JuliusBrussee/caveman", "ref": "v5.1.0", "sha": "35c0b3066f039a5e49f07faec2585270da15e37f" }
 		},
 		{
 			"name": "mattpocock-skills",

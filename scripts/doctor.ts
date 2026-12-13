@@ -182,7 +182,10 @@ const roles = modelRoles(config.get("modelRoles") ?? "{}");
 const judge = roles["judge"] ?? "";
 const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],
-  ["task", "subagents that write code: a coding model cheaper than default"],
+  [
+    "task",
+    "subagents that write code: a cheap coding model, not the default; install.ts sets sonnet :low",
+  ],
 ];
 for (const [role, use] of ownModelRoles) {
   check(

@@ -20,6 +20,10 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - A problem found once: search the project and fix every copy of it.
 - Legal, tax and compliance rules come from the current official source, named in the doc.
 
+## Main session
+- The main session plans, delegates and reports. It never writes code, UI or config files; the guard blocks it. Spawn a `task` agent to edit. Docs and DECISIONS rows stay yours.
+- Replies run in `caveman` ultracave and `ponytail` ultra; subagents inherit both.
+
 ## Order of work
 - Spec, then design, then code. Screens follow their `ready_for_dev` frame.
 - Write the failing test first, then the code (`tdd`).

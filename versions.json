@@ -20,6 +20,12 @@
       "sha": "d1478fcb140db0b93c0c8df17bcfd311844749d0",
       "version": "1.3.2"
     },
+    "caveman": {
+      "repo": "JuliusBrussee/caveman",
+      "ref": "v5.1.0",
+      "sha": "35c0b3066f039a5e49f07faec2585270da15e37f",
+      "version": "5.1.0"
+    },
     "taste-skill": {
       "repo": "Leonxlnx/taste-skill",
       "ref": "v2.5.1",
