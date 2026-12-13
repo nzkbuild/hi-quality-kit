@@ -51,10 +51,9 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 - Timer runs only while a node is in progress and the panel is visible.
 
 ## Static fallback (NO_COLOR, non-TTY, reduced motion)
-- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION`: no timer, no flash; current node glyph `▸`; repaint only on state change.
+- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION`, `HQK_FLOW_STATIC=1`: no timer, no flash; current node glyph `▸`; repaint only on state change.
 - `NO_COLOR`: no colour codes. State by glyph alone: `✓ ▸ ○ ◆ ⚠ ◇`; next node keeps `◆`; lit edge `═▶` instead of colour, traversed `──▶`, pending `┄▶`. No tint backgrounds.
-- Non-UTF-8: ASCII `[x] [>] [ ] <> ! ?`, edges `->` `=>` (lit) `..>` (dashed), back-edge `^` and `\_`, box `+ - |`, fork `+ |`.
-- Non-TTY: no panel; one plain footer line per state change.
+- Not built (D108 scope): an ASCII set for non-UTF-8 terminals; a non-TTY session gets the static panel, not a footer-only mode.
 
 # omp flow panel: design notes
 
@@ -111,10 +110,9 @@ Source HTML: `<frame>.html` beside this file (generated, monospace, `ch` units =
 - Timer runs only while an item is in progress and the panel is visible; stop it on collapse, idle, exit.
 
 ## Static / reduced-motion fallback
-- Non-TTY, `CI`, `TERM=dumb`, or `NO_MOTION`/`REDUCED_MOTION` set: no timer. In-progress glyph is a static `▸`; no flash. Panel repaints only when state changes.
+- Non-TTY, `CI`, `TERM=dumb`, `NO_MOTION`/`REDUCED_MOTION` or `HQK_FLOW_STATIC=1` set: no timer. In-progress glyph is a static `▸`; no flash. Panel repaints only when state changes.
 - `NO_COLOR` set (or no colour support): no colour codes. State stays readable by glyph alone (`✓ ▸ ○ ⚠`); active item marked by `▸` and normal weight, pending/done keep their glyphs. Flash dropped.
-- No unicode support (`LANG` not UTF-8): ASCII set `[x]` done, `[>]` active, `[ ]` pending, `!` warning, `...` ellipsis, `+ - |` box.
-- Non-TTY output prints nothing for the panel; the footer text is a single plain line on state change only.
+- Not built (D108 scope): the ASCII set for non-UTF-8 terminals and a footer-only non-TTY mode; non-TTY gets the static panel.
 
 # omp flow panel: v2 (livelier, calm)
 
@@ -135,7 +133,7 @@ New tokens: `--color-accent-hi` (pulse head), `--color-success-bg-mid` (second f
 | Change | Why | Motion |
 |---|---|---|
 | Title carries `██████░░ 6/8 · 2:14 · ctx 38% · $0.42` (kit) or `33% · 3:20 · ctx · $` (todo) | The owner asks "how far, how long, how much". Answer in the border, no extra row. Solid glyphs, so it reads in `NO_COLOR` | none; changes only when a node completes or each second for the clock |
-| Elapsed `m:ss` on every running node | Tells "stuck" from "slow" at a glance. Parallel branches each have their own timer | clock text repaints once per second, not per spinner tick |
+| Elapsed `m:ss` on every running node | Tells "stuck" from "slow" at a glance. Parallel branches each have their own timer | clock text changes once per second; it rides the 100 ms spinner repaint, no timer of its own |
 | Duration on done nodes, only when 10 s or more | Shows where time went. Below 10 s it is noise and costs columns | static |
 | `last` row: `✓ prove  bun run check green · 14 tests   3s ago` | The one fact missing in v1: what just happened. Also lets the AI's own statement be checked against evidence | the age (`just now`, `3s ago`) is success-hi for 1 s, then muted |
 | Pulse on the lit edge | Draws the eye to the edge that just fired, which is the "what changed" cue | one pass: a 2-cell bright head (`accent-hi` or `success-hi`) moves along the edge in about 300 ms (3 ticks), then the edge settles. Never loops. Not drawn under reduced motion or `NO_COLOR` |
