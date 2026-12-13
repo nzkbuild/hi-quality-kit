@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { readsSqlite } from "../../scripts/sqlite";
 import { editTargets, strings, tilde } from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
 
@@ -305,31 +306,85 @@ const shellTargetsOf = (text: string, cwd: string): string[] =>
     ? [UNVERIFIABLE]
     : commands(text, cwd).flatMap((command) => shellTargets(command));
 
-const READ_TOOLS = new Set(["read", "grep", "find", "glob", "web_search", "lsp", "task", "agent"]);
-const SAFE_CALLS = new Set(
-  "print read log phase output len str int float list dict set sorted range enumerate min max sum zip bool abs round tuple split join strip lower upper items keys values get append startswith endswith format splitlines count slice map filter push includes stringify parse indexOf".split(
-    " ",
-  ),
-);
-const EVAL_ESCAPE =
-  /\b(?:import|require|__import__|exec|eval|subprocess|os|Deno|process|Bun|globalThis|getattr)\b/u;
-const SH_CALL = /\bsh\s*\(\s*(["'`])((?:\\.|(?!\1)[^\\$])*)\1\s*\)/gu;
-const EVAL_CALL_FORMS = /__builtins__|__dict__|\]\s*\(|\)\s*\(|\bsh\b/u;
+const READ_TOOLS = new Set([
+  "read",
+  "grep",
+  "find",
+  "glob",
+  "ast_grep",
+  "web_search",
+  "task",
+  "agent",
+]);
 
-/** Eval cells main may run: read tools, `task`/`agent`, `sh` with allowlisted commands, and plain data code. */
-const evalTargets = (code: string, cwd: string): string[] => {
-  const shells = [...code.matchAll(SH_CALL)].map((match) => match[2] ?? "");
-  const bare = code.replaceAll(SH_CALL, "").replaceAll(/(["'`])(?:\\.|(?!\1)[^\\])*\1/gu, '""');
-  const calls = [...bare.matchAll(/([A-Za-z_][\w.$]*)\s*\(/gu)].map((match) => match[1] ?? "");
-  const safe = calls.every((call) => {
-    const last = call.split(".").pop() ?? "";
-    return call.startsWith("tool.")
-      ? READ_TOOLS.has(last)
-      : SAFE_CALLS.has(last) || READ_TOOLS.has(call);
-  });
-  return !safe || EVAL_ESCAPE.test(bare) || EVAL_CALL_FORMS.test(bare)
-    ? [UNVERIFIABLE]
-    : shells.flatMap((text) => shellTargetsOf(text, cwd));
+// Classified against omp BUILTIN_TOOL_NAMES and HIDDEN_TOOL_NAMES: read tools above; lsp, bash and edit tools get their own checks; these only touch session or external state (`manage_skill` writes ~/.omp); `ninerouter_*` matches by prefix and MCP tools by the explicit list below. Everything else (debug, eval, unknown) blocks.
+const HARNESS_TOOLS = new Set([
+  "ask",
+  "todo",
+  "wait",
+  "yield",
+  "think",
+  "goal",
+  "video_read",
+  "checkpoint",
+  "rewind",
+  "context_notes",
+  "new_context",
+  "retain",
+  "recall",
+  "reflect",
+  "memory_edit",
+  "learn",
+  "security_scan",
+  "manage_skill",
+]);
+// Read-only MCP tools, plus Mobbin writes (remote service, not the repo). `index_repository` (writes .codebase-memory/), `manage_adr`, `ingest_traces`, `delete_project` and unknown MCP tools block.
+const cm =
+  "search_graph trace_path get_code_snippet query_graph search_code get_architecture get_graph_schema get_file_outline list_projects index_status check_index_coverage detect_changes compare_graphs";
+const mobbin =
+  "search_screens search_flows search_sections list_collections get_collection_contents save_content create_collection add_comment";
+const MCP_TOOLS = new Set([
+  ...cm.split(" ").map((tool) => `mcp__codebase_memory_mcp_${tool}`),
+  ...mobbin.split(" ").map((tool) => `mcp__mobbin_${tool}`),
+  "mcp__antislop_antislop_contrast_check_contrast",
+  "mcp__docker_docker_docs_search_docker_docs",
+]);
+const EDIT_TOOLS = new Set(["write", "edit", "ast_edit"]);
+
+const passesUnchecked = (name: string): boolean =>
+  READ_TOOLS.has(name) ||
+  HARNESS_TOOLS.has(name) ||
+  MCP_TOOLS.has(name) ||
+  name.startsWith("ninerouter_");
+
+const DENIED = "main session plans and delegates; spawn a task agent to edit.";
+const SQLITE_DENIED =
+  "main session may not read SQLite databases (a `?q=` selector can write files); spawn a task agent to read the database.";
+
+const LSP_READ = new Set([
+  "diagnostics",
+  "definition",
+  "references",
+  "hover",
+  "symbols",
+  "type_definition",
+  "implementation",
+  "status",
+  "reload",
+  "capabilities",
+]);
+
+/** Non-read lsp actions: those with `apply` pass only as a preview (`rename`, `rename_file` need `apply: false`; `code_actions` lists unless `apply: true`); raw `request` and unknown actions block. */
+const lspWrites = (input: ToolInput): boolean => {
+  const [action = ""] = strings(input, ["action"]);
+  const [apply] = strings(input, ["apply"]);
+  if (LSP_READ.has(action)) {
+    return false;
+  }
+  if (action === "code_actions") {
+    return apply === "true";
+  }
+  return !((action === "rename" || action === "rename_file") && apply === "false");
 };
 
 const editPaths = (input: ToolInput, cwd: string): string[] =>
@@ -343,20 +398,30 @@ export const mainWriteBlock = (
   input: ToolInput,
   cwd: string,
 ): Block | undefined => {
-  const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
-  let targets: string[];
-  if (toolName === "bash") {
-    targets = shellTargetsOf(text, cwd);
-  } else if (toolName === "eval") {
-    targets = evalTargets(text, cwd);
-  } else {
-    targets = editPaths(input, cwd);
+  if (toolName === "read") {
+    return readsSqlite(input, cwd) ? block(SQLITE_DENIED) : undefined;
   }
+  if (passesUnchecked(toolName)) {
+    return undefined;
+  }
+  if (toolName === "lsp") {
+    return lspWrites(input) ? block(DENIED) : undefined;
+  }
+  if (toolName === "eval") {
+    return block(
+      "main session: eval runs in a subagent; spawn a task agent (archive, judge and commit included), or use bash git for Markdown commits.",
+    );
+  }
+  if (toolName !== "bash" && !EDIT_TOOLS.has(toolName)) {
+    return block(DENIED);
+  }
+  const [text = ""] = strings(input, ["command"]);
+  const targets = toolName === "bash" ? shellTargetsOf(text, cwd) : editPaths(input, cwd);
   if (!targets.some((file) => UNKNOWN.test(file) || !mayWrite(file, cwd))) {
     return undefined;
   }
   const git = /\bgit\b[^;&|]*\b(?:checkout|stash|restore)\b/u.test(text)
     ? " Use `git switch <branch>` to change branch; a subagent runs checkout of paths, stash pop or restore."
     : "";
-  return block(`main session plans and delegates; spawn a task agent to edit.${git}`);
+  return block(`${DENIED}${git}`);
 };

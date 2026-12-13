@@ -103,8 +103,8 @@ export const toolInput = (raw: unknown): ToolInput => {
     out.set(key, [...[out.get(key) ?? []].flat(), value]);
   };
   for (const [key, value] of Object.entries(typeof raw === "object" && raw !== null ? raw : {})) {
-    if (typeof value === "string") {
-      out.set(key, value);
+    if (typeof value === "string" || typeof value === "boolean") {
+      out.set(key, String(value));
     }
     for (const item of Array.isArray(value) ? (value as unknown[]) : []) {
       if (typeof item === "string") {

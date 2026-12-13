@@ -3,7 +3,8 @@ import type {
   ExtensionAPI,
   ExtensionHandler,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import guard, {
@@ -136,9 +137,99 @@ describe("the main session never codes", () => {
     ["write", { path: "/etc/x.conf", content: "x" }],
     ["ast_edit", { path: "src/a.py", pat: "a", out: "b" }],
     ["bash", { command: "echo x > src/a.ts" }],
-    ["eval", { code: "open('src/a.py','w').write('x')" }],
   ])("main: %s of code or config is blocked", async (toolName, input) => {
     expect(await call("main", toolName, input)).toMatchObject(blocked);
+  });
+  test.each(["read", "grep", "find", "glob", "ast_grep"])(
+    "main: read tool %s passes on code paths",
+    async (tool) => {
+      expect(await call("main", tool, { path: "src/a.ts", pattern: "x" })).toBeUndefined();
+    },
+  );
+  test.each([
+    ["web_search", { query: "x" }],
+    ["task", { agent: "task", tasks: [] }],
+    ["todo", {}],
+    ["ask", {}],
+    ["mcp__mobbin_search_screens", {}],
+    ["mcp__mobbin_save_content", {}],
+    ["mcp__codebase_memory_mcp_search_graph", {}],
+    ["ninerouter_status", {}],
+    ["manage_skill", {}],
+  ])("main: non-writing tool %s passes", async (tool, input) => {
+    expect(await call("main", tool, input)).toBeUndefined();
+  });
+  test("main: edit of code blocks", async () => {
+    expect(
+      await call("main", "edit", { input: "@@:open src/a.ts\n@@:find\na\n@@:rep\nb" }),
+    ).toMatchObject(blocked);
+  });
+  test.each(["print(1)"])("main: eval %s blocks", async (code) => {
+    expect(await call("main", "eval", { code })).toMatchObject({
+      reason: expect.stringContaining("eval runs in a subagent"),
+    });
+  });
+  test.each([
+    { action: "references", file: "a.ts" },
+    { action: "rename", apply: false },
+    { action: "code_actions" },
+  ])("main: lsp %j passes", async (input) => {
+    expect(await call("main", "lsp", input)).toBeUndefined();
+  });
+  test.each([
+    { action: "rename", file: "a.ts", new_name: "b" },
+    { action: "rename_file" },
+    { action: "code_actions", apply: true },
+    { action: "request" },
+    { action: "unknown_action" },
+  ])("main: lsp %j blocks", async (input) => {
+    expect(await call("main", "lsp", input)).toMatchObject(blocked);
+  });
+  test.each([
+    ["debug", { action: "launch", program: "x" }],
+    ["foo_bar", {}],
+    ["github", { op: "pr_checkout", pr: "3" }],
+  ])("main: unlisted tool %s blocks by default", async (tool, input) => {
+    expect(await call("main", tool, input)).toMatchObject(blocked);
+  });
+  test.each([
+    "x.db?q=VACUUM INTO 'src/a.ts'",
+    "zz?/../../tmp/t.sqlite?q=VACUUM INTO 'x'",
+    "a.json;b.sqlite?q=VACUUM INTO 'x'",
+    "FILE:///tmp/t.SQLITE?q=x",
+    "/root/.omp/agent/history.db",
+    "/x/h.db?q=SELECT 1",
+    "x.db3?q=VACUUM INTO 'x'",
+  ])("main: read %s blocks (SQLite)", async (path) => {
+    expect(await call("main", "read", { path })).toMatchObject(blocked);
+  });
+  test("main: read finds SQLite by header, not by name", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sqlhdr-"));
+    const db = join(dir, "data");
+    const sqlite = new Database(db);
+    sqlite.run("create table t (a)");
+    sqlite.close();
+    writeFileSync(join(dir, "notes"), "hello");
+    expect(await call("main", "read", { path: `${db}?q=VACUUM INTO 'x'` })).toMatchObject(blocked);
+    expect(await call("main", "read", { path: `${join(dir, "notes")}?q=.a` })).toBeUndefined();
+  });
+  test.each([
+    "package.json?q=.scripts",
+    "https://www.google.com/search?q=omp",
+    "https://github.com/search?q=bun+sqlite",
+    "src/db.ts",
+    "docs/dbd.md",
+  ])("main: read %s passes", async (path) => {
+    expect(await call("main", "read", { path })).toBeUndefined();
+  });
+  test.each([
+    "mcp__codebase_memory_mcp_index_repository",
+    "mcp__codebase_memory_mcp_manage_adr",
+    "mcp__codebase_memory_mcp_ingest_traces",
+    "mcp__codebase_memory_mcp_delete_project",
+    "mcp__unknown_x",
+  ])("main: %s blocks", async (tool) => {
+    expect(await call("main", tool, {})).toMatchObject(blocked);
   });
   test("main may write Markdown, evidence/ and /tmp", async () => {
     expect(await call("main", "write", { path: "evidence/x.json", content: "{}" })).toBeUndefined();
@@ -171,8 +262,6 @@ describe("the main session never codes", () => {
     ["bash", { command: "bun install" }],
     ["bash", { command: "bun test tests/a.test.ts" }],
     ["bash", { command: "echo x 2>&1 | head" }],
-    ["eval", { code: "print(sh('git status'))" }],
-    ["eval", { code: "print(tool.read({'path': 'a.md'}))" }],
     ["bash", { command: "cat > notes.md <<'EOF'\nx > y.ts\nEOF" }],
   ])("main: %s %j is allowed", async (toolName, input) => {
     expect(await call("main", toolName, input)).toBeUndefined();
@@ -227,9 +316,6 @@ describe("the main session never codes", () => {
     ["bash", { command: "find . -fls src/a.ts" }],
     ["bash", { command: "echo x >& src/a.ts" }],
     ["bash", { command: "echo x &> src/a.ts" }],
-    ["eval", { code: "sh('echo ' + x)" }],
-    ["eval", { code: "print(__builtins__)" }],
-    ["eval", { code: "print(a[0](1))" }],
   ])("main: %s %j is blocked", async (toolName, input) => {
     expect(await call("main", toolName, input)).toMatchObject(blocked);
   });
@@ -245,9 +331,6 @@ describe("the main session never codes", () => {
     ["bash", { command: "env FOO=1 /usr/bin/python3.12 -c 'x'" }],
     ["bash", { command: "git cherry-pick abc" }],
     ["bash", { command: "git stash drop" }],
-    ["eval", { code: "import os; os.system('x')" }],
-    ["eval", { code: "tool.write({'path': 'a.md'})" }],
-    ["eval", { code: "sh('touch src/a.ts')" }],
     ["bash", { command: "git apply x.diff" }],
     ["bash", { command: "patch -p1 < x.diff" }],
   ])("main: %s %j is blocked", async (toolName, input) => {
