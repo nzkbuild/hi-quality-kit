@@ -1,6 +1,6 @@
 import { realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { editTargets, strings, tilde, writtenBy } from "../../scripts/writes";
+import { editTargets, strings, tilde } from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
 
 export type Block = { block: true; reason: string };
@@ -15,17 +15,7 @@ const MARKDOWN = /\.mdx?$/u;
 const EVIDENCE =
   /^evidence(?:\/.+\.(?:md|txt|json|html|png|jpe?g|webm|mp4|zip|log|svg|csv|webp))?$/u;
 const UNKNOWN = /[$`*?[]/u;
-const WRAPPER = new Set([
-  "sudo",
-  "env",
-  "nice",
-  "time",
-  "timeout",
-  "nohup",
-  "command",
-  "exec",
-  "xargs",
-]);
+const WRAPPER = new Set(["env", "sudo", "command", "nice", "timeout"]);
 
 const realPath = (path: string): string => {
   try {
@@ -164,25 +154,12 @@ const commands = (text: string, cwd: string): Command[] => {
   return out;
 };
 
-// Index of the word a flag at `flag` takes as its value; -1 when there is no such flag.
-const valueAt = (flag: number): number => (flag === -1 ? -1 : flag + 1);
 const isFlag = (word: string): boolean => word.startsWith("-");
-const inPlace = (rest: string[]): boolean =>
-  rest.some((word) => word === "--in-place" || /^-[a-zA-Z]*i/u.test(word));
 
-/** Operands an in-place editor writes: every file word but its script (`sd` takes two). */
-const editedFiles = (name: string, rest: string[]): string[] => {
-  const scriptFlag = rest.findIndex((word) => /^-[a-zA-Z]*[ef]$/u.test(word));
-  const plain = rest.filter((word, i) => !isFlag(word) && i !== valueAt(scriptFlag));
-  return scriptFlag === -1 ? plain.slice(name === "sd" ? 2 : 1) : plain;
-};
-
-/** Where `cp`, `mv`, `install` and `rsync` put each source: a folder gets the source's name inside it. */
+/** Where `cp` and `mv` put each source: a folder gets the source's name inside it. */
 const copied = (rest: string[], dir: string): string[] => {
-  const flagged = rest.findIndex((word) => /^(?:-t|--target-directory)$/u.test(word));
-  const inline = rest.find((word) => word.startsWith("--target-directory="));
-  const plain = rest.filter((word, i) => !isFlag(word) && i !== valueAt(flagged));
-  const to = inline?.slice(19) ?? (flagged === -1 ? plain.pop() : rest[flagged + 1]);
+  const plain = rest.filter((word) => !isFlag(word));
+  const to = plain.pop();
   if (to === undefined) {
     return [];
   }
@@ -195,76 +172,132 @@ const copied = (rest: string[], dir: string): string[] => {
 
 // A target no one can read from the command: judged as outside the allowlist.
 const UNVERIFIABLE = "*";
-const INLINE = /^(?:python3?|node|bun|deno)$/u;
-const INLINE_FLAG = /^(?:-[a-z]*[ce]|--eval|-)$/u;
+// Commands the main session may run; each writes only what its redirects and operands name (judged below).
+const READ_ONLY = new Set(
+  "gh cat ls grep rg head tail wc find diff jq sort uniq cut tr sed cd pwd echo printf sleep wait true test [ mkdir pidwait".split(
+    " ",
+  ),
+);
 const SHELL = /^(?:ba|z|da)?sh$/u;
+const SHELL_FLAG = /^-[a-z]*c$/u;
+const RUNS_CODE = /^(?:-exec|-execdir|-ok|-delete|-fprint|--pre|-i|--in-place)/u;
+const BUN_SCRIPT = /^(?:\.\/)?(?:\.omp\/)?scripts\/.*\.ts$/u;
 
-/** The file a download writes: `-o file`, `--output file`, `--output=file` (curl `-O` names it remotely). */
-const downloadTargets = (name: string, rest: string[]): string[] => {
-  const flags = name === "curl" ? ["-o", "--output"] : ["-O", "--output-document"];
-  const named = rest.flatMap((word, i) =>
-    flags.includes(word)
-      ? (rest[i + 1] ?? [])
-      : (/^--output(?:-document)?=(.*)$/u.exec(word)?.[1] ?? []),
+/** `/usr/bin/python3.12` reads as `python`. */
+const commandName = (word: string): string =>
+  basename(word).replace(/[\d.]+$/u, "") || basename(word);
+
+/** Paths a `git` subcommand writes into the work tree: restores, checkouts, stash pops and patch commands. */
+const gitTargets = (words: string[]): string[] => {
+  // `git -C dir` and `-c k=v` take a value that is not the subcommand
+  const rest = words.filter(
+    (word, i) => !/^-[Cc]$/u.test(word) && !/^-[Cc]$/u.test(words[i - 1] ?? ""),
   );
-  return name === "curl" && rest.includes("-O") ? [UNVERIFIABLE, ...named] : named;
-};
-
-/** Paths a `git` subcommand restores or patches into the work tree. */
-const gitTargets = (rest: string[]): string[] => {
   const sub = rest.find((word) => !isFlag(word)) ?? "";
-  const dash = rest.indexOf("--");
-  if (sub === "apply") {
+  const after = rest.slice(rest.indexOf(sub) + 1);
+  const paths = after.filter((word) => !isFlag(word));
+  const dash = after.indexOf("--");
+  if (/^(?:apply|am|cherry-pick|checkout-index)$/u.test(sub)) {
     return [UNVERIFIABLE];
   }
-  if (sub === "checkout") {
-    return dash === -1 ? [] : rest.slice(dash + 1);
+  if (sub === "stash") {
+    return /^(?:pop|apply|drop)$/u.test(paths[0] ?? "") ? [UNVERIFIABLE] : [];
   }
-  return sub === "restore" ? rest.filter((word) => !isFlag(word) && word !== sub) : [];
+  if (sub === "merge") {
+    return after.includes("--no-commit") ? [UNVERIFIABLE] : [];
+  }
+  if (sub === "checkout" && !after.some((word) => /^-[bB]$/u.test(word))) {
+    return dash === -1 ? paths : after.slice(dash + 1);
+  }
+  const staged = after.some((word) => /^(?:--staged|-S)$/u.test(word));
+  return sub === "restore" && !staged ? paths : [];
 };
 
-/** A command whose writes the text does not name: an inline interpreter or `patch`. */
-const unverifiable = (name: string, rest: string[]): boolean =>
-  name === "patch" || (INLINE.test(name) && rest.some((word) => INLINE_FLAG.test(word)));
+/** Targets of the one `bun` form main may run: `run`, `test`, `install`, `x oxlint`, a kit script. */
+const bunTargets = (rest: string[]): string[] =>
+  /^(?:run|test|install)$/u.test(rest[0] ?? "") ||
+  (rest[0] === "x" && rest[1] === "oxlint") ||
+  BUN_SCRIPT.test(rest[0] ?? "")
+    ? []
+    : [UNVERIFIABLE];
 
-/** Files a command writes by its own name and operands (redirects are added by the caller). */
+/** Files a command writes, or UNVERIFIABLE when main may not run it at all. */
 const operandTargets = (name: string, rest: string[], dir: string): string[] => {
   if (name === "git") {
     return gitTargets(rest);
   }
-  if (name === "tee" || name === "sponge" || name === "touch") {
+  if (name === "bun") {
+    return bunTargets(rest);
+  }
+  if (name === "tee" || name === "rm") {
     return rest.filter((word) => !isFlag(word));
   }
-  if (name === "dd") {
-    return rest.flatMap((word) => (word.startsWith("of=") ? word.slice(3) : []));
-  }
-  if (name === "sd" || ((name === "sed" || name === "perl") && inPlace(rest))) {
-    return editedFiles(name, rest);
-  }
-  if (["cp", "mv", "install", "rsync", "ln"].includes(name)) {
+  if (name === "cp" || name === "mv") {
     return copied(rest, dir);
   }
-  if (name === "curl" || name === "wget") {
-    return downloadTargets(name, rest);
-  }
-  return unverifiable(name, rest) ? [UNVERIFIABLE] : [];
+  const runsCode =
+    rest.some((word) => RUNS_CODE.test(word)) && ["find", "sed", "rg"].includes(name);
+  return READ_ONLY.has(name) && !runsCode ? [] : [UNVERIFIABLE];
 };
 
-/** Files a command writes: its redirects and exact write operands; `sh -c` strings are lexed too. */
+/** Files a command writes: its redirects and operands; an unlisted command is unverifiable; `sh -c` is lexed. */
 const shellTargets = ({ dir, words, redirects }: Command): string[] => {
   const args = [...words];
-  while (args[0] !== undefined && (WRAPPER.has(args[0]) || /^\w+=/u.test(args[0]))) {
+  while (
+    args[0] !== undefined &&
+    (WRAPPER.has(commandName(args[0])) ||
+      /^\w+=/u.test(args[0]) ||
+      isFlag(args[0]) ||
+      /^\d+[smhd]?$/u.test(args[0]))
+  ) {
     args.shift();
   }
-  const [name = "", ...rest] = args;
-  const out = [
-    ...redirects.filter((file) => !/^(?:\d+|-|\/dev\/.*)$/u.test(file)),
-    ...operandTargets(name, rest, dir),
-  ].map((file) => resolve(dir, tilde(file)));
-  const inner = SHELL.test(name) ? (rest[rest.indexOf("-c") + 1] ?? "") : "";
-  return inner === ""
-    ? out
-    : [...out, ...commands(inner, dir).flatMap((command) => shellTargets(command))];
+  const [first = "", ...rest] = args;
+  const name = commandName(first);
+  const inner = SHELL.test(name)
+    ? (rest[rest.findIndex((word) => SHELL_FLAG.test(word)) + 1] ?? "")
+    : "";
+  const own =
+    SHELL.test(name) && inner !== ""
+      ? commands(inner, dir).flatMap((command) => shellTargets(command))
+      : first === ""
+        ? []
+        : operandTargets(name, rest, dir);
+  return [...redirects.filter((file) => !/^(?:\d+|-|\/dev\/.*)$/u.test(file)), ...own].map((file) =>
+    resolve(dir, tilde(file)),
+  );
+};
+
+/** Shell text main may run: no command or process substitution, every command allowlisted. */
+const shellTargetsOf = (text: string, cwd: string): string[] =>
+  /\$\(|`|[<>]\(/u.test(text.replaceAll(/'[^']*'/gu, ""))
+    ? [UNVERIFIABLE]
+    : commands(text, cwd).flatMap((command) => shellTargets(command));
+
+const READ_TOOLS = new Set(["read", "grep", "find", "glob", "web_search", "lsp", "task", "agent"]);
+const SAFE_CALLS = new Set(
+  "print read log phase output len str int float list dict set sorted range enumerate min max sum zip bool abs round tuple split join strip lower upper items keys values get append startswith endswith format splitlines count slice map filter push includes stringify parse indexOf".split(
+    " ",
+  ),
+);
+const EVAL_ESCAPE =
+  /\b(?:import|require|__import__|exec|eval|subprocess|os|Deno|process|Bun|globalThis|getattr)\b/u;
+const SH_CALL = /\bsh\s*\(?\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/gu;
+
+/** Eval cells main may run: read tools, `task`/`agent`, `sh` with allowlisted commands, and plain data code. */
+const evalTargets = (code: string, cwd: string): string[] => {
+  const shells = [...code.matchAll(SH_CALL)].map((match) => match[2] ?? "");
+  const bare = code.replaceAll(SH_CALL, "").replaceAll(/(["'`])(?:\\.|(?!\1)[^\\])*\1/gu, '""');
+  const calls = [...bare.matchAll(/([A-Za-z_][\w.$]*)\s*\(/gu)].map((match) => match[1] ?? "");
+  const safe = calls.every((call) => {
+    const last = call.split(".").pop() ?? "";
+    return call.startsWith("tool.")
+      ? READ_TOOLS.has(last)
+      : SAFE_CALLS.has(last) || READ_TOOLS.has(call);
+  });
+  return !safe || EVAL_ESCAPE.test(bare) || /\bsh\s*`/u.test(bare)
+    ? [UNVERIFIABLE]
+    : shells.flatMap((text) => shellTargetsOf(text, cwd));
 };
 
 const editPaths = (input: ToolInput, cwd: string): string[] =>
@@ -279,16 +312,11 @@ export const mainWriteBlock = (
   cwd: string,
 ): Block | undefined => {
   const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
-  const shell = toolName === "bash" || toolName === "eval";
-  const targets = shell
-    ? [
-        ...commands(text, cwd).flatMap((command) => shellTargets(command)),
-        // an eval cell may write through a file API, which names its paths in code
-        ...(toolName === "eval"
-          ? writtenBy(toolName, input, cwd).written.map((file) => resolve(cwd, file))
-          : []),
-      ]
-    : editPaths(input, cwd);
+  const targets =
+    {
+      bash: () => shellTargetsOf(text, cwd),
+      eval: () => evalTargets(text, cwd),
+    }[toolName as "bash" | "eval"]?.() ?? editPaths(input, cwd);
   return targets.some((file) => UNKNOWN.test(file) || !mayWrite(file, cwd))
     ? block("main session plans and delegates; spawn a task agent to edit.")
     : undefined;
