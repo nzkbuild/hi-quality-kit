@@ -3,7 +3,8 @@ import type {
   ExtensionAPI,
   ExtensionHandler,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import guard, {
   addedText,
@@ -108,6 +109,166 @@ describe("end-of-run check (agent_end)", () => {
     expect(await run({ isError: true, details: { exitCode: 1 } })).toBe(1);
     expect(await run({ isError: false, details: { timedOut: true } })).toBe(1);
     expect(await run({ isError: false, details: { async: { state: "running" } } })).toBe(1);
+  });
+});
+
+const call = (kind: "main" | "sub", toolName: string, input: Record<string, unknown>): unknown => {
+  const cwd = tree();
+  const { handlers, pi } = fakePi(() =>
+    Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false }),
+  );
+  guard(pi);
+  return handlers.get("tool_call")?.({ toolName, input }, { cwd, agent: { kind } });
+};
+
+describe("the main session never codes", () => {
+  const blocked = { block: true, reason: expect.stringContaining("spawn a task agent") };
+  test.each([
+    ["write", { path: "src/a.ts", content: "x" }],
+    ["write", { path: "src/App.tsx", content: "x" }],
+    ["write", { path: "package.json", content: "{}" }],
+    ["write", { path: "main.go", content: "x" }],
+    ["write", { path: "run.sh", content: "x" }],
+    ["write", { path: "db/a.sql", content: "x" }],
+    ["write", { path: "Dockerfile", content: "x" }],
+    ["write", { path: ".env", content: "x" }],
+    ["write", { path: "src/a.scss", content: "x" }],
+    ["write", { path: "/etc/x.conf", content: "x" }],
+    ["ast_edit", { path: "src/a.py", pat: "a", out: "b" }],
+    ["bash", { command: "echo x > src/a.ts" }],
+    ["eval", { code: "open('src/a.py','w').write('x')" }],
+  ])("main: %s of code or config is blocked", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toMatchObject(blocked);
+  });
+  test("main may write Markdown, evidence/ and /tmp", async () => {
+    expect(await call("main", "write", { path: "evidence/x.json", content: "{}" })).toBeUndefined();
+    expect(await call("main", "write", { path: "README.md", content: "x" })).toBeUndefined();
+    expect(await call("main", "write", { path: "/tmp/x.txt", content: "x" })).toBeUndefined();
+    expect(
+      await call("main", "edit", { input: "@@:open docs/DECISIONS.md\n@@:find\na\n@@:rep\nb" }),
+    ).toBeUndefined();
+    expect(await call("main", "write", { path: "docs/PRD.md", content: "x" })).toBeUndefined();
+    expect(await call("main", "bash", { command: "echo x > docs/plan.md" })).toBeUndefined();
+  });
+  test.each([
+    ["bash", { command: "git checkout -b feat/x" }],
+    ["bash", { command: "git stash && git stash list" }],
+    ["bash", { command: "git commit -m 'x > y.json'" }],
+    ["bash", { command: "cp a.png evidence/" }],
+    ["bash", { command: "mkdir -p src/new" }],
+    ["bash", { command: "git restore README.md" }],
+    ["bash", { command: "git restore --staged src/a.ts" }],
+    ["bash", { command: "git switch -c feat/y" }],
+    ["bash", { command: "git stash" }],
+    ["bash", { command: "bash -c 'echo x > notes.md'" }],
+    ["bash", { command: "gh pr view 3 --json title" }],
+    ["bash", { command: "bun run check && bun test tests/a.test.ts" }],
+    ["bash", { command: "rg -n foo src | head" }],
+    ["bash", { command: "sort -u a.md | uniq" }],
+    ["bash", { command: "command -v git" }],
+    ["bash", { command: "date && stat a.ts && du -sh . && which bun" }],
+    ["bash", { command: "bun --version && node --version" }],
+    ["bash", { command: "bun install" }],
+    ["bash", { command: "bun test tests/a.test.ts" }],
+    ["bash", { command: "echo x 2>&1 | head" }],
+    ["eval", { code: "print(sh('git status'))" }],
+    ["eval", { code: "print(tool.read({'path': 'a.md'}))" }],
+    ["bash", { command: "cat > notes.md <<'EOF'\nx > y.ts\nEOF" }],
+  ])("main: %s %j is allowed", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toBeUndefined();
+  });
+  test.each([
+    ["edit", { input: "@@:open /abs/x.ts\n@@:find\na\n@@:rep\nb" }],
+    ["write", { path: "~/x/a.ts", content: "x" }],
+    ["write", { path: "../../other/a.ts", content: "x" }],
+    ["write", { path: "a.md", rename: "a.ts", content: "x" }],
+    ["write", { path: "evidence/a.ts", content: "x" }],
+    ["bash", { command: "echo x > ../../other/a.go" }],
+    ["bash", { command: "echo x | tee src/a.ts" }],
+    ["bash", { command: "sed -i 's/a/b/' src/a.ts" }],
+    ["bash", { command: "cp a.md src/a.ts" }],
+    ["bash", { command: "cp a.ts evidence/" }],
+    ["bash", { command: "dd if=a of=src/a.ts" }],
+    ["bash", { command: "python3 -c \"open('src/a.ts','w')\"" }],
+    ["bash", { command: "node -e 'x'" }],
+    ["bash", { command: "bash -c 'echo x > src/a.ts'" }],
+    ["bash", { command: 'sh -c "cp a.md src/a.ts"' }],
+    ["bash", { command: "touch src/a.ts" }],
+    ["bash", { command: "ln -s a.md src/a.ts" }],
+    ["bash", { command: "curl -o src/a.ts https://x.y" }],
+    ["bash", { command: "wget -O src/a.ts https://x.y" }],
+    ["bash", { command: "git checkout HEAD -- src/a.ts" }],
+    ["bash", { command: "git restore src/a.ts" }],
+    ["bash", { command: "/usr/bin/python3 -c 'x'" }],
+    ["bash", { command: "python3.12 -c 'x'" }],
+    ["bash", { command: "/bin/sh -lc 'echo x > src/a.ts'" }],
+    ["bash", { command: "perl -e 'x'" }],
+    ["bash", { command: "awk 'BEGIN{print 1 > \"src/a.ts\"}'" }],
+    ["bash", { command: "truncate -s 0 src/a.ts" }],
+    ["bash", { command: "eval 'echo x > src/a.ts'" }],
+    ["bash", { command: "git checkout src/a.ts" }],
+    ["bash", { command: "git checkout-index -a" }],
+    ["bash", { command: "git stash pop" }],
+    ["bash", { command: "curl -sSLo src/a.ts https://x.y" }],
+    ["bash", { command: "curl -LO https://x.y/a.ts" }],
+    ["bash", { command: "git -C other restore src/a.ts" }],
+    ["bash", { command: "curl -o evidence/a.png https://x.y" }],
+    ["bash", { command: "sed -Ei 's/a/b/' src/a.ts" }],
+    ["bash", { command: "sed -ni 's/a/b/p' src/a.ts" }],
+    ["bash", { command: "sed -Ei.bak 's/a/b/' src/a.ts" }],
+    ["bash", { command: "sed 'w src/a.ts' a.md" }],
+    ["bash", { command: "bun x oxlint --fix src" }],
+    ["bash", { command: "bun install zod" }],
+    ["bash", { command: "bun test -u" }],
+    ["bash", { command: "bun run scripts/x.ts" }],
+    ["bash", { command: "sort -o src/a.ts a.md" }],
+    ["bash", { command: "uniq a.md src/a.ts" }],
+    ["bash", { command: "find . -fprint src/a.ts" }],
+    ["bash", { command: "find . -fls src/a.ts" }],
+    ["bash", { command: "echo x >& src/a.ts" }],
+    ["bash", { command: "echo x &> src/a.ts" }],
+    ["eval", { code: "sh('echo ' + x)" }],
+    ["eval", { code: "print(__builtins__)" }],
+    ["eval", { code: "print(a[0](1))" }],
+  ])("main: %s %j is blocked", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toMatchObject(blocked);
+  });
+  test("a blocked git checkout names git switch and a subagent", async () => {
+    expect(await call("main", "bash", { command: "git checkout main" })).toMatchObject({
+      reason: expect.stringContaining("git switch"),
+    });
+  });
+  test.each([
+    ["bash", { command: "find . -exec rm {} ;" }],
+    ["bash", { command: "echo $(touch a.md)" }],
+    ["bash", { command: "bun x prettier --write src" }],
+    ["bash", { command: "env FOO=1 /usr/bin/python3.12 -c 'x'" }],
+    ["bash", { command: "git cherry-pick abc" }],
+    ["bash", { command: "git stash drop" }],
+    ["eval", { code: "import os; os.system('x')" }],
+    ["eval", { code: "tool.write({'path': 'a.md'})" }],
+    ["eval", { code: "sh('touch src/a.ts')" }],
+    ["bash", { command: "git apply x.diff" }],
+    ["bash", { command: "patch -p1 < x.diff" }],
+  ])("main: %s %j is blocked", async (toolName, input) => {
+    expect(await call("main", toolName, input)).toMatchObject(blocked);
+  });
+  test("main is blocked through a /tmp symlink to the repo", async () => {
+    const cwd = tree();
+    const link = join(mkdtempSync(join(tmpdir(), "hqk-l-")), "l");
+    symlinkSync(cwd, link);
+    const { handlers, pi } = fakePi(() =>
+      Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false }),
+    );
+    guard(pi);
+    const event = { toolName: "write", input: { path: join(link, "a.ts"), content: "x" } };
+    expect(
+      await handlers.get("tool_call")?.(event, { cwd, agent: { kind: "main" } }),
+    ).toMatchObject(blocked);
+  });
+  test("a subagent may write code", async () => {
+    expect(await call("sub", "write", { path: "src/a.ts", content: "x" })).toBeUndefined();
+    expect(await call("sub", "write", { path: "package.json", content: "{}" })).toBeUndefined();
   });
 });
 

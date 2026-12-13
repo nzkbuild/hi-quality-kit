@@ -5,6 +5,8 @@ import type {
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import { block, mainWriteBlock } from "./main-only";
+import type { Block } from "./main-only";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
 import {
@@ -47,13 +49,6 @@ const SHELL_TEXT = /[\s;&|]/u;
 const SHELL_TOKEN =
   /'([^']*)'?|"((?:[^"\\]|\\.)*)"?|\\(.?)|([;&|()`\n])|([\s<>])|([^\s'"\\;&|()`<>]+)/gsu;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
-
-type Block = { block: true; reason: string };
-
-const block = (reason: string): Block => ({
-  block: true,
-  reason: `hi-quality-kit: ${reason}`,
-});
 
 const ADDING = new Set(["rep", "repn", "before", "after"]);
 
@@ -379,6 +374,11 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     const input = toolInput(event.input);
     const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
+    const refusal =
+      ctx.agent.kind === "main" ? mainWriteBlock(event.toolName, input, ctx.cwd) : undefined;
+    if (refusal !== undefined) {
+      return refusal;
+    }
     if (event.toolName === "bash") {
       return bashGate(text, written, ctx.cwd, git);
     }

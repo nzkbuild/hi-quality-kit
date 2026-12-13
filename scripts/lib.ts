@@ -239,6 +239,23 @@ export const SETTINGS: Record<string, string> = {
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
 };
 
+/**
+ * Cheap models (D99): subagents and smol work on sonnet at low thinking; reviews (`@slow` kit agents) on opus.
+ * The default model only plans; the owner picks it with /model.
+ */
+export const MODEL_ROLES = {
+  task: "anthropic/claude-sonnet-5-5:low",
+  smol: "anthropic/claude-sonnet-5-5:low",
+  slow: "anthropic/claude-opus-5-5:medium",
+} as const;
+
+/**
+ * Each plugin's own `defaultMode` key in `<config dir>/<name>/config.json` (`hooks/ponytail-config.js`).
+ * caveman has none here: its root package needs a pnpm install OMP cannot run, so the kit pins only its
+ * `plugins/caveman` skills and `rules/hqk-core.md` starts the ultracave voice.
+ */
+export const DEFAULT_MODES = { ponytail: "ultra" } as const;
+
 export const binDir = join(homedir(), ".local", "bin");
 /** OMP's plugin root: the plugin cache and npm-installed plugins. */
 export const pluginsDir = join(homedir(), ".omp", "plugins");

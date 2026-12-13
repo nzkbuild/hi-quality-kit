@@ -20,6 +20,10 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - A problem found once: search the project and fix every copy of it.
 - Legal, tax and compliance rules come from the current official source, named in the doc.
 
+## Main session
+- The main session plans, delegates and reports. It writes only Markdown and `evidence/`; the guard blocks every other file. Spawn a `task` agent to edit. Docs and DECISIONS rows stay yours.
+- Replies run in `caveman` ultracave and `ponytail` ultra. At session start read `skill://ultracave` and follow it; a task agent's brief repeats "reply in ultracave". Ponytail ultra comes from its own config.
+
 ## Order of work
 - Spec, then design, then code. Screens follow their `ready_for_dev` frame.
 - Write the failing test first, then the code (`tdd`).
@@ -52,7 +56,7 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - Stack skills stay off the skill list until `init-project.ts` finds the stack; re-run it when you add a stack. Mobile `expo-overview`, docker `docker-project-foundations`, stripe `stripe-best-practices`, OpenTelemetry `otel-js`, Python `modern-python`. Read any by `skill://<name>`.
 
 ## Reports
-- Replies use short, active sentences (ASD-STE100, at most 20 words). Code, paths and errors stay verbatim.
+- Code, paths and errors stay verbatim. The reply voice is `caveman` ultracave (see Main session).
 - Report three groups: verified by running (command and result), checked by reading, not verified.
 - List every skip, stub, mock, hard-coded value and assumption. Placeholders and TODOs are unfinished work.
 - Recommend one option: why, effort, cost, risk, the alternative and when to revisit.

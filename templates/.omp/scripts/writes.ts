@@ -125,7 +125,7 @@ export const toolInput = (raw: unknown): ToolInput => {
 export const strings = (input: ToolInput, keys: string[]): string[] =>
   keys.flatMap((key) => [input[key] ?? []].flat());
 
-const tilde = (path: string): string => path.replace(/^~(?=\/|$)/u, homedir());
+export const tilde = (path: string): string => path.replace(/^~(?=\/|$)/u, homedir());
 
 /** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
 export const repoPath = (file: string, cwd: string): string | undefined => {
@@ -145,8 +145,8 @@ const openPath = (header: string): string => {
   }
 };
 
-/** Repo-relative paths an edit writes; internal URLs and paths outside the repo are dropped. */
-export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
+/** Every path an edit names, as written: its path keys and each patch header. */
+export const editTargets = (input: ToolInput): string[] => {
   const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
   for (const text of strings(input, ["input"])) {
     for (const match of text.matchAll(
@@ -156,8 +156,12 @@ export const touchedPaths = (input: ToolInput, cwd: string): string[] => {
     }
   }
   found.delete("");
-  return [...found].flatMap((file) => repoPath(file, cwd) ?? []);
+  return [...found];
 };
+
+/** Repo-relative paths an edit writes; internal URLs and paths outside the repo are dropped. */
+export const touchedPaths = (input: ToolInput, cwd: string): string[] =>
+  editTargets(input).flatMap((file) => repoPath(file, cwd) ?? []);
 
 type Segment = { text: string; dir: string; reader: string | undefined };
 

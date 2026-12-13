@@ -13,7 +13,9 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
+  DEFAULT_MODES,
   KIT_ROOT,
+  MODEL_ROLES,
   SETTINGS,
   PluginList,
   MARKETPLACE,
@@ -25,6 +27,7 @@ import {
   fetchVerified,
   installedVersion,
   looseSkillRoots,
+  modelRoles,
   mustRun,
   ompConfig,
   pinnedSkillNames,
@@ -158,12 +161,6 @@ for (const id of installedIds) {
   }
 }
 
-// caveman's hook forces its own reply voice in every session; the kit voice is ASD-STE100 (D68).
-if (existsSync(join(pluginsDir, "node_modules", "caveman"))) {
-  step("caveman (removed)");
-  mustRun(["omp", "plugin", "uninstall", "caveman"]);
-}
-
 const agent = agentDir();
 
 step(`codebase-memory-mcp ${versions.binaries["codebase-memory-mcp"]?.version}`);
@@ -201,6 +198,21 @@ for (const [key, value] of Object.entries(SETTINGS)) {
     mustRun(["omp", "config", "set", key, value]);
   }
   console.log(`${key} = ${value}`);
+}
+const roles = modelRoles(current.get("modelRoles") ?? "{}");
+const wantRoles = JSON.stringify({ ...roles, ...MODEL_ROLES });
+if (JSON.stringify(roles) !== wantRoles) {
+  mustRun(["omp", "config", "set", "modelRoles", wantRoles]);
+}
+console.log(`modelRoles = ${wantRoles}`);
+
+// Both plugins read `defaultMode` at session start, in subagents too.
+const configHome = process.env["XDG_CONFIG_HOME"] ?? join(homedir(), ".config");
+for (const [name, defaultMode] of Object.entries(DEFAULT_MODES)) {
+  const file = join(configHome, name, "config.json");
+  mkdirSync(dirname(file), { recursive: true });
+  writeJson(file, { ...readJsonFile(file, z.looseObject({})), defaultMode });
+  console.log(`${file}: defaultMode = ${defaultMode}`);
 }
 step("Loose copies of pinned skills");
 

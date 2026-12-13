@@ -38,7 +38,10 @@ const guardIn = (cwd = tree()): Call => {
     const result: unknown =
       handler === undefined
         ? undefined
-        : Reflect.apply(handler, undefined, [{ toolName, input }, { cwd }]);
+        : Reflect.apply(handler, undefined, [
+            { toolName, input },
+            { cwd, agent: { kind: "sub" } },
+          ]);
     return await result;
   };
 };

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import {
   IGNORED_SKILLS,
   MARKETPLACE,
+  MODEL_ROLES,
   SETTINGS,
   McpConfig,
   agentDir,
@@ -182,7 +183,7 @@ const roles = modelRoles(config.get("modelRoles") ?? "{}");
 const judge = roles["judge"] ?? "";
 const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],
-  ["task", "subagents that write code: a coding model cheaper than default"],
+  ["task", `subagents that write code: install.ts sets ${MODEL_ROLES.task}`],
 ];
 for (const [role, use] of ownModelRoles) {
   check(
