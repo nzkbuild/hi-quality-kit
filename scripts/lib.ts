@@ -392,7 +392,7 @@ export const duplicateMoves = (
     });
 };
 
-type RunResult = { code: number; stdout: string; stderr: string };
+export type RunResult = { code: number; stdout: string; stderr: string };
 
 export const run = (cmd: string[], cwd?: string): RunResult => {
   const proc = Bun.spawnSync(cmd, {
@@ -420,20 +420,21 @@ const ConfigList = z.record(z.string(), z.looseObject({ value: z.unknown().optio
  * Every OMP setting's current value as `omp config set` text (strings as-is, others as JSON), read with one
  * `omp config list` call; each OMP start costs about 3 s, so per-key `omp config get` calls add up.
  */
-export const ompConfig = (): Map<string, string> =>
+export const parseConfigList = (json: string): Map<string, string> =>
   new Map(
-    Object.entries(ConfigList.parse(JSON.parse(mustRun(["omp", "config", "list", "--json"]))))
+    Object.entries(ConfigList.parse(JSON.parse(json)))
       .filter(([, setting]) => setting.value !== undefined)
       .map(([key, { value }]) => [key, typeof value === "string" ? value : JSON.stringify(value)]),
   );
+
+export const ompConfig = (): Map<string, string> =>
+  parseConfigList(mustRun(["omp", "config", "list", "--json"]));
 
 const ModelCatalog = z.object({ models: z.array(z.object({ selector: z.string() })) });
 
 /** Selectors in the output of `omp models --json`; throws on bad JSON or shape. */
 export const parseModelCatalog = (json: string): Set<string> =>
   new Set(ModelCatalog.parse(JSON.parse(json)).models.map((model) => model.selector));
-
-export const ompModels = (): Set<string> => parseModelCatalog(mustRun(["omp", "models", "--json"]));
 
 /** Version text of a pinned binary: gitleaks answers `version`, codebase-memory-mcp `--version`. */
 export const installedVersion = (path: string): string =>
