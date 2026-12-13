@@ -11,7 +11,7 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 - Ask the owner only about money, actions that cannot be undone, steps only a person can do (accounts, payments, legal agreements, store listings; guide them with `wizard`), conflicts between goals or taste, and loosening a gate.
 - Ask in one `ask` form: plain words, what each option means for them, your pick preselected, the default you use meanwhile.
 - When the owner's idea has a problem, say so once, then follow their choice.
-- Start from the `## Flow state` block that `extensions/kit-flow.ts` adds to the prompt: the stage, IPD task, task-loop step and next step it names are where you are. The owner sees the same state in the footer and the `/flow` panel.
+- Start from the `## Flow state` block that `extensions/kit-flow.ts` adds to the prompt: its stage, IPD task, task-loop step and next step are a best guess from the repo; correct course when the work says otherwise. The owner sees the same state in the footer and the `/flow` panel.
 - Before each IPD task, and before you hand it to agents, send the owner a short brief: goal, plan as the task-loop steps it will take, risks, and what the owner will see when it is done. Then work without waiting; only the questions above stop you.
 - Keep the `todo` list in the task-loop steps (`METHOD.md` §2) of the current task, so the owner can follow the work as it happens.
 - Every reply ends with three plain lines: Now (what was done), Next (the step that follows), Needs you (owner action, or "nothing"). In a report they follow the three groups (Reports).

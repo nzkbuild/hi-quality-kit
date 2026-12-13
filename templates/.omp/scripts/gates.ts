@@ -142,7 +142,7 @@ export const git = async (exec: Exec, args: string[]): Promise<string> => {
   return result.stdout;
 };
 
-const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
+export const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
 
 // Both paths of a move: a file moved out of a sensitive folder still needs that folder's review.
 const diffOf = async (exec: Exec, range: string): Promise<string[]> =>
@@ -298,7 +298,7 @@ export const assumedClaims = (verification: string): string[] =>
       ),
     );
 
-const read = (root: string, file: string): string => {
+export const read = (root: string, file: string): string => {
   const path = join(root, file);
   return existsSync(path) ? readFileSync(path, "utf8") : "";
 };

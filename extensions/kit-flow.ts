@@ -1,12 +1,13 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { taskTables } from "../templates/.omp/scripts/docs-check";
+import { column, taskTables } from "../templates/.omp/scripts/docs-check";
 import {
   CODE_FILE,
   EVIDENCE_DIR,
   UI_FILE,
   designProblem,
   evidenceProblems,
+  read,
   resolveRef,
   specProblem,
 } from "../templates/.omp/scripts/gates";
@@ -42,25 +43,12 @@ export type FlowState = {
   stranded: string | undefined;
 };
 
-const read = (root: string, file: string): string => {
-  const path = join(root, file);
-  return existsSync(path) ? readFileSync(path, "utf8") : "";
-};
-
-const execIn =
-  (cwd: string): Exec =>
-  async (cmd, args) => {
-    const proc = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "ignore" });
-    const stdout = await new Response(proc.stdout).text();
-    return { code: await proc.exited, stdout };
-  };
-
 type Task = { id: string; phase: number; title: string; done: boolean };
 
 /** Rows of the IPD task tables (a `#` column and a `Task` column); the last cell holds `[ ]` or `[x]`. */
 const ipdTasks = (ipd: string): Task[] =>
   taskTables(ipd).flatMap((table) => {
-    const task = table.header.findIndex((cell) => /^task$/iu.test(cell));
+    const task = column(table, /^task$/iu);
     return table.rows.flatMap(({ cells }) => {
       const id = cells[0] ?? "";
       return /^\d+\.\d+$/u.test(id)
@@ -76,24 +64,30 @@ const ipdTasks = (ipd: string): Task[] =>
     });
   });
 
-const lines = (text: string): string[] => text.split("\n").filter((line) => line !== "");
-
 type Loop = { step: number; stranded: string | undefined };
 
-const dirtyCode = (porcelain: string): string[] =>
-  lines(porcelain)
-    .map((line) => line.slice(3))
-    .filter(
-      (file) =>
-        !file.startsWith(`${EVIDENCE_DIR}/`) && (CODE_FILE.test(file) || UI_FILE.test(file)),
-    );
+/** Code paths in `git status --porcelain -z`: entries are `XY path`; a rename or copy is followed by its old path. */
+const dirtyCode = (porcelain: string): string[] => {
+  const files: string[] = [];
+  let skip = false;
+  for (const entry of porcelain.split("\0")) {
+    if (skip) {
+      skip = false;
+    } else if (entry.length > 3) {
+      files.push(entry.slice(3));
+      skip = /[RC]/u.test(entry.slice(0, 2));
+    }
+  }
+  return files.filter(
+    (file) => !file.startsWith(`${EVIDENCE_DIR}/`) && (CODE_FILE.test(file) || UI_FILE.test(file)),
+  );
+};
 
 /** Best-effort METHOD §2 step from the branch, working tree, commits ahead of base and review verdicts. */
-const loopStep = async (root: string): Promise<Loop> => {
-  const exec = execIn(root);
+const loopStep = async (exec: Exec): Promise<Loop> => {
   const [branch, status, staging, main, head] = await Promise.all([
     exec("git", ["rev-parse", "--abbrev-ref", "HEAD"]),
-    exec("git", ["status", "--porcelain"]),
+    exec("git", ["status", "--porcelain", "-z", "--untracked-files=all"]),
     resolveRef(exec, "staging"),
     resolveRef(exec, "main"),
     exec("git", ["rev-parse", "HEAD"]),
@@ -124,16 +118,14 @@ const loopStep = async (root: string): Promise<Loop> => {
   };
 };
 
-const STEP_NEXT = [
-  "read the task and the docs it names",
-  "branch from staging: feat/<task> or fix/<thing>",
-  "write the failing test, then the smallest code that passes",
-  "tick the IPD task, commit, run `bun run check`, tests and a verify-<app> drive",
-  "review the committed HEAD with the required agents, then commit .omp/evidence/",
-  "fix review findings (test first), then prove again",
-  "open the PR into staging",
-  "tell the owner what changed, in one line",
-];
+/** Next text per step, for the steps `loopStep` can reach (1, 2, 3, 5, 7). */
+const STEP_NEXT: Record<number, string> = {
+  1: "read the task and the docs it names",
+  2: "branch from staging: feat/<task> or fix/<thing>",
+  3: "write the failing test, then the smallest code that passes",
+  5: "review the committed HEAD with the required agents, then commit .omp/evidence/",
+  7: "open the PR into staging",
+};
 
 const STAGE_NEXT: Partial<Record<Stage, string>> = {
   intake: "product-spec: write PRD and IPD, then summarise for the owner",
@@ -143,7 +135,7 @@ const STAGE_NEXT: Partial<Record<Stage, string>> = {
 };
 
 const nextLine = (stage: Stage, step: number | undefined, task: Task | undefined): string =>
-  STAGE_NEXT[stage] ?? `task ${task?.id ?? ""}: ${STEP_NEXT[(step ?? 1) - 1] ?? ""}`;
+  STAGE_NEXT[stage] ?? `task ${task?.id ?? ""}: ${STEP_NEXT[step ?? 1] ?? ""}`;
 
 const ownerItems = (stage: Stage, tasks: Task[]): string[] => {
   if (stage === "design") {
@@ -176,7 +168,7 @@ const stageOf = (root: string, tasks: Task[], open: Task | undefined): Stage => 
 };
 
 /** Where a kit project stands in METHOD §1 and §2; undefined outside a kit project. Local files and git only. */
-export const flowState = async (dir: string): Promise<FlowState | undefined> => {
+export const flowState = async (dir: string, exec: Exec): Promise<FlowState | undefined> => {
   const root = resolve(dir);
   if (!existsSync(join(root, ".omp", "kit-lock.json"))) {
     return undefined;
@@ -186,7 +178,7 @@ export const flowState = async (dir: string): Promise<FlowState | undefined> => 
   const stage = stageOf(root, tasks, open);
   const working = stage === "setup" || stage === "loop";
   const { step, stranded } = working
-    ? await loopStep(root)
+    ? await loopStep(exec)
     : { step: undefined, stranded: undefined };
   return {
     stage,
@@ -338,17 +330,20 @@ const KEY = "hqk-flow";
 
 export default function kitFlow(pi: ExtensionAPI): void {
   let panel = true;
-  let last: FlowState | undefined;
 
-  const refresh = async (ctx: ExtensionContext): Promise<void> => {
-    last = await flowState(ctx.cwd);
+  const stateAt = async (ctx: ExtensionContext): Promise<FlowState | undefined> =>
+    flowState(ctx.cwd, async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 }));
+
+  const refresh = async (ctx: ExtensionContext): Promise<FlowState | undefined> => {
+    const state = await stateAt(ctx);
     const { theme } = ctx.ui;
     const paint: Paint = (color, text) => theme.fg(color, text);
-    ctx.ui.setStatus(KEY, last === undefined ? undefined : statusLine(last, paint));
-    ctx.ui.setWidget(KEY, last === undefined || !panel ? undefined : panelLines(last, paint));
-    if (last !== undefined) {
-      ctx.ui.setTitle(titleLine(last));
+    ctx.ui.setStatus(KEY, state === undefined ? undefined : statusLine(state, paint));
+    ctx.ui.setWidget(KEY, state === undefined || !panel ? undefined : panelLines(state, paint));
+    if (state !== undefined) {
+      ctx.ui.setTitle(titleLine(state));
     }
+    return state;
   };
 
   pi.on("session_start", async (_event, ctx) => {
@@ -358,7 +353,7 @@ export default function kitFlow(pi: ExtensionAPI): void {
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
-    const state = await flowState(ctx.cwd);
+    const state = ctx.agent.kind === "sub" ? undefined : await stateAt(ctx);
     return state === undefined
       ? undefined
       : { systemPrompt: [...event.systemPrompt, promptBlock(state)] };
@@ -368,10 +363,10 @@ export default function kitFlow(pi: ExtensionAPI): void {
     if (ctx.agent.kind === "sub") {
       return;
     }
-    await refresh(ctx);
-    if (last?.stranded !== undefined) {
+    const state = await refresh(ctx);
+    if (state?.stranded !== undefined) {
       pi.sendMessage(
-        { customType: KEY, content: strandMessage(last.stranded), display: true },
+        { customType: KEY, content: strandMessage(state.stranded), display: true },
         { deliverAs: "nextTurn" },
       );
     }

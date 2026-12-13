@@ -84,7 +84,7 @@ export const tables = (text: string): Table[] => {
   return found;
 };
 
-const column = (table: Table, name: RegExp): number =>
+export const column = (table: Table, name: RegExp): number =>
   table.header.findIndex((cell) => name.test(cell));
 
 /** Rows present at the base must stay byte-identical and in order; new rows go after them. */
