@@ -60,10 +60,13 @@ jobs:
           p="$(dirname "$(command -v bun)"):/usr/bin:/bin"
           env -i PATH="$p" HOME="$RUNNER_TEMP/h" GITHUB_BASE_REF="$BASE_REF" OXLINT_BIN="$RUNNER_TEMP/tools/node_modules/.bin/oxlint" bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/base/.omp/scripts/gate-ratchet.ts"
           env -i PATH="$p" HOME="$RUNNER_TEMP/h" bun --no-env-file --config="$RUNNER_TEMP/empty.toml" "$RUNNER_TEMP/base/.omp/scripts/gates.ts" "origin/$BASE_REF" "$BRANCH" "$HEAD_SHA"
-          # Secrets, judged by the base's gitleaks config and ignore list, from an empty folder so the PR's own
-          # .gitleaksignore is never loaded. The log scan reads each commit with the base's .gitattributes (a
-          # secret added, then removed); the diff scan reads the whole PR as text (merge commits, NUL bytes).
+          # Secrets, judged by the base's gitleaks config and ignore list. gitleaks also loads a .gitleaksignore
+          # from the scanned repo, so the PR's copy is deleted from the checkout first (the ratchet judges it).
+          # The log scan reads every commit as text with merge patches (-a -m), so a secret added and later
+          # removed, a NUL-byte file or a merge commit's own change is seen; the diff scan reads the whole PR.
+          set -o pipefail
           repo="$PWD" attrs="$(git rev-parse "origin/$BASE_REF")"
+          rm -f "$repo/.gitleaksignore"
           cd "$RUNNER_TEMP/empty"
-          env -i PATH="$p" HOME="$RUNNER_TEMP/h" GIT_ATTR_SOURCE="$attrs" "$RUNNER_TEMP/tools/gitleaks" git "$repo" --config="$RUNNER_TEMP/base/.gitleaks.toml" --gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore" --log-opts="origin/$BASE_REF..$HEAD_SHA" --redact --no-banner
+          env -i PATH="$p" HOME="$RUNNER_TEMP/h" GIT_ATTR_SOURCE="$attrs" "$RUNNER_TEMP/tools/gitleaks" git "$repo" --config="$RUNNER_TEMP/base/.gitleaks.toml" --gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore" --log-opts="-a -m origin/$BASE_REF..$HEAD_SHA" --redact --no-banner
           git -C "$repo" -c core.attributesFile=/dev/null diff -a "origin/$BASE_REF...$HEAD_SHA" | env -i PATH="$p" HOME="$RUNNER_TEMP/h" "$RUNNER_TEMP/tools/gitleaks" stdin --config="$RUNNER_TEMP/base/.gitleaks.toml" --gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore" --redact --no-banner

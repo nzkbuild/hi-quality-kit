@@ -104,8 +104,14 @@ test("the template gates job scans secrets with the base's gitleaks config, isol
     expect(line).toContain('--config="$RUNNER_TEMP/base/.gitleaks.toml"');
     expect(line).toContain('--gitleaks-ignore-path="$RUNNER_TEMP/base/.gitleaksignore"');
   }
-  // Run from an empty folder, so the PR's own .gitleaksignore is never picked up.
-  expect(gates).toMatch(/cd "\$RUNNER_TEMP\/empty"/u);
+  // gitleaks loads the scanned repo's .gitleaksignore too, so the PR's copy is removed before any scan.
+  const lines = gates.split("\n").map((line) => line.trim());
+  const removed = lines.indexOf('rm -f "$repo/.gitleaksignore"');
+  expect(removed).toBeGreaterThan(-1);
+  expect(removed).toBeLessThan(lines.findIndex((line) => line.includes('gitleaks" git ')));
+  expect(scan[0]).toContain('--log-opts="-a -m origin/$BASE_REF..$HEAD_SHA"');
+  expect(lines.indexOf("set -o pipefail")).toBeGreaterThan(-1);
+  expect(lines.indexOf("set -o pipefail")).toBeLessThan(removed);
   // No base config: gitleaks' default rules, never an empty file (which has no rules).
   expect(gates).toContain(
     String.raw`.gitleaks.toml" 2>/dev/null || printf '[extend]\nuseDefault = true\n' >`,

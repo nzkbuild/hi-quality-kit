@@ -138,9 +138,12 @@ export type Gate = {
 
 const LOCAL_SPEC = /^\.{0,2}\//u;
 
+/** jsPlugins an oxlint config loads: npm package names and repo-relative local files. */
+export type JsPlugins = { packages: string[]; files: string[] };
+
 /** What an oxlint config loads as jsPlugins: package names (the name before any subpath) and local files
  * (repo paths), whose code runs inside the linter. */
-export const jsPlugins = (oxlintrc: string | undefined) => {
+export const jsPlugins = (oxlintrc: string | undefined): JsPlugins => {
   const entries = oxlintrc === undefined ? undefined : parse(oxlintrc)["jsPlugins"];
   const specs = (Array.isArray(entries) ? entries : []).flatMap((entry) => {
     const spec = isObj(entry) ? entry["specifier"] : entry;
