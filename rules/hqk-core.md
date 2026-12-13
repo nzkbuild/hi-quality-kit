@@ -26,6 +26,7 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 
 ## Order of work
 - Spec, then design, then code. Screens follow their `ready_for_dev` frame.
+- Risky change (money, sign-in, permissions, secrets, parsers, retries, concurrency): threat model and failing tests before code (`METHOD.md` §2 step 3).
 - Write the failing test first, then the code (`tdd`).
 - Read only the module and doc sections the task names.
 - A changed decision is fixed in every doc, example and frame in the same PR.
@@ -40,7 +41,8 @@ Kit projects follow `METHOD.md` and `AGENTS.md`; the project's `CLAUDE.md` names
 
 ## Reviews
 - Review the final committed HEAD once, at the end of the PR: `thermo-nuclear-code-quality-review` for code, `interface-reviewer` when screens change, `security-auditor` when money, sign-in, permissions, secrets or webhooks change. Docs-only diffs need none.
-- Fix all findings in one commit, then re-run the reviewer that blocked and any reviewer whose area the fix touched. After 2 rounds, report the open findings to the owner.
+- Fix all findings in one commit, then re-run the reviewer that blocked and any reviewer whose area the fix touched. Still blocked after 2 rounds: start a new branch from the base carrying only the part to keep, or a redesign; tell the owner in one line, never ask.
+- A behaviour or security blocker needs a repro through a plausible call or input; maintainability blockers follow the thermo Rubric. Guards that restrain the agent itself (kit hooks) defend against honest mistakes and injected prompts, not deliberate obfuscation: obfuscation tricks there go in the PR body. Product code still defends against real attackers.
 - A finding either blocks the merge or goes in the PR body.
 
 ## Tools and agents

@@ -297,7 +297,7 @@ const spawnWith = (entries: SessionEntry[], repo?: Repo) => {
   return (agent: string): Promise<unknown> => call("task", { tasks: [{ agent, task: "x" }] });
 };
 
-describe("review round cap (D81: 2 blocked rounds of one reviewer kind on the branch)", () => {
+describe("review round cap (D102: 2 blocked rounds of one reviewer kind on the branch)", () => {
   test("two clean verdicts and spawns alone do not use up the cap", async () => {
     const clean = spawnWith([...cleanRound("A", "aaaaaaa"), ...cleanRound("B", "bbbbbbb")]);
     expect(await clean(THERMO)).toBeUndefined();
@@ -310,8 +310,8 @@ describe("review round cap (D81: 2 blocked rounds of one reviewer kind on the br
       ...blockedRound("B", THERMO, "bbbbbbb"),
     ]);
     const held = reason(await spawnTask(THERMO));
-    expect(held).toContain("D81");
-    expect(held).toContain("report the open findings to the owner");
+    expect(held).toContain("D104");
+    expect(held).toContain("new branch from the base");
   });
   test("blocked verdicts on commits already in the base (merged branch, release PR) do not count", async () => {
     const spawnTask = spawnWith(
@@ -326,14 +326,14 @@ describe("review round cap (D81: 2 blocked rounds of one reviewer kind on the br
       ...blockedRound("B", "security-auditor", "bbbbbbb"),
     ]);
     expect(await spawnTask(THERMO)).toBeUndefined();
-    expect(reason(await spawnTask("security-auditor"))).toContain("D81");
+    expect(reason(await spawnTask("security-auditor"))).toContain("D104");
   });
   test("state is rebuilt from session entries on each hook instance", async () => {
     const entries = [
       ...blockedRound("A", THERMO, "aaaaaaa"),
       ...blockedRound("B", THERMO, "bbbbbbb"),
     ];
-    expect(reason(await spawnWith(entries)(THERMO))).toContain("D81");
+    expect(reason(await spawnWith(entries)(THERMO))).toContain("D104");
     expect(await spawnWith([])(THERMO)).toBeUndefined();
   });
 });
