@@ -3,20 +3,30 @@ import { STEPS } from "./model";
 import type { FlowState } from "./model";
 import { currentTool, todoTotal } from "./tracker";
 import type { Tracker } from "./tracker";
-import { ago, clock, cut, etaText, join, pad, paintSegs, row, spinnerFrame, width } from "./draw";
+import {
+  ago,
+  clip,
+  clock,
+  cols,
+  cut,
+  etaText,
+  join,
+  pad,
+  paintSegs,
+  row,
+  spinnerFrame,
+  usd,
+  width,
+} from "./draw";
 import type { Ctx, Inputs, Opts, Row, Seg } from "./draw";
 import { kitRows, reasonOf } from "./kit-view";
 import type { Reason } from "./kit-view";
 import { progressOf, stepOf, todoCounts } from "./progress";
 import { todoRows } from "./todo-view";
 
-export { fadeStep, pulseHead, spinnerFrame } from "./draw";
-export type { Inputs, Opts, Paint } from "./draw";
-export { footerLine } from "./footer";
-export { progressOf, stepOf } from "./progress";
-
 const CAP = 8;
-const DROP = ["owner", "back", "agent", "last", "expect"] as const;
+/** Optional row groups, dropped in this order when the content is over the cap; the owner branch goes last. */
+const DROP = ["back", "agent", "last", "expect", "owner"] as const;
 /** Marks the segment that is right-aligned in its row. */
 const RIGHT = "\u0000";
 
@@ -88,7 +98,7 @@ const VARIANTS = [
 ];
 
 const titleParts = ({ inp, o }: Ctx, reason: Reason | undefined): Record<string, Seg[]> => {
-  const p = progressOf(inp, o.now);
+  const p = progressOf(inp);
   const started = inp.t.startedAt;
   const tagged = reason?.tag !== undefined;
   const elapsed = started === undefined || tagged ? [] : [["muted", clock(o.now - started)] as Seg];
@@ -102,14 +112,14 @@ const titleParts = ({ inp, o }: Ctx, reason: Reason | undefined): Record<string,
     tag: tagged && reason !== undefined ? [[reason.color, reason.tag ?? ""]] : [],
     clock: elapsed,
     ctx: inp.ctxPct === undefined ? [] : [["muted", `ctx ${Math.round(inp.ctxPct)}%`]],
-    cost: [["muted", `$${inp.t.cost.toFixed(2)}`]],
+    cost: [["muted", usd(inp.t.cost)]],
   };
 };
 
 /** Top border: title left, progress right; the right side loses ctx and cost first, then durations, then the bar. */
 const titleBar = (title: string, ctx: Ctx, reason: Reason | undefined): Seg[] => {
   const parts = titleParts(ctx, reason);
-  const room = ctx.o.width - 8 - title.length;
+  const room = ctx.o.width - 8 - cols(title);
   const built = VARIANTS.map((v) => join(v.map((k) => parts[k] ?? []).filter((s) => s.length > 0)));
   const right = built.find((segs) => width(segs) + 1 <= room) ?? built.at(-1) ?? [];
   const fill = Math.max(1, room - width(right));
@@ -130,9 +140,9 @@ const boxRow = (segs: Seg[], inner: number): Seg[] => {
     const [color, text] = segs[mark] ?? ["muted", RIGHT];
     const right = text.slice(1);
     body =
-      width(left) + right.length + 1 > inner
+      width(left) + cols(right) + 1 > inner
         ? left
-        : [...left, pad(inner - width(left) - right.length), [color, right]];
+        : [...left, pad(inner - width(left) - cols(right)), [color, right]];
   }
   const fitted = cut(body, inner);
   return [["muted", "│ "], ...fitted, pad(inner - width(fitted)), ["muted", " │"]];
@@ -144,7 +154,7 @@ const boxed = (rows: Row[], top: Seg[], dropped: number, o: Opts): Seg[][] => {
   return [top, ...rows.map((r) => boxRow(r.segs, o.width - 4)), [["muted", `╰${dashes}${tail}╯`]]];
 };
 
-/** Drops optional row groups (owner, back-edge, agent, last, expect) until the content fits the height cap. */
+/** Drops optional row groups, in `DROP` order, until the content fits the height cap. */
 const fit = (rows: Row[]): { rows: Row[]; dropped: number } => {
   let kept = rows;
   let dropped = 0;
@@ -181,7 +191,7 @@ export const panelLines = (inp: Inputs, o: Opts): string[] => {
   const main = flow === undefined ? todoRows(ctx) : kitRows(flow, ctx, reason);
   const extra = [lastRow(t, o), agentRow(inp, o)].filter((r): r is Row => r !== undefined);
   const { rows, dropped } = fit([...main, ...extra]);
-  const title = titleOf(flow, t).slice(0, Math.floor(o.width / 2));
+  const title = clip(titleOf(flow, t), Math.floor(o.width / 2));
   return boxed(rows, titleBar(title, ctx, reason), dropped, o).map((l) => paintSegs(l, o));
 };
 

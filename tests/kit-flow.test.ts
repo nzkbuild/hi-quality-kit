@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
-import { flowState, promptBlock } from "../extensions/kit-flow";
-import type { FlowState } from "../extensions/kit-flow";
+import { flowState, promptBlock } from "../extensions/kit-flow/repo";
+import type { FlowState } from "../extensions/kit-flow/model";
 import { execIn, gitRepo, gitSync } from "./helpers";
 
 const flow = (root: string): Promise<FlowState | undefined> => flowState(root, execIn(root));

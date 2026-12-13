@@ -1,6 +1,7 @@
 /** Plain-session rows: todo phases as a chain, parallel branches of the running phase, expect. */
-import { isDone } from "./tracker";
-import type { TodoPhase, TodoTask, Tracker } from "./tracker";
+import { isDone, openPhaseIndex } from "./tracker";
+import type { TodoItem, TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
+import type { Tracker } from "./tracker";
 import { chain, markMs, nodeSegs, pad, row, width } from "./draw";
 import type { Ctx, Node, Row, Seg } from "./draw";
 
@@ -72,11 +73,11 @@ const branchRows = (phase: TodoPhase, col: number, ctx: Ctx): Row[] => {
   return rows;
 };
 
-const expectText = (next: TodoTask): string => next.details ?? `start ${next.content}`;
+const expectText = (next: TodoItem): string => next.details ?? `start ${next.content}`;
 
 export const todoRows = (ctx: Ctx): Row[] => {
   const { t } = ctx.inp;
-  const cur = t.todos.findIndex((p) => !p.tasks.every((k) => isDone(k.status)));
+  const cur = openPhaseIndex(t.todos);
   const nodes = phaseNodes(t, cur, ctx.o.now);
   const c = chain(nodes, cur !== -1 && cur + 1 < nodes.length, ctx);
   const phase = t.todos[cur];

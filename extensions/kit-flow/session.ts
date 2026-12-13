@@ -7,15 +7,22 @@ import { KIND_OF_AGENT, resolveRef } from "../../templates/.omp/scripts/gates";
 import type { Exec } from "../../templates/.omp/scripts/gates";
 import { reviewState } from "../../templates/.omp/scripts/reviews";
 import { motion } from "./env";
+import type { Motion } from "./env";
 import type { FlowState } from "./model";
 import { flowState, strandMessage } from "./repo";
 import { missingSteps, todoReminder } from "./todo-steps";
-import { footerLine, panelLines, stepOf, titleLine } from "./render";
-import type { Inputs, Opts } from "./render";
+import type { Inputs, Opts } from "./draw";
+import { footerLine } from "./footer";
+import { panelLines, titleLine } from "./render";
 import { newTracker, track } from "./tracker";
 import type { Ev, Tracker } from "./tracker";
 
 export const KEY = "hqk-flow";
+/** What the flow extension uses of omp's API. */
+export type FlowApi = Pick<
+  ExtensionAPI,
+  "on" | "exec" | "sendMessage" | "registerCommand" | "getThinkingLevel"
+>;
 const TICK_MS = 100;
 type Ui = ExtensionContext["ui"];
 
@@ -33,10 +40,12 @@ export class Session {
   private redraw: (() => void) | undefined;
   private timer: NodeJS.Timeout | undefined;
 
-  private readonly pi: ExtensionAPI;
+  private readonly pi: FlowApi;
+  private readonly motionOf: () => Motion;
 
-  constructor(pi: ExtensionAPI) {
+  constructor(pi: FlowApi, motionOf: () => Motion = motion) {
     this.pi = pi;
+    this.motionOf = motionOf;
   }
 
   /** A new session starts from nothing: fresh tracker, widget not yet mounted. */
@@ -61,7 +70,7 @@ export class Session {
     await this.refresh(ctx);
   }
 
-  /** A todo list in a kit project that names none of the §2 steps: one non-blocking reminder per session. */
+  /** A todo list in a kit project that leaves out any of the §2 steps: one non-blocking reminder per session. */
   remindTodo(): void {
     const missing = this.flow === undefined || this.reminded ? [] : missingSteps(this.t.todos);
     if (this.t.todos.length > 0 && missing.length > 0) {
@@ -73,9 +82,10 @@ export class Session {
     }
   }
 
-  /** The turn ended with the loop half done: a strand, or a pushed branch with no PR (once). */
+  /** The turn ended with the loop half done: a strand, or a branch this session pushed with no PR (once). */
   nudgeStranded(state: FlowState | undefined): void {
-    const unopened = state?.pushed === true && this.t.pr === undefined && !this.nagged;
+    const unopened =
+      state?.pushed === true && this.t.pushedHere && this.t.pr === undefined && !this.nagged;
     const stranded = state?.stranded ?? (unopened ? "branch pushed, no PR opened" : undefined);
     if (stranded !== undefined) {
       this.nagged ||= unopened;
@@ -101,7 +111,7 @@ export class Session {
   }
 
   private opts(width: number, theme: Ui["theme"]): Opts {
-    const { animate, plain } = motion();
+    const { animate, plain } = this.motionOf();
     return {
       width,
       now: Date.now(),
@@ -121,13 +131,13 @@ export class Session {
     }
   }
 
-  /** The 100 ms timer runs only while the agent works and the panel is shown; it never touches git or files. */
+  /**
+   * The 100 ms timer runs only while the agent works and the panel is shown; it never touches git or
+   * files. It stops on agent_end, session_shutdown, reset and /flow hide.
+   */
   start(): void {
-    if (motion().animate && this.panel && this.timer === undefined) {
+    if (this.motionOf().animate && this.panel && this.t.running && this.timer === undefined) {
       this.timer = setInterval(() => {
-        if (!this.t.running) {
-          this.stop();
-        }
         this.paint();
       }, TICK_MS);
       this.timer.unref();
@@ -158,25 +168,19 @@ export class Session {
     } else {
       this.redraw?.();
     }
-    const foot = { ...this.opts(120, ui.theme), panel: this.panel };
+    const columns = process.stdout.columns > 0 ? process.stdout.columns : 120;
+    const foot = { ...this.opts(columns, ui.theme), panel: this.panel };
     ui.setStatus(KEY, footerLine(this.inputs(), foot));
   }
 
   /** Tracker event without a repaint (the caller refreshes next). */
   note(ev: Ev): void {
     this.t = track(this.t, ev);
-    this.syncStep();
   }
 
   feed(ev: Ev): void {
     this.note(ev);
     this.paint();
-  }
-
-  private syncStep(): void {
-    if (this.flow?.step !== undefined) {
-      this.t = track(this.t, { t: "step", at: Date.now(), step: stepOf(this.flow, this.t).cur });
-    }
   }
 
   /** Repo facts and review verdicts: git, so only at turn and agent boundaries, never on the timer. */
@@ -196,7 +200,7 @@ export class Session {
     this.ctxPct = ctx.getContextUsage()?.percent;
     this.thinking = this.pi.getThinkingLevel();
     this.model = ctx.model?.id;
-    this.syncStep();
+    this.t = track(this.t, { t: "flow", at: Date.now(), step: this.flow?.step });
     if (this.flow !== undefined) {
       ctx.ui.setTitle(titleLine(this.flow));
     }

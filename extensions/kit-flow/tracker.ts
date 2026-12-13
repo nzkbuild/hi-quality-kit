@@ -2,8 +2,8 @@
  * Session tracker as a pure reducer: `track(state, event)` returns the next state. No clock, no I/O:
  * every event carries its time, so tests feed events and read states.
  */
-export type TodoTask = { content: string; status: string; details?: string };
-export type TodoPhase = { name: string; tasks: TodoTask[] };
+import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
+
 export type Mark = { start: number; end?: number };
 export type Pr = {
   n?: number | undefined;
@@ -39,7 +39,12 @@ export type Tracker = {
   marks: Map<string, Mark>;
   /** Latest node completion: its mark key and time, for the fade and the edge pulse. */
   lastDone: { key: string; at: number } | undefined;
+  /** Loop step the repo's git state suggests (a `flow` event); the tracker corrects it into `curStep`. */
+  gitStep: number | undefined;
+  /** Effective loop step, with start and end times in `marks`. */
   curStep: number | undefined;
+  /** The agent ran a successful `git push` this session. */
+  pushedHere: boolean;
   todos: TodoPhase[];
   todoGrew: boolean;
   todoTotalAtTurn: number;
@@ -65,7 +70,9 @@ export const newTracker = (): Tracker => ({
   last: undefined,
   marks: new Map(),
   lastDone: undefined,
+  gitStep: undefined,
   curStep: undefined,
+  pushedHere: false,
   todos: [],
   todoGrew: false,
   todoTotalAtTurn: 0,
@@ -96,7 +103,7 @@ export type Ev =
   | ResultEv
   | { t: "message"; at: number; model: string; output: number; cost: number }
   | { t: "reviews"; blocked: Array<{ agent: string; reviewed: string }>; shas: string[] }
-  | { t: "step"; at: number; step: number | undefined };
+  | { t: "flow"; at: number; step: number | undefined };
 
 export const REVIEWERS = [
   "thermo-nuclear-code-quality-review",
@@ -108,7 +115,12 @@ const PROVE = /\bbun (?:run check|test)\b/u;
 
 export const todoTotal = (phases: TodoPhase[]): number =>
   phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
-export const isDone = (status: string): boolean => status === "completed" || status === "abandoned";
+export const isDone = (status: TodoStatus): boolean =>
+  status === "completed" || status === "abandoned";
+
+/** Index of the first todo phase with an unfinished item; -1 when every phase is done. */
+export const openPhaseIndex = (phases: TodoPhase[]): number =>
+  phases.findIndex((p) => !p.tasks.every((k) => isDone(k.status)));
 
 const withEntry = <V>(map: Map<string, V>, key: string, value: V): Map<string, V> =>
   new Map(map).set(key, value);
@@ -164,14 +176,41 @@ const syncTodos = (t: Tracker, phases: TodoPhase[], at: number): Tracker => {
   return next;
 };
 
-const ciOf = (text: string): Pr["ci"] => {
-  if (/\b(fail(?:ed|ure|ing)?)\b|✗|✖/iu.test(text)) {
+const CI_FAIL = /^(?:fail|failure|failed|error|cancel|cancelled|timed_out)/iu;
+const CI_PENDING = /^(?:pending|in_progress|queued|waiting|requested)/iu;
+const CI_PASS = /^(?:pass|passed|success|skipping|skipped|neutral)/iu;
+
+const verdict = (statuses: string[]): Pr["ci"] => {
+  if (statuses.some((s) => CI_FAIL.test(s))) {
     return "fail";
   }
-  if (/\b(pending|in_progress|queued|waiting)\b/iu.test(text)) {
+  if (statuses.some((s) => CI_PENDING.test(s))) {
     return "pending";
   }
-  return /\b(pass(?:ed)?|success)\b|✓/iu.test(text) ? "pass" : undefined;
+  return statuses.some((s) => CI_PASS.test(s)) ? "pass" : undefined;
+};
+
+/** Tab-separated rows of `gh` output; lines without a tab (such as `[exit code 8]`) are not rows. */
+const rowsOf = (text: string): string[][] =>
+  text
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .filter((cells) => cells.length >= 2);
+
+/**
+ * CI state from `gh pr checks` (the status column of every check) or `gh run list` (the newest run
+ * only: its status, then its conclusion). `gh run watch` and `view` print a single run: whole text.
+ */
+const ciOf = (text: string, cmd: string): Pr["ci"] => {
+  const rows = rowsOf(text);
+  if (/\bgh pr checks\b/u.test(cmd)) {
+    return verdict(rows.map((cells) => cells[1] ?? ""));
+  }
+  if (/\bgh run list\b/u.test(cmd)) {
+    const [status = "", conclusion = ""] = rows[0] ?? [];
+    return verdict(/^completed$/iu.test(status) ? [conclusion] : [status]);
+  }
+  return verdict(text.split(/\s+/u));
 };
 
 const counted = (text: string, word: "pass" | "fail"): string => {
@@ -197,7 +236,7 @@ const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracke
   };
 };
 
-/** PR and CI state from the agent's own `gh` output; the panel makes no network call. */
+/** PR state from the agent's own `gh pr create` and `gh pr merge`; the panel makes no network call. */
 const onGh = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
   if (/\bgh pr create\b/u.test(cmd)) {
     const hit = /(https:\/\/\S+\/pull\/(\d+))/u.exec(ev.text);
@@ -213,19 +252,20 @@ const onGh = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
     const pr: Pr = { ...t.pr, n: n === undefined ? t.pr?.n : Number(n), state: "merged" };
     return { ...t, pr, last: { ok: true, label: "PR", text: "PR merged", at: ev.at } };
   }
-  const ci = ciOf(ev.text);
-  if (
-    /\bgh (?:pr checks|run (?:list|watch|view))\b/u.test(cmd) &&
-    ci !== undefined &&
-    t.pr !== undefined
-  ) {
-    return {
-      ...t,
-      pr: { ...t.pr, ci },
-      last: { ok: ci !== "fail", label: "CI", text: `ci ${ci}`, at: ev.at },
-    };
-  }
   return t;
+};
+
+/** CI state from `gh pr checks` and `gh run`: read whatever the exit code, since `gh` exits 1 on a failed check and 8 on a pending one. */
+const onCi = (t: Tracker, ev: ResultEv, cmd: string): Tracker => {
+  const ci = ciOf(ev.text, cmd);
+  if (ci === undefined) {
+    return t;
+  }
+  return {
+    ...t,
+    pr: { ...t.pr, state: t.pr?.state ?? "open", ci },
+    last: { ok: ci !== "fail", label: "CI", text: `ci ${ci}`, at: ev.at },
+  };
 };
 
 const onBash = (t: Tracker, ev: ResultEv): Tracker => {
@@ -234,7 +274,13 @@ const onBash = (t: Tracker, ev: ResultEv): Tracker => {
   if (PROVE.test(cmd)) {
     return onProve(t, ev, cmd, failed);
   }
-  return failed ? t : onGh(t, ev, cmd);
+  if (/\bgh (?:pr checks|run (?:list|watch|view))\b/u.test(cmd)) {
+    return onCi(t, ev, cmd);
+  }
+  if (failed) {
+    return t;
+  }
+  return /\bgit push\b/u.test(cmd) ? { ...t, pushedHere: true } : onGh(t, ev, cmd);
 };
 
 const askText = (input: Record<string, unknown>): string => {
@@ -304,7 +350,26 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
   return next;
 };
 
-const onStep = (t: Tracker, at: number, step: number | undefined): Tracker => {
+/** Effective METHOD §2 step: the repo's git guess, corrected by what the tracker saw run. */
+export const effectiveStep = (git: number, t: Tracker): { cur: number; problem: boolean } => {
+  let cur = git;
+  let problem = false;
+  if (t.fixing) {
+    cur = 6;
+  } else if (t.prove.status === "fail") {
+    cur = 4;
+    problem = true;
+  } else if (t.prove.status === "pass" && cur < 5) {
+    cur = 5;
+  }
+  if (t.pr !== undefined && cur < 7) {
+    cur = 7;
+  }
+  return { cur: t.pr?.state === "merged" ? 8 : cur, problem };
+};
+
+const onStep = (t: Tracker, at: number): Tracker => {
+  const step = t.gitStep === undefined ? undefined : effectiveStep(t.gitStep, t).cur;
   if (step === t.curStep) {
     return t;
   }
@@ -366,7 +431,7 @@ const onLifecycle = (t: Tracker, ev: Ev): Tracker | undefined => {
 export const currentTool = (t: Tracker): { name: string; since: number } | undefined =>
   [...t.tools.values()].at(-1);
 
-export const track = (t: Tracker, ev: Ev): Tracker => {
+const reduce = (t: Tracker, ev: Ev): Tracker => {
   const life = onLifecycle(t, ev);
   if (life !== undefined) {
     return life;
@@ -383,5 +448,11 @@ export const track = (t: Tracker, ev: Ev): Tracker => {
   if (ev.t === "reviews") {
     return onReviews(t, ev);
   }
-  return ev.t === "step" ? onStep(t, ev.at, ev.step) : t;
+  return ev.t === "flow" ? { ...t, gitStep: ev.step } : t;
+};
+
+/** Next state. After every event the effective loop step is re-derived, so step marks follow what ran. */
+export const track = (t: Tracker, ev: Ev): Tracker => {
+  const next = reduce(t, ev);
+  return ev.t === "reviews" ? next : onStep(next, ev.at);
 };

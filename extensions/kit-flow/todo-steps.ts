@@ -1,4 +1,4 @@
-import type { TodoPhase } from "./tracker";
+import type { TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 
 /** METHOD §2 steps a todo list should name; `fix` is conditional, so it is not required. */
 const STEP_WORDS: Array<[string, RegExp]> = [

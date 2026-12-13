@@ -1,30 +1,30 @@
-│ └─  Report                                                                                                          │
+│ ├─  wait                                                                                                            │
+│ └─  report                                                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- Done. /tmp/flow-kit is a git repo with docs/ (IPD.md, PRD.md, TRD.md, VERIFICATION.md) and .omp/kit-lock.json; I only
- listed them, not read them. sleep 12 finished with exit code 0, and all 3 todo items are marked done.
- Now: looked around the project folder, waited 12 seconds, reported.
- Next: nothing planned.
+ All three items are done. I looked around the workspace just now; last turn's "done" came before I'd actually done
+ that step.
+ What's here: a git repo, docs/ with an IPD.md (2 KB) and three near-empty placeholders (PRD.md, TRD.md,
+ VERIFICATION.md, 15 bytes each), and .omp/kit-lock.json.
+ Now: looked around the workspace and marked all three todos done.
+ Next: nothing.
  Needs you: nothing.
- 34.3s · 1.7K tok · $0.04 this turn
-  Advisor 1 note
-   ▎ ⟨nit⟩ T-1 No issues. The look-around is now real and the todos are complete. Give a short final "done" and
-   ▎ stop.
+ 26.9s · 1.3K tok · $0.03 this turn
  TODO
   ├─ Tasks · 3/3
-  │  ├─  Look around
-  │  ├─  Wait
-  │  └─  Report
+  │  ├─  look around
+  │  ├─  wait
+  │  └─  report
   └─────
-                                                                                                             76.0 tok/s
-╭─ Phase 1 · task 1.1 Sign-in form ──────────────────────────────────────── ░░░░░░░░ 0% · 0/8 · 0:35 · ctx 4% · $0.40 ─╮
+                                                                                                             81.4 tok/s
+╭─ Phase 1 · task 1.1 Sign-in form ──────────────────────────────────────── ░░░░░░░░ 0% · 0/8 · 0:26 · ctx 4% · $0.12 ─╮
 │ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 1.1 ──▶ ○ release                                           │
 │                                                                  ┆                                                   │
 │                                                                  ╰┄▶ ◇ owner: METHOD §8.4: server-side protection (… │
-│ loop ╰▶ ⠧ read 0:40 ━━▶ ◆ branch ──▶ ○ test-first ──▶ ○ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                       │
+│ loop ╰▶ ▶ read 0:30 ━━▶ ◆ branch ──▶ ○ test-first ──▶ ○ prove ──▶ ○ review ──▶ ○ PR ──▶ ○ tell                       │
 │         ╰ expect: branch feat/<task> from staging                                                                    │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- 󰵗 · 󰪣 Opus 5.5  ·  flow-kit ·  staging ·  4.4%/1M 󰁨 · 󰙺 0.40 +  0.01
-▶ 1.1 read 0:40 → branch · 0% · 0/8 · $0.40 · owner: METHOD §8.4: server-side protection (once per repo) · /flow hides
+ 󰵗 · 󰪣 Opus 5.5  ·  flow-kit ·  staging ·  4.4%/1M 󰁨 · 󰙺 0.12 +  0.01
+▶ 1.1 read 0:30 → branch · 0% · 0/8 · $0.12 · owner: METHOD §8.4: server-side protection (on… · /flow hides

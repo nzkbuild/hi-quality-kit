@@ -74,11 +74,31 @@ export const ago = (ms: number): string => {
   return ms < 60_000 ? `${Math.floor(ms / 1000)}s ago` : `${clock(ms)} ago`;
 };
 
-export const width = (segs: Seg[]): number => segs.reduce((sum, [, text]) => sum + text.length, 0);
+/** Terminal columns of `text`: wide (CJK, emoji) characters take two. */
+export const cols = (text: string): number => Bun.stringWidth(text);
+export const width = (segs: Seg[]): number => segs.reduce((sum, [, text]) => sum + cols(text), 0);
 export const pad = (n: number): Seg => [undefined, " ".repeat(Math.max(0, n))];
 export const row = (g: Group, ...segs: Seg[]): Row => ({ g, segs });
+export const usd = (n: number): string => `$${n.toFixed(2)}`;
 
-/** Cut to `max` columns with `…`; never splits a segment's colour. */
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** The longest prefix of whole characters (grapheme clusters) that fits `room` columns. */
+export const clip = (text: string, room: number): string => {
+  let out = "";
+  let used = 0;
+  for (const { segment } of GRAPHEMES.segment(text)) {
+    const w = cols(segment);
+    if (used + w > room) {
+      break;
+    }
+    out += segment;
+    used += w;
+  }
+  return out;
+};
+
+/** Cut to `max` columns with `…`, by whole characters; never splits a segment's colour. */
 export const cut = (segs: Seg[], max: number): Seg[] => {
   if (width(segs) <= max) {
     return segs;
@@ -86,11 +106,12 @@ export const cut = (segs: Seg[], max: number): Seg[] => {
   const out: Seg[] = [];
   let left = max - 1;
   for (const [color, text, bold] of segs) {
-    if (left <= 0) {
+    const piece = clip(text, left);
+    out.push([color, piece, bold]);
+    left -= cols(piece);
+    if (piece.length < text.length) {
       break;
     }
-    out.push([color, text.slice(0, left), bold]);
-    left -= text.length;
   }
   return [...out, [undefined, "…"]];
 };
@@ -116,6 +137,10 @@ const doneSegs = (n: Node, text: string, { inp, o }: Ctx): Seg[] => {
   ];
 };
 
+/** The running-node glyph: the spinner only while the agent works, otherwise a still `▶`. */
+export const liveGlyph = ({ inp, o }: Ctx): string =>
+  inp.t.running ? spinnerFrame(o.now, o.animate) : "▶";
+
 export const nodeSegs = (n: Node, ctx: Ctx): Seg[] => {
   const shown = n.ms !== undefined && (n.state !== "done" || n.ms >= 10_000);
   const dur = shown && n.ms !== undefined ? ` ${clock(n.ms)}` : "";
@@ -123,7 +148,7 @@ export const nodeSegs = (n: Node, ctx: Ctx): Seg[] => {
     return doneSegs(n, `${n.label}${dur}`, ctx);
   }
   if (n.state === "run") {
-    const glyph = n.glyph ?? spinnerFrame(ctx.o.now, ctx.o.animate);
+    const glyph = n.glyph ?? liveGlyph(ctx);
     return [[n.color ?? "accent", `${glyph} ${n.label}${dur}`]];
   }
   if (n.state === "problem") {
@@ -164,14 +189,14 @@ export const chain = (
   ctx: Ctx,
 ): { segs: Seg[]; cols: number[] } => {
   const segs: Seg[] = [];
-  const cols: number[] = [];
+  const starts: number[] = [];
   for (const [i, n] of nodes.entries()) {
     const prev = nodes[i - 1];
     if (prev !== undefined) {
       segs.push(pad(1), ...edge(prev, n, nextExists, ctx), pad(1));
     }
-    cols.push(width(segs));
+    starts.push(width(segs));
     segs.push(...nodeSegs(n, ctx));
   }
-  return { segs, cols };
+  return { segs, cols: starts };
 };

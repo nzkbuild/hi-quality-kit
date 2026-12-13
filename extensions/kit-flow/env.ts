@@ -1,11 +1,19 @@
 /** Motion and colour switches, read from the environment in one place. */
 export type Motion = { animate: boolean; plain: boolean };
 
-/** Static (no timer, spinner, fade or pulse) when NO_COLOR is set, stdout is not a TTY, or HQK_FLOW_STATIC=1. */
-export const motion = (): Motion => {
-  const plain = (process.env["NO_COLOR"] ?? "") !== "";
+type Env = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Static (no timer, spinner, fade or pulse) when stdout is not a TTY, or NO_COLOR, CI, NO_MOTION or
+ * REDUCED_MOTION is set non-empty, or TERM=dumb, or HQK_FLOW_STATIC=1. `plain` (glyphs carry the state,
+ * no colour) follows NO_COLOR alone.
+ */
+export const motion = (env: Env = process.env, tty: boolean = process.stdout.isTTY): Motion => {
+  const set = (name: string): boolean => (env[name] ?? "") !== "";
+  const plain = set("NO_COLOR");
+  const still = ["CI", "NO_MOTION", "REDUCED_MOTION"].some((name) => set(name));
   return {
     plain,
-    animate: process.stdout.isTTY && !plain && process.env["HQK_FLOW_STATIC"] !== "1",
+    animate: tty && !plain && !still && env["TERM"] !== "dumb" && env["HQK_FLOW_STATIC"] !== "1",
   };
 };

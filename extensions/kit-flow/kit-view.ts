@@ -1,9 +1,9 @@
 /** Kit-project rows: the IPD stage chain, the task-loop chain, owner branch, back-edge, expect. */
 import { STAGES, STEPS } from "./model";
 import type { FlowState } from "./model";
-import { CHAIN, stepAfter, stepOf } from "./progress";
-import { chain, clock, markMs, pad, row, spinnerFrame } from "./draw";
-import type { Color, Ctx, Node, NodeState, Row, Seg } from "./draw";
+import { CHAIN, chainIdx, stepAfter, stepOf } from "./progress";
+import { chain, clock, cols, liveGlyph, markMs, pad, row } from "./draw";
+import type { Color, Ctx, Node, NodeState, Row } from "./draw";
 
 const EXPECT: Record<number, string> = {
   1: "branch feat/<task> from staging",
@@ -15,28 +15,48 @@ const EXPECT: Record<number, string> = {
   7: "CI green, then tell the owner",
   8: "Now / Next / Needs you",
 };
-const OWNER_AT = 100;
+const FIX_FIRST = "fix the errors, re-run bun run check, then review";
+const WIDE = 100;
 
-export type Reason = { color: Color; text: string; tag: string | undefined };
+/** Why the flow needs attention. `tag` is the short title-bar text, `foot` the footer lead. */
+export type Reason = {
+  color: Color;
+  text: string;
+  tag: string | undefined;
+  foot: string | undefined;
+};
+
+const proveFoot = ({ inp, o }: Ctx): string => {
+  const { t, flow } = inp;
+  const { cur } = flow === undefined ? { cur: 4 } : stepOf(flow, t);
+  const id = flow?.task?.id ?? flow?.stage ?? "";
+  const attempt = t.prove.attempts >= 2 ? ` · attempt ${t.prove.attempts}` : "";
+  const head = `⚠ ${id} ${STEPS[cur - 1] ?? ""} blocked ${clock(o.now - t.prove.at)}`;
+  return `${head} · ${t.prove.detail}${attempt}`;
+};
 
 /** Why the flow needs attention, most urgent first: an open ask, a guard block, a red check, a strand. */
-export const reasonOf = ({ inp, o }: Ctx, problem: boolean): Reason | undefined => {
+export const reasonOf = (ctx: Ctx, problem: boolean): Reason | undefined => {
+  const { inp, o } = ctx;
   const { t, flow } = inp;
   if (t.ask !== undefined) {
     const e = clock(o.now - t.ask.since);
-    return { color: "warning", text: `◇ needs you ${e}: ${t.ask.text}`, tag: `◇ needs you ${e}` };
+    const tag = `◇ needs you ${e}`;
+    return { color: "warning", text: `${tag}: ${t.ask.text}`, tag, foot: `${tag} · ${t.ask.text}` };
   }
   if (t.activeBlock !== undefined) {
     const n = t.blocks.get(t.activeBlock) ?? 1;
-    return { color: "error", text: `⚠ blocked ${n}x: ${t.activeBlock}`, tag: `⚠ blocked ${n}x` };
+    const text = `⚠ blocked ${n}x: ${t.activeBlock}`;
+    return { color: "error", text, tag: `⚠ blocked ${n}x`, foot: text };
   }
   if (problem) {
-    return { color: "error", text: t.prove.detail, tag: `⚠ blocked ${clock(o.now - t.prove.at)}` };
+    const tag = `⚠ blocked ${clock(o.now - t.prove.at)}`;
+    return { color: "error", text: t.prove.detail, tag, foot: proveFoot(ctx) };
   }
   if (flow?.stranded === undefined) {
     return undefined;
   }
-  return { color: "warning", text: `⚠ ${flow.stranded}`, tag: undefined };
+  return { color: "warning", text: `⚠ ${flow.stranded}`, tag: undefined, foot: undefined };
 };
 
 const stepLabel = ({ inp }: Ctx, s: number): string => {
@@ -51,8 +71,9 @@ const stepLabel = ({ inp }: Ctx, s: number): string => {
   return STEPS[s - 1] ?? "";
 };
 
+/** While a check is red nothing is "next": review waits for the fix. */
 const stepState = (s: number, cur: number, problem: boolean): NodeState => {
-  if (s === stepAfter(cur)) {
+  if (s === stepAfter(cur) && !problem) {
     return "next";
   }
   if (cur === 6 ? s < 5 : s < cur) {
@@ -64,7 +85,7 @@ const stepState = (s: number, cur: number, problem: boolean): NodeState => {
   return "pending";
 };
 
-const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number } => {
+const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number; problem: boolean } => {
   const { t } = ctx.inp;
   const { cur, problem } = stepOf(flow, t);
   const nodes = CHAIN.map((s): Node => {
@@ -79,7 +100,7 @@ const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number } =>
     }
     return n;
   });
-  return { nodes, cur };
+  return { nodes, cur, problem };
 };
 
 const stageNodes = (flow: FlowState): Node[] => {
@@ -93,33 +114,53 @@ const stageNodes = (flow: FlowState): Node[] => {
   });
 };
 
-const ownerRows = (flow: FlowState, col: number): Row[] => {
+/** The owner branch: two rows under the release node when wide, one row when compact. */
+const ownerRows = (flow: FlowState, col: number, wide: boolean): Row[] => {
   const text = flow.owner[0];
   if (text === undefined) {
     return [];
   }
+  const owner = row("owner", ["warning", "◇ owner:"], [undefined, ` ${text}`]);
+  if (!wide) {
+    return [owner];
+  }
   return [
     row("owner", pad(col), ["muted", "┆"]),
-    row("owner", pad(col), ["muted", "╰┄▶ "], ["warning", "◇ owner:"], [undefined, ` ${text}`]),
+    row("owner", pad(col), ["muted", "╰┄▶ "], ...owner.segs),
   ];
 };
 
-const backEdge = (cur: number, col: number, { o }: Ctx): Row[] => {
+const backEdge = (cur: number, col: number, ctx: Ctx): Row[] => {
   const fixing = cur === 6;
   const c: Color = fixing ? "accent" : "muted";
-  const fix: Seg = fixing
-    ? ["accent", `${spinnerFrame(o.now, o.animate)} fix`]
-    : ["muted", "○ fix"];
   return [
     row("back", pad(col), [c, "│"], pad(8), [c, "▲ findings → fix, re-review"]),
-    row("back", pad(col), [c, "╰▶ "], fix, [c, " ╯"]),
+    row(
+      "back",
+      pad(col),
+      [c, "╰▶ "],
+      fixing ? ["accent", `${liveGlyph(ctx)} fix`] : ["muted", "○ fix"],
+      [c, " ╯"],
+    ),
   ];
 };
+
+/** Column for a row that hangs under a node: moved left when its text would not fit to the right. */
+const hang = (col: number, text: string, ctx: Ctx): number =>
+  Math.max(0, Math.min(col, ctx.o.width - 4 - cols(text)));
+
+const expectRow = (text: string, col: number, ctx: Ctx): Row =>
+  row(
+    "expect",
+    pad(hang(col, `╰ expect: ${text}`, ctx)),
+    ["accent", "╰ expect: "],
+    [undefined, text],
+  );
 
 /** 80 columns: the stages fold to one node and the loop shows previous, current, next and the last step. */
 const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row[] => {
-  const { nodes, cur } = loopNodes(flow, ctx);
-  const idx = Math.max(0, CHAIN.indexOf(cur === 6 ? 5 : cur));
+  const { nodes, cur, problem } = loopNodes(flow, ctx);
+  const idx = chainIdx(cur);
   const loop = stageNodes(flow)[STAGES.indexOf("loop")] ?? { label: "LOOP", state: "run" };
   const picks = [nodes[idx - 1], nodes[idx], nodes.find((n) => n.state === "next"), nodes.at(-1)];
   const shown = picks.filter((n, i): n is Node => n !== undefined && picks.indexOf(n) === i);
@@ -127,37 +168,44 @@ const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row
   const tail = chain(shown, true, ctx);
   return [
     row("main", ...head.segs, ["muted", " ▸ "], ...tail.segs),
-    ...(reason === undefined ? [] : [row("main", [reason.color, `╰ ${reason.text}`])]),
-    row("expect", ["accent", "╰ expect: "], [undefined, EXPECT[cur] ?? ""]),
+    ...(reason === undefined
+      ? ownerRows(flow, 0, false)
+      : [row("main", [reason.color, `╰ ${reason.text}`])]),
+    expectRow(problem ? FIX_FIRST : (EXPECT[cur] ?? ""), 0, ctx),
   ];
 };
 
-const stageOnlyRows = (flow: FlowState, ctx: Ctx, compact: boolean): Row[] => {
+/** Intake, stack, design, setup and release: the stage chain, the owner branch and what comes next. */
+const stageOnlyRows = (flow: FlowState, ctx: Ctx): Row[] => {
   const top = chain(stageNodes(flow), false, ctx);
-  return [row("main", ...top.segs), ...(compact ? [] : ownerRows(flow, top.cols.at(-1) ?? 0))];
+  const wide = ctx.o.width >= WIDE;
+  return [
+    row("main", ...top.segs),
+    ...ownerRows(flow, top.cols.at(-1) ?? 0, wide),
+    expectRow(flow.next, top.cols[STAGES.indexOf(flow.stage)] ?? 0, ctx),
+  ];
 };
 
 export const kitRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row[] => {
-  const compact = ctx.o.width < OWNER_AT;
   if (flow.step === undefined) {
-    return stageOnlyRows(flow, ctx, compact);
+    return stageOnlyRows(flow, ctx);
   }
-  if (compact) {
+  if (ctx.o.width < WIDE) {
     return compactRows(flow, ctx, reason);
   }
-  const { nodes, cur } = loopNodes(flow, ctx);
+  const { nodes, cur, problem } = loopNodes(flow, ctx);
   const top = chain(stageNodes(flow), false, ctx);
   const loop = chain(nodes, true, ctx);
-  const idx = Math.max(0, CHAIN.indexOf(cur === 6 ? 5 : cur));
-  const col = 8 + (loop.cols[idx] ?? 0);
+  const col = 8 + (loop.cols[chainIdx(cur)] ?? 0);
   const back = cur === 5 || cur === 6 || ctx.inp.t.rounds > 0;
-  const quiet = reason === undefined;
   return [
     row("main", ...top.segs),
-    ...(quiet ? ownerRows(flow, top.cols.at(-1) ?? 0) : []),
+    ...(reason === undefined ? ownerRows(flow, top.cols.at(-1) ?? 0, true) : []),
     row("main", ["muted", "loop ╰▶ "], ...loop.segs),
-    ...(quiet && back ? backEdge(cur, col, ctx) : []),
-    ...(reason === undefined ? [] : [row("main", pad(col), [reason.color, `╰ ${reason.text}`])]),
-    row("expect", pad(col), ["accent", "╰ expect: "], [undefined, EXPECT[cur] ?? ""]),
+    ...(reason === undefined && back ? backEdge(cur, col, ctx) : []),
+    ...(reason === undefined
+      ? []
+      : [row("main", pad(hang(col, `╰ ${reason.text}`, ctx)), [reason.color, `╰ ${reason.text}`])]),
+    expectRow(problem ? FIX_FIRST : (EXPECT[cur] ?? ""), col, ctx),
   ];
 };

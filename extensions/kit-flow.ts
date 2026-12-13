@@ -1,22 +1,18 @@
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import type { ExtensionContext } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { flowState, promptBlock } from "./kit-flow/repo";
 import { Session } from "./kit-flow/session";
-import type { TodoPhase } from "./kit-flow/tracker";
-
-export { STAGES, STEPS } from "./kit-flow/model";
-export type { FlowState, Stage } from "./kit-flow/model";
-export { flowState, promptBlock, strandMessage } from "./kit-flow/repo";
-
-export { missingSteps, todoReminder } from "./kit-flow/todo-steps";
+import type { FlowApi } from "./kit-flow/session";
+import type { TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 
 const textOf = (content: ReadonlyArray<{ type: string; text?: string }>): string =>
   content.map((part) => part.text ?? "").join("\n");
 
 const isPhase = (value: unknown): value is TodoPhase =>
-  typeof value === "object" && value !== null && "name" in value && "tasks" in value;
+  typeof value === "object" &&
+  value !== null &&
+  "name" in value &&
+  "tasks" in value &&
+  Array.isArray(value.tasks);
 
 const phasesOf = (details: unknown): TodoPhase[] | undefined => {
   const rec = new Map(
@@ -28,7 +24,7 @@ const phasesOf = (details: unknown): TodoPhase[] | undefined => {
 
 const isMain = (ctx: ExtensionContext): boolean => ctx.agent.kind !== "sub";
 
-const onLifecycle = (pi: ExtensionAPI, s: Session): void => {
+const onLifecycle = (pi: FlowApi, s: Session): void => {
   pi.on("session_start", async (_event, ctx) => {
     if (!isMain(ctx)) {
       return;
@@ -66,7 +62,7 @@ const onLifecycle = (pi: ExtensionAPI, s: Session): void => {
   });
 };
 
-const onAgentEnd = (pi: ExtensionAPI, s: Session): void => {
+const onAgentEnd = (pi: FlowApi, s: Session): void => {
   pi.on("agent_end", async (_event, ctx) => {
     if (!isMain(ctx)) {
       return;
@@ -77,7 +73,7 @@ const onAgentEnd = (pi: ExtensionAPI, s: Session): void => {
   });
 };
 
-const onTools = (pi: ExtensionAPI, s: Session): void => {
+const onTools = (pi: FlowApi, s: Session): void => {
   pi.on("tool_execution_start", (event, ctx) => {
     if (isMain(ctx)) {
       s.feed({ t: "tool_start", at: Date.now(), id: event.toolCallId, name: event.toolName });
@@ -121,7 +117,7 @@ const onTools = (pi: ExtensionAPI, s: Session): void => {
   });
 };
 
-export default function kitFlow(pi: ExtensionAPI): void {
+export default function kitFlow(pi: FlowApi): void {
   const s = new Session(pi);
   onLifecycle(pi, s);
   onAgentEnd(pi, s);

@@ -1,6 +1,6 @@
 import { STAGES, STEPS } from "./model";
 import type { FlowState } from "./model";
-import { isDone, todoTotal } from "./tracker";
+import { effectiveStep, isDone, todoTotal } from "./tracker";
 import type { Tracker } from "./tracker";
 import type { Inputs } from "./draw";
 
@@ -15,23 +15,12 @@ export type Progress = {
   approx: boolean;
 };
 
-/** Effective METHOD §2 step: the repo's git guess, corrected by what the tracker saw run. */
-export const stepOf = (flow: FlowState, t: Tracker): { cur: number; problem: boolean } => {
-  let cur = flow.step ?? 1;
-  let problem = false;
-  if (t.fixing) {
-    cur = 6;
-  } else if (t.prove.status === "fail") {
-    cur = 4;
-    problem = true;
-  } else if (t.prove.status === "pass" && cur < 5) {
-    cur = 5;
-  }
-  if (t.pr !== undefined && cur < 7) {
-    cur = 7;
-  }
-  return { cur: t.pr?.state === "merged" ? 8 : cur, problem };
-};
+/** Effective step of the flow's task: the repo's git guess corrected by what the tracker saw run. */
+export const stepOf = (flow: FlowState, t: Tracker): { cur: number; problem: boolean } =>
+  effectiveStep(flow.step ?? 1, t);
+
+/** Position in `CHAIN` of the node that shows `cur`; a fix (6) sits under review. */
+export const chainIdx = (cur: number): number => Math.max(0, CHAIN.indexOf(cur === 6 ? 5 : cur));
 
 /** The chain step that follows `cur`; after a fix the review runs again. */
 export const stepAfter = (cur: number): number =>
@@ -66,7 +55,7 @@ const counts = ({ flow, t }: Inputs): { done: number; total: number; durations: 
  * done of the 6 stages). Plain session: done of the todo items; `approx` while the list grew this
  * turn. ETA: mean duration of finished nodes times nodes left, only from 2 finished nodes on.
  */
-export const progressOf = (inp: Inputs, _now: number): Progress => {
+export const progressOf = (inp: Inputs): Progress => {
   const { done, total, durations } = counts(inp);
   const mean = durations.reduce((a, b) => a + b, 0) / Math.max(1, durations.length);
   return {
