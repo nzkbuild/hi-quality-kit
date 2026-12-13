@@ -193,16 +193,13 @@ export const MANUAL_SKILLS: string[] = [
   ...Object.values(STACK_SKILLS).flat(),
 ];
 
-const withoutLevel = (model: string | undefined): string | undefined =>
-  model === undefined
-    ? undefined
-    : splitThinkingSuffix(model, undefined, MAX_THINKING_SUFFIX_OPTIONS).base;
+const withoutLevel = (model: string): string =>
+  splitThinkingSuffix(model, undefined, MAX_THINKING_SUFFIX_OPTIONS).base;
 
 /** Without OMP's model registry, a literal ID ending in `:max` reads as the max level. */
 export const differsFromDefault = (roles: Record<string, string>, role: string): boolean => {
-  const base = withoutLevel(roles["default"]);
-  const model = withoutLevel(roles[role]);
-  return base !== undefined && model !== undefined && model !== base;
+  const [base, model] = [roles["default"], roles[role]];
+  return base !== undefined && model !== undefined && withoutLevel(model) !== withoutLevel(base);
 };
 
 /** `modelRoles` from `omp config get`; a role saved as an empty string reads as unset. */
@@ -251,6 +248,16 @@ export const MODEL_ROLES = {
   smol: "anthropic/claude-haiku-5-5:low",
   slow: "anthropic/claude-opus-5-5:medium",
 } as const;
+
+/** Each set kit role with its model and whether that model (without its `:level`) is a selector in OMP's catalog. */
+export const kitRoleModels = (
+  catalog: Set<string>,
+  roles: Record<string, string>,
+): Array<[role: string, model: string, known: boolean]> =>
+  Object.keys(MODEL_ROLES).flatMap((role) => {
+    const model = roles[role];
+    return model === undefined ? [] : [[role, model, catalog.has(withoutLevel(model))]];
+  });
 
 /**
  * Each plugin's own `defaultMode` key in `<config dir>/<name>/config.json` (`hooks/ponytail-config.js`).
@@ -419,6 +426,14 @@ export const ompConfig = (): Map<string, string> =>
       .filter(([, setting]) => setting.value !== undefined)
       .map(([key, { value }]) => [key, typeof value === "string" ? value : JSON.stringify(value)]),
   );
+
+const ModelCatalog = z.object({ models: z.array(z.object({ selector: z.string() })) });
+
+/** Selectors in the output of `omp models --json`; throws on bad JSON or shape. */
+export const parseModelCatalog = (json: string): Set<string> =>
+  new Set(ModelCatalog.parse(JSON.parse(json)).models.map((model) => model.selector));
+
+export const ompModels = (): Set<string> => parseModelCatalog(mustRun(["omp", "models", "--json"]));
 
 /** Version text of a pinned binary: gitleaks answers `version`, codebase-memory-mcp `--version`. */
 export const installedVersion = (path: string): string =>

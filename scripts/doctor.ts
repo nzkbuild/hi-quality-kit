@@ -15,11 +15,13 @@ import {
   differsFromDefault,
   modelRoles,
   roleModel,
+  kitRoleModels,
   exe,
   installedVersion,
   loadedSkillDirs,
   looseSkillRoots,
   ompConfig,
+  ompModels,
   pinnedSkillNames,
   pinnedSkillRoots,
   pluginsDir,
@@ -199,6 +201,17 @@ check(
   `${roleModel(roles, "slow")} (the kit's review agents: your strongest reasoning model)`,
   true,
 );
+try {
+  for (const [role, model, known] of kitRoleModels(ompModels(), roles)) {
+    check(
+      `${role} model exists`,
+      known,
+      known ? model : `${model} is not in OMP's model catalog (omp models --json)`,
+    );
+  }
+} catch (error) {
+  check("model catalog", false, String(error));
+}
 check(
   "judge role",
   judge.startsWith("typesafe/jev"),
