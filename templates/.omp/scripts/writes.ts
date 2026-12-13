@@ -24,10 +24,11 @@ const LEADING_WRAPPER = new RegExp(
 );
 const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
 const PATH_WRITE = new RegExp(
-  String.raw`\b(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
+  String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm)\b|${PKG_EDIT.source}`,
   "u",
 );
-const COPY = /\b(cp|mv|install|rsync|ln|dd)\s/u;
+// Not after a dash: `grep -ln` names no copy tool.
+const COPY = /(?<![\w-])(cp|mv|install|rsync|ln|dd)\s/u;
 const EXPANDED = /[$`*?[]/u;
 const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
 const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
@@ -50,6 +51,26 @@ const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
+// A cat or tee fed by a quoted heredoc and piped nowhere: its body is data, never run or expanded.
+const DATA_HEREDOC =
+  /(?:^|[;&(])\s*(?:cat|tee)\s[^|;&]*<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))[^|;&]*$/u;
+
+/** The command without the bodies of data heredocs (`cat > notes.md <<'EOF'`); a heredoc run as shell keeps its body. */
+export const withoutDataHeredocs = (command: string): string => {
+  let end: string | undefined;
+  return command
+    .split("\n")
+    .filter((line) => {
+      if (end !== undefined) {
+        end = line.replace(/^\t+/u, "") === end ? undefined : end;
+        return false;
+      }
+      const open = DATA_HEREDOC.exec(line);
+      end = open === null ? undefined : (open[1] ?? open[2] ?? open[3]);
+      return true;
+    })
+    .join("\n");
+};
 
 export const toolInput = (raw: unknown): ToolInput => {
   const out = new Map<string, string | string[]>();
@@ -127,7 +148,7 @@ const readerText = (text: string): string | undefined => {
 };
 
 const segments = (command: string, cwd: string): Segment[] => {
-  const expanded = command.replaceAll(HOME_WORD, (word) =>
+  const expanded = withoutDataHeredocs(command).replaceAll(HOME_WORD, (word) =>
     word.startsWith("'")
       ? word
       : word.replaceAll(HOME_VALUE, (value) => (value.startsWith("\\") ? value : homedir())),
@@ -196,7 +217,7 @@ const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] =>
     return redirectTargets(reader, dir, cwd);
   }
   if (PKG_EDIT.test(text)) {
-    return ["package.json"];
+    return ["package.json"].flatMap((file) => segmentPath(file, dir, cwd) ?? []);
   }
   return WRITES.some((pattern) => pattern.test(text))
     ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])
