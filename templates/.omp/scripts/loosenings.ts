@@ -98,16 +98,11 @@ const ruleSettings = (config: Obj): Array<[string, string, Json]> =>
 
 // A key oxlint's own rule list (`--rules`, the base's binary) does not name is an alias (`no-cycle`,
 // `typescript-eslint/x`) or a jsPlugin rule; oxlint may resolve it to any listed rule, which it then turns
-// off or strips of options. So a new or changed one below error, or with options, counts.
+// off or strips of options (even at plain "error"). So any new or changed one counts.
 const unlistedSet = (base: Obj, now: Obj, category: RuleCategory): string[] => {
   const before = new Set(ruleSettings(base).map((setting) => JSON.stringify(setting)));
   return ruleSettings(now)
-    .filter(
-      (setting) =>
-        category(setting[1]) === undefined &&
-        (severity(setting[2]) < 2 || Array.isArray(setting[2])) &&
-        !before.has(JSON.stringify(setting)),
-    )
+    .filter((setting) => category(setting[1]) === undefined && !before.has(JSON.stringify(setting)))
     .map(
       ([, rule, value]) =>
         `rule ${rule}: ${JSON.stringify(value)} set under a name oxlint's rule list does not have`,

@@ -103,7 +103,7 @@ const oxlint = fc
       const [was, is] = [listed(0, i), listed(1, i)];
       return Array.isArray(was) && sev(was) > 0 && (!Array.isArray(is) || is[1].max !== was[1].max);
     };
-    // An alias may stand for any rule, so a new or changed one below error or with options counts. Unset, it
+    // An alias may stand for any rule, so any new or changed one counts. Unset, it
     // runs nothing, so it also loosens like a rule of its own: a lower level, or options that change.
     const alias = (i: number): boolean => {
       const value = (s: 0 | 1): Rule | undefined =>
@@ -114,10 +114,7 @@ const oxlint = fc
         (Array.isArray(was) &&
           sev(was) > 0 &&
           json(was[1]) !== json(Array.isArray(is) ? is[1] : undefined));
-      return (
-        lowered ||
-        (is !== undefined && (sev(is) < 2 || Array.isArray(is)) && json(is) !== json(was))
-      );
+      return lowered || (is !== undefined && json(is) !== json(was));
     };
     const loose =
       ["correctness", "pedantic"].some(
@@ -184,10 +181,10 @@ const ratchet = (gate: Case & { renames?: Array<[string, string]> }): string[] =
   loosenings({ ...gate, category: (rule) => CATEGORY[rule], plugins: [] });
 
 describe("gate ratchet", () => {
-  test("any oxlint rule key not in oxlint's rule list, set below error at the top or in an override, is a finding", () => {
-    const below = fc.oneof(
-      fc.constantFrom("off", "warn", 0, 1),
-      fc.nat(3).map((max) => ["warn", { max }]),
+  test("any oxlint rule key not in oxlint's rule list, set at any level at the top or in an override, is a finding", () => {
+    const any = fc.oneof(
+      fc.constantFrom("off", "warn", "error", 0, 1, 2),
+      fc.nat(3).map((max) => ["error", { max }]),
     );
     const key = fc.constantFrom(
       "b",
@@ -196,7 +193,7 @@ describe("gate ratchet", () => {
       "eslint-plugin-import/no-cycle",
     );
     fc.assert(
-      fc.property(key, below, fc.boolean(), (rule, value, override) => {
+      fc.property(key, any, fc.boolean(), (rule, value, override) => {
         const base = { rules: { "typescript/b": "error" } };
         const set = override ? { overrides: [{ files: ["*.ts"], rules: { [rule]: value } }] } : {};
         const now = override ? { ...base, ...set } : { rules: { ...base.rules, [rule]: value } };
