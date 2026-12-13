@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type {
   BashToolResultEvent,
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { OWNER_ROW } from "../../scripts/docs-check";
-import { CODE_FILE, UI_FILE } from "../../scripts/gates";
+import { CODE_FILE } from "../../scripts/gates";
 import {
   colonSections,
   EDIT_TOOLS,
@@ -46,8 +46,7 @@ const SHELL_TEXT = /[\s;&|]/u;
 // One shell token: a quoted or escaped piece of a word, an operator that ends a command, a word break, a bare piece.
 const SHELL_TOKEN =
   /'([^']*)'?|"((?:[^"\\]|\\.)*)"?|\\(.?)|([;&|()`\n])|([\s<>])|([^\s'"\\;&|()`<>]+)/gsu;
-// Config files too: the main session plans and delegates, it never edits what a subagent builds.
-const CONFIG_FILE = /\.(?:json|jsonc|ya?ml|toml)$|\.config\.|(?:^|\/)\.[^/]+rc(?:\.\w+)?$/u;
+const MAIN_MAY_WRITE = /\.mdx?$|^evidence\//u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 type Block = { block: true; reason: string };
@@ -291,15 +290,19 @@ const kitGate = (file: string, cwd: string): Block | undefined => {
   );
 };
 
-/** The main session writes no code, UI or config file (docs and `.omp/evidence` stay open); a subagent does. */
-export const mainWriteBlock = (paths: string[]): Block | undefined =>
-  paths.some(
-    (file) =>
-      (CODE_FILE.test(file) || UI_FILE.test(file) || CONFIG_FILE.test(file)) &&
-      !file.startsWith(".omp/evidence/"),
+/** The main session writes only Markdown and `evidence/` (and /tmp outside the repo); everything else is a subagent's job. */
+export const mainWriteBlock = (paths: string[], input: ToolInput, cwd: string) => {
+  const outside = strings(input, ["path", "file_path", "paths"]).filter(
+    (file) => file.startsWith("/") && repoPath(file, cwd) === undefined,
+  );
+  return [...realPaths(paths, cwd), ...outside].some((file) =>
+    /^\.{0,2}\//u.test(file)
+      ? !/\.mdx?$/u.test(file) && !resolve(cwd, file).startsWith("/tmp/")
+      : !MAIN_MAY_WRITE.test(file),
   )
     ? block("main session plans and delegates; spawn a task agent to edit.")
     : undefined;
+};
 
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
@@ -391,11 +394,9 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     const input = toolInput(event.input);
     const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
-    if (ctx.agent?.kind === "main") {
-      const refusal = mainWriteBlock(realPaths(written, ctx.cwd));
-      if (refusal !== undefined) {
-        return refusal;
-      }
+    const refusal = ctx.agent.kind === "main" ? mainWriteBlock(written, input, ctx.cwd) : undefined;
+    if (refusal !== undefined) {
+      return refusal;
     }
     if (event.toolName === "bash") {
       return bashGate(text, written, ctx.cwd, git);

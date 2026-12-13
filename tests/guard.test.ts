@@ -126,13 +126,26 @@ describe("the main session never codes", () => {
     ["write", { path: "src/a.ts", content: "x" }],
     ["write", { path: "src/App.tsx", content: "x" }],
     ["write", { path: "package.json", content: "{}" }],
+    ["write", { path: "main.go", content: "x" }],
+    ["write", { path: "run.sh", content: "x" }],
+    ["write", { path: "db/a.sql", content: "x" }],
+    ["write", { path: "Dockerfile", content: "x" }],
+    ["write", { path: ".env", content: "x" }],
+    ["write", { path: "src/a.scss", content: "x" }],
+    ["write", { path: "/etc/x.conf", content: "x" }],
     ["ast_edit", { path: "src/a.py", pat: "a", out: "b" }],
     ["bash", { command: "echo x > src/a.ts" }],
     ["eval", { code: "open('src/a.py','w').write('x')" }],
   ])("main: %s of code or config is blocked", async (toolName, input) => {
     expect(await call("main", toolName, input)).toMatchObject(blocked);
   });
-  test("main may write docs and evidence", async () => {
+  test("main may write Markdown, evidence/ and /tmp", async () => {
+    expect(await call("main", "write", { path: "evidence/x.json", content: "{}" })).toBeUndefined();
+    expect(await call("main", "write", { path: "README.md", content: "x" })).toBeUndefined();
+    expect(await call("main", "write", { path: "/tmp/x.txt", content: "x" })).toBeUndefined();
+    expect(
+      await call("main", "edit", { input: "@@:open docs/DECISIONS.md\n@@:find\na\n@@:rep\nb" }),
+    ).toBeUndefined();
     expect(await call("main", "write", { path: "docs/PRD.md", content: "x" })).toBeUndefined();
     expect(await call("main", "bash", { command: "echo x > docs/plan.md" })).toBeUndefined();
   });
