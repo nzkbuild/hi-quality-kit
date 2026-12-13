@@ -201,23 +201,32 @@ check(
   true,
 );
 const catalogRun = run(["omp", "models", "--json"]);
-const catalog =
-  catalogRun.code === 0
-    ? z
-        .object({ models: z.array(z.object({ selector: z.string() })) })
-        .parse(JSON.parse(catalogRun.stdout))
-        .models.map((model) => model.selector)
-    : [];
-const unknownModels = unknownRoleModels(catalog, roles);
-for (const role of Object.keys(MODEL_ROLES)) {
-  if (roles[role] !== undefined) {
-    check(
-      `${role} model exists`,
-      !unknownModels.includes(role),
-      unknownModels.includes(role)
-        ? `${roles[role]} is not in OMP's model catalog (omp models --json)`
-        : roles[role],
-    );
+let catalog: string[] | undefined;
+let catalogError = catalogRun.stderr.trim() || `exit ${catalogRun.code}`;
+if (catalogRun.code === 0) {
+  try {
+    catalog = z
+      .object({ models: z.array(z.object({ selector: z.string() })) })
+      .parse(JSON.parse(catalogRun.stdout))
+      .models.map((model) => model.selector);
+  } catch (error) {
+    catalogError = `output not parseable: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+if (catalog === undefined) {
+  check("model catalog", false, `omp models --json failed: ${catalogError}`);
+} else {
+  const unknownModels = unknownRoleModels(catalog, roles);
+  for (const role of Object.keys(MODEL_ROLES)) {
+    if (roles[role] !== undefined) {
+      check(
+        `${role} model exists`,
+        !unknownModels.includes(role),
+        unknownModels.includes(role)
+          ? `${roles[role]} is not in OMP's model catalog (omp models --json)`
+          : roles[role],
+      );
+    }
   }
 }
 check(
