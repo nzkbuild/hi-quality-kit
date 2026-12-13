@@ -16,7 +16,7 @@ import {
   width,
 } from "./draw";
 import type { Color, Ctx, Node, NodeState, Row, Seg } from "./draw";
-import type { Tracker } from "./tracker";
+import type { Red, Tracker } from "./tracker";
 
 const EXPECT: Record<number, string> = {
   [STEP.read]: "branch feat/<task> from staging",
@@ -34,7 +34,7 @@ const WIDE = 100;
 const LOOP_PREFIX = 8;
 
 /** A footer lead: `flex` is the only part that may be shortened; `pre` and `post` carry the timers. */
-export type Lead = { pre: string; flex: string; post: string };
+export type Lead = { pre: string; flex: string; post: string; short?: string };
 
 /** Why the flow needs attention. `tag` is the short title-bar text, `foot` the footer lead. */
 export type Reason = {
@@ -47,8 +47,8 @@ export type Reason = {
 };
 
 /** When the red step turned red: the CI read at the PR step, else the failed check. */
-const redSince = (t: Tracker, ci: boolean, now: number): number =>
-  ci ? (t.pr?.ciAt ?? now) : t.prove.at;
+const redSince = (t: Tracker, red: Red, now: number): number =>
+  red === "ci" ? (t.pr?.ciAt ?? now) : t.prove.at;
 
 /** The red step, if any: a failed check, or failed CI at the PR step. */
 const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
@@ -56,12 +56,12 @@ const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
   if (flow?.step === undefined) {
     return undefined;
   }
-  const { cur, problem } = stepOf(flow, t);
-  if (!problem) {
+  const { cur, red } = stepOf(flow, t);
+  if (red === undefined) {
     return undefined;
   }
-  const ci = cur === STEP.pr;
-  const since = redSince(t, ci, o.now);
+  const ci = red === "ci";
+  const since = redSince(t, red, o.now);
   const detail = ci ? "checks failing" : t.prove.detail;
   const attempt = !ci && t.prove.attempts >= 2 ? ` · attempt ${t.prove.attempts}` : "";
   const id = flow.task?.id ?? flow.stage;
@@ -70,7 +70,12 @@ const problemOf = ({ inp, o }: Ctx): Reason | undefined => {
     color: "error",
     text: detail,
     tag: `⚠ blocked ${age}`,
-    foot: { pre: `⚠ ${id} ${STEPS[cur - 1] ?? ""} blocked ${age} · `, flex: detail, post: attempt },
+    foot: {
+      pre: `⚠ ${id} ${STEPS[cur - 1] ?? ""} blocked ${age} · `,
+      flex: detail,
+      post: attempt,
+      short: `⚠ blocked ${age}`,
+    },
     expect: ci ? FIX_CI : FIX_CHECK,
   };
 };
@@ -81,13 +86,18 @@ export const reasonOf = (ctx: Ctx): Reason | undefined => {
   const { t, flow } = inp;
   if (t.ask !== undefined) {
     const tag = `◇ needs you ${clock(o.now - t.ask.since)}`;
-    const foot = { pre: `${tag} · `, flex: t.ask.text, post: "" };
+    const foot = { pre: `${tag} · `, flex: t.ask.text, post: "", short: tag };
     return { color: "warning", text: `${tag}: ${t.ask.text}`, tag, foot };
   }
   if (t.activeBlock !== undefined) {
     const n = t.blocks.get(t.activeBlock) ?? 1;
     const text = `⚠ blocked ${n}x: ${t.activeBlock}`;
-    const foot = { pre: `⚠ blocked ${n}x: `, flex: t.activeBlock, post: "" };
+    const foot = {
+      pre: `⚠ blocked ${n}x: `,
+      flex: t.activeBlock,
+      post: "",
+      short: `⚠ blocked ${n}x`,
+    };
     return { color: "error", text, tag: `⚠ blocked ${n}x`, foot };
   }
   const red = problemOf(ctx);
@@ -104,7 +114,7 @@ const stepLabel = ({ inp }: Ctx, s: number): string => {
   const { t } = inp;
   if (s === STEP.review && t.rounds > 0) {
     const round = t.rounds + 1;
-    return round > 2 ? `review ${round} (over 2)` : `review ${round}/2`;
+    return round > 2 ? `review round ${round}, limit 2` : `review ${round}/2`;
   }
   if (s === STEP.pr && t.pr !== undefined) {
     const n = t.pr.n === undefined ? "" : ` #${t.pr.n}`;
@@ -129,14 +139,15 @@ const stepState = (s: number, cur: number, problem: boolean): NodeState => {
 
 const loopNodes = (flow: FlowState, ctx: Ctx): { nodes: Node[]; cur: number; red?: Reason } => {
   const { t } = ctx.inp;
-  const { cur, problem } = stepOf(flow, t);
-  const red = problem ? problemOf(ctx) : undefined;
+  const { cur, red: kind } = stepOf(flow, t);
+  const problem = kind !== undefined;
+  const red = problemOf(ctx);
   const nodes = CHAIN.map((s): Node => {
     const key = `step:${s}`;
     const state = stepState(s, cur, problem);
     const n: Node = { label: stepLabel(ctx, s), state, key, ms: markMs(t, key, ctx.o.now) };
     if (state === "problem") {
-      n.ms = ctx.o.now - redSince(t, s === STEP.pr, ctx.o.now);
+      n.ms = ctx.o.now - redSince(t, kind ?? "check", ctx.o.now);
     }
     if (s === STEP.review && t.rounds >= 2 && state !== "done") {
       n.color = "warning";
@@ -223,8 +234,9 @@ const compactRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): Row
   return [
     row("main", ...head.segs, sep, ...tail.segs),
     ...(reason === undefined
-      ? ownerRows(flow, [], ctx)
+      ? []
       : [row("main", [reason.color, `╰ ${shorten(reason.text, ctx.o.width - 6)}`])]),
+    ...ownerRows(flow, [], ctx),
     expectRow(red?.expect ?? EXPECT[cur] ?? "", 0, ctx),
   ];
 };
@@ -258,9 +270,9 @@ export const kitRows = (flow: FlowState, ctx: Ctx, reason: Reason | undefined): 
   const back = cur === STEP.review || cur === STEP.fix || ctx.inp.t.rounds > 0;
   return [
     row("main", ...top.segs),
-    ...(reason === undefined ? ownerRows(flow, top.cols, ctx) : []),
+    ...ownerRows(flow, top.cols, ctx),
     row("main", ["muted", "loop ╰▶ "], ...loop.segs),
-    ...(reason === undefined && back ? backEdge(cur, col, ctx) : []),
+    ...(back ? backEdge(cur, col, ctx) : []),
     ...(reason === undefined
       ? []
       : [row("main", pad(hang(col, `╰ ${reason.text}`, ctx)), [reason.color, `╰ ${reason.text}`])]),

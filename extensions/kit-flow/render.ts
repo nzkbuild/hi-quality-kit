@@ -22,6 +22,7 @@ import type { Ctx, Inputs, Opts, Row, Seg } from "./draw";
 import { kitRows, reasonOf } from "./kit-view";
 import type { Reason } from "./kit-view";
 import { progressOf, stepOf, todoCounts } from "./progress";
+import type { Progress } from "./progress";
 import { todoRows } from "./todo-view";
 
 const CAP = 8;
@@ -38,7 +39,7 @@ const HIDDEN_NAME = {
 const MARK: Record<Tone, Seg> = {
   ok: ["success", "✓"],
   fail: ["error", "✗"],
-  expected: ["muted", "✗"],
+  expected: ["muted", "○"],
 };
 
 const lastRow = (t: Tracker, o: Opts): Row | undefined => {
@@ -110,17 +111,24 @@ const VARIANTS = [
   ["count"],
 ];
 
+/** The title clock reads `now`, but stops at the idle time once everything is done. */
+const endOf = (inp: Inputs, p: Progress, o: Opts): number => {
+  const settled = !inp.t.running && p.total > 0 && p.done === p.total;
+  return settled ? (inp.t.stoppedAt ?? o.now) : o.now;
+};
+
 const titleParts = ({ inp, o }: Ctx, reason: Reason | undefined): Record<string, Seg[]> => {
   const p = progressOf(inp);
   const started = inp.t.startedAt;
   const tagged = reason?.tag !== undefined;
-  const elapsed = started === undefined || tagged ? [] : [["muted", clock(o.now - started)] as Seg];
+  const elapsed =
+    started === undefined || tagged ? [] : [["muted", clock(endOf(inp, p, o) - started)] as Seg];
   return {
     bar: [
       ...barSegs(p.pct, reason?.color === "error", o),
       [undefined, ` ${p.approx ? "~" : ""}${p.pct}%`],
     ],
-    eta: p.etaMs === undefined ? [] : [["muted", etaText(p.etaMs)]],
+    eta: p.etaMs === undefined || tagged ? [] : [["muted", etaText(p.etaMs)]],
     count: [["muted", `${p.done}/${p.total}`]],
     tag: tagged && reason !== undefined ? [[reason.color, reason.tag ?? ""]] : [],
     clock: elapsed,
@@ -198,7 +206,7 @@ export const panelLines = (inp: Inputs, o: Opts): string[] => {
   }
   const ctx: Ctx = { inp, o };
   const reason = reasonOf(ctx);
-  const main = flow === undefined ? todoRows(ctx) : kitRows(flow, ctx, reason);
+  const main = flow === undefined ? todoRows(ctx, reason) : kitRows(flow, ctx, reason);
   const extra = [lastRow(t, o), agentRow(inp, o)].filter((r): r is Row => r !== undefined);
   const { rows, hidden } = fit([...main, ...extra]);
   const title = shorten(titleOf(flow, t), Math.floor(o.width / 2));

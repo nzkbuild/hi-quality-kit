@@ -4,6 +4,7 @@ import type { TodoItem, TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/detail
 import type { Tracker } from "./tracker";
 import { expectRow, fitChain, markMs, nodeSegs, pad, row, shorten, width } from "./draw";
 import type { Ctx, Node, Row, Seg } from "./draw";
+import type { Reason } from "./kit-view";
 
 const MAX_BRANCHES = 3;
 /** Columns a branch row spends besides its label: the lead `╭─ `, the glyph and timer, the join. */
@@ -81,19 +82,24 @@ const branchRows = (phase: TodoPhase, col: number, ctx: Ctx): Row[] => {
 
 const expectText = (next: TodoItem): string => next.details ?? next.content;
 
-export const todoRows = (ctx: Ctx): Row[] => {
+export const todoRows = (ctx: Ctx, reason: Reason | undefined): Row[] => {
   const { t } = ctx.inp;
   const cur = openPhaseIndex(t.todos);
   const nodes = phaseNodes(t, cur, ctx.o.now);
   const c = fitChain(nodes, ctx.o.width - 4, cur !== -1 && cur + 1 < nodes.length, ctx);
   const phase = t.todos[cur];
+  const why =
+    reason === undefined
+      ? []
+      : [row("main", [reason.color, `╰ ${shorten(reason.text, ctx.o.width - 6)}`])];
   if (phase === undefined) {
-    return [row("main", ...c.segs)];
+    return [row("main", ...c.segs), ...why];
   }
   const next = t.todos[cur + 1]?.tasks[0] ?? phase.tasks.find((k) => k.status === "pending");
   const at = c.cols[Math.min(cur + 1, nodes.length - 1)] ?? 0;
   return [
     row("main", ...c.segs),
+    ...why,
     ...branchRows(phase, c.cols[cur] ?? 0, ctx),
     ...(next === undefined ? [] : [expectRow(expectText(next), at, ctx)]),
   ];

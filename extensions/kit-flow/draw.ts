@@ -144,7 +144,7 @@ const doneSegs = (n: Node, text: string, { inp, o }: Ctx): Seg[] => {
 
 /** The running-node glyph: the spinner only while the agent works, otherwise a still `▶`. */
 export const liveGlyph = ({ inp, o }: Ctx): string =>
-  inp.t.running ? spinnerFrame(o.now, o.animate) : "▶";
+  inp.t.running ? spinnerFrame(o.now, o.animate && inp.t.ask === undefined) : "▶";
 
 export const nodeSegs = (n: Node, ctx: Ctx): Seg[] => {
   const shown = n.ms !== undefined && (n.state !== "done" || n.ms >= 10_000);

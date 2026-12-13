@@ -47,6 +47,8 @@ export type Tracker = {
   marks: Map<string, Mark>;
   /** Latest node completion: its mark key and time, for the fade and the edge pulse. */
   lastDone: { key: string; at: number } | undefined;
+  /** When the agent last went idle; the title's clock stops there once everything is done. */
+  stoppedAt: number | undefined;
   /** The IPD task the task-scoped fields (pr, prove, fixing, rounds, step marks) belong to. */
   taskKey: string | undefined;
   /** Loop step the repo's git state suggests (a `flow` event); the tracker corrects it into `curStep`. */
@@ -55,8 +57,10 @@ export type Tracker = {
   ahead: boolean | undefined;
   /** Effective loop step, with start and end times in `marks`. */
   curStep: number | undefined;
-  /** The agent ran a successful `git push` this session. */
+  /** This session saw the branch go from unpushed to pushed: no PR can exist for it yet. */
   pushedHere: boolean;
+  /** The last pushed state the repo reported. */
+  pushedSeen: boolean | undefined;
   todos: TodoPhase[];
   todoGrew: boolean;
   todoTotalAtTurn: number;
@@ -82,11 +86,13 @@ export const newTracker = (): Tracker => ({
   last: undefined,
   marks: new Map(),
   lastDone: undefined,
+  stoppedAt: undefined,
   taskKey: undefined,
   gitStep: undefined,
   ahead: undefined,
   curStep: undefined,
   pushedHere: false,
+  pushedSeen: undefined,
   todos: [],
   todoGrew: false,
   todoTotalAtTurn: 0,
@@ -123,6 +129,7 @@ export type Ev =
       step: number | undefined;
       task?: string | undefined;
       ahead?: boolean | undefined;
+      pushed?: boolean | undefined;
     };
 
 /** A spawn of a review agent (the kit's reviewers, or the plain `reviewer`) reviews, it does not write. */
@@ -256,29 +263,41 @@ const onCall = (t: Tracker, ev: CallEv): Tracker => {
 };
 
 /**
- * Effective METHOD §2 step: the repo's git guess, corrected by what the tracker saw run. `problem`:
- * the check is red (no fix started yet), or CI failed at the PR step.
+ * Effective METHOD §2 step: the repo's git guess, corrected by what the tracker saw run. `red`: the
+ * local check is red (no fix started yet), or CI failed at the PR step.
  */
-export const effectiveStep = (git: number, t: Tracker): { cur: number; problem: boolean } => {
-  let cur = git;
-  let problem = false;
-  // A red check before the first commit is the failing test METHOD §2 asks for, not a problem.
-  const past = committed(t.ahead);
-  if (past && t.fixing) {
-    cur = STEP.fix;
-  } else if (past && t.prove.status === "fail") {
-    cur = STEP.prove;
-    problem = true;
-  } else if (past && t.prove.status === "pass" && cur < STEP.review) {
-    cur = STEP.review;
+export type Red = "check" | "ci";
+type Stepped = { cur: number; red: Red | undefined };
+
+/** The step the local check and fix imply. A red check before the first commit is METHOD §2's failing test. */
+const fromCheck = (git: number, t: Tracker): Stepped => {
+  if (!committed(t.ahead)) {
+    return { cur: git, red: undefined };
   }
+  if (t.fixing) {
+    return { cur: STEP.fix, red: undefined };
+  }
+  if (t.prove.status === "fail") {
+    return { cur: STEP.prove, red: "check" };
+  }
+  return {
+    cur: t.prove.status === "pass" && git < STEP.review ? STEP.review : git,
+    red: undefined,
+  };
+};
+
+export const effectiveStep = (git: number, t: Tracker): Stepped => {
+  let { cur, red } = fromCheck(git, t);
   if (t.pr !== undefined && cur < STEP.pr) {
     cur = STEP.pr;
   }
   if (t.pr?.state === "merged") {
     cur = STEP.tell;
   }
-  return { cur, problem: problem || (cur === STEP.pr && t.pr?.ci === "fail") };
+  if (red === undefined && cur === STEP.pr && t.pr?.ci === "fail") {
+    red = "ci";
+  }
+  return { cur, red };
 };
 
 const onStep = (t: Tracker, at: number): Tracker => {
@@ -326,20 +345,29 @@ const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
         rounds: 0,
         roundsHandled: 0,
         pushedHere: false,
+        pushedSeen: undefined,
         curStep: undefined,
         marks: new Map([...t.marks].filter(([key]) => !key.startsWith("step:"))),
       }
     : t;
-  return { ...base, taskKey: ev.task, gitStep: ev.step, ahead: ev.ahead };
+  const pushedHere = base.pushedHere || (base.pushedSeen === false && ev.pushed === true);
+  return {
+    ...base,
+    taskKey: ev.task,
+    gitStep: ev.step,
+    ahead: ev.ahead,
+    pushedHere,
+    pushedSeen: ev.pushed,
+  };
 };
 
 /** Session lifecycle events: agent and turn boundaries and the running tool. */
 const onLifecycle = (t: Tracker, ev: Ev): Tracker | undefined => {
   if (ev.t === "agent_start") {
-    return { ...t, running: true, startedAt: t.startedAt ?? ev.at };
+    return { ...t, running: true, startedAt: t.startedAt ?? ev.at, stoppedAt: undefined };
   }
   if (ev.t === "agent_end") {
-    return { ...t, running: false, tools: new Map() };
+    return { ...t, running: false, stoppedAt: ev.at, tools: new Map() };
   }
   if (ev.t === "turn_start") {
     return { ...t, turnStartedAt: ev.at, todoTotalAtTurn: todoTotal(t.todos) };

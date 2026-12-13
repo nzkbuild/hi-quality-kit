@@ -1,7 +1,7 @@
 /** What a finished bash command tells the tracker: checks run, pushes, PRs and CI the agent made itself. */
 import { onCi } from "./ci";
 import { committed } from "./model";
-import type { Pr, ResultEv, Tracker } from "./tracker";
+import type { Last, Pr, ResultEv, Tracker } from "./tracker";
 
 const PROVE = /\bbun (?:run check|test)\b/u;
 
@@ -10,12 +10,21 @@ const counted = (text: string, word: "pass" | "fail"): string => {
   return hit === null ? "" : ` · ${hit[1]} ${word === "pass" ? "tests" : "failing"}`;
 };
 
+/** A run before the first commit: in a kit loop a red one is the failing test written, otherwise plain red. */
+const beforeCommit = (t: Tracker, at: number, label: string, failed: boolean): Last => {
+  if (!failed) {
+    return { tone: "ok", label: "test", text: `${label} green`, at };
+  }
+  if (t.gitStep === undefined) {
+    return { tone: "fail", label: "test", text: `${label} red`, at };
+  }
+  return { tone: "expected", label: "test", text: "failing test written (expected)", at };
+};
+
 const onProve = (t: Tracker, ev: ResultEv, cmd: string, failed: boolean): Tracker => {
   const label = /bun run check/u.test(cmd) ? "bun run check" : "bun test";
   if (!committed(t.ahead)) {
-    // Before the first commit a red run is the failing test of test-first: shown as last, no state.
-    const text = `${label} ${failed ? "red" : "green"}`;
-    return { ...t, last: { tone: failed ? "expected" : "ok", label: "test", text, at: ev.at } };
+    return { ...t, last: beforeCommit(t, ev.at, label, failed) };
   }
   const detail = failed
     ? `${label} red${counted(ev.text, "fail")}`
@@ -70,9 +79,6 @@ export const onBash = (t: Tracker, ev: ResultEv): Tracker => {
   }
   if (failed) {
     return next;
-  }
-  if (/\bgit push\b/u.test(cmd)) {
-    next = { ...next, pushedHere: true };
   }
   return onGh(next, ev, cmd);
 };

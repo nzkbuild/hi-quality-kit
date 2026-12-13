@@ -22,6 +22,8 @@ type Piece = {
   whole?: boolean;
   /** A label that goes with its flex text: nothing is left of it when the text is dropped. */
   label?: boolean;
+  /** The lead in its shortest form, for when the hint would otherwise be cut. */
+  short?: string;
 };
 const FIXED = Number.POSITIVE_INFINITY;
 const OWNER_MIN = 12;
@@ -93,6 +95,19 @@ const plainSession = (ctx: Ctx): Seg[] => {
   ]);
 };
 
+/**
+ * Last resorts, in order, until the line fits: the hint loses its verb, the owner cue goes, the
+ * lead keeps only its short form. The hint itself is never cut.
+ */
+const withHint = (fitted: Piece[], hint: string, max: number): Piece[] => {
+  const bare = fitted.map((p) => (p.pre === hint ? { ...p, pre: "/flow" } : p));
+  const noOwner = bare.filter((p) => !p.pre.startsWith("◇ owner now"));
+  const tight = noOwner.map((p, i) =>
+    i === 0 && p.short !== undefined ? { ...p, pre: p.short, flex: "", post: "" } : p,
+  );
+  return [fitted, bare, noOwner, tight].find((c) => total(c) <= max) ?? tight;
+};
+
 type Common = {
   pct: string;
   count: string;
@@ -130,9 +145,7 @@ const line = (lead: Piece, extras: Piece[], c: Common, ctx: Ctx) => {
     fixed("muted", c.hint),
   ];
   const fitted = fit(pieces, ctx.o.width);
-  // Last resort: the hint loses its verb but stays, so the way back to the panel is never cut.
-  const short = fitted.map((p) => (p.pre === c.hint ? { ...p, pre: "/flow" } : p));
-  return join((total(fitted) > ctx.o.width ? short : fitted).map((p) => seg(p)));
+  return join(withHint(fitted, c.hint, ctx.o.width).map((p) => seg(p)));
 };
 
 const todoSession = (ctx: Ctx, c: Common): Seg[] => {
@@ -176,7 +189,7 @@ const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   const next = after === 0 ? "" : ` → ${STEPS[after - 1] ?? ""}`;
   const head = `${liveGlyph(ctx)} ${id} ${STEPS[cur - 1] ?? ""}`;
   const pre = `${head}${e === undefined ? "" : ` ${clock(e)}`}`;
-  return { ...flexible("accent", { pre, flex: next, post: "" }, 0, 3), whole: true };
+  return { ...flexible("accent", { pre, flex: next, post: "", short: head }, 0, 3), whole: true };
 };
 
 const kitSession = (flow: FlowState, ctx: Ctx, c: Common): Seg[] => {

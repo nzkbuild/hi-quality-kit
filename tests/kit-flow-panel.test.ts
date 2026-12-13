@@ -81,6 +81,14 @@ const reviewEvents = (): Ev[] => [
 const atReview = (): Tracker => fold(reviewEvents());
 const idleReview = (): Tracker => fold([{ t: "agent_end", at: T0 + 139_000 }], atReview());
 
+const pushedAt = (at: number, pushed: boolean): Ev => ({
+  t: "flow",
+  at,
+  step: 7,
+  task: "b",
+  pushed,
+});
+
 describe("tracker", () => {
   test("cost sums over messages", () => {
     expect(fold([cost(0.1), cost(0.32)]).cost).toBeCloseTo(0.42);
@@ -217,9 +225,10 @@ describe("tracker", () => {
     expect(t.pr).toMatchObject({ state: "open", ci: "pass" });
   });
 
-  test("a successful git push is remembered, a failed one is not", () => {
-    expect(fold([bash(1, "git push -u origin feat/x", "ok")]).pushedHere).toBe(true);
-    expect(fold([bash(1, "git push", "rejected", true)]).pushedHere).toBe(false);
+  test("a push is remembered only when the branch goes from unpushed to pushed here", () => {
+    expect(fold([pushedAt(1, false), pushedAt(2, true)]).pushedHere).toBe(true);
+    expect(fold([pushedAt(1, true), pushedAt(2, true)]).pushedHere).toBe(false);
+    expect(fold([pushedAt(1, false), pushedAt(2, false)]).pushedHere).toBe(false);
   });
 
   test("subagents live from the task call to its result", () => {
@@ -256,12 +265,12 @@ describe("tracker", () => {
     expect(sequence.prove).toMatchObject({ status: "none", attempts: 0 });
     expect(sequence.fixing).toBe(false);
     expect(sequence.last).toMatchObject({ tone: "ok", label: "test" });
-    expect(effectiveStep(3, sequence)).toEqual({ cur: 3, problem: false });
+    expect(effectiveStep(3, sequence)).toEqual({ cur: 3, red: undefined });
     const red = fold(
       [bash(1, "bun test", "1 fail", true)],
       fold([{ t: "flow", at: 0, step: 3, ahead: false }]),
     );
-    expect(effectiveStep(3, red).problem).toBe(false);
+    expect(effectiveStep(3, red).red).toBeUndefined();
     expect(red.last?.tone).toBe("expected");
   });
 
@@ -272,18 +281,18 @@ describe("tracker", () => {
       { t: "call", at: 1, id: "e", name: "edit", input: {} },
       { t: "flow", at: 2, step: 3, task: "feat/a", ahead: true },
     ]);
-    expect(effectiveStep(3, fixing)).toEqual({ cur: 6, problem: false });
+    expect(effectiveStep(3, fixing)).toEqual({ cur: 6, red: undefined });
     const red = fold(
       [bash(3, "bun run check", "2 fail", true), bash(4, "bun run check", "1 fail", true)],
       fixing,
     );
-    expect(effectiveStep(3, red)).toEqual({ cur: 4, problem: true });
+    expect(effectiveStep(3, red)).toEqual({ cur: 4, red: "check" });
     expect(red.prove.attempts).toBe(2);
   });
 
   test("after the commit a red check is a problem again", () => {
     const t = fold([{ t: "flow", at: 0, step: 5 }, bash(1, "bun test", "1 fail", true)]);
-    expect(effectiveStep(5, t)).toEqual({ cur: 4, problem: true });
+    expect(effectiveStep(5, t)).toEqual({ cur: 4, red: "check" });
   });
 });
 
@@ -520,7 +529,7 @@ describe("kit frames", () => {
 
   test("review round suffix, warning label at the third", () => {
     expect(reviewAfter(1, now)).toContain("review 2/2");
-    expect(reviewAfter(2, now)).toContain("review 3 (over 2)");
+    expect(reviewAfter(2, now)).toContain("review round 3, limit 2");
   });
 
   test("PR node shows number and CI", () => {
@@ -743,7 +752,6 @@ describe("compound commands", () => {
 
   test("a push and a PR in one command line are both seen", () => {
     const t = fold([bash(1, "git push -u origin feat/x && gh pr create --fill", url)]);
-    expect(t.pushedHere).toBe(true);
     expect(t.pr).toMatchObject({ n: 5, state: "open" });
   });
 
@@ -752,14 +760,12 @@ describe("compound commands", () => {
       bash(1, "bun run check && git push && gh pr create --fill", `14 pass\n${url}`),
     ]);
     expect(t.prove).toMatchObject({ status: "pass", attempts: 1 });
-    expect(t.pushedHere).toBe(true);
     expect(t.pr?.n).toBe(5);
   });
 
   test("a failed command line records the red check, and no push or PR", () => {
     const t = fold([bash(1, "bun run check && git push && gh pr create", "3 fail", true)]);
     expect(t.prove.status).toBe("fail");
-    expect(t.pushedHere).toBe(false);
     expect(t.pr).toBeUndefined();
   });
 
@@ -1045,7 +1051,7 @@ describe("compact view", () => {
     ]);
     const colours: string[] = [];
     const paint: Opts["paint"] = (c, text) => {
-      if (text === "✗") {
+      if (text === "○") {
         colours.push(c);
       }
       return text;
@@ -1074,6 +1080,138 @@ describe("cost and labels", () => {
       todo(T0, phases(["Implementation of the thing", ["in_progress", "pending"]])),
     ]);
     expect(foot({ t }, 50, true)).not.toMatch(/0\/2 · Imp/u);
+  });
+});
+
+const ownerStripe = { owner: ["Add the STRIPE_SECRET_KEY repository secret in GitHub settings"] };
+const prOpen = (...more: Ev[]): Tracker =>
+  fold([
+    { t: "agent_start", at: T0 },
+    { t: "flow", at: T0, step: 7, task: "b", ahead: true },
+    bash(T0, "gh pr create --fill", "https://github.com/o/r/pull/12"),
+    ...more,
+  ]);
+
+describe("a red check after the PR is open", () => {
+  const t = prOpen(bash(T0 + 5000, "bun run check", "2 fail", true));
+
+  test("is a red check, not failing CI, timed from the check", () => {
+    expect(effectiveStep(7, t)).toEqual({ cur: 7, red: "check" });
+    const text = view({ flow: kit(7), t }, 120, T0 + 65_000).join("\n");
+    expect(text).toContain("blocked 1:00");
+    expect(text).toContain("bun run check red");
+    expect(text).toContain("expect: fix the errors, re-run bun run check, then review");
+    expect(text).not.toContain("checks failing");
+  });
+
+  test("failing CI stays CI", () => {
+    const ci = prOpen(bash(T0 + 5000, "gh pr checks", "build\tfail\t5s"));
+    expect(effectiveStep(7, ci)).toEqual({ cur: 7, red: "ci" });
+  });
+});
+
+describe("a problem keeps the owner and the running fix on screen", () => {
+  const red = prOpen(bash(T0 + 5000, "gh pr checks", "build\tfail\t5s"));
+
+  test("owner action and red CI together, at 120, 80 and 60 columns", () => {
+    for (const width of [120, 80, 60]) {
+      const text = view({ flow: kit(7, ownerStripe), t: red }, width, T0 + 31_000).join("\n");
+      expect(text).toContain("◇ owner now");
+      expect(text).toContain("checks failing");
+    }
+  });
+
+  test("the height cap drops the owner row last", () => {
+    const lines = view({ flow: kit(7, ownerStripe), t: red }, 120, T0 + 31_000);
+    expect(lines.length).toBeLessThanOrEqual(10);
+    expect(lines.join("\n")).toContain("STRIPE_SECRET_KEY");
+  });
+
+  test("a running fix and a guard block together at 120", () => {
+    const msg = "hi-quality-kit: commit first. more";
+    const t = fold(
+      [1, 2, 3].map((at) => result(T0 + at, "task", msg, { isError: true })),
+      fixing(),
+    );
+    const text = view({ flow: kit(5), t }, 120, T0 + 31_000).join("\n");
+    expect(text).toContain("blocked 3x");
+    expect(text).toMatch(/[▸▶⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] fix/u);
+  });
+});
+
+describe("the footer never cuts its hint", () => {
+  test("red check, owner item and a 1:12:47 timer at 60 columns", () => {
+    const t = fold([
+      { t: "flow", at: T0, step: 5, task: "b", ahead: true },
+      bash(T0, "bun run check", "2 fail", true),
+    ]);
+    for (const panel of [true, false]) {
+      const line = foot({ flow: kit(5, ownerStripe), t }, 60, panel, T0 + 4_367_000);
+      expect(line).toMatch(/\/flow( hides| shows)?$/u);
+      expect(line).not.toContain("…/flow");
+      expect(Bun.stringWidth(line)).toBeLessThanOrEqual(60);
+    }
+  });
+});
+
+describe("plain sessions and labels", () => {
+  test("a red test outside a kit project is a plain failure, not a red prove", () => {
+    const t = fold([
+      { t: "flow", at: 0, step: undefined, ahead: false },
+      bash(1, "bun test", "1 fail", true),
+    ]);
+    expect(t.prove.status).toBe("none");
+    expect(t.last).toMatchObject({ tone: "fail", text: "bun test red" });
+  });
+
+  test("a red test before the first commit reads as written, with no cross", () => {
+    const t = fold([
+      { t: "flow", at: 0, step: 3, task: "b", ahead: false },
+      bash(1, "bun test", "1 fail", true),
+    ]);
+    const text = view({ flow: kit(3), t }, 120, 5000).join("\n");
+    expect(text).toContain("last ○ test  failing test written (expected)");
+    expect(text).not.toContain("✗");
+  });
+
+  test("round three reads as a limit, not a fraction", () => {
+    expect(reviewAfter(2, T0 + 139_000)).toContain("review round 3, limit 2");
+  });
+
+  test("the time left is hidden while blocked", () => {
+    const open = view({ flow: kit(5), t: atReview() }, 120, T0 + 139_000)[0];
+    expect(open).toContain("left");
+    const t = fold([bash(T0 + 134_000, "bun run check", "1 fail", true)], atReview());
+    expect(view({ flow: kit(5), t }, 120, T0 + 139_000)[0]).not.toContain("left");
+  });
+
+  test("the title clock stops once everything is done and the agent is idle", () => {
+    const t = fold([
+      { t: "agent_start", at: T0 },
+      todo(T0 + 1, phases(["A", ["completed", "completed"]])),
+      { t: "agent_end", at: T0 + 61_000 },
+    ]);
+    const title = view({ t }, 120, T0 + 4_000_000)[0] ?? "";
+    expect(title).toContain("1:01");
+    expect(title).not.toContain("1:06");
+  });
+
+  test("the todo view shows the open question", () => {
+    const t = fold([
+      todo(T0, phases(["A", ["in_progress", "pending"]])),
+      { t: "call", at: T0, id: "a", name: "ask", input: { question: "Which database?" } },
+    ]);
+    expect(view({ t }, 120, T0 + 5000).join("\n")).toContain("Which database?");
+  });
+
+  test("running nodes stop spinning while a question is open", () => {
+    const t = fold([
+      { t: "agent_start", at: T0 },
+      { t: "flow", at: T0, step: 5, task: "b", ahead: true },
+      { t: "call", at: T0, id: "a", name: "ask", input: { question: "Which?" } },
+    ]);
+    const text = view({ flow: kit(5), t }, 120, T0 + 500).join("\n");
+    expect(text).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
   });
 });
 
@@ -1106,7 +1244,7 @@ describe("the step lead gives up its next step before the hint", () => {
       next: "design in Doop, pass the design gate and set the frames ready for dev",
       owner: ["sign in to Doop and Mobbin"],
     });
-    const line = foot({ flow, t: newTracker() }, 40, false);
+    const line = foot({ flow, t: newTracker() }, 46, false);
     expect(line).not.toMatch(/next ·|next:\s*·/u);
     expect(line).toContain("◇ owner now");
   });

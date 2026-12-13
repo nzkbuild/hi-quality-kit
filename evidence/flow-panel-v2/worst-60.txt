@@ -18,8 +18,9 @@
 
 --- open question, review step, 60 columns ---
 ╭─ Phase 2 · task 2.11 Guest che… ──── ████░░░░ 50% · 4/8 ─╮
-│ ✓ stages ━━▶ ▶ LOOP 2.11 › ⠋ review 1:20 ━━▶ ◆ PR        │
+│ ✓ stages ━━▶ ▶ LOOP 2.11 › ▸ review 1:20 ━━▶ ◆ PR        │
 │ ╰ ◇ needs you 0:05: Which of the three sign-in provider… │
+│ ◇ owner now: Approve the Stripe live-mode keys in th…    │
 │ ╰ expect: clean → PR, CI runs                            │
 │ last ✓ prove  bun run check green · 14 tests     10s ago │
 │ ⠋ opus-5.5 main                                          │

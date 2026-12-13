@@ -1,7 +1,7 @@
 import { STAGES, STEP, STEPS, nodeOf } from "./model";
 import type { FlowState } from "./model";
 import { effectiveStep, isDone, todoTotal } from "./tracker";
-import type { Tracker } from "./tracker";
+import type { Red, Tracker } from "./tracker";
 import type { Inputs } from "./draw";
 
 /** Loop steps drawn as a chain; `fix` (6) hangs under review as a back-edge. */
@@ -16,7 +16,7 @@ export type Progress = {
 };
 
 /** Effective step of the flow's task: the repo's git guess corrected by what the tracker saw run. */
-export const stepOf = (flow: FlowState, t: Tracker): { cur: number; problem: boolean } =>
+export const stepOf = (flow: FlowState, t: Tracker): { cur: number; red: Red | undefined } =>
   effectiveStep(flow.step ?? 1, t);
 
 /** Position in `CHAIN` of the node that shows `cur`; a fix sits under review. */

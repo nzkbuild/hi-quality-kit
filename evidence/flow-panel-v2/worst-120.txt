@@ -21,14 +21,16 @@
 ⠋ 2.11 test-first 1:02:05 → prove · 25% · 2/8 · ◇ owner now: run the GitHub protection commands (… · $0.00 · /flow shows
 
 --- open question, review step, 120 columns ---
-╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ──── ████░░░░ 50% · ~2m left · 4/8 · ◇ needs you 0:05 ─╮
+╭─ Phase 2 · task 2.11 Guest checkout without an account or em… ─────────────── ████░░░░ 50% · 4/8 · ◇ needs you 0:05 ─╮
 │ ✓ intake ──▶ ✓ stack ──▶ ✓ design ──▶ ✓ setup ━━▶ ▶ LOOP 2.11 ──▶ ○ release                                          │
-│ loop ╰▶ ✓ read 0:20 ──▶ ✓ branch ──▶ ✓ test-first 0:40 ──▶ ✓ prove ──▶ ⠋ review 1:20 ━━▶ ◆ PR ──▶ ○ tell             │
+│                                                  ┆                                                                   │
+│                                                  ╰┄▶ ◇ owner now: Approve the Stripe live-mode keys in the dashboard │
+│ loop ╰▶ ✓ read 0:20 ──▶ ✓ branch ──▶ ✓ test-first 0:40 ──▶ ✓ prove ──▶ ▸ review 1:20 ━━▶ ◆ PR ──▶ ○ tell             │
 │             ╰ ◇ needs you 0:05: Which of the three sign-in providers should the first release support before launch? │
 │                                                                        ╰ expect: clean → PR, CI runs                 │
 │ last ✓ prove  bun run check green · 14 tests                                                                 10s ago │
 │ ⠋ opus-5.5 main                                                                                                      │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────── … +2 fix loop ╯
 ◇ needs you 0:05 · Which of the three sign-in providers s… · 50% · 4/8 · ◇ owner now: Approve the… · $0.42 · /flow hides
 ◇ needs you 0:05 · Which of the three sign-in providers s… · 50% · 4/8 · ◇ owner now: Approve the… · $0.42 · /flow shows
 

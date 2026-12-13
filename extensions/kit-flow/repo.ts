@@ -110,12 +110,9 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
   if (base === undefined || !ahead || dirty.length > 0) {
     return { step: 3, stranded: dirtyNote, pushed: false, base, branch: name, ahead };
   }
-  const problems = await evidenceProblems(exec, base, "HEAD");
-  const remote = await exec("git", [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `refs/remotes/origin/${name}`,
+  const [problems, remote] = await Promise.all([
+    evidenceProblems(exec, base, "HEAD"),
+    exec("git", ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${name}`]),
   ]);
   const pushed = remote.code === 0;
   if (problems.length === 0) {
@@ -159,7 +156,7 @@ const ownerItems = (stage: Stage, tasks: Task[]): string[] => {
   const loopTouched = tasks.some((task) => task.phase > 0 && task.done);
   return [
     ...(setupDone && !loopTouched
-      ? ["run the GitHub protection commands (policy only if the repo is public)"]
+      ? ["run the GitHub protection commands (METHOD §8.4; policy only if the repo is public)"]
       : []),
     ...(stage === "release" ? ["do the release steps"] : []),
   ];
@@ -222,9 +219,7 @@ export const promptBlock = (state: FlowState): string =>
           `- loop step: ${state.step}/${STEPS.length} ${STEPS[state.step - 1]} (best guess from git)`,
         ]),
     `- next: ${state.next}`,
-    ...(state.owner.length > 0
-      ? [`- waiting on the owner (METHOD §8.4): ${state.owner.join("; ")}`]
-      : []),
+    ...(state.owner.length > 0 ? [`- waiting on the owner: ${state.owner.join("; ")}`] : []),
     ...(state.stranded === undefined ? [] : [`- left open: ${state.stranded}`]),
   ].join("\n");
 

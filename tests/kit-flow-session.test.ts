@@ -239,7 +239,8 @@ describe("pushed, no PR", () => {
   test("after this session pushed, it nags once", () => {
     const { pi, sent } = fakePi();
     const s = new Session(pi);
-    s.feed(run("git push -u origin feat/x"));
+    s.adopt(flowAt({ pushed: false }));
+    s.adopt(flowAt());
     s.nudgeStranded(flowAt());
     s.nudgeStranded(flowAt());
     expect(sent.length).toBe(1);
@@ -249,9 +250,11 @@ describe("pushed, no PR", () => {
   test("a push and a PR in one command line do not nag", () => {
     const { pi, sent } = fakePi();
     const s = new Session(pi);
+    s.adopt(flowAt({ pushed: false }));
     s.feed(
       run("git push -u origin feat/x && gh pr create --fill", "https://github.com/o/r/pull/9"),
     );
+    s.adopt(flowAt());
     s.nudgeStranded(flowAt());
     expect(sent.length).toBe(0);
   });
@@ -259,8 +262,19 @@ describe("pushed, no PR", () => {
   test("once the session opened the PR it does not nag", () => {
     const { pi, sent } = fakePi();
     const s = new Session(pi);
-    s.feed(run("git push"));
+    s.adopt(flowAt({ pushed: false }));
     s.feed(run("gh pr create", "https://github.com/o/r/pull/9"));
+    s.adopt(flowAt());
+    s.nudgeStranded(flowAt());
+    expect(sent.length).toBe(0);
+  });
+
+  test("a new session that pushes to a branch with an open PR sends nothing", () => {
+    const { pi, sent } = fakePi();
+    const s = new Session(pi);
+    s.adopt(flowAt());
+    s.feed(run("git push"));
+    s.adopt(flowAt());
     s.nudgeStranded(flowAt());
     expect(sent.length).toBe(0);
   });
