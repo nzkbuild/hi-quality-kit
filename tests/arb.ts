@@ -68,10 +68,19 @@ const gitGlobals = fc
   )
   .map((list) => list.join(" "));
 
-/** `git <globals> <sub> <args in any order>` from a spec such as `push -f origin feat/x`, each word in any quoting. */
+/**
+ * `git <globals> <sub> <args>` from a spec such as `push -f origin feat/x`, each word in any quoting. Only words
+ * that are not options change places, so an option keeps its value; specs spell option order themselves.
+ */
 export const git = (spec: string, globals = gitGlobals): fc.Arbitrary<string> => {
   const [sub = "", ...args] = spec.split(" ");
-  const shuffled = fc.shuffledSubarray(args, { minLength: args.length, maxLength: args.length });
+  const plain = args.filter((arg) => !arg.startsWith("-"));
+  const shuffled = fc
+    .shuffledSubarray(plain, { minLength: plain.length, maxLength: plain.length })
+    .map((order) => {
+      let next = 0;
+      return args.map((arg) => (arg.startsWith("-") ? arg : (order[next++] ?? arg)));
+    });
   return fc
     .tuple(
       fc.constantFrom("git", "/usr/bin/git", '"git"', "\\git", "g'i't"),

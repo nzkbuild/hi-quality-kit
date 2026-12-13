@@ -27,6 +27,8 @@ const BLOCKED = [
   "push origin HEAD:refs/heads/staging",
   "reset -q --hard HEAD~3",
   "reset --har HEAD~3",
+  "reset HEAD~3 --hard",
+  "push origin feat/x -f",
   "rebase -i HEAD~3",
   "pull -r origin staging",
   "pull --rebase origin staging",
@@ -73,6 +75,45 @@ describe("gitViolation over shell spellings", () => {
       fc.property(inLine(safe), (command) => gitViolation(command, "feat/x") === undefined),
     );
   });
+});
+
+// Spellings the generator does not make: comments and apostrophes, eval-cell syntax, line continuations, heredocs.
+test.each([
+  "# don't push yet\ngit push --force",
+  "# Don't rebase here\ngit rebase main",
+  `echo "done" # that's it\ngit reset --hard`,
+  "cat > /tmp/n.txt <<EOF\nit's done\nEOF\ngit push --force origin feat/x",
+  "git commit -F - <<'EOF'\nfix: don't crash\nEOF\ngit push origin main",
+  `# it's fine\nawait sh("git push --force")`,
+  "// don't skip hooks\nawait $`git push --no-verify`",
+  "!git push --force",
+  "!git reset --hard",
+  "await sh(f'git -C {repo} push --force')",
+  'out = sh(f"git rebase {base}")',
+  'sh(r"git push -f")',
+  'sh(b"git push -f")',
+  'for c in ["git push -f"]: sh(c)',
+  "cat > /tmp/p.sh <<'EOF'\ngit push --force\nEOF\nbash /tmp/p.sh",
+  "cat > /tmp/p.sh <<'EOF'\ngit push --force\nEOF\nsh /tmp/p.sh",
+  "cat > /tmp/p.sh <<'EOF'\ngit push --force\nEOF\nsource /tmp/p.sh",
+  `bash -c "$(cat <<'EOF'\ngit push --force\nEOF\n)"`,
+  `eval "$(cat <<'EOF'\ngit push --force\nEOF\n)"`,
+  "cat <<'EOF' > >(bash)\ngit push -f\nEOF",
+  "sh <(cat <<'EOF'\ngit push --force origin main\nEOF\n)",
+  "git \\\n  push origin main",
+  "git -C repo \\\n  push --force",
+  "git checkout \\\n  main && git push",
+  `cat "notes <<'EOF'"\ngit push --force`,
+  "true; cat /dev/null # <<'EOF'\ngit push --force",
+  "git --config-env=alias.p=X push origin feat/x",
+])("gitViolation blocks %j", (command) => {
+  expect(gitViolation(command, "feat/x")).toBeDefined();
+});
+test.each([
+  ['echo "lefthook=1"', undefined],
+  ["git push --all origin", "push to main or staging"],
+])("gitViolation(%j) is %p", (command, want) => {
+  expect(gitViolation(command, "feat/x")).toBe(want);
 });
 
 describe("false blocks and package edits (X01-X03)", () => {
@@ -126,6 +167,9 @@ describe("false blocks and package edits (X01-X03)", () => {
     "bash <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF",
     "cat <<'EOF' | sh\nsed -i s/a/b/ src/a.ts\nEOF",
     "cat > /tmp/n.md <<EOF\n$(sed -i s/a/b/ src/a.ts)\nEOF",
+    "cat > /tmp/p.sh <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\nbash /tmp/p.sh",
+    "sh <(cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\n)",
+    `bash -c "$(cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\n)"`,
   ])("X03: a heredoc that runs as shell is still judged: %s", (command) => {
     expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
   });

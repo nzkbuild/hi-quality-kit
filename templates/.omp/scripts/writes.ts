@@ -51,25 +51,33 @@ const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
-// A cat or tee fed by a quoted heredoc and piped nowhere: its body is data, never run or expanded.
+// A plain cat or tee command fed by a quoted heredoc and piped nowhere: its body is data, never run or expanded.
 const DATA_HEREDOC =
-  /(?:^|[;&(])\s*(?:cat|tee)\s[^|;&]*<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))[^|;&]*$/u;
+  /(?:^|[;&|])\s*(?:cat|tee)\s[^|;&]*<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))[^|;&]*$/u;
+// A command or process substitution on the opener line may run the body.
+const SUBSTITUTION = /[$<>]\(/u;
+// Text that runs a shell, which may run a body written to a file (`cat > p.sh <<'EOF' … bash p.sh`).
+const SHELL_RUNNER = /(?:^|[\s;&|(`])(?:(?:ba|z|da)?sh|source|eval|\.)(?=[\s)]|$)/mu;
 
-/** The command without the bodies of data heredocs (`cat > notes.md <<'EOF'`); a heredoc run as shell keeps its body. */
+/**
+ * The command without the bodies of data heredocs (`cat > notes.md <<'EOF'`). The command is kept whole when it
+ * runs a shell anywhere or a heredoc never ends (a quoted or commented `<<'EOF'` starts none).
+ */
 export const withoutDataHeredocs = (command: string): string => {
   let end: string | undefined;
-  return command
+  const text = command
     .split("\n")
     .filter((line) => {
       if (end !== undefined) {
         end = line.replace(/^\t+/u, "") === end ? undefined : end;
         return false;
       }
-      const open = DATA_HEREDOC.exec(line);
+      const open = SUBSTITUTION.test(line) ? null : DATA_HEREDOC.exec(line);
       end = open === null ? undefined : (open[1] ?? open[2] ?? open[3]);
       return true;
     })
     .join("\n");
+  return end !== undefined || SHELL_RUNNER.test(text) ? command : text;
 };
 
 export const toolInput = (raw: unknown): ToolInput => {

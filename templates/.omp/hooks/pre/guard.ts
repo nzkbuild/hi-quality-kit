@@ -25,7 +25,9 @@ const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
 const KIT_MANAGED =
   /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
-const HOOK_BYPASS = /core\.hookspath|\bLEFTHOOK\w*=/iu;
+const LEFTHOOK_OFF = /\bLEFTHOOK\w*=/u;
+// A word that runs git, also with a path, a `!` magic, or a Python string prefix glued on in an eval cell.
+const GIT_WORD = /^(?:.*[/![]|[bfru]{1,2})?git$/iu;
 // Git global options that take the next word as their value.
 const GIT_VALUE_OPTION =
   /^(?:-[Cc]|--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix|attr-source))$/u;
@@ -63,13 +65,12 @@ export const addedText = (input: ToolInput): string =>
 const commands = (text: string): string[][] => {
   const out: string[][] = [[]];
   let word: string | undefined;
-  for (const [, single, double, escaped, operator, space, bare] of `${text}\n`.matchAll(
-    SHELL_TOKEN,
-  )) {
+  for (const [, single, double, escaped, operator, space, bare] of text.matchAll(SHELL_TOKEN)) {
+    if (escaped === "\n") {
+      continue;
+    }
     if (operator === undefined && space === undefined) {
-      const part =
-        single ?? double?.replaceAll(/\\(.)/gsu, "$1") ?? escaped?.replace("\n", "") ?? bare;
-      word = (word ?? "") + part;
+      word = (word ?? "") + (single ?? double?.replaceAll(/\\(.)/gsu, "$1") ?? escaped ?? bare);
       continue;
     }
     if (word !== undefined) {
@@ -79,6 +80,10 @@ const commands = (text: string): string[][] => {
     if (operator !== undefined) {
       out.push([]);
     }
+  }
+  // An unclosed quote reads to the end; that word is split again below like any shell text.
+  if (word !== undefined) {
+    out.at(-1)?.push(word);
   }
   const argvs = out.filter((argv) => argv.length > 0);
   const nested = argvs.flat().filter((part) => SHELL_TEXT.test(part));
@@ -90,15 +95,16 @@ type GitCall = { sub: string; args: string[]; config: string[] };
 /** Every git run in the argv (any word named git starts one, past wrappers), its `-c` keys and its flags one per word. */
 const gitCalls = (argv: string[]): GitCall[] =>
   argv.flatMap((word, start) => {
-    if (word.split("/").at(-1) !== "git") {
+    if (!GIT_WORD.test(word)) {
       return [];
     }
     const config: string[] = [];
     let at = start + 1;
     for (; argv[at]?.startsWith("-") === true; at++) {
       const option = argv[at] ?? "";
-      const value = GIT_VALUE_OPTION.test(option) ? (argv[++at] ?? "") : "";
-      if (option === "-c" || option === "--config-env") {
+      const attached = /^(?:-c|--config-env=)(.+)$/u.exec(option)?.[1];
+      const value = attached ?? (GIT_VALUE_OPTION.test(option) ? (argv[++at] ?? "") : "");
+      if (attached !== undefined || option === "-c" || option === "--config-env") {
         config.push((value.split("=")[0] ?? "").toLowerCase());
       }
     }
@@ -119,13 +125,33 @@ const gitCalls = (argv: string[]): GitCall[] =>
     return sub === undefined ? [] : [{ sub, args, config }];
   });
 
+// A long option matches any prefix of at least one letter, as git accepts unambiguous abbreviations.
+const hasFlag = (args: string[], name: string): boolean =>
+  args.some((arg) => {
+    const given = arg.split("=")[0] ?? "";
+    return name.startsWith("--") ? given.length > 2 && name.startsWith(given) : arg === name;
+  });
+
+const pushRule = (args: string[]): string | undefined => {
+  const refs = args.filter((arg) => !arg.startsWith("-"));
+  if (
+    ["-f", "--force", "--force-with-lease", "--force-if-includes"].some((flag) =>
+      hasFlag(args, flag),
+    ) ||
+    refs.some((ref) => ref.startsWith("+"))
+  ) {
+    return "force push";
+  }
+  // `--all` and `--mirror` push every branch, main and staging too.
+  return hasFlag(args, "--all") ||
+    hasFlag(args, "--mirror") ||
+    refs.some((ref) => PROTECTED.has((ref.split(":").at(-1) ?? "").replace(/^refs\/heads\//u, "")))
+    ? "push to main or staging"
+    : undefined;
+};
+
 const gitRule = ({ sub, args, config }: GitCall): string | undefined => {
-  // A long option matches any prefix of at least one letter, as git accepts unambiguous abbreviations.
-  const has = (name: string): boolean =>
-    args.some((arg) => {
-      const given = arg.split("=")[0] ?? "";
-      return name.startsWith("--") ? given.length > 2 && name.startsWith(given) : arg === name;
-    });
+  const has = (name: string): boolean => hasFlag(args, name);
   if (config.some((key) => REWRITING_CONFIG.test(key))) {
     return "a -c key that rewrites a git command";
   }
@@ -141,23 +167,7 @@ const gitRule = ({ sub, args, config }: GitCall): string | undefined => {
   if (has("--no-verify") || (sub === "commit" && has("-n"))) {
     return "hook bypass";
   }
-  if (sub !== "push") {
-    return undefined;
-  }
-  const refs = args.filter((arg) => !arg.startsWith("-"));
-  if (
-    ["-f", "--force", "--force-with-lease", "--force-if-includes", "--mirror", "--all"].some(
-      (flag) => has(flag),
-    ) ||
-    refs.some((ref) => ref.startsWith("+"))
-  ) {
-    return "force push";
-  }
-  return refs.some((ref) =>
-    PROTECTED.has((ref.split(":").at(-1) ?? "").replace(/^refs\/heads\//u, "")),
-  )
-    ? "push to main or staging"
-    : undefined;
+  return sub === "push" ? pushRule(args) : undefined;
 };
 
 const switchesToProtected = ({ sub, args }: GitCall): boolean => {
@@ -181,7 +191,12 @@ export const pushes = (command: string): boolean =>
 /** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` or `staging` too). */
 export const gitViolation = (command: string, branch = ""): string | undefined => {
   const { argvs, calls } = gitRuns(command);
-  if (argvs.some((argv) => HOOK_BYPASS.test(argv.join(" ")))) {
+  if (
+    argvs.some((argv) => {
+      const line = argv.join(" ");
+      return line.toLowerCase().includes("core.hookspath") || LEFTHOOK_OFF.test(line);
+    })
+  ) {
     return "hook bypass (core.hooksPath or LEFTHOOK)";
   }
   const rule = calls.map((call) => gitRule(call)).find((found) => found !== undefined);
