@@ -183,11 +183,8 @@ type Repo = {
   diffFails?: boolean;
   head?: string;
   branch?: string;
-  offBranch?: string[];
+  sinceBase?: string[];
 };
-
-const offBranch = (repo: Repo, args: string[]): boolean =>
-  args[0] === "merge-base" && repo.offBranch?.includes(args[2] ?? "") === true;
 
 const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
   const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<unknown>>();
@@ -198,12 +195,12 @@ const hookEvents = (repo: Repo, cwd = "/tmp", entries: SessionEntry[] = []) => {
     exec: (_cmd: string, args: string[]) => {
       const failed =
         (args[0] === "rev-parse" && repo.noBase === true) ||
-        (args[0] === "diff" && repo.diffFails === true) ||
-        offBranch(repo, args);
+        (args[0] === "diff" && repo.diffFails === true);
       const answers: Record<string, string> = {
         diff: repo.diff ?? "src/a.ts\n",
         ...(repo.head === undefined ? {} : { "rev-parse": `${repo.head}\n` }),
         branch: `${repo.branch ?? "main"}\n`,
+        "rev-list": `${(repo.sinceBase ?? ["aaaaaaa", "bbbbbbb"]).join("\n")}\n`,
       };
       const stdout =
         (args[0] === "diff" && args[2] === "HEAD" ? repo.text : answers[args[0] ?? ""]) ??
@@ -316,10 +313,10 @@ describe("review round cap (D81: 2 blocked rounds of one reviewer kind on the br
     expect(held).toContain("D81");
     expect(held).toContain("report the open findings to the owner");
   });
-  test("blocked verdicts on shas not on HEAD (another branch) do not count", async () => {
+  test("blocked verdicts on commits already in the base (merged branch, release PR) do not count", async () => {
     const spawnTask = spawnWith(
       [...blockedRound("A", THERMO, "aaaaaaa"), ...blockedRound("B", THERMO, "bbbbbbb")],
-      { text: "", offBranch: ["aaaaaaa", "bbbbbbb"] },
+      { text: "", sinceBase: ["ccccccc"] },
     );
     expect(await spawnTask(THERMO)).toBeUndefined();
   });

@@ -240,20 +240,21 @@ export default function skills(pi: HookAPI): void {
         return { block: true, reason: COMMIT_FIRST };
       }
       const { blocked } = reviewState(ctx.sessionManager.getBranch());
-      const rounds = await Promise.all(
-        blocked
-          .filter((verdict) => agents.includes(verdict.agent))
-          .map(async ({ agent, reviewed }) => {
-            const { code } = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);
-            return { agent, onBranch: code === 0 };
-          }),
+      const base = (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
+      const listed =
+        base === undefined ? undefined : await exec("git", ["rev-list", `${base}..HEAD`]);
+      const shas = (listed?.stdout ?? "").split("\n");
+      const onBranch = blocked.filter(({ reviewed }) =>
+        shas.some((sha) => sha.startsWith(reviewed)),
       );
-      const capped = agents.find(
-        (agent) =>
-          rounds.filter((round) => round.agent === agent && round.onBranch).length >= MAX_ROUNDS,
-      );
+      const capped = agents
+        .map((agent) => KIND_OF_AGENT.get(agent))
+        .find(
+          (kind) =>
+            onBranch.filter(({ agent }) => KIND_OF_AGENT.get(agent) === kind).length >= MAX_ROUNDS,
+        );
       if (capped !== undefined) {
-        return { block: true, reason: roundsReached(KIND_OF_AGENT.get(capped) ?? capped) };
+        return { block: true, reason: roundsReached(capped) };
       }
       return undefined;
     }

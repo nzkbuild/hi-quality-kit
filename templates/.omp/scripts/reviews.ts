@@ -54,10 +54,17 @@ const linesBeforeHostNotes = (output: string): string[] => {
     .filter((line) => line !== "" && !HOST_TRAILER.test(line));
 };
 
-/** The reviewed sha when an output's last lines are `Reviewed: <sha>` then `Verdict: clean`. */
-export const verdictSha = (output: string, wanted = "clean"): string | undefined => {
-  const [reviewed = "", verdict] = linesBeforeHostNotes(output).slice(-2);
-  return verdict === `Verdict: ${wanted}` ? REVIEWED.exec(reviewed)?.[1] : undefined;
+/** The verdict and reviewed sha when an output's last lines are `Reviewed: <sha>` then `Verdict: clean|blocked`. */
+export const verdictSha = (
+  output: string,
+): { verdict: "clean" | "blocked"; sha: string } | undefined => {
+  const [reviewed = "", line] = linesBeforeHostNotes(output).slice(-2);
+  const verdict = /^Verdict: (clean|blocked)$/u.exec(line ?? "")?.[1];
+  const sha = REVIEWED.exec(reviewed)?.[1];
+  if ((verdict !== "clean" && verdict !== "blocked") || sha === undefined) {
+    return undefined;
+  }
+  return { verdict, sha };
 };
 
 const trackedSpawns = (entry: SessionEntry): Run[] => {
@@ -116,15 +123,11 @@ export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
       jobs.set(id, agent);
     }
     for (const { agent, output } of trackedOutputs(entry, jobs)) {
-      const reviewed = verdictSha(output);
-      if (reviewed !== undefined) {
-        clean.push({ agent, reviewed });
+      const result = verdictSha(output);
+      if (result !== undefined) {
+        (result.verdict === "clean" ? clean : blocked).push({ agent, reviewed: result.sha });
       }
-      const rejected = verdictSha(output, "blocked");
-      if (rejected !== undefined) {
-        blocked.push({ agent, reviewed: rejected });
-      }
-      if (reviewed !== undefined && agent === THERMO) {
+      if (result?.verdict === "clean" && agent === THERMO) {
         flags.clear();
       }
     }
