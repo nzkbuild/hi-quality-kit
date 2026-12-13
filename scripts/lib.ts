@@ -178,9 +178,9 @@ export const MANUAL_SKILLS: string[] = [
   "ponytail-gain",
   "ponytail-help",
   "ponytail-debt",
+  "ponytail-review",
   "code-review",
   "handoff",
-  "ponytail-review",
   // emil: ux-motion and ux-ui read these by name; fix-layout-shift stays listed for the phase-end gate
   "animation-performance",
   "apple-design",
