@@ -29,6 +29,8 @@ try {
       ? join(workspace, "tsconfig.json")
       : "tsconfig.json";
     const part = join(thisRunsParts, `${index}.json`);
+    // An existing empty baseline: depcruise warns "does not exist yet" for a missing one.
+    writeFileSync(part, "[]");
     const proc = Bun.spawnSync(
       [
         "bun",
@@ -44,7 +46,7 @@ try {
       ],
       { stdout: "ignore", stderr: "inherit" },
     );
-    if (proc.exitCode !== 0 || !existsSync(part)) {
+    if (proc.exitCode !== 0) {
       throw new Error(`dependency-cruiser failed on ${workspace} (exit ${String(proc.exitCode)})`);
     }
     const edges: unknown = JSON.parse(readFileSync(part, "utf8"));

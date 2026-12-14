@@ -196,14 +196,29 @@ const lockPackages = (text: string): Obj => {
 const checker = (name: string, plugins: string[]): boolean =>
   CHECKER.test(name) || plugins.includes(name);
 
-const lockLoosened = (base: string, now: string, plugins: string[]): string[] => {
+// A package the kit lock pins (`devDependencies` in .omp/kit-lock.json) and the PR newly adds at that version.
+const kitAdded = (
+  pinned: Obj,
+  name: string,
+  was: Json | undefined,
+  spec: Json | undefined,
+): boolean => was === undefined && spec !== undefined && pinned[name] === spec;
+
+const lockLoosened = (base: string, now: string, plugins: string[], pinned: Obj): string[] => {
   const before = lockPackages(base);
   const after = lockPackages(now);
-  return Object.keys(after).flatMap((name) =>
-    checker(name, plugins) && changed(before[name], after[name])
-      ? [`checker package ${name} changed in the lockfile: ${JSON.stringify(after[name])}`]
-      : [],
-  );
+  return Object.keys(after).flatMap((name) => {
+    const entry = after[name];
+    const spec =
+      Array.isArray(entry) && typeof entry[0] === "string"
+        ? entry[0].slice(name.length + 1)
+        : undefined;
+    return checker(name, plugins) &&
+      changed(before[name], entry) &&
+      !kitAdded(pinned, name, before[name], spec)
+      ? [`checker package ${name} changed in the lockfile: ${JSON.stringify(entry)}`]
+      : [];
+  });
 };
 
 const scriptsLoosened = (base: Obj, now: Obj): string[] => {
@@ -228,7 +243,7 @@ const extendsChanged = (base: Obj, now: Obj): boolean =>
   base["extends"] !== undefined &&
   JSON.stringify(base["extends"]) !== JSON.stringify(now["extends"]);
 
-const packageLoosened = (base: Obj, now: Obj, plugins: string[]): string[] => [
+const packageLoosened = (base: Obj, now: Obj, plugins: string[], pinned: Obj): string[] => [
   ...scriptsLoosened(base, now),
   ...INSTALL_FIELDS.flatMap((key) =>
     changed(base[key], now[key]) ? [`${key} changed (direction cannot be checked)`] : [],
@@ -237,7 +252,9 @@ const packageLoosened = (base: Obj, now: Obj, plugins: string[]): string[] => [
     const before = objectAt(base, field);
     const after = objectAt(now, field);
     return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((name) =>
-      checker(name, plugins) && changed(before[name], after[name])
+      checker(name, plugins) &&
+      changed(before[name], after[name]) &&
+      !(field === "devDependencies" && kitAdded(pinned, name, before[name], after[name]))
         ? [`checker package ${name} changed in ${field}`]
         : [],
     );
@@ -348,17 +365,17 @@ export const configLoosenings = (
   file: string,
   base: string,
   now: string,
-  { category, plugins }: { category: RuleCategory; plugins: string[] },
+  { category, plugins, pinned }: { category: RuleCategory; plugins: string[]; pinned: Obj },
 ): string[] => {
   const name = file.split("/").at(-1) ?? file;
   if (name === ".oxlintrc.json") {
     return oxlintLoosened(parse(base), parse(now), category);
   }
   if (name === "package.json") {
-    return packageLoosened(parse(base), parse(now), plugins);
+    return packageLoosened(parse(base), parse(now), plugins, pinned);
   }
   if (name === "bun.lock") {
-    return lockLoosened(base, now, plugins);
+    return lockLoosened(base, now, plugins, pinned);
   }
   if (/^tsconfig.*\.json$/u.test(name)) {
     return tsconfigLoosened(parse(base), parse(now));

@@ -61,8 +61,16 @@ export const deltaIncluded = (): boolean =>
   git("--get-all", "include.path").stdout.split("\n").includes(deltaInclude());
 
 /** Release binaries the kit copied into ~/.local/bin, so --uninstall removes exactly them. */
-export const readManifest = (): string[] =>
-  z.array(z.string()).parse(JSON.parse(read(manifestFile()) || "[]"));
+export const readManifest = (): { files: string[]; links: Record<string, string> } => {
+  const parsed = z
+    .union([
+      z.array(z.string()),
+      z.object({ files: z.array(z.string()), links: z.record(z.string(), z.string()) }),
+    ])
+    .parse(JSON.parse(read(manifestFile()) || "[]"));
+  // Old manifests (a bare file list) name no links: those are the user's.
+  return Array.isArray(parsed) ? { files: parsed, links: {} } : parsed;
+};
 
 /** The uv-tool version listed by `uv tool list` for a package, if installed. */
 export const uvListed = (listed: string, pkg: string): string | undefined =>

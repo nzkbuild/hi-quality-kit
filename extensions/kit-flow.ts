@@ -47,14 +47,8 @@ const onLifecycle = (pi: FlowApi, s: Session): void => {
       s.start();
     }
   });
-  pi.on("turn_start", (_event, ctx) => {
-    if (isMain(ctx)) {
-      s.feed({ t: "turn_start", at: Date.now() });
-    }
-  });
   pi.on("turn_end", async (_event, ctx) => {
     if (isMain(ctx)) {
-      s.note({ t: "turn_end", at: Date.now() });
       await s.refresh(ctx);
     }
   });
@@ -77,20 +71,10 @@ const onAgentEnd = (pi: FlowApi, s: Session): void => {
 };
 
 const onTools = (pi: FlowApi, s: Session): void => {
-  pi.on("tool_execution_start", (event, ctx) => {
-    if (isMain(ctx)) {
-      s.feed({ t: "tool_start", at: Date.now(), id: event.toolCallId, name: event.toolName });
-    }
-  });
-  pi.on("tool_execution_end", (event, ctx) => {
-    if (isMain(ctx)) {
-      s.feed({ t: "tool_end", at: Date.now(), id: event.toolCallId });
-    }
-  });
   pi.on("tool_call", (event, ctx) => {
     if (isMain(ctx)) {
-      const { toolCallId: id, toolName: name } = event;
-      s.feed({ t: "call", at: Date.now(), id, name, input: { ...event.input } });
+      const { toolName: name } = event;
+      s.feed({ t: "call", at: Date.now(), name, input: { ...event.input } });
     }
   });
   pi.on("tool_result", (event, ctx) => {
@@ -100,7 +84,6 @@ const onTools = (pi: FlowApi, s: Session): void => {
     s.feed({
       t: "result",
       at: Date.now(),
-      id: event.toolCallId,
       name: event.toolName,
       input: { ...event.input },
       isError: event.isError,
@@ -109,13 +92,6 @@ const onTools = (pi: FlowApi, s: Session): void => {
     });
     if (event.toolName === "todo") {
       s.remindTodo();
-    }
-  });
-  pi.on("message_end", (event, ctx) => {
-    const { message } = event;
-    if (isMain(ctx) && message.role === "assistant") {
-      const { output, cost } = message.usage;
-      s.feed({ t: "message", at: Date.now(), model: message.model, output, cost: cost.total });
     }
   });
 };
@@ -128,6 +104,10 @@ export default function kitFlow(pi: FlowApi): void {
   pi.registerCommand("flow", {
     description: "Show or hide the flow panel above the editor",
     handler: async (_args, ctx) => {
+      if (s.flow === undefined) {
+        ctx.ui.notify("The flow panel shows only in kit projects.", "info");
+        return;
+      }
       await s.toggle(ctx);
     },
   });

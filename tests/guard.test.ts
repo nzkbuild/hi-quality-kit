@@ -10,7 +10,6 @@ import { join } from "node:path";
 import guard, {
   addedText,
   forgesOwnerRow,
-  gitViolation,
   kitManaged,
   suppressionViolation,
 } from "../templates/.omp/hooks/pre/guard";
@@ -21,6 +20,7 @@ import {
   unseenWrite,
   writtenPaths,
 } from "../templates/.omp/scripts/writes";
+import { gitViolation } from "../templates/.omp/hooks/pre/git-rules";
 import { tree } from "./helpers";
 
 type GuardPi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage">;
@@ -712,5 +712,114 @@ describe("forgesOwnerRow (agents never sign as owner)", () => {
       false,
     );
     expect(forgesOwnerRow(["docs/PRD.md"], "| Q1 | x | owner |")).toBe(false);
+  });
+});
+
+// Plays one failing `bun run check` per stderr, each after a write and two agent_end events; counts the fix turns sent.
+const remindersFor = async (stderrs: string[]): Promise<number> => {
+  const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
+  let sent = 0;
+  let current = "";
+  const { handlers, pi } = fakePi((cmd) => {
+    const stderr = cmd === "bun" ? current : "";
+    return Promise.resolve({ code: cmd === "bun" ? 1 : 0, stdout: "", stderr, killed: false });
+  });
+  pi.sendMessage = () => {
+    sent += 1;
+  };
+  guard(pi);
+  const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
+  for (const stderr of stderrs) {
+    current = stderr;
+    await writesSrc(handlers, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
+  }
+  return sent;
+};
+
+const leak = (clock: string, took: string): string =>
+  `${clock} INF 12 commits scanned.\n${clock} WRN leaks found: 1 in ${took}\nFile: src/a.ts`;
+
+describe("end-of-run check that needs the owner", () => {
+  test("the same failure after more writes is reminded once and then said to need the owner", async () => {
+    const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
+    let sent = 0;
+    const notes: string[] = [];
+    const { handlers, pi } = fakePi((cmd) =>
+      Promise.resolve({
+        code: cmd === "bun" ? 1 : 0,
+        stdout: "",
+        stderr: "owner row missing",
+        killed: false,
+      }),
+    );
+    pi.sendMessage = () => {
+      sent += 1;
+    };
+    guard(pi);
+    const ctx = {
+      cwd,
+      ui: { notify: (note: string) => notes.push(note) },
+      agent: { kind: "main" },
+    };
+    for (let turn = 0; turn < 3; turn++) {
+      await writesSrc(handlers, ctx);
+      await handlers.get("agent_end")?.({}, ctx);
+      await handlers.get("agent_end")?.({}, ctx);
+    }
+    expect(sent).toBe(1);
+    expect(notes.filter((note) => note.includes("owner"))).toHaveLength(1);
+  });
+  test("runs of the same failure that differ only in timings count as the same failure", async () => {
+    expect(
+      await remindersFor([
+        "owner row missing\ntime: 51.760ms\nFinished in 24ms\nDone in 8.14s\n[took 1.2s]",
+        "owner row missing\ntime: 3.1ms\nFinished in 9ms\nDone in 12.5s\n[took 15ms]",
+        "owner row missing\ntime: 1.0ms\nFinished in 31ms\nDone in 1.02s\n[took 2m3s]",
+      ]),
+    ).toBe(1);
+  });
+  test("gitleaks runs differing only in clock time and duration count as the same failure", async () => {
+    expect(
+      await remindersFor([
+        leak("2:04PM", "469ms"),
+        leak("2:09PM", "1.2s"),
+        leak("11:30AM", "88ms"),
+      ]),
+    ).toBe(1);
+  });
+  test("outputs over 6000 characters differing only in timings count as the same failure", async () => {
+    const body = "FAIL line of the failing check\n".repeat(400);
+    expect(
+      await remindersFor([`${body}Done in 1s`, `${body}Done in 12.55s`, `${body}Done in 30ms`]),
+    ).toBe(1);
+  });
+  test("the fix turn carries the raw failure, timings and clock times intact", async () => {
+    const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
+    const sent: string[] = [];
+    const { handlers, pi } = fakePi((cmd) =>
+      Promise.resolve({
+        code: cmd === "bun" ? 1 : 0,
+        stdout: "",
+        stderr: cmd === "bun" ? 'Expected: "2:05PM"\nretry in 5s' : "",
+        killed: false,
+      }),
+    );
+    pi.sendMessage = (m) => {
+      if (typeof m !== "string" && typeof m.content === "string") {
+        sent.push(m.content);
+      }
+    };
+    guard(pi);
+    const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
+    await writesSrc(handlers, ctx);
+    await handlers.get("agent_end")?.({}, ctx);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('Expected: "2:05PM"');
+    expect(sent[0]).toContain("retry in 5s");
+  });
+  test("a different failing file is a new failure", async () => {
+    expect(await remindersFor(["FAIL src/a.ts\ntook 1s", "FAIL src/b.ts\ntook 1s"])).toBe(2);
   });
 });

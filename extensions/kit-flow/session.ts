@@ -18,10 +18,7 @@ import type { Ev, Tracker } from "./tracker";
 
 export const KEY = "hqk-flow";
 /** What the flow extension uses of omp's API. */
-export type FlowApi = Pick<
-  ExtensionAPI,
-  "on" | "exec" | "sendMessage" | "registerCommand" | "getThinkingLevel"
->;
+export type FlowApi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage" | "registerCommand">;
 const TICK_MS = 100;
 /** Static mode keeps the clocks honest: no spinner or fade, just a repaint once a second. */
 const STATIC_TICK_MS = 1000;
@@ -33,9 +30,7 @@ export class Session {
   private panel = true;
   private ui: Ui | undefined;
   private reminded = false;
-  private ctxPct: number | undefined;
-  private thinking: string | undefined;
-  private model: string | undefined;
+  private lastStrand: string | undefined;
   private mounted = false;
   private redraw: (() => void) | undefined;
   private timer: NodeJS.Timeout | undefined;
@@ -62,6 +57,7 @@ export class Session {
     this.ui = ui;
     this.mounted = false;
     this.reminded = false;
+    this.lastStrand = undefined;
   }
 
   /** The repo state the system prompt was built from; the panel reuses it until the next refresh. */
@@ -105,11 +101,15 @@ export class Session {
 
   /** The turn ended with the loop half done: say what is left open. */
   nudgeStranded(state: FlowState | undefined): void {
-    if (state?.stranded !== undefined) {
-      this.pi.sendMessage(
-        { customType: KEY, content: strandMessage(state.stranded), display: true },
-        { deliverAs: "nextTurn" },
-      );
+    const stranded = state?.stranded;
+    if (state === undefined || stranded === undefined) {
+      this.lastStrand = undefined;
+      return;
+    }
+    const content = strandMessage(state, stranded);
+    if (content !== this.lastStrand) {
+      this.lastStrand = content;
+      this.pi.sendMessage({ customType: KEY, content, display: true }, { deliverAs: "nextTurn" });
     }
   }
 
@@ -118,13 +118,7 @@ export class Session {
   }
 
   private inputs(): Inputs {
-    return {
-      flow: this.flow,
-      t: this.t,
-      ctxPct: this.ctxPct,
-      model: this.model,
-      thinking: this.thinking,
-    };
+    return { flow: this.flow, t: this.t };
   }
 
   private opts(width: number, theme: Ui["theme"]): Opts {
@@ -150,11 +144,11 @@ export class Session {
 
   /**
    * One timer (100 ms with the panel animated, else 1 s for the clocks) runs only while the agent
-   * works, panel shown or hidden; it never touches git or files. It stops on agent_end,
-   * session_shutdown and reset.
+   * works in a kit project, panel shown or hidden; it never touches git or files. It stops on
+   * agent_end, session_shutdown and reset.
    */
   start(): void {
-    if (this.t.running && this.timer === undefined) {
+    if (this.flow !== undefined && this.t.running && this.timer === undefined) {
       const every = this.motionOf().animate && this.panel ? TICK_MS : STATIC_TICK_MS;
       this.timer = setInterval(() => {
         this.paint();
@@ -169,7 +163,8 @@ export class Session {
     if (ui === undefined) {
       return;
     }
-    const wanted = this.panel && (this.flow !== undefined || this.t.todos.length > 0);
+    const wanted = this.panel && this.flow !== undefined;
+    const shown = wanted ? panelLines(this.inputs(), this.opts(this.columnsOf(), ui.theme)) : [];
     if (wanted && !this.mounted) {
       ui.setWidget(KEY, (host, theme) => {
         this.redraw = () => host.requestRender();
@@ -187,8 +182,15 @@ export class Session {
     } else {
       this.redraw?.();
     }
-    const foot = { ...this.opts(this.columnsOf(), ui.theme), panel: this.panel };
-    ui.setStatus(KEY, footerLine(this.inputs(), foot));
+    const { flow } = this;
+    const foot = this.opts(this.columnsOf(), ui.theme);
+    // Outside a kit project omp's own footer and todo list say all there is to say.
+    ui.setStatus(
+      KEY,
+      flow === undefined || shown.length > 0
+        ? undefined
+        : footerLine({ ...this.inputs(), flow }, foot),
+    );
   }
 
   /** Tracker event without a repaint (the caller refreshes next). */
@@ -210,9 +212,6 @@ export class Session {
       const blocked = await blockedOnBranch(exec, ctx.sessionManager.getBranch(), this.flow.base);
       this.t = track(this.t, { t: "reviews", at: Date.now(), blocked });
     }
-    this.ctxPct = ctx.getContextUsage()?.percent;
-    this.thinking = this.pi.getThinkingLevel();
-    this.model = ctx.model?.id;
     if (this.flow !== undefined) {
       ctx.ui.setTitle(titleLine(this.flow, this.t));
     }

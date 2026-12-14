@@ -9,4 +9,6 @@ Per task: open `docs/IPD.md`, take the task named in the prompt (or the first op
 ## Project rules
 <the project's own rules, each with its DECISIONS row>
 
+Retired kit doc templates `docs/LINT.md` (now `~/hi-quality-kit/LINT.md`), `docs/MIGRATION.md` and `docs/RISKS.md` (now PRD §9): never link to a project copy; delete leftovers.
+
 Commands: `bun dev`, `bun run check`, `bun x vitest run`.

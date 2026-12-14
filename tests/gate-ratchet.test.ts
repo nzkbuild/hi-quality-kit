@@ -10,6 +10,7 @@ import {
   gateFiles,
   ownerApproved,
   jsPlugins,
+  kitChange,
   symlinkedGates,
   treeClean,
 } from "../templates/.omp/scripts/gate-ratchet";
@@ -451,4 +452,132 @@ test("oxlint --rules never loads the PR's config or its jsPlugins", () => {
   const proc = Bun.spawnSync([process.execPath, "-e", call], { cwd: pr, stdout: "pipe" });
   expect(proc.stdout.toString().trim()).not.toBe("");
   expect(existsSync(join(pr, "marker"))).toBe(false);
+});
+
+const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
+const lockFor = (files: Record<string, string>): Json => ({
+  files: {},
+  added: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, sha(v)])),
+  devDependencies: { jscpd: "4.0.5" },
+});
+const lock = (pkg: string): string => `{ "packages": { "jscpd": ["${pkg}", "", {}, "sha"], }, }`;
+
+describe("kit upgrade is not a loosening", () => {
+  const kit = {
+    files: [".jscpd.json", ".github/ci.yml"],
+    devDependencies: { jscpd: "4.0.5" },
+    added: {},
+  };
+  test("a created file a new kit-lock row covers passes; an uncovered one, and an edited one, fail", () => {
+    for (const file of kit.files) {
+      expect(loosenings({ file, base: undefined, now: "{}", kit })).toEqual([]);
+    }
+    expect(loosenings({ file: "other.yml", base: undefined, now: "x", kit })).toHaveLength(1);
+    expect(loosenings({ file: ".github/ci.yml", base: "a", now: "b", kit })).toHaveLength(1);
+    expect(loosenings({ file: ".jscpd.json", base: undefined, now: "{}" })).toHaveLength(1);
+  });
+  test("a baseline absent at the base is raised, unless the lock's added hash matches it", () => {
+    const now = json({ "a.ts": { dup: 1 } });
+    const file = ".omp/jscpd-baseline.json";
+    const hashed = { ...kit, added: { [file]: sha(now) } };
+    expect(loosenings({ file, base: undefined, now })).toHaveLength(1);
+    expect(loosenings({ file, base: undefined, now, kit })).toHaveLength(1);
+    expect(loosenings({ file, base: undefined, now, kit: hashed })).toEqual([]);
+    expect(loosenings({ file, base: json({ "a.ts": { dup: 0 } }), now, kit: hashed })).toHaveLength(
+      1,
+    );
+  });
+  test("a regrown jscpd baseline (hash differs from added) fails", () => {
+    const file = ".omp/jscpd-baseline.json";
+    const written = json({ "a.ts": { dup: 1 } });
+    const regrown = json({ "a.ts": { dup: 9 } });
+    const hashed = { ...kit, added: { [file]: sha(written), ".jscpd.json": sha("{}") } };
+    expect(loosenings({ file, base: undefined, now: written, kit: hashed })).toEqual([]);
+    expect(loosenings({ file, base: undefined, now: regrown, kit: hashed })).toHaveLength(1);
+  });
+  test("a hand-written .omp/baseline.json fails even when .oxlintrc.json is in added", () => {
+    const file = ".omp/baseline.json";
+    const written = json({ "a.ts": { "no-console": 1 } });
+    const hashed = { ...kit, added: { ".oxlintrc.json": sha("{}") } };
+    expect(loosenings({ file, base: undefined, now: written, kit: hashed })).toHaveLength(1);
+    const asInit = { ...kit, added: { [file]: sha(written) } };
+    expect(loosenings({ file, base: undefined, now: written, kit: asInit })).toEqual([]);
+  });
+  test("a new devDependency at the kit's pinned version passes; another version or a changed one fails", () => {
+    const base = json({ devDependencies: { oxlint: "1.0.0" } });
+    const add = (spec: string, from = base): string[] =>
+      loosenings({
+        file: "package.json",
+        base: from,
+        now: json({ devDependencies: { oxlint: "1.0.0", jscpd: spec } }),
+        kit,
+      });
+    expect(add("4.0.5")).toEqual([]);
+    expect(add("4.0.6")).toHaveLength(1);
+    expect(
+      add("4.0.5", json({ devDependencies: { oxlint: "1.0.0", jscpd: "3.0.0" } })),
+    ).toHaveLength(1);
+    expect(
+      loosenings({
+        file: "package.json",
+        base,
+        now: json({ devDependencies: { oxlint: "1.0.1" } }),
+        kit,
+      }),
+    ).toHaveLength(1);
+  });
+  test("the lockfile entry for the pinned package passes", () => {
+    expect(loosenings({ file: "bun.lock", base: "{}", now: lock("jscpd@4.0.5"), kit })).toEqual([]);
+    expect(
+      loosenings({ file: "bun.lock", base: "{}", now: lock("jscpd@9.9.9"), kit }),
+    ).toHaveLength(1);
+  });
+  test("kitChange lists rows new in the lock and its pinned tools; same lock is no change", () => {
+    const old = json({ files: { a: "1" } });
+    const now = json({ files: { a: "1", b: "2" }, devDependencies: { jscpd: "4.0.5" } });
+    expect(kitChange(old, now)).toEqual({
+      files: ["b"],
+      devDependencies: { jscpd: "4.0.5" },
+      added: {},
+    });
+    expect(kitChange(old, old)).toBeUndefined();
+  });
+  describe("an init-created file recorded in the lock's added hashes", () => {
+    const jscpd = json({ threshold: 0 });
+    const workflow = "on: push\n";
+    const baseline = json({ "a.ts": { dup: 1 } });
+    const upgrade = (now: Record<string, string>, lockNow: Json) => {
+      const lockText = json(lockNow);
+      const change = kitChange(json({ files: {} }), lockText);
+      return Object.entries(now).flatMap(([file, text]) =>
+        loosenings({ file, base: undefined, now: text, kit: change }),
+      );
+    };
+    const created = {
+      ".jscpd.json": jscpd,
+      ".github/workflows/x.yml": workflow,
+      ".omp/jscpd-baseline.json": baseline,
+    };
+    test("the owner's upgrade passes: new files as written, first baseline, pinned devDependency", () => {
+      expect(upgrade(created, lockFor(created))).toEqual([]);
+      const change = kitChange(json({ files: {} }), json(lockFor(created)));
+      expect(
+        loosenings({
+          file: "package.json",
+          base: json({ devDependencies: { oxlint: "1.0.0" } }),
+          now: json({ devDependencies: { oxlint: "1.0.0", jscpd: "4.0.5" } }),
+          kit: change,
+        }),
+      ).toEqual([]);
+    });
+    test("a file edited after init fails", () => {
+      const edited = { ...created, ".jscpd.json": json({ threshold: 100 }) };
+      expect(upgrade(edited, lockFor(created))).toHaveLength(1);
+    });
+    test("an ordinary PR adding the same files, no lock change, fails", () => {
+      for (const [file, now] of Object.entries(created)) {
+        expect(loosenings({ file, base: undefined, now })).toHaveLength(1);
+      }
+    });
+  });
 });

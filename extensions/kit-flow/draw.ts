@@ -20,10 +20,8 @@ export type Node = {
 export type Inputs = {
   flow?: FlowState | undefined;
   t: Tracker;
-  ctxPct?: number | undefined;
-  model?: string | undefined;
-  thinking?: string | undefined;
 };
+export type KitInputs = Inputs & { flow: FlowState };
 export type Opts = {
   width: number;
   now: number;
@@ -33,7 +31,7 @@ export type Opts = {
   plain: boolean;
   paint: Paint;
 };
-export type Ctx = { inp: Inputs; o: Opts };
+export type Ctx = { inp: KitInputs; o: Opts };
 export type Group = "owner" | "back" | "agent" | "last" | "expect" | "main";
 /** One panel row; `right` is a segment aligned to the right edge. */
 export type Row = { g: Group; segs: Seg[]; right?: Seg };
@@ -80,7 +78,6 @@ export const cols = (text: string): number => Bun.stringWidth(text);
 export const width = (segs: Seg[]): number => segs.reduce((sum, [, text]) => sum + cols(text), 0);
 export const pad = (n: number): Seg => [undefined, " ".repeat(Math.max(0, n))];
 export const row = (g: Group, ...segs: Seg[]): Row => ({ g, segs });
-export const usd = (n: number): string => `$${n.toFixed(2)}`;
 
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 

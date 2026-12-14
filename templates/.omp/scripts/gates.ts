@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
+import { withoutGenerated } from "./generated";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 export const UI_FILE = /\.(?:tsx|jsx|css|html|vue|svelte)$/u;
@@ -54,7 +55,8 @@ const SENSITIVE_WORDS = new Set([
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
 export const PR_MAX_LINES = 400;
-const SIZE_EXEMPT = [":!*.lock", ":!.omp"];
+const NOT_LOCK_OR_KIT = [":!*.lock", ":!.omp"];
+const SIZE_EXEMPT = [...NOT_LOCK_OR_KIT, ":(exclude,glob)**/migrations/meta/*_snapshot.json"];
 // Files that are binary by type; any other file git counts as binary fails the size gate.
 const BINARY_FILE =
   /(?:\.(?:png|jpe?g|gif|webp|avif|heic|bmp|tiff?|ico|icns|psd|woff2?|ttf|otf|eot|zip|gz|tgz|bz2|xz|7z|rar|tar|jar|pdf|docx|xlsx|wasm|glb|riv|lottie|sqlite|mp[34]|webm|mov|wav|ogg)|(?:^|\/)bun\.lockb)$/iu;
@@ -164,8 +166,8 @@ export const sizeGate = async (
   pr: { base: string; branch: string; head: string },
 ): Promise<string | undefined> => {
   const { base, branch, head } = pr;
-  const [numstat, decisions] = await Promise.all([
-    // The base's .gitattributes, so the PR's own (`* -diff`) cannot turn its lines binary.
+  // The base's .gitattributes, so the PR's own (`* -diff`) cannot turn its lines binary.
+  const numstatOf = async (paths: string[]): Promise<string> =>
     git(exec, [
       `--attr-source=${base}`,
       "diff",
@@ -173,8 +175,12 @@ export const sizeGate = async (
       `${base}...${head}`,
       "--",
       ".",
-      ...SIZE_EXEMPT,
-    ]),
+      ...paths,
+    ]);
+  // Generated files and snapshots skip the line count only: their content is still checked below.
+  const [checked, counted, decisions] = await Promise.all([
+    numstatOf(NOT_LOCK_OR_KIT),
+    numstatOf(SIZE_EXEMPT).then(async (text) => withoutGenerated(exec, base, text)),
     git(exec, ["diff", `${base}...${head}`, "--", "docs/DECISIONS.md"]),
   ]);
   // A detached HEAD has no branch to name, so no row can approve it.
@@ -184,7 +190,7 @@ export const sizeGate = async (
     decisions.split("\n").some((line) => line.startsWith("+|") && line.includes(`\`${branch}\``));
   // numstat prints `-` for a file git takes as binary; a NUL byte does that to any text file. A branch row
   // can approve an unlisted binary type, never a code or UI file: git and gitleaks skip binary text.
-  const binary = numstat.split("\n").flatMap((line) => {
+  const binary = checked.split("\n").flatMap((line) => {
     const [count, , file = ""] = line.split("\t");
     return count === "-" && !BINARY_FILE.test(file) ? [file] : [];
   });
@@ -195,23 +201,22 @@ export const sizeGate = async (
   if (binary.length > 0 && !approved) {
     return `size: git counts ${binary.join(", ")} as binary (a NUL byte?), so its added lines cannot be counted. Remove the binary content, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why the file is binary.`;
   }
-  const added = addedLines(numstat);
+  const added = addedLines(counted);
   return added <= PR_MAX_LINES || approved
     ? undefined
     : `size: this PR adds ${added} lines against \`${base}\` (limit ${PR_MAX_LINES}, lock files and .omp/ not counted). Split it into smaller PRs, or add a docs/DECISIONS.md row naming branch \`${branch}\` and why it cannot be split.`;
 };
 
+/** An evidence kind: the current review kinds plus the two retired ones old projects' gates still ask for. */
+export type EvidenceKind = Kind | "verify" | "comments";
+
 /** The empty file whose name records a clean verdict of the kind's agent on commit `reviewed`. */
-export const evidenceFile = (kind: Kind, reviewed: string): string =>
+export const evidenceFile = (kind: EvidenceKind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}`;
 
-const writeEvidenceFile = (root: string, file: string): void => {
+export const writeEvidence = (root: string, kind: EvidenceKind, reviewed: string): void => {
   mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
-  writeFileSync(join(root, file), "");
-};
-
-export const writeEvidence = (root: string, kind: Kind, reviewed: string): void => {
-  writeEvidenceFile(root, evidenceFile(kind, reviewed));
+  writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
 };
 
 /** Each kind the diff needs without an evidence file added on this branch whose area is unchanged since. */

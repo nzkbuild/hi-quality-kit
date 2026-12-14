@@ -17,6 +17,7 @@
     { "name": "quality", "specifier": "@nkzw/oxlint-config/quality/index.js" },
     "eslint-plugin-no-only-tests"
   ],
+  "ignorePatterns": ["**/routeTree.gen.ts"],
   "options": {
     "typeAware": true,
     "denyWarnings": true,
@@ -404,7 +405,7 @@
       }
     },
     {
-      "files": [".dependency-cruiser.mjs"],
+      "files": [".dependency-cruiser.mjs", ".dependency-cruiser.project.mjs"],
       "rules": {
         "import/no-default-export": "off"
       }

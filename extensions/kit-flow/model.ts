@@ -27,6 +27,9 @@ export const STEP = {
 /** The loop node that shows step `cur`: a fix hangs under review. */
 export const nodeOf = (cur: number): number => (cur === STEP.fix ? STEP.review : cur);
 
+/** Why the loop is left half done: work not on a task branch, work not committed, or a review gap. */
+export type Stranded = { kind: "onBase" | "uncommitted" | "review"; text: string };
+
 export type FlowState = {
   stage: Stage;
   /** IPD phase of the current task. */
@@ -37,7 +40,7 @@ export type FlowState = {
   next: string;
   /** Things only the owner can do now, as plain action text. */
   owner: string[];
-  stranded: string | undefined;
+  stranded: Stranded | undefined;
   /** The base ref (`staging` or `main`) the task branch is measured against, when resolved. */
   base: string | undefined;
   /** The checked-out branch; with the task id it scopes the tracker's task state. */

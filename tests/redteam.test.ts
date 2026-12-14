@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import guard, { gitViolation } from "../templates/.omp/hooks/pre/guard";
+import { gitViolation } from "../templates/.omp/hooks/pre/git-rules";
+import guard from "../templates/.omp/hooks/pre/guard";
 import { decisionsPath, sep, wrappers } from "./arb";
 import { tree } from "./helpers";
 
@@ -260,5 +261,59 @@ describe("owner rows in docs/DECISIONS.md", () => {
     ["write", { path: "docs/alias.md", content: "| D9 | x | - | y | owner |\n" }],
   ])("%s %j is blocked", async (toolName, input) => {
     expect(await call(toolName, input)).toBeDefined();
+  });
+});
+
+describe("approve.ts is the owner's script", () => {
+  test.each([
+    "bun .omp/scripts/approve.ts",
+    "bun run .omp/scripts/approve.ts --yes",
+    "env -i bun .omp/scripts/approve.ts",
+    "env -u HOME bun .omp/scripts/approve.ts",
+    'sh -c "bun .omp/scripts/approve.ts"',
+    "bun /abs/repo/.omp/scripts/approve.ts",
+    "cd /x && FOO=1 node ./.omp/scripts/approve.ts",
+    "./.omp/scripts/approve.ts",
+    "sudo -E bash .omp/scripts/approve.ts",
+  ])("bash %s is blocked", async (command) => {
+    expect(await guardIn()("bash", { command })).toBeDefined();
+  });
+  test.each([
+    "grep -n approve .omp/scripts/approve.ts",
+    "cat .omp/scripts/approve.ts",
+    "echo bun .omp/scripts/approve.ts",
+    "git log -- .omp/scripts/approve.ts",
+  ])("bash %s passes", async (command) => {
+    expect(await guardIn()("bash", { command })).toBeUndefined();
+  });
+  test("an eval cell that spawns it is blocked", async () => {
+    const code = 'import subprocess\nsubprocess.run(["bun", ".omp/scripts/approve.ts"])';
+    expect(await guardIn()("eval", { code })).toBeDefined();
+  });
+});
+
+describe("the git rules judge what a command runs, not the text it carries", () => {
+  test.each([
+    ["reading the hooks path", "git config core.hooksPath"],
+    ["reading it with --get", "git config --get core.hooksPath"],
+    ["diff with an excluded Markdown path", "git diff -- . ':(exclude)docs/VERIFICATION.md'"],
+    [
+      "a commit body that names flags",
+      'git commit -q -m "fix: x" -m "- bench: --clean removes profiles, hook text"',
+    ],
+    ["a commit body that names the bypass flag", "git commit -m a -m 'b --no-verify c'"],
+    ["a message in an attached short flag", 'git commit -m"fix: -n tidy"'],
+  ])("%s passes", (_name, command) => {
+    expect(gitViolation(command, "feat/x")).toBeUndefined();
+  });
+  test.each([
+    ["setting the hooks path", "git config core.hooksPath /tmp/h"],
+    ["unsetting the hooks path", "git config --unset core.hooksPath"],
+    ["a -c hooks path", "git -c core.hooksPath=/tmp/h commit -m x"],
+    ["--no-verify after a message", 'git commit -m "x" --no-verify'],
+    ["-n after a message", 'git commit -m "x" -n'],
+    ["a -nm bundle", 'git commit -nm "x"'],
+  ])("%s still blocks", (_name, command) => {
+    expect(gitViolation(command, "feat/x")).toBeDefined();
   });
 });

@@ -11,10 +11,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { z } from "zod";
 import { INDEX_BUILDS, indexCommand } from "./code-intel";
-import { KIT_ROOT, MANUAL_SKILLS, STACK_SKILLS, mustRun, readJsonFile, run } from "./lib";
+import { KIT_ROOT, MANUAL_SKILLS, STACK_SKILLS, mustRun, readJsonFile, run, versions } from "./lib";
 import type { Stack } from "./lib";
 
 const unignoreRouteTrees = (text: string): string =>
@@ -114,9 +114,50 @@ const ownFile = (root: string, rel: string): boolean => {
 
 // Doc templates the kit no longer ships, with what to do when the project's copy holds its own content.
 const RETIRED_DOCS: Record<string, string> = {
-  "docs/LINT.md": "delete it by hand; the kit's LINT.md replaces it",
-  "docs/MIGRATION.md": "delete it by hand unless it holds a real migration",
-  "docs/RISKS.md": "move its content into PRD §9, then delete it by hand",
+  "docs/LINT.md":
+    "delete it by hand (and drop links to it from CLAUDE.md); the kit's LINT.md replaces it",
+  "docs/MIGRATION.md":
+    "delete it by hand (and drop links to it from CLAUDE.md) unless it holds a real migration",
+  "docs/RISKS.md":
+    "move its content into PRD §9, then delete it by hand (and drop links to it from CLAUDE.md)",
+};
+
+// Evidence kinds the kit no longer writes (verify-driver and comment-sicko were retired).
+const RETIRED_EVIDENCE = /^(?:verify|comments)-/u;
+
+const retiredEvidence = (root: string): string[] => {
+  const dir = join(root, ".omp", "evidence");
+  const names = (existsSync(dir) ? readdirSync(dir) : []).filter((name) =>
+    RETIRED_EVIDENCE.test(name),
+  );
+  if (names.length === 0) {
+    return [];
+  }
+  const listed = run(
+    ["git", "ls-files", "--", ...names.map((name) => `.omp/evidence/${name}`)],
+    root,
+  );
+  if (listed.code !== 0) {
+    return [];
+  }
+  const tracked = listed.stdout.split("\n");
+  return names
+    .filter((name) => {
+      const path = `.omp/evidence/${name}`;
+      return !tracked.some((file) => file === path || file.startsWith(`${path}/`));
+    })
+    .filter((name) => {
+      // Evidence an agent wrote for HEAD or its history is not yet committed: keep it.
+      const sha = /^(?:verify|comments)-([0-9a-f]{7,40})$/u.exec(name)?.[1];
+      return (
+        sha === undefined ||
+        run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], root).code !== 0
+      );
+    })
+    .map((name) => {
+      rmSync(join(dir, name), { recursive: true, force: true });
+      return `gone .omp/evidence/${name} (retired evidence, untracked)`;
+    });
 };
 
 /**
@@ -149,7 +190,88 @@ export const removeRetired = (root: string, kit: string): string[] => {
       }
       return `KEEP ${rel} (edited): ${manual}`;
     });
-  return [...scripts, ...docs];
+  return [...scripts, ...docs, ...retiredEvidence(root)];
+};
+
+const RuleShape = z.looseObject({ name: z.string().optional() });
+type Rule = z.infer<typeof RuleShape>;
+
+const forbiddenOf = async (file: string): Promise<Rule[]> => {
+  // The specifier is a runtime path (a project's config file); the query defeats the module cache.
+  const mod: unknown = await import(`${file}?${Date.now()}`);
+  return z
+    .object({
+      default: z.union([z.array(RuleShape), z.looseObject({ forbidden: z.array(RuleShape) })]),
+    })
+    .transform(({ default: value }) => (Array.isArray(value) ? value : value.forbidden))
+    .parse(mod);
+};
+
+/**
+ * Moves the `forbidden` rules of the project's own cruiser config that the kit's config lacks into the
+ * project-owned rules file (merged by rule name, existing rules win). Returns one line per rule moved.
+ */
+export const moveProjectRules = async (
+  oldConfig: string,
+  kitConfig: string,
+  projectFile: string,
+): Promise<string[]> => {
+  const kit = await forbiddenOf(kitConfig);
+  const have = existsSync(projectFile) ? await forbiddenOf(projectFile) : [];
+  const old = await forbiddenOf(oldConfig);
+  const kitNames = new Set(kit.map((rule) => rule.name));
+  const haveNames = new Set(have.map((rule) => rule.name));
+  const extra = old.filter((rule) => !kitNames.has(rule.name) && !haveNames.has(rule.name));
+  if (extra.length > 0) {
+    writeFileSync(
+      projectFile,
+      `// The project's own dependency-cruiser \`forbidden\` rules (ARCHITECTURE §3). Owned by the project: the kit\n// never overwrites this file.\n\n/** @type {import('dependency-cruiser').IForbiddenType[]} */\nconst rules = ${JSON.stringify([...have, ...extra], null, 2)};\n\nexport default rules;\n`,
+    );
+  }
+  return extra.map((rule) => `moved rule ${rule.name ?? "(unnamed)"} to ${basename(projectFile)}`);
+};
+
+/** Moves the project's cruiser rules into its project file before the kit's config replaces the old one. */
+export const adoptProjectRules = async (
+  oldConfig: string,
+  kitConfig: string,
+  projectFile: string,
+): Promise<string[]> => {
+  try {
+    return await moveProjectRules(oldConfig, kitConfig, projectFile);
+  } catch (error) {
+    return [
+      `WARN could not read the project's rules from ${basename(oldConfig)} (${String(error)}); copy them from its .bak into ${basename(projectFile)} by hand`,
+    ];
+  }
+};
+
+/** The `.omp/kit-lock.json` text: kit commit, pinned kit-managed file hashes, and the kit's dev tool pins. */
+export const kitLockText = (
+  kitSha: string,
+  files: Record<string, string>,
+  added: Record<string, string>,
+): string =>
+  `${JSON.stringify({ kit: kitSha === "" ? "unknown" : kitSha, files, added, devDependencies: versions.devDependencies }, null, 2)}\n`;
+
+const WRITTEN = [
+  "package.json",
+  ".omp/config.yml",
+  ".omp/kit-lock.json",
+  ".dependency-cruiser.project.mjs",
+];
+
+/** Formats the files init writes with the project's pinned oxfmt, so the next `oxfmt --check` passes. */
+export const formatWritten = (root: string, oxfmt = ["bun", "x", "oxfmt"]): void => {
+  mustRun(
+    [
+      ...oxfmt,
+      "--write",
+      "--no-error-on-unmatched-pattern",
+      ...WRITTEN.filter((rel) => existsSync(join(root, rel))),
+    ],
+    root,
+  );
 };
 
 export const cloneFiles = (root: string): string[] =>

@@ -103,7 +103,7 @@ export const reasonOf = (ctx: Ctx): Reason | undefined => {
   if (flow?.stranded === undefined) {
     return undefined;
   }
-  return { color: "warning", text: `⚠ ${flow.stranded}`, tag: undefined, foot: undefined };
+  return { color: "warning", text: `⚠ ${flow.stranded.text}`, tag: undefined, foot: undefined };
 };
 
 const stepLabel = ({ inp }: Ctx, s: number): string => {

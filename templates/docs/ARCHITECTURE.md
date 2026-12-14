@@ -13,6 +13,6 @@
 5. **No cycles: only these imports.** <allowed edges>. Any edge not listed fails dependency-cruiser.
 6. **Events are facts.** Past tense, versioned, carry ids, handlers idempotent.
 7. **Only the owning module talks to an outside system.**
-Enforcement: dependency-cruiser rules in `bun run check` plus the tests named per rule. The folder layout is `.dependency-cruiser.mjs`.
+Enforcement: dependency-cruiser rules in `bun run check` plus the tests named per rule. The folder layout is `.dependency-cruiser.mjs` (kit-managed); the project's own rules live in `.dependency-cruiser.project.mjs`, which the kit never overwrites.
 
 ## 4. How events move

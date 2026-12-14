@@ -5,7 +5,6 @@ import type { Check } from "./doctor-lib";
 import { versions } from "./lib";
 import {
   BLOCK_RE,
-  DEBIAN_LINKS,
   FIX,
   RC_BLOCK,
   SYSTEM_TOOLS,
@@ -122,22 +121,16 @@ const removeRcBlocks = (): void => {
   }
 };
 
-/** Only links that still point where the kit pointed them. */
+/**
+ * Only links the manifest lists that still point where the kit pointed them. The uv tool links are
+ * also taken from an old (bare-list) manifest: their target is inside the kit's own bin dir, which
+ * uninstall removes, so a link left behind would dangle.
+ */
 const removeLinks = (): void => {
-  const expected: Record<string, (target: string) => boolean> = {
-    ...Object.fromEntries(
-      Object.entries(DEBIAN_LINKS).map(([name, debian]) => [
-        name,
-        (target: string) => target.endsWith(`/${debian}`),
-      ]),
-    ),
-    ...Object.fromEntries(
-      UV_LINKS.map((name) => [name, (target: string) => target === join(uvBinDir(), name)]),
-    ),
-  };
-  for (const [name, ours] of Object.entries(expected)) {
+  const legacy = Object.fromEntries(UV_LINKS.map((name) => [name, join(uvBinDir(), name)]));
+  for (const [name, target] of Object.entries({ ...legacy, ...readManifest().links })) {
     const path = join(localBin(), name);
-    if (isLink(path) && ours(readlinkSync(path))) {
+    if (isLink(path) && readlinkSync(path) === target) {
       unlinkSync(path);
       console.log(`removed ~/.local/bin/${name}`);
     }
@@ -175,7 +168,7 @@ export const uninstallCliTools = (): void => {
   removeLinks();
   removeGitInclude();
   removeUvTools();
-  for (const file of readManifest()) {
+  for (const file of readManifest().files) {
     rmSync(file, { force: true });
     console.log(`removed ${file}`);
   }

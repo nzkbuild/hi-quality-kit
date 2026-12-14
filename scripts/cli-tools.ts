@@ -97,10 +97,14 @@ const installRelease = async (binary: Binary, names: string[]): Promise<string[]
   }
 };
 
-const recordInstalled = (files: string[]): void => {
-  const known = new Set([...readManifest(), ...files]);
+const recordInstalled = (files: string[], links: Record<string, string> = {}): void => {
+  const manifest = readManifest();
+  const known = [...new Set([...manifest.files, ...files])].toSorted();
   mkdirSync(hqkDir(), { recursive: true });
-  writeFileSync(manifestFile(), `${JSON.stringify([...known].toSorted(), null, 2)}\n`);
+  writeFileSync(
+    manifestFile(),
+    `${JSON.stringify({ files: known, links: { ...manifest.links, ...links } }, null, 2)}\n`,
+  );
 };
 
 /** Path of a usable `uv`: the one on PATH, else the pinned release copied into ~/.local/bin. */
@@ -255,7 +259,17 @@ const installPackages = async (dryRun: boolean): Promise<number> => {
 const linkAction = (name: string, target: string): Action[] => {
   const path = join(localBin(), name);
   if (isLink(path) && readlinkSync(path) === target) {
-    return [];
+    // An install from before the manifest listed links made this one: own it, so uninstall removes it.
+    return readManifest().links[name] === target
+      ? []
+      : [
+          {
+            what: `record ~/.local/bin/${name} -> ${target} in the manifest`,
+            run: () => {
+              recordInstalled([], { [name]: target });
+            },
+          },
+        ];
   }
   if (exists(path)) {
     console.log(`warn: ~/.local/bin/${name} exists and is not the kit's link; left alone`);
@@ -267,6 +281,7 @@ const linkAction = (name: string, target: string): Action[] => {
       run: () => {
         mkdirSync(localBin(), { recursive: true });
         symlinkSync(target, path);
+        recordInstalled([], { [name]: target });
       },
     },
   ];

@@ -135,6 +135,8 @@ export type Gate = {
   renames?: Array<[string, string]>;
   category: RuleCategory;
   plugins: string[];
+  /** Set when .omp/kit-lock.json changed: rows it newly pins, and the dev tool versions it pins. */
+  kit?: { files: string[]; devDependencies: Obj; added: Obj } | undefined;
 };
 
 const LOCAL_SPEC = /^\.{0,2}\//u;
@@ -171,28 +173,40 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
   );
 };
 
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
+
 // A created package.json or tsconfig is judged against an empty one; any other created gate file counts.
-const fileLoosenings = ({ file, base, now, category, plugins }: Gate): string[] => {
+const fileLoosenings = ({ file, base, now, category, plugins, kit }: Gate): string[] => {
   if (now === undefined) {
     return base === undefined ? [] : [`${file} deleted`];
   }
+  const options = { category, plugins, pinned: kit?.devDependencies ?? {} };
   if (base !== undefined) {
-    return configLoosenings(file, base, now, { category, plugins });
+    return configLoosenings(file, base, now, options);
+  }
+  if (kit?.files.includes(file) === true || kit?.added[file] === sha256(now)) {
+    return [];
   }
   return /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u.test(file)
-    ? configLoosenings(file, "{}", now, { category, plugins })
+    ? configLoosenings(file, "{}", now, options)
     : [`${file} created (direction cannot be checked)`];
 };
+
+// A baseline absent at the base is "raised" unless the kit lock's `added` hashes it exactly as init wrote it.
+const baselineLoosenings = ({ file, base, now, renames, kit }: Gate): string[] =>
+  base === undefined && now !== undefined && kit?.added[file] === sha256(now)
+    ? []
+    : baselineGrown(
+        base === undefined ? undefined : renamed(parse(base), renames ?? []),
+        parse(now ?? "{}"),
+      );
 
 export const loosenings = (gate: Gate): string[] => {
   if (gate.file === ".omp/coverage.json") {
     return floorLowered(gate.base, gate.now);
   }
   if (gate.file === ".omp/baseline.json" || gate.file === ".omp/jscpd-baseline.json") {
-    return baselineGrown(
-      gate.base === undefined ? undefined : renamed(parse(gate.base), gate.renames ?? []),
-      parse(gate.now ?? "{}"),
-    );
+    return baselineLoosenings(gate);
   }
   return gate.file === ".omp/depcruise-known.json"
     ? knownEdgesAdded(gate.base, gate.now ?? "[]", gate.renames ?? [])
@@ -239,7 +253,8 @@ const cannotResolve = (ref: string): never => {
   process.exit(1);
 };
 
-const baseRef = (): string | undefined => {
+/** The commit the ratchet judges against (see the header); undefined when there is no git base. */
+export const baseRef = (): string | undefined => {
   const explicit = process.env["GATE_BASE"];
   if (explicit !== undefined && explicit !== "") {
     if (git(["rev-parse", "--verify", `${explicit}^{commit}`]) === undefined) {
@@ -341,6 +356,22 @@ export const ruleCategory = (bin: string): RuleCategory => {
   return (rule) => categories.get(rule);
 };
 
+/** What a changed kit lock newly pins: files absent from the base lock, and its `devDependencies`. */
+export const kitChange = (lockBase: string, lockNow: string): Gate["kit"] => {
+  if (lockBase === lockNow) {
+    return undefined;
+  }
+  const had = parse(lockBase)["files"];
+  const now = parse(lockNow);
+  const files = isObj(now["files"]) ? Object.keys(now["files"]) : [];
+  const old = new Set(isObj(had) ? Object.keys(had) : []);
+  return {
+    files: files.filter((path) => !old.has(path)),
+    devDependencies: isObj(now["devDependencies"]) ? now["devDependencies"] : {},
+    added: isObj(now["added"]) ? now["added"] : {},
+  };
+};
+
 const lockFindings = (lockBase: string, decisionsBase: string, decisionsNow: string): string[] => {
   const lockText = committed(".omp/kit-lock.json");
   if (lockText === undefined) {
@@ -379,6 +410,7 @@ const main = (): void => {
   const { packages: plugins, files: pluginFiles } = jsPlugins(
     git(["show", `${base}:.oxlintrc.json`]),
   );
+  const kit = kitChange(lockBase, committed(".omp/kit-lock.json") ?? lockBase);
   const staged = git(["ls-files", "-s"]) ?? "";
   const paths = staged.split("\n").map((line) => line.split("\t")[1] ?? "");
   const tree = [...(git(["ls-tree", "-r", "--name-only", base]) ?? "").split("\n"), ...paths];
@@ -390,6 +422,7 @@ const main = (): void => {
       renames,
       category,
       plugins,
+      kit,
     })
       .filter(() => !ownerApproved(decisionsBase, decisionsNow, file))
       .map((finding) => `${file}: ${finding}`),
