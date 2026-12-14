@@ -13,8 +13,16 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { z } from "zod";
-import { INDEX_BUILDS, indexCommand } from "./code-intel";
-import { KIT_ROOT, MANUAL_SKILLS, STACK_SKILLS, mustRun, readJsonFile, run, versions } from "./lib";
+import {
+  MANUAL_SKILLS,
+  MARKETPLACE,
+  PluginList,
+  STACK_SKILLS,
+  mustRun,
+  readJsonFile,
+  run,
+  versions,
+} from "./lib";
 import type { Stack } from "./lib";
 
 const unignoreRouteTrees = (text: string): string =>
@@ -48,6 +56,11 @@ const STACK_DEP: Array<[Stack, RegExp]> = [
   ["mobile", /^(?:expo|react-native)$/u],
   ["stripe", /^(?:stripe|@stripe\/.+)$/u],
   ["otel", /^@opentelemetry\//u],
+  ["hono", /^hono$/u],
+  ["react", /^(?:react|next)$/u],
+  ["supabase", /^@supabase\//u],
+  ["vite", /^vite$/u],
+  ["playwright", /^(?:@playwright\/test|playwright)$/u],
 ];
 const STACK_FILE: Array<[Stack, string[]]> = [
   ["docker", ["Dockerfile", "compose.yaml", "compose.yml", "docker-compose.yml"]],
@@ -83,7 +96,7 @@ export const showStackSkills = (root: string): Stack[] => {
   const kept = Object.entries(
     z.record(z.string(), z.unknown()).parse(config["skills"] ?? {}),
   ).filter(([key]) => key !== "manualSkills");
-  const shown = new Set<string>(stacks.flatMap((stack) => STACK_SKILLS[stack]));
+  const shown = new Set<string>(stacks.flatMap((stack) => STACK_SKILLS[stack] ?? []));
   const skills =
     stacks.length === 0
       ? kept
@@ -98,7 +111,8 @@ export const showStackSkills = (root: string): Stack[] => {
 };
 
 const KitLock = z.looseObject({ files: z.record(z.string(), z.string()) });
-// Only kit-managed paths (init-project.ts KIT_MANAGED), never a path that climbs out: the lock is project-editable.
+// Only kit-managed paths (init-project.ts KIT_MANAGED, and the retired judged rules in .agents/rules so an old lock
+// still cleans them up), never a path that climbs out: the lock is project-editable.
 const KIT_PATH = /^(?:\.omp\/(?:hooks|scripts)|\.agents\/rules)\/(?!.*\.\.)/u;
 
 // A regular file reached through no symlinked folder: a linked folder in the project must not lead a delete outside it.
@@ -120,9 +134,22 @@ const RETIRED_DOCS: Record<string, string> = {
     "delete it by hand (and drop links to it from CLAUDE.md) unless it holds a real migration",
   "docs/RISKS.md":
     "move its content into PRD §9, then delete it by hand (and drop links to it from CLAUDE.md)",
+  ...Object.fromEntries(
+    [
+      ["AFD", "PRD §5"],
+      ["BSD", "TRD §3c"],
+      ["CAPABILITIES", "TRD §3c"],
+      ["RUNBOOK", "TRD §5e"],
+      ["ARCHITECTURE", "TRD §3b"],
+      ["GLOSSARY", "the code and PRD"],
+    ].map(([name, into]) => [
+      `docs/${name}.md`,
+      `move what is worth keeping into ${into}, then delete it by hand (and drop links to it from CLAUDE.md)`,
+    ]),
+  ),
 };
 
-// Evidence kinds the kit no longer writes (verify-driver and comment-sicko were retired).
+// Evidence kinds the kit no longer writes (two retired bridge agents).
 const RETIRED_EVIDENCE = /^(?:verify|comments)-/u;
 
 const retiredEvidence = (root: string): string[] => {
@@ -225,7 +252,7 @@ export const moveProjectRules = async (
   if (extra.length > 0) {
     writeFileSync(
       projectFile,
-      `// The project's own dependency-cruiser \`forbidden\` rules (ARCHITECTURE §3). Owned by the project: the kit\n// never overwrites this file.\n\n/** @type {import('dependency-cruiser').IForbiddenType[]} */\nconst rules = ${JSON.stringify([...have, ...extra], null, 2)};\n\nexport default rules;\n`,
+      `// The project's own dependency-cruiser \`forbidden\` rules (TRD §3b). Owned by the project: the kit\n// never overwrites this file.\n\n/** @type {import('dependency-cruiser').IForbiddenType[]} */\nconst rules = ${JSON.stringify([...have, ...extra], null, 2)};\n\nexport default rules;\n`,
     );
   }
   return extra.map((rule) => `moved rule ${rule.name ?? "(unnamed)"} to ${basename(projectFile)}`);
@@ -305,33 +332,32 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
 };
 
 /**
- * Builds the project's code-graph indexes with the local tools: codegraph (`init`, a re-run is a no-op) and
- * graphify (`update`, AST only, no LLM). A missing or failing tool is reported with its fix, never fatal.
- * codebase-memory-mcp has no step here: an OMP session indexes and then watches the project (auto_index, auto_watch);
- * a CLI-indexed repo is not watched.
+ * Installs the plugins of the project's stacks into its own `.omp/plugins` registry (`--scope project`), so their
+ * skills load only here. A failing install is reported with its fix, never fatal.
  */
-export const buildIndexes = (
-  root: string,
-  base: Record<string, string | undefined> = process.env,
-): string[] => {
-  const lines = INDEX_BUILDS.map((build) => {
-    const { tool, args } = build;
-    const env: Record<string, string | undefined> = { ...base, ...build.env };
-    const path = Bun.which(tool, { PATH: env["PATH"] ?? "" });
-    if (path === null) {
-      return `skip ${tool} index (not installed); fix: bun ${join(KIT_ROOT, "scripts", "install.ts")}`;
+export const installStackPlugins = (root: string, stacks: Stack[]): string[] => {
+  const wanted = [...new Set(stacks.flatMap((stack) => versions.stackPlugins[stack]))];
+  if (wanted.length === 0) {
+    return [];
+  }
+  const have = new Set(
+    (
+      PluginList.parse(JSON.parse(run(["omp", "plugin", "list", "--json"], root).stdout || "{}"))
+        .marketplace ?? []
+    )
+      .filter((plugin) => plugin.scope === "project")
+      .map((plugin) => plugin.id),
+  );
+  return wanted.map((name) => {
+    const id = `${name}@${MARKETPLACE}`;
+    const verb = have.has(id) ? "upgrade" : "install";
+    const done = run(["omp", "plugin", verb, id, "--scope", "project"], root);
+    if (done.code === 0) {
+      return `plugin ${id} (project scope)`;
     }
-    const built = Bun.spawnSync([path, ...args], { cwd: root, env });
-    if (built.exitCode === 0) {
-      return `index ${tool}`;
-    }
-    const why = built.stderr.toString().trim().split("\n").at(-1) ?? "";
-    return `FAILED ${tool} index: ${why}; fix: cd ${root} && ${indexCommand(build)}`;
+    const why = done.stderr.trim().split("\n").at(-1) ?? "";
+    return `FAILED plugin ${id}: ${why}; fix: cd ${root} && omp plugin ${verb} ${id} --scope project`;
   });
-  return [
-    ...lines,
-    "codebase-memory-mcp: indexes and watches the project in its first OMP session (a CLI index is not watched)",
-  ];
 };
 
 export const freshCloneBuilds = (root: string): string => {

@@ -38,7 +38,7 @@ Docs: https://docs.frappe.io/framework, https://docs.frappe.io/erpnext. ERPNext 
 - Money: Currency fields and system precision; respect company currency and exchange rates.
 - Multi-company: every query and report filters by company; User Permissions enforce it.
 - Separate frontends call `/api/resource/<DocType>` and `/api/method/<dotted.path>`, authenticated by session or API key and secret. Frappe UI is Frappe's Vue component library for custom frontends.
-- BSD for Frappe lists DocTypes, child tables, naming series and roles.
+- TRD "Data and API" for Frappe lists DocTypes, child tables, naming series and roles.
 - Test on a copy of the site before `bench migrate` in production.
 
 ### Web frontends (React, Next.js, Vue, Nuxt)

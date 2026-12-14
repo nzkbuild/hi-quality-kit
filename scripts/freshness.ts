@@ -2,7 +2,6 @@
 
 // Usage: bun scripts/freshness.ts [issue]   (needs network, `npm` and an authenticated `gh`;
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
-import { z } from "zod";
 import { mustRun, versions } from "./lib";
 
 export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown" | "failed";
@@ -27,12 +26,7 @@ export const gap = (pinned: string, latest: string): Gap => {
   return (a[index] ?? 0) > (b[index] ?? 0) ? "ahead" : level;
 };
 
-const npmLatest = (pkg: string): string => mustRun(["npm", "view", pkg, "version"]).trim();
-const pypiLatest = (pkg: string): string =>
-  z
-    .object({ info: z.object({ version: z.string() }) })
-    .parse(JSON.parse(mustRun(["curl", "-fsSL", `https://pypi.org/pypi/${pkg}/json`]))).info
-    .version;
+const npmLatest = (pkg: string): string => mustRun(["bun", "info", pkg, "version"]).trim();
 const ghLatest = (repo: string): string =>
   mustRun(["gh", "api", `repos/${repo}/releases/latest`, "-q", ".tag_name"])
     .trim()
@@ -99,23 +93,10 @@ const collect = (): Row[] => [
       stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
   }),
-  ...Object.entries({
-    ...versions.binaries,
-    uv: versions.cli.uv,
-    ...versions.cli.release,
-  }).map(([name, pin]) => {
+  ...Object.entries(versions.binaries).map(([name, pin]) => {
     const repo = repoOf(pin.url);
     return pinRow(name, pin.version, () => (repo === "" ? "" : ghLatest(repo)));
   }),
-  ...Object.entries(versions.cli.uvTools).map(([name, version]) =>
-    pinRow(`uv tool ${name}`, version, () => pypiLatest(name)),
-  ),
-  pinRow("codegraph", versions.codeIntel.codegraph.version, () =>
-    npmLatest(versions.codeIntel.codegraph.npm),
-  ),
-  pinRow("graphify", versions.codeIntel.graphify.version, () =>
-    pypiLatest(versions.codeIntel.graphify.pypi),
-  ),
 ];
 
 const isBehind = (row: Row): boolean => row.gap !== "none" && row.gap !== "ahead";

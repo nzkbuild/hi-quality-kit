@@ -14,9 +14,9 @@ import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
 import {
-  buildIndexes,
   formatWritten,
   freshCloneBuilds,
+  installStackPlugins,
   adoptProjectRules,
   kitLockText,
   removeRetired,
@@ -37,10 +37,9 @@ const walk = (dir: string): string[] =>
     return statSync(full).isDirectory() ? walk(full) : [full];
   });
 
-// Files the gates depend on: a scaffold's own copy (Better-T-Stack ships lefthook.yml) would silently drop
-// the kit's hooks, so the kit's version wins and the old one is kept beside it as <name>.bak to merge by hand.
+// Files the gates depend on: a scaffold's own copy would silently drop
+// the kit's checks, so the kit's version wins and the old one is kept beside it as <name>.bak to merge by hand.
 const GATE_FILES: Record<string, true> = {
-  "lefthook.yml": true,
   "knip.json": true,
   ".dependency-cruiser.mjs": true,
   ".oxlintrc.json": true,
@@ -49,8 +48,8 @@ const GATE_FILES: Record<string, true> = {
   ".jscpd.json": true,
 };
 // The guard and the check scripts belong to the kit: always the kit's copy, pinned in .omp/kit-lock.json so
-// gate-ratchet fails when anything edits them, and the judged rules in .agents/rules/ too.
-const KIT_MANAGED = /^\.omp[\\/](hooks|scripts)[\\/]|^\.agents[\\/]rules[\\/]/u;
+// gate-ratchet fails when anything edits them.
+const KIT_MANAGED = /^\.omp[\\/](hooks|scripts)[\\/]/u;
 const locked: Record<string, string> = {};
 // Template files init newly creates: the lock records their final hash (`added`) so the ratchet accepts a
 // created file as the kit wrote it, and nothing edited afterwards.
@@ -101,6 +100,15 @@ for (const file of walk(templates).filter(
     console.log(`skip ${rel} (exists; merge by hand)`);
   }
 }
+// lefthook is retired: its file is kept as .bak to merge by hand, and its git hooks are removed when it is installed.
+const LEFTHOOK = join(target, "lefthook.yml");
+if (existsSync(LEFTHOOK) && !existsSync(`${LEFTHOOK}.bak`)) {
+  renameSync(LEFTHOOK, `${LEFTHOOK}.bak`);
+  console.log("REPLACED lefthook.yml (old copy: lefthook.yml.bak; the hooks are now .githooks/)");
+  if (Bun.which("lefthook") !== null) {
+    run(["lefthook", "uninstall"], target);
+  }
+}
 for (const line of removeRetired(target, KIT_ROOT)) {
   console.log(line);
 }
@@ -122,11 +130,12 @@ const pkg = readJsonFile(pkgFile, Pkg);
 pkg.version ??= "0.1.0";
 pkg.packageManager = `bun@${versions.runtime.bun}`;
 pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
+delete pkg.devDependencies["lefthook"];
 // Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
 const roots = ["src", "apps", "packages"].filter((dir) => existsSync(join(target, dir)));
 if (roots.length === 0) {
   throw new Error(
-    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §8.2 step 5)",
+    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §1 step 4)",
   );
 }
 // The baseline step runs oxlint with TypeScript diagnostics, so plain tsc is not needed; a scaffold's own
@@ -139,8 +148,10 @@ pkg.scripts = {
   check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && ${jscpd.join(" ")} --fail-on-new-clones && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
   // Tests plus the line-coverage floor; CI runs it.
   coverage:
-    "vitest run --passWithNoTests --coverage.enabled --coverage.reporter=json-summary --coverage.reporter=text-summary && bun .omp/scripts/coverage.ts",
-  prepare: "lefthook install",
+    "bun test --pass-with-no-tests --coverage --coverage-reporter=lcov --coverage-dir=coverage && bun .omp/scripts/coverage.ts",
+  // The commit-msg hook runs this; knip counts a script's binary as the dependency's use.
+  commitlint: "commitlint",
+  prepare: "git config core.hooksPath .githooks",
 };
 writeJson(pkgFile, pkg);
 console.log(
@@ -168,14 +179,14 @@ formatWritten(target);
 const mwg = versions.projectSkills["modern-web-guidance"];
 if (
   mwg !== undefined &&
-  run(["npx", "-y", `modern-web-guidance@${mwg}`, "install"], target).code === 0
+  run(["bun", "x", `modern-web-guidance@${mwg}`, "install"], target).code === 0
 ) {
   console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
 }
 console.log(`clone: ${freshCloneBuilds(target)}`);
-for (const line of buildIndexes(target)) {
+for (const line of installStackPlugins(target, stacks)) {
   console.log(line);
 }
 console.log(
-  "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §8.4 (the Actions policy and the GitHub ruleset).",
+  "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §6 (server-side protection) (the Actions policy and the GitHub ruleset).",
 );

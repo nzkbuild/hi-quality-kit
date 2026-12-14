@@ -1,6 +1,6 @@
 ---
 name: "product-spec"
-description: "Turns an idea into the project docs (PRD, TRD, AFD, DBD, BSD, IPD and the rest of the METHOD §3 set): infers unstated needs, interviews the owner, right-sizes stack and architecture. Use before building any product or feature, and to audit a project for completeness or production readiness."
+description: "Turns an idea into the project docs (PRD, TRD, DBD, IPD and the rest of the METHOD §3 set): infers unstated needs, interviews the owner, right-sizes stack and architecture. Use before building any product or feature, and to audit a project for completeness or production readiness."
 ---
 
 # Product spec
@@ -87,7 +87,7 @@ Read `references/archetypes.md`; take every Must, Engine, Edge and Often missed 
 
 ## Step 3: Universal capabilities
 
-Read `references/capabilities.md`. Mark every line needed, not needed or later, with a reason. Write the control for every applicable OWASP Top 10:2025 category in `SECURITY.md`. ASVS 5.0 Level 1 for every app; Level 2 for money or personal data.
+Read `references/capabilities.md`. Mark every line needed, not needed or later, with a reason, in the PRD §3c table. Write the control for every applicable OWASP Top 10:2025 category in `SECURITY.md`. ASVS 5.0 Level 1 for every app; Level 2 for money or personal data.
 
 ## Step 4: Engine and data rules
 
@@ -125,27 +125,26 @@ Read `references/requirements.md` §Non-functional. Answer all nine ISO/IEC 2501
 
 ## Step 7: Write the docs
 
-1. Doc set and word budget by `Size`: `METHOD.md` §3. Shapes: `templates/docs/<DOC>.md`. A project without `docs/`: copy the templates first (`METHOD.md` §8.2 step 2). Existing equivalents under other names: update those; add no duplicates.
-2. Write in order PRD → DECISIONS → CAPABILITIES → TRD → AFD → DBD → BSD → IPD. When docs conflict, fix the earlier doc.
+1. Doc set by `Size`: `METHOD.md` §3. Shapes: `templates/docs/<DOC>.md`. A project without `docs/`: copy the templates first (`METHOD.md` §6). Existing equivalents under other names: update those; add no duplicates. Keep each doc as short as its content allows.
+2. Write in order PRD → DECISIONS → TRD → DBD → IPD. When docs conflict, fix the earlier doc.
 3. Place the content:
    - PRD: summary, users, success measures, archetypes applied (§1); §3c rows; features as Must / Should / Later with F-ids, who uses it and Given / When / Then acceptance criteria; Not now in §7; R-ids; edge cases; at most five Q-ids, only ones that change the build.
-   - TRD: stack and why, context and constraints, assumptions marked, layers, integrations (system, direction, trigger, source of truth, failure handling), environments and deployment, non-functional answers.
-   - AFD: every screen and route; main flow per role from start to outcome; branches; empty, loading, error and success state per screen; who may open each screen (`ux-ui` Parts 3C, 3D).
+   - PRD flows and screens: every screen and route; main flow per role from start to outcome; branches; empty, loading, error and success state per screen; who may open each screen (`ux-ui` Parts 3C, 3D).
+   - TRD: stack and why, context and constraints, assumptions marked, layers, integrations (system, direction, trigger, source of truth, failure handling), environments, deploy, backup and rollback, non-functional answers; "Data and API": entities, fields with types and constraints, relations, indexes, permissions per entity, endpoints with request, response and refusal codes, background jobs.
    - DBD: brand, tokens, components with states, motion level and concept; "feedback only" and "none" are valid levels (`ux-ui` Part 1, `ux-motion` sections 1, 2).
-   - BSD: entities, fields with types and constraints, relations, indexes, permissions per entity, endpoints with request and response (refusal codes in CAPABILITIES §5), background jobs.
    - IPD: phases as vertical slices; each task has an ID, the requirement IDs it covers, files touched, a "Done when" test, and a checkbox; done criteria per phase. Risks go to the PRD Risks table.
 4. Trace IDs across docs: F → R → screen → table or endpoint → T → test.
 5. Cross-check before any code; each miss is a gap to close first:
-   - Every Must feature has an AFD flow, BSD data and IPD tasks.
-   - Every AFD screen has its data and endpoints in the BSD.
-   - Every BSD table and endpoint serves a feature.
+   - Every Must feature has a PRD flow, TRD data and IPD tasks.
+   - Every PRD screen has its data and endpoints in the TRD.
+   - Every TRD table and endpoint serves a feature.
    - Every TRD non-functional requirement and every security control has a task or a test.
 6. Change the doc first, then the code. Tick an IPD task only when its "Done when" passes.
 
 ## Build mode
 
 1. Run Steps 0–7. Before building anything large, show the owner the summary, the Must list, the engine rules and the plan.
-2. Build from `docs/IPD.md`, task by task (`METHOD.md` §2.1).
+2. Build from `docs/IPD.md`, task by task (`METHOD.md` §2).
 3. Order: data model and engine with a test for every engine rule and key edge case → API → screens (`ux-ui`) → motion (`ux-motion`).
 4. Finish one Must feature end to end before starting the next.
 5. Every requirement maps to code and a test.

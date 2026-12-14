@@ -7,46 +7,25 @@ import type {
   ToolCallEventResult,
   ToolResultEventResult,
 } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
-import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import {
   CODE_FILE,
   EVIDENCE_DIR,
   UI_FILE,
-  baseRef,
-  editProblem,
   git,
   lines,
   prKind,
   prProblems,
-  productLogic,
   resolveRef,
-  testFile,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
-import {
-  THERMO,
-  TRACKED_AGENTS,
-  blockedOnBranch,
-  evidenceKindOf,
-  recordEvidence,
-  reviewState,
-} from "../../scripts/reviews";
-import {
-  EDIT_TOOLS,
-  runsTests,
-  strings,
-  toolInput,
-  touchedPaths,
-  writtenBy,
-} from "../../scripts/writes";
+import { cleanVerdicts, recordEvidence } from "../../scripts/reviews";
+import { EDIT_TOOLS, strings, toolInput, touchedPaths } from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
 
 /** Skills the hook injects; doctor checks each resolves. */
 export const HOOK_SKILLS = {
   ui: "ux-ui",
   code: "tdd",
-  spec: "product-spec",
-  design: "ux-ui",
   audit: "ponytail-audit",
   burnDown: "burn-down",
 } as const;
@@ -63,15 +42,6 @@ const skillRead = (toolName: string, input: ToolInput): string | undefined =>
 
 const COMMIT_ALL =
   "hi-quality-kit: `gh pr create` needs every change committed; the gates judge the committed code. Commit, then create the PR.";
-const COMMIT_FIRST =
-  "hi-quality-kit: commit your changes first, then spawn the review again; reviews judge the committed HEAD.";
-const MAX_ROUNDS = 2;
-const roundsReached = (kind: string): string =>
-  `hi-quality-kit: the ${MAX_ROUNDS}-round limit (D81, D102) is reached for the ${kind} review on this branch. Do not spawn it again: start a new branch from the base carrying only the part to keep, or a redesign from METHOD §2 step 3, and tell the owner in one line; do not ask (D104).`;
-const TEST_FIRST =
-  "hi-quality-kit: product logic waits for its test (tdd). Write the failing test first and run it; for a change that keeps behavior, run the tests first. Either clears this hold for the session.";
-const judgeFlagsOpen = (flags: string[]): string =>
-  `hi-quality-kit: the rule judge flagged ${flags.join(", ")} after the last clean review. Fix each against its rule in .agents/rules/, commit, and run the ${THERMO} review again; its clean verdict closes the flags.`;
 /** `gh pr checks` arguments for a `gh pr merge` command: its PR selector and `-R/--repo`, if given. */
 export const checksArgs = (mergeArgs: string): string[] => {
   // Only this command's own arguments: stop at the first shell operator.
@@ -194,18 +164,10 @@ export const committed = async (exec: Exec): Promise<boolean> => {
   return diff.code === 0 && diff.stdout.trim() === "";
 };
 
-/** Blocks `gh pr create` on an open safety-rule flag, uncommitted work, an oversized feature PR, or the pipeline gates. */
-export const createGate = async (
-  command: string,
-  exec: Exec,
-  entries: readonly SessionEntry[],
-): Promise<string | undefined> => {
+/** Blocks `gh pr create` on uncommitted work or a missing review or release gate. */
+export const createGate = async (command: string, exec: Exec): Promise<string | undefined> => {
   if (!PR_CREATE.test(command)) {
     return undefined;
-  }
-  const { flags } = reviewState(entries);
-  if (flags.length > 0) {
-    return judgeFlagsOpen(flags);
   }
   const named = prBase(command);
   const [current, clean, base] = await Promise.all([
@@ -231,7 +193,7 @@ export const createGate = async (
   }
   const fix: Record<PrKind, string> = {
     release: `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock(HOOK_SKILLS.audit)}\n\n${skillBlock(HOOK_SKILLS.burnDown)}`,
-    feature: `Spawn each named agent on the committed HEAD; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`,
+    feature: `Spawn each named agent once; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`,
     "wrong-base": "Retarget the PR with `--base staging`.",
   };
   return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}`;
@@ -241,7 +203,6 @@ export default function skills(pi: HookAPI): void {
   // Session id + skill name: one hand-over per skill per session, also when the hook outlives a /new.
   const handedOver = new Set<string>();
   const readSkills = new Set<string>();
-  const sessionsWithTests = new Set<string>();
 
   const firstHandOver = (session: string, skill: string): boolean => {
     const key = `${session}:${skill}`;
@@ -250,32 +211,6 @@ export default function skills(pi: HookAPI): void {
     }
     handedOver.add(key);
     return true;
-  };
-
-  const unreadSkillBody = (session: string, skill: string): string =>
-    readSkills.has(`${session}:${skill}`) ? "" : `\n\n${skillBlock(skill)}`;
-
-  const handedOverReason = (
-    session: string,
-    reason: string,
-    skill: string,
-  ): ToolCallEventResult => ({
-    block: true,
-    reason: `${reason}${firstHandOver(session, skill) ? unreadSkillBody(session, skill) : ""}`,
-  });
-
-  const editHold = (
-    session: string,
-    cwd: string,
-    written: string[],
-  ): ToolCallEventResult | undefined => {
-    const held = editProblem(cwd, written);
-    if (held !== undefined) {
-      return handedOverReason(session, `hi-quality-kit: ${held.reason}`, HOOK_SKILLS[held.gate]);
-    }
-    return !sessionsWithTests.has(session) && written.some((file) => productLogic(file))
-      ? handedOverReason(session, TEST_FIRST, HOOK_SKILLS.code)
-      : undefined;
   };
 
   pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
@@ -287,66 +222,28 @@ export default function skills(pi: HookAPI): void {
       return undefined;
     }
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const written = writtenBy(event.toolName, input, ctx.cwd).written;
-    const hold = editHold(session, ctx.cwd, written);
-    if (hold !== undefined) {
-      return hold;
-    }
     const command = event.toolName === "bash" ? input["command"] : undefined;
-    if (event.toolName === "task") {
-      const agents = strings(input, ["agent"]).filter((agent) => TRACKED_AGENTS.has(agent));
-      if (agents.length === 0) {
-        return undefined;
-      }
-      if (!(await committed(exec))) {
-        return { block: true, reason: COMMIT_FIRST };
-      }
-      const onBranch = await blockedOnBranch(
-        exec,
-        ctx.sessionManager.getBranch(),
-        await baseRef(exec),
-      );
-      const capped = agents
-        .map((agent) => evidenceKindOf(agent))
-        .find(
-          (kind) =>
-            onBranch.filter(({ agent }) => evidenceKindOf(agent) === kind).length >= MAX_ROUNDS,
-        );
-      if (capped !== undefined) {
-        return { block: true, reason: roundsReached(capped) };
-      }
-      return undefined;
-    }
     if (typeof command !== "string") {
       return undefined;
     }
-    const reason =
-      (await mergeGate(command, exec)) ??
-      (await createGate(command, exec, ctx.sessionManager.getBranch()));
+    const reason = (await mergeGate(command, exec)) ?? (await createGate(command, exec));
     return reason === undefined ? undefined : { block: true, reason };
   });
 
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
   pi.on("turn_end", async (_event, ctx) => {
     const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const state = reviewState(ctx.sessionManager.getBranch());
-    await recordEvidence(exec, ctx.cwd, state.clean);
+    await recordEvidence(exec, ctx.cwd, cleanVerdicts(ctx.sessionManager.getBranch()));
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
   pi.on("tool_result", (event, ctx): ToolResultEventResult | undefined => {
     const session = ctx.sessionManager.getSessionId();
     const input = toolInput(event.input);
-    if (event.toolName === "bash" && runsTests(strings(input, ["command"])[0] ?? "")) {
-      sessionsWithTests.add(session);
-    }
     if (event.isError === true || !EDIT_TOOLS.has(event.toolName)) {
       return undefined;
     }
     const paths = touchedPaths(input, ctx.cwd);
-    if (paths.some((file) => testFile(file))) {
-      sessionsWithTests.add(session);
-    }
     const skill = paths
       .map((file) => leadSkill(file))
       .find(

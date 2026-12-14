@@ -185,7 +185,7 @@ const DEPENDENCY_FIELDS = [
 ];
 // The packages the gates run: a changed spec or lock entry can swap a checker for one that always passes.
 const CHECKER =
-  /^(?:oxlint(?:-tsgolint)?|oxfmt|typescript|knip|jscpd|dependency-cruiser|vitest|@(?:vitest|commitlint|oxlint|oxfmt|typescript)\/.+)$/u;
+  /^(?:oxlint(?:-tsgolint)?|oxfmt|typescript|knip|jscpd|dependency-cruiser|@(?:commitlint|oxlint|oxfmt|typescript)\/.+)$/u;
 
 const lockPackages = (text: string): Obj => {
   const lock: unknown = Bun.JSONC.parse(text);
@@ -330,21 +330,6 @@ const jscpdLoosened = (base: Obj, now: Obj): string[] => {
   ];
 };
 
-const linesRemoved = (base: string, now: string, pattern: RegExp, what: string): string[] => {
-  const kept = new Set(now.split("\n").map((line) => line.trim()));
-  return base
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => pattern.test(line) && !kept.has(line))
-    .map((line) => `${what}: ${line}`);
-};
-
-// lefthook: a removed command, or a new skip/only/exclude/glob that narrows when a job runs.
-const lefthookLoosened = (base: string, now: string): string[] => [
-  ...linesRemoved(base, now, /^-?\s*run:/u, "hook command removed"),
-  ...linesRemoved(now, base, /^-?\s*(skip|only|exclude|glob):/u, "hook narrowed"),
-];
-
 // Which skills are listed (init-project's stack profile) gates nothing.
 const ompGates = (text: string): string => {
   const config = Bun.YAML.parse(text);
@@ -358,7 +343,7 @@ const ompGates = (text: string): string => {
   });
 };
 
-// Every gate file without a dedicated check above (.gitleaks.toml, .gitleaksignore, vitest config, .oxfmtrc.json,
+// Every gate file without a dedicated check above (.gitleaks.toml, .gitleaksignore, .oxfmtrc.json,
 // commitlint, ruff, .omp config and lsp, every .github file including workflows, and executable config:
 // .dependency-cruiser.mjs and local jsPlugin files): any change needs an owner row.
 export const configLoosenings = (
@@ -385,9 +370,6 @@ export const configLoosenings = (
   }
   if (name === ".jscpd.json") {
     return jscpdLoosened(parse(base), parse(now));
-  }
-  if (name === "lefthook.yml") {
-    return lefthookLoosened(base, now);
   }
   if (file === ".omp/config.yml") {
     return ompGates(base) === ompGates(now)

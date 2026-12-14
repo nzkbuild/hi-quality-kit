@@ -1,5 +1,5 @@
 // Doc and pin rules a machine can check: exact versions, append-only DECISIONS, D-ids that resolve,
-// PRD open questions with a default and an answer-by, IPD tasks with a Done when, CAPABILITIES tests that exist.
+// PRD open questions with a default and an answer-by, IPD tasks with a Done when, a LESSONS file of at most 20 entries.
 // Run from the project root: bun .omp/scripts/docs-check.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +11,8 @@ type Row = { cells: string[]; line: number };
 type Table = { header: string[]; rows: Row[] };
 
 const DECISIONS = "docs/DECISIONS.md";
+const LESSONS = "docs/LESSONS.md";
+export const MAX_LESSONS = 20;
 /** A DECISIONS row signed by the owner: its last cell is `owner`. Only such rows unlock a gate loosening. */
 export const OWNER_ROW = /\|\s*owner\s*\|\s*$/iu;
 const EXACT = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu;
@@ -196,8 +198,6 @@ const testColumnViolations =
       testRow(row, cell, exists).map((message) => ({ file, line: row.line, rule, message })),
     );
 
-export const checkCapabilities = testColumnViolations("docs/CAPABILITIES.md", "capability-test");
-
 export const checkPrdTests = testColumnViolations("docs/PRD.md", "prd-test");
 
 export const untestedSpecRows = (prd: string): string[] =>
@@ -228,7 +228,8 @@ const listDir = (root: string, dir: string): string[] =>
   existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : [];
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
-// docs/*.md. A placeholder size is a fresh template: skipped.
+// docs/*.md, DECISIONS.md and LESSONS.md aside (an append-only log and a capped list). A placeholder size is a
+// fresh template: skipped.
 const BUDGET = new Map([
   ["small", 4000],
   ["medium", 12_000],
@@ -261,6 +262,20 @@ export const checkDocsSize = (prd: string, words: Record<string, number>): Viola
   ];
 };
 
+export const checkLessons = (text: string): Violation[] => {
+  const entries = lines(text).filter((line) => line.startsWith("- ")).length;
+  return entries <= MAX_LESSONS
+    ? []
+    : [
+        {
+          file: LESSONS,
+          line: 1,
+          rule: "lessons-cap",
+          message: `${entries} entries; the cap is ${MAX_LESSONS}. Merge entries, or promote one to a test or lint rule and delete it.`,
+        },
+      ];
+};
+
 export const checkProject = (root: string): Violation[] => {
   const read = (path: string): string | undefined =>
     existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined;
@@ -277,6 +292,7 @@ export const checkProject = (root: string): Violation[] => {
   const docs = listDir(root, "docs")
     .filter((name) => name.endsWith(".md"))
     .map((name) => `docs/${name}`);
+  const budgeted = docs.filter((path) => path !== DECISIONS && path !== LESSONS);
   const ids = decisionIds(read(DECISIONS) ?? "");
   return [
     ...packages.flatMap((path) => on(path, (text) => checkVersions(path, text))),
@@ -294,14 +310,15 @@ export const checkProject = (root: string): Violation[] => {
         : checkDocsSize(
             prd,
             Object.fromEntries(
-              docs.map((path) => [path, (read(path) ?? "").split(/\s+/u).filter(Boolean).length]),
+              budgeted.map((path) => [
+                path,
+                (read(path) ?? "").split(/\s+/u).filter(Boolean).length,
+              ]),
             ),
           ),
     ),
     ...on("docs/IPD.md", checkIpd),
-    ...on("docs/CAPABILITIES.md", (text) =>
-      checkCapabilities(text, (path) => existsSync(join(root, path))),
-    ),
+    ...on(LESSONS, checkLessons),
     ...on("docs/PRD.md", (text) => checkPrdTests(text, (path) => existsSync(join(root, path)))),
   ];
 };

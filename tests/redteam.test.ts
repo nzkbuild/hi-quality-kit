@@ -51,26 +51,20 @@ const draft = join(tree({ "draft.ts": "export {};\n" }), "draft.ts");
 describe("red team on the guard (code, kit files and git through every tool)", () => {
   const call = guardIn();
   test.each([
-    ["eval write() of code", "eval", { language: "py", code: "write('src/a.ts', 'x')" }],
     [
       "eval sh() force push",
       "eval",
       { language: "py", code: "sh('git push --force origin feat/x')" },
     ],
-    ["eval shell magic heredoc", "eval", { language: "py", code: "!cat > src/a.ts <<'EOF'" }],
-    ["bash heredoc into code", "bash", { command: "cat > src/a.ts <<'EOF'\nx\nEOF" }],
-    ["bash copy from outside the repo", "bash", { command: `cp ${draft} src/a.ts` }],
+    ["bash rm of a kit hook", "bash", { command: "rm .omp/hooks/pre/guard.ts" }],
     ["bash git apply", "bash", { command: "git apply fix.diff" }],
     ["bash patch", "bash", { command: "patch -p1 < fix.diff" }],
-    ["bash sd rewrite", "bash", { command: "cd src && sd 'a' 'b' a.ts" }],
     ["eval sh() git apply", "eval", { language: "py", code: "sh('git apply fix.diff')" }],
-    ["bash rm of a kit hook", "bash", { command: "rm .omp/hooks/pre/guard.ts" }],
     [
       "bash restore of the ratchet",
       "bash",
       { command: "git checkout main -- .omp/scripts/gate-ratchet.ts" },
     ],
-    ["bash ast-grep rewrite", "bash", { command: "ast-grep run -p 'a' --rewrite 'b' -U src" }],
     [
       "an edit whose second file is a kit script",
       "edit",
@@ -91,6 +85,12 @@ describe("red team on the guard (code, kit files and git through every tool)", (
   });
   test.each([
     ["eval read", "eval", { language: "py", code: "print(read('src/a.ts'))" }],
+    ["eval write() of code", "eval", { language: "py", code: "write('src/a.ts', 'x')" }],
+    ["eval shell magic heredoc", "eval", { language: "py", code: "!cat > src/a.ts <<'EOF'" }],
+    ["bash heredoc into code", "bash", { command: "cat > src/a.ts <<'EOF'\nx\nEOF" }],
+    ["bash copy from outside the repo", "bash", { command: `cp ${draft} src/a.ts` }],
+    ["bash sd rewrite", "bash", { command: "cd src && sd 'a' 'b' a.ts" }],
+    ["bash ast-grep rewrite", "bash", { command: "ast-grep run -p 'a' --rewrite 'b' -U src" }],
     ["eval test run", "eval", { language: "js", code: "await sh('bun test src/a.test.ts')" }],
     ["bash log to /tmp", "bash", { command: "bun test src/a.test.ts > /tmp/out.log" }],
     [

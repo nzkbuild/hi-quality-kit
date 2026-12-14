@@ -5,8 +5,24 @@ const RUNNER =
 // Env options whose next word is a value, not the command.
 const VALUE_OPTION = /^(?:-u|-C|-S|--unset|--chdir|-n|-s|-t)$/u;
 // Code in an eval cell that starts a process.
-const SPAWNS =
+export const SPAWNS =
   /\b(?:spawn|exec|execSync|system|popen|Popen|run|call|check_output|check_call)\b|\$`|\bsh\(/u;
+
+/** Index of the command word in argv before `end`: past env/sudo/timeout-style wrappers, `N=` words, options (and their values) and durations. */
+export const commandIndex = (argv: string[], end = argv.length): number => {
+  let first = 0;
+  while (first < end) {
+    const word = argv[first] ?? "";
+    if (/^\w+=/u.test(word) || word.startsWith("-") || /^\d+[smhd]?$/u.test(word)) {
+      first += VALUE_OPTION.test(word) ? 2 : 1;
+    } else if (/^(?:env|sudo|command|nice|timeout|nohup|time|exec|xargs)$/u.test(word)) {
+      first++;
+    } else {
+      break;
+    }
+  }
+  return first;
+};
 
 /** True when a command in the argv lists runs `approve.ts` (the owner-only approval script), in any wrapper or shell. */
 export const runsApprove = (argvs: string[][]): boolean =>
@@ -15,17 +31,7 @@ export const runsApprove = (argvs: string[][]): boolean =>
     if (at === -1) {
       return false;
     }
-    let first = 0;
-    while (first < at) {
-      const word = argv[first] ?? "";
-      if (/^\w+=/u.test(word) || word.startsWith("-") || /^\d+[smhd]?$/u.test(word)) {
-        first += VALUE_OPTION.test(word) ? 2 : 1;
-      } else if (/^(?:env|sudo|command|nice|timeout|nohup|time|exec|xargs)$/u.test(word)) {
-        first++;
-      } else {
-        break;
-      }
-    }
+    const first = commandIndex(argv, at);
     const head = (argv[first] ?? "").split("/").at(-1) ?? "";
     return first >= at || RUNNER.test(head);
   });

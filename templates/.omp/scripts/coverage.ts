@@ -1,27 +1,34 @@
 // Line-coverage floor: fails when lines drop below .omp/coverage.json, and a gain of a whole point raises the
 // floor as a committed change, so the floor only climbs. gate-ratchet fails a lowered floor.
-// Run through the package.json `coverage` script (init-project writes it), which runs vitest first.
+// Run through the package.json `coverage` script (init-project writes it), which runs `bun test --coverage` (lcov report) first.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { floorOf } from "./gate-ratchet";
-import { isObj } from "./json";
 
 const FILE = ".omp/coverage.json";
-const SUMMARY = "coverage/coverage-summary.json";
+const SUMMARY = "coverage/lcov.info";
 
 type Lines = { total: number; covered: number };
 
-/** Total line counts from vitest's json-summary report; any other shape throws, so a broken report never passes. */
-export const summaryLines = (summary: unknown): Lines => {
-  const total = isObj(summary) ? summary["total"] : undefined;
-  const lines = isObj(total) ? total["lines"] : undefined;
-  const count = isObj(lines) ? lines["total"] : undefined;
-  const covered = isObj(lines) ? lines["covered"] : undefined;
-  if (typeof count !== "number" || typeof covered !== "number") {
+/** Total line counts (LF/LH records) from bun's lcov report; records of neither kind throw, so a broken report never passes. */
+export const lcovLines = (lcov: string): Lines => {
+  const sum = (tag: string): number | undefined => {
+    const values = [...lcov.matchAll(new RegExp(`^${tag}:(\\d+)$`, "gmu"))].map((m) =>
+      Number(m[1]),
+    );
+    return values.length === 0 ? undefined : values.reduce((x, y) => x + y, 0);
+  };
+  const total = sum("LF");
+  const covered = sum("LH");
+  if (total === undefined || covered === undefined) {
+    // No test files means no report at all: zero measured lines, not a broken report.
+    if (lcov.trim() === "") {
+      return { total: 0, covered: 0 };
+    }
     throw new TypeError(
-      `coverage: ${SUMMARY} has no total.lines counts; vitest's json-summary format changed?`,
+      `coverage: ${SUMMARY} has no LF/LH line counts; bun's lcov format changed?`,
     );
   }
-  return { total: count, covered };
+  return { total, covered };
 };
 
 export type Verdict =
@@ -42,7 +49,7 @@ export const judge = (lines: Lines, floor: number): Verdict => {
 
 const main = (): void => {
   const verdict = judge(
-    summaryLines(JSON.parse(readFileSync(SUMMARY, "utf8"))),
+    lcovLines(existsSync(SUMMARY) ? readFileSync(SUMMARY, "utf8") : ""),
     floorOf(existsSync(FILE) ? readFileSync(FILE, "utf8") : undefined),
   );
   const pct = verdict.pct.toFixed(2);

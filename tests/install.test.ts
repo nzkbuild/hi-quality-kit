@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -27,12 +29,14 @@ import {
   cloneFiles,
   formatWritten,
   freshCloneBuilds,
+  installStackPlugins,
   kitLockText,
   moveProjectRules,
   removeRetired,
   showStackSkills,
   unignoreAndBuildRouteTrees,
 } from "../scripts/project-setup";
+import { cleanLegacy } from "../scripts/legacy-cleanup";
 import { gitRepo, gitSync, tree } from "./helpers";
 
 test("every kit agent picks its model by role, never by provider", () => {
@@ -111,6 +115,137 @@ test("init lists the skills of the stacks a project uses and keeps its other set
   rmSync(join(root, "Dockerfile"));
   expect(showStackSkills(root)).toEqual([]);
   expect(readFileSync(config, "utf8")).not.toContain("skills");
+});
+
+test("init finds stacks that only need a plugin, and installs each plugin in the project scope", () => {
+  const root = tree({
+    ".omp/config.yml": "",
+    "package.json": '{"dependencies":{"hono":"1","next":"1","expo":"1"}}',
+  });
+  const stacks = showStackSkills(root);
+  expect(stacks).toEqual(["mobile", "hono", "react"]);
+  const bin = tree();
+  const log = join(bin, "calls");
+  const listed = JSON.stringify({
+    marketplace: [
+      { id: "expo@hi-quality-kit", scope: "project", entries: [] },
+      { id: "hono@hi-quality-kit", scope: "user", entries: [] },
+    ],
+  });
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "plugin list --json") echo '${listed}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const path = Bun.env["PATH"];
+  Bun.env["PATH"] = `${bin}:${path ?? ""}`;
+  try {
+    expect(installStackPlugins(root, stacks)).toEqual([
+      "plugin expo@hi-quality-kit (project scope)",
+      "plugin hono@hi-quality-kit (project scope)",
+      "plugin vercel-agent-skills@hi-quality-kit (project scope)",
+    ]);
+  } finally {
+    Bun.env["PATH"] = path;
+  }
+  expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+    "plugin list --json",
+    "plugin upgrade expo@hi-quality-kit --scope project",
+    "plugin install hono@hi-quality-kit --scope project",
+    "plugin install vercel-agent-skills@hi-quality-kit --scope project",
+  ]);
+});
+
+test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's own rc text, links and agents", () => {
+  const home = tree({
+    ".bashrc":
+      'alias a=b\n# >>> hi-quality-kit >>>\n. "$HOME/.local/share/hqk/shell.sh"\n# <<< hi-quality-kit <<<\n',
+    ".zshrc": "# >>> hi-quality-kit >>>\nx\n# <<< hi-quality-kit <<<\n",
+    ".local/bin/codebase-memory-mcp": "x",
+    ".local/bin/codegraph": "x",
+    ".local/bin/eza": "x",
+    ".cache/codebase-memory-mcp/db": "x",
+    "agent/agents/codebase-memory.md": "x",
+    "agent/agents/mine.md": "x",
+  });
+  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  writeFileSync(
+    join(home, ".local/share/hqk/installed.json"),
+    JSON.stringify({
+      files: [join(home, ".local/bin/eza")],
+      links: { fd: "/usr/bin/fdfind", bat: "/usr/bin/batcat" },
+    }),
+  );
+  symlinkSync("/usr/bin/fdfind", join(home, ".local/bin/fd"));
+  symlinkSync("/usr/bin/other", join(home, ".local/bin/bat"));
+  cleanLegacy(home, join(home, "agent"));
+  expect(readFileSync(join(home, ".bashrc"), "utf8")).toBe("alias a=b\n");
+  for (const gone of [
+    ".zshrc",
+    ".local/bin/codebase-memory-mcp",
+    ".local/bin/codegraph",
+    ".local/bin/fd",
+    ".local/bin/eza",
+    ".local/share/hqk",
+    ".cache/codebase-memory-mcp",
+    "agent/agents/codebase-memory.md",
+  ]) {
+    expect(existsSync(join(home, gone))).toBe(false);
+  }
+  expect(readlinkSync(join(home, ".local/bin/bat"))).toBe("/usr/bin/other");
+  expect(existsSync(join(home, "agent/agents/mine.md"))).toBe(true);
+});
+
+test("upgrade cleanup deletes no tool when the kit left no footprint", () => {
+  const home = tree({
+    ".local/bin/codegraph": "x",
+    ".local/bin/codebase-memory-mcp": "x",
+    ".cache/codebase-memory-mcp/db": "x",
+    "agent/agents/codebase-memory.md": "x",
+    "agent/skills/codebase-memory/SKILL.md": "x",
+  });
+  expect(cleanLegacy(home, join(home, "agent"))).toEqual([]);
+  for (const kept of [
+    ".local/bin/codegraph",
+    ".local/bin/codebase-memory-mcp",
+    ".cache/codebase-memory-mcp/db",
+    "agent/agents/codebase-memory.md",
+    "agent/skills/codebase-memory/SKILL.md",
+  ]) {
+    expect(existsSync(join(home, kept))).toBe(true);
+  }
+});
+
+test("an old kit entry in mcp.json is a footprint", () => {
+  const home = tree({ ".local/bin/codegraph": "x" });
+  cleanLegacy(home, join(home, "agent"), true);
+  expect(existsSync(join(home, ".local/bin/codegraph"))).toBe(false);
+});
+
+test("a manifest entry outside the kit's bin and hqk folders is kept", () => {
+  const home = tree({ ".local/bin/eza": "x", "work/notes.txt": "x", "etc/passwd-copy": "x" });
+  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  writeFileSync(
+    join(home, ".local/share/hqk/installed.json"),
+    JSON.stringify([
+      join(home, ".local/bin/eza"),
+      join(home, "work/notes.txt"),
+      join(home, ".local/bin/../../etc/passwd-copy"),
+    ]),
+  );
+  cleanLegacy(home, join(home, "agent"));
+  expect(existsSync(join(home, ".local/bin/eza"))).toBe(false);
+  expect(existsSync(join(home, "work/notes.txt"))).toBe(true);
+  expect(existsSync(join(home, "etc/passwd-copy"))).toBe(true);
+});
+
+test("a link into a folder that only shares the hqk prefix is kept", () => {
+  const home = tree();
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  symlinkSync(join(home, ".local/share/hqk-mine/yq"), join(home, ".local/bin/yq"));
+  cleanLegacy(home, join(home, "agent"));
+  expect(lstatSync(join(home, ".local/bin/yq")).isSymbolicLink()).toBe(true);
 });
 
 test("a role saved as an empty string reads as unset", () => {
@@ -433,10 +568,4 @@ test("the kit lock carries the kit's dev tool pins for the ratchet", () => {
     .parse(JSON.parse(kitLockText("abc", { "a.ts": "h" }, {})));
   expect(lock.kit).toBe("abc");
   expect(lock.devDependencies).toEqual(versions.devDependencies);
-});
-
-test("the retired-docs message and the project CLAUDE.md template agree: no project copy, no links", () => {
-  const claude = readFileSync(join(KIT_ROOT, "templates", "CLAUDE.md"), "utf8");
-  expect(claude).toContain("docs/LINT.md");
-  expect(claude).toContain("never link to a project copy");
 });

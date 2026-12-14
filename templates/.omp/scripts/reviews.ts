@@ -1,34 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
-import { KIND_OF_AGENT, REVIEW_AGENT, evidenceFile, writeEvidence } from "./gates";
-import type { EvidenceKind, Exec } from "./gates";
+import { KIND_OF_AGENT, evidenceFile, writeEvidence } from "./gates";
+import type { Exec } from "./gates";
 
-export const THERMO = REVIEW_AGENT.review;
-// Projects on kit 2.6.1 or older pin PR gates (CI runs the base branch's copy) that want a verdict of these
-// two retired agents. Their clean verdicts are recorded under the old evidence names; the gates never ask.
-const LEGACY_KIND_OF_AGENT = new Map<string, EvidenceKind>([
-  ["verify-driver", "verify"],
-  ["comment-sicko", "comments"],
-]);
-export const TRACKED_AGENTS: ReadonlySet<string> = new Set([
-  ...KIND_OF_AGENT.keys(),
-  ...LEGACY_KIND_OF_AGENT.keys(),
-]);
-/** The evidence kind of a review agent, current or legacy. */
-export const evidenceKindOf = (agent: string): EvidenceKind | undefined =>
-  KIND_OF_AGENT.get(agent) ?? LEGACY_KIND_OF_AGENT.get(agent);
+export const TRACKED_AGENTS: ReadonlySet<string> = new Set(KIND_OF_AGENT.keys());
 const HOST_TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
-const JUDGE_FLAG =
-  /<system-reminder reason="rule_violation" rule="(hqk-[\w-]+)"[^>]*>\s*Rule judge flagged/gu;
-// Safety rules hold `gh pr create`; every other judged rule stays a reminder.
-const HOLDING_RULES = new Set([
-  "hqk-no-gaming-checks",
-  "hqk-untrusted-input",
-  "hqk-honest-done",
-  "hqk-no-skipped-steps",
-]);
 
 export const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>): string =>
   typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
@@ -118,70 +96,35 @@ const trackedOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>):
     : [];
 };
 
-/** Clean and blocked review verdicts (agent, reviewed HEAD) and safety rules flagged since the last clean thermo. */
-export type ReviewState = {
-  clean: Array<{ agent: string; reviewed: string }>;
-  blocked: Array<{ agent: string; reviewed: string }>;
-  flags: string[];
-};
+export type CleanVerdict = { agent: string; reviewed: string };
 
-export const reviewState = (entries: readonly SessionEntry[]): ReviewState => {
+/** Clean review verdicts (agent, reviewed HEAD) of the session. */
+export const cleanVerdicts = (entries: readonly SessionEntry[]): CleanVerdict[] => {
   const jobs = new Map<string, string>();
-  const clean: ReviewState["clean"] = [];
-  const blocked: ReviewState["blocked"] = [];
-  const flags = new Set<string>();
+  const clean: CleanVerdict[] = [];
   for (const entry of entries) {
     for (const { id, agent } of trackedSpawns(entry)) {
       jobs.set(id, agent);
     }
     for (const { agent, output } of trackedOutputs(entry, jobs)) {
       const result = verdictSha(output);
-      if (result !== undefined) {
-        (result.verdict === "clean" ? clean : blocked).push({ agent, reviewed: result.sha });
-      }
-      if (result?.verdict === "clean" && agent === THERMO) {
-        flags.clear();
-      }
-    }
-    if (entry.type === "custom_message" && entry.customType === "ttsr-injection") {
-      for (const [, rule = ""] of textOf(entry.content).matchAll(JUDGE_FLAG)) {
-        if (HOLDING_RULES.has(rule)) {
-          flags.add(rule);
-        }
+      if (result?.verdict === "clean") {
+        clean.push({ agent, reviewed: result.sha });
       }
     }
   }
-  return { clean, blocked, flags: [...flags] };
-};
-
-/**
- * Blocked verdicts on commits of this branch: those whose reviewed sha is in `<base>..HEAD`. The D102
- * round cap and the flow panel count the same set; `base` comes from `baseRef`, none gives none.
- */
-export const blockedOnBranch = async (
-  exec: Exec,
-  entries: readonly SessionEntry[],
-  base: string | undefined,
-): Promise<ReviewState["blocked"]> => {
-  if (base === undefined) {
-    return [];
-  }
-  const listed = await exec("git", ["rev-list", `${base}..HEAD`]);
-  const shas = listed.stdout.split("\n").filter((sha) => sha !== "");
-  return reviewState(entries).blocked.filter(({ reviewed }) =>
-    shas.some((sha) => sha.startsWith(reviewed)),
-  );
+  return clean;
 };
 
 /** Adds an evidence file for each new clean verdict on a commit of the checked-out branch. */
 export const recordEvidence = async (
   exec: Exec,
   root: string,
-  clean: ReviewState["clean"],
+  clean: CleanVerdict[],
 ): Promise<void> => {
   const records = new Map(
     clean.flatMap(({ agent, reviewed }) => {
-      const kind = evidenceKindOf(agent);
+      const kind = KIND_OF_AGENT.get(agent);
       return kind === undefined
         ? []
         : [[evidenceFile(kind, reviewed), { kind, reviewed }] as const];

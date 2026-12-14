@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type {
   BashToolResultEvent,
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { evalRunsApprove, runsApprove } from "./approve-run";
+import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "./approve-run";
 import { gitRuns, gitViolation, pushes } from "./git-rules";
-import { block, mainWriteBlock } from "./main-only";
-import type { Block } from "./main-only";
+import type { GitRuns } from "./git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
 import {
@@ -18,13 +18,18 @@ import {
   replacements,
   repoPath,
   treeWrites,
-  evalUnseenWrite,
   strings,
   toolInput,
-  unseenWrite,
   writtenBy,
 } from "../../scripts/writes";
-import type { ToolInput, UnseenWrite } from "../../scripts/writes";
+import type { ToolInput } from "../../scripts/writes";
+
+export type Block = { block: true; reason: string };
+
+export const block = (reason: string): Block => ({
+  block: true,
+  reason: `hi-quality-kit: ${reason}`,
+});
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
@@ -32,8 +37,7 @@ const SUPPRESSION =
 // ~/hi-quality-kit/LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
-const KIT_MANAGED =
-  /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)|^\.agents\/rules\/[^/]+\.md$/u;
+const KIT_MANAGED = /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)/u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 const ADDING = new Set(["rep", "repn", "before", "after"]);
@@ -56,7 +60,7 @@ export const suppressionViolation = (text: string): string | undefined =>
     .map((line) => line.trim())
     .find((line) => SUPPRESSION.test(line) && !ALLOWED_SUPPRESSION.test(line));
 
-/** True for a repo-relative path the kit installed at the repo root (`.omp/hooks`, `.omp/scripts`, the lock, `.agents/rules`). */
+/** True for a repo-relative path the kit installed at the repo root (`.omp/hooks`, `.omp/scripts`, the lock). */
 export const kitManaged = (file: string): boolean => KIT_MANAGED.test(file);
 
 // A table row in added text with an owner cell anywhere, or ending in `owner` (a swapped Who cell).
@@ -90,9 +94,6 @@ const hasCheckScript = (cwd: string): boolean => {
   return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf8"));
 };
 
-const TEXT_VIA_TOOL =
-  "write code with the edit or write tool so the suppression rule sees the text; bash and eval may not write code.";
-
 /** Suppression rule for an edit that touches code files. */
 const codeGate = (paths: string[], input: ToolInput): Block | undefined => {
   if (!paths.some((file) => CODE_FILE.test(file))) {
@@ -106,23 +107,16 @@ const codeGate = (paths: string[], input: ToolInput): Block | undefined => {
       );
 };
 
-/** Adopted kit files stay read-only; a new project rule file is the project's own. */
-const kitGate = (file: string, cwd: string): Block | undefined => {
-  if (!kitManaged(file)) {
-    return undefined;
-  }
-  if (file.startsWith(".agents/rules/") && !existsSync(join(cwd, file))) {
-    return undefined;
-  }
-  return block(
-    `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`,
-  );
-};
+/** Adopted kit files stay read-only. */
+const kitGate = (file: string): Block | undefined =>
+  kitManaged(file)
+    ? block(`${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`)
+    : undefined;
 
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
-const kitRefusal = (paths: string[], cwd: string): Block | undefined =>
-  paths.map((file) => kitGate(file, cwd)).find((refusal) => refusal !== undefined);
+const kitRefusal = (paths: string[]): Block | undefined =>
+  paths.map((file) => kitGate(file)).find((refusal) => refusal !== undefined);
 
 const writeGate = (
   paths: string[],
@@ -137,25 +131,111 @@ const writeGate = (
     ? block(
         "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
       )
-    : kitRefusal(real, cwd);
+    : kitRefusal(real);
 };
-
-const unseenBlock = (unseen: UnseenWrite): Block =>
-  "path" in unseen && (isDecisions(unseen.path) || holdsDecisions(unseen.path))
-    ? block(
-        `${unseen.path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`,
-      )
-    : block(`${"path" in unseen ? unseen.path : unseen.reason}: ${TEXT_VIA_TOOL}`);
 
 /**
  * Bash and eval never write DECISIONS.md, by any name, or by a folder that holds it when a command restores a whole
  * tree (`git checkout <ref> -- docs`): a copy, move or dd brings rows the guard cannot read.
  */
-const decisionsWrite = (text: string, written: string[], cwd: string): UnseenWrite | undefined => {
+const decisionsWrite = (text: string, written: string[], cwd: string): Block | undefined => {
   const path =
     realPaths(written, cwd).find((file) => isDecisions(file)) ??
     realPaths(treeWrites(text, cwd), cwd).find((file) => holdsDecisions(file));
-  return path === undefined ? undefined : { path };
+  return path === undefined
+    ? undefined
+    : block(
+        `${path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`,
+      );
+};
+
+// A patch applier writes the files its patch names, which the guard cannot read from the command.
+const PATCH_DENIED = "apply patches with the edit tool so the guard sees the change";
+const READ_ONLY_PATCH = /^--(?:check|stat|numstat|summary|dry-run|abort|continue|skip|quit)$/u;
+
+const patchRefusal = (run: GitRuns): Block | undefined => {
+  const patches = run.argvs.some((argv) => {
+    const at = commandIndex(argv);
+    const first = argv[at] ?? "";
+    return (
+      (first === "patch" || first.endsWith("/patch")) &&
+      !argv.some((word) => READ_ONLY_PATCH.test(word))
+    );
+  });
+  const applies = run.calls.some(
+    (call) =>
+      ["apply", "am"].includes(call.sub) && !call.args.some((arg) => READ_ONLY_PATCH.test(arg)),
+  );
+  return patches || applies ? block(PATCH_DENIED) : undefined;
+};
+
+const RM_TARGET_FLAGS = /^-[a-zA-Z]*[rR]|^--recursive$/u;
+const FIND_TEST = /^(?:-|\(|!)/u;
+
+/** True for a path the delete rules fence off: outside the repo, the home folder, or one a variable may name. */
+const unsafeTarget = (word: string, root: string): boolean => {
+  const home = homedir();
+  const swapped = word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home);
+  const target = resolve(root, swapped);
+  const inside = relative(root, target);
+  const outside =
+    (inside.startsWith("..") || isAbsolute(inside)) && !target.startsWith(`${tmpdir()}/`);
+  return /[$`]/u.test(swapped) || outside || target === home;
+};
+
+/** The paths a `find` starts from (the words before its first test); none means the current folder. */
+const findStarts = (argv: string[]): string[] | undefined => {
+  const at = argv.findIndex((word) => word === "find" || word.endsWith("/find"));
+  let rest = argv.slice(at + 1);
+  // Leading options: -H -L -P -O<n> -D <debugopts>.
+  while (/^-(?:[HLP]|O\d?)$/u.test(rest[0] ?? "") || rest[0] === "-D") {
+    rest = rest.slice(rest[0] === "-D" ? 2 : 1);
+  }
+  const end = rest.findIndex((word) => FIND_TEST.test(word));
+  return at === -1 ? undefined : rest.slice(0, end === -1 ? rest.length : end);
+};
+
+/** The repo root, `.git`, a bare glob, or any path `unsafeTarget` fences off. */
+const badOperand = (word: string, root: string): boolean => {
+  const home = homedir();
+  const inside = relative(
+    root,
+    resolve(root, word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home)),
+  );
+  return (
+    unsafeTarget(word, root) ||
+    ["", ".git", "*", ".*"].includes(inside) ||
+    inside.startsWith(".git/")
+  );
+};
+
+/** The word that makes one command a destructive delete, if any. */
+const doomedWord = (argv: string[], root: string): string | undefined => {
+  const starts = findStarts(argv);
+  const badStart = starts?.find((word) => unsafeTarget(word, root));
+  if (badStart !== undefined && argv.includes("-delete")) {
+    return badStart;
+  }
+  const at = argv.findIndex((word) => word === "rm" || word.endsWith("/rm"));
+  const args = at === -1 ? [] : argv.slice(at + 1);
+  if (!args.some((word) => RM_TARGET_FLAGS.test(word))) {
+    return undefined;
+  }
+  const operands = args.filter((arg) => !arg.startsWith("-"));
+  // `{}` or no operand at all (xargs-fed) is unresolved. Covered: a `find` whose start is outside the repo. Not covered: a start of `.git` or the repo root itself.
+  if (
+    (operands.length === 0 || operands.includes("{}")) &&
+    (starts === undefined || badStart !== undefined)
+  ) {
+    return badStart ?? "{}";
+  }
+  return operands.find((word) => word !== "{}" && badOperand(word, root));
+};
+
+/** A recursive `rm` aimed at the repo root, the home folder, `.git`, anything outside the repo, or a variable it cannot resolve. */
+const destructiveDelete = (argvs: string[][], cwd: string): string | undefined => {
+  const root = resolve(cwd);
+  return argvs.map((argv) => doomedWord(argv, root)).find((word) => word !== undefined);
 };
 
 const APPROVE_DENIED =
@@ -177,9 +257,17 @@ const bashGate = async (
   if (runsApprove(gitRuns(command).argvs)) {
     return block(APPROVE_DENIED);
   }
-  const real = realPaths(written, cwd);
-  const unseen = decisionsWrite(command, written, cwd) ?? unseenWrite(command, cwd);
-  return unseen === undefined ? kitRefusal(real, cwd) : unseenBlock(unseen);
+  const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
+  if (doomed !== undefined) {
+    return block(
+      `\`rm -r ${doomed}\` would delete the repo root, .git, your home folder or files outside the repo. Name the files inside the repo to remove.`,
+    );
+  }
+  return (
+    patchRefusal(gitRuns(command)) ??
+    decisionsWrite(command, written, cwd) ??
+    kitRefusal(realPaths(written, cwd))
+  );
 };
 
 const evalGate = (code: string, written: string[], cwd: string): Block | undefined => {
@@ -190,8 +278,11 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   if (evalRunsApprove(code)) {
     return block(APPROVE_DENIED);
   }
-  const unseen = decisionsWrite(code, written, cwd) ?? evalUnseenWrite(code, written, cwd);
-  return unseen === undefined ? kitRefusal(realPaths(written, cwd), cwd) : unseenBlock(unseen);
+  return (
+    patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??
+    decisionsWrite(code, written, cwd) ??
+    kitRefusal(realPaths(written, cwd))
+  );
 };
 
 // Timings differ between runs of the same failure: `time: 51.760ms`, `Finished in 24ms`, `Done in 8.14s`, `[took 1.2s]`, gitleaks `2:04PM INF` and `in 469ms`.
@@ -229,11 +320,6 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     const input = toolInput(event.input);
     const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
-    const refusal =
-      ctx.agent.kind === "main" ? mainWriteBlock(event.toolName, input, ctx.cwd) : undefined;
-    if (refusal !== undefined) {
-      return refusal;
-    }
     if (event.toolName === "bash") {
       return bashGate(text, written, ctx.cwd, git);
     }
@@ -280,7 +366,7 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     changed = false;
     if (!hasCheckScript(ctx.cwd)) {
       ctx.ui.notify(
-        "hi-quality-kit: no `check` script in package.json, so `bun run check` did not run. A branch cut from `staging` before the kit commit merged lacks it: merge the kit PR into `staging` and branch again (METHOD §8.2). A project the kit never set up: run init-project.ts.",
+        "hi-quality-kit: no `check` script in package.json, so `bun run check` did not run. A branch cut from `staging` before the kit commit merged lacks it: merge the kit PR into `staging` and branch again (METHOD §6). A project the kit never set up: run init-project.ts.",
         "warning",
       );
       return;

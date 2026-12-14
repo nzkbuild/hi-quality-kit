@@ -1,0 +1,20 @@
+#!/usr/bin/env bun
+// Fast checks on what is staged: secrets and format. Lint (baseline-aware) and tsc run in CI (`bun run check`). What runs where: ~/hi-quality-kit/LINT.md §8.
+import { $ } from "bun";
+
+const staged = (await $`git diff --cached --name-only --diff-filter=ACMR -z`.text())
+  .split("\0")
+  .filter(Boolean);
+const formatted = staged.filter((file) => /\.(?:[cm]?[jt]sx?|jsonc?|css|md|ya?ml)$/u.test(file));
+
+if (Bun.which("gitleaks") === null) {
+  console.error("gitleaks not found: run bun scripts/install.ts");
+  process.exit(1);
+}
+
+const run = async (cmd: Promise<{ exitCode: number }>): Promise<boolean> => (await cmd).exitCode === 0;
+const results = await Promise.all([
+  run($`gitleaks git --pre-commit --staged --redact --no-banner`.nothrow()),
+  formatted.length === 0 ? true : run($`bun x oxfmt --check --no-error-on-unmatched-pattern ${formatted}`.nothrow()),
+]);
+process.exit(results.every(Boolean) ? 0 : 1);

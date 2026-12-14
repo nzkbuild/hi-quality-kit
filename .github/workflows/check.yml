@@ -30,11 +30,7 @@ jobs:
           bun-version: 1.4.5
       - id: pins
         run: |
-          echo "node=$(jq -r .runtime.node versions.json)" >> "$GITHUB_OUTPUT"
           echo "omp=$(jq -r '.omp.package + "@" + .omp.version' versions.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.pins.outputs.node }}
       - name: Clean home
         run: |
           home="$RUNNER_TEMP/home"
@@ -46,8 +42,6 @@ jobs:
       - run: bun install -g "${{ steps.pins.outputs.omp }}"
       - run: bun install --frozen-lockfile
       - run: bun scripts/install.ts --yes
-      - name: Judge role for doctor (setting it needs no credentials)
-        run: omp config set modelRoles '{"judge":"typesafe/jev-1.14.0"}'
       - run: bun scripts/doctor.ts
       - name: End-to-end on a throwaway project
         run: |

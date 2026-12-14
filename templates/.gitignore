@@ -7,5 +7,4 @@ coverage/
 *.bak
 .omp/scratch/
 .omp/evidence/approach-*
-.codegraph/
-graphify-out/
+.omp/plugins/
