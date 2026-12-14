@@ -9,7 +9,7 @@
     "fmt": "oxfmt --check scripts tests extensions templates/.omp templates/commitlint.config.ts",
     "tsc": "tsc -p tsconfig.json",
     "jscpd": "jscpd scripts extensions templates/.omp --fail-on-empty",
-    "test": "bun test --parallel",
+    "test": "bun test --parallel=2",
     "prepare": "git config core.hooksPath .githooks"
   },
   "dependencies": {

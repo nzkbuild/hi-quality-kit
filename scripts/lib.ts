@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { availableParallelism, homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import pinned from "../versions.json" with { type: "json" };
 import { z } from "zod";
@@ -241,6 +241,7 @@ export const SETTINGS: Record<string, string> = {
   "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
   "task.autoParallel": "on",
+  "task.maxConcurrency": String(Math.max(1, Math.floor(availableParallelism() / 2))),
   "task.agentPrewalkAuto": JSON.stringify({ task: "on" }),
 };
 

@@ -220,8 +220,8 @@ describe("tracker", () => {
       bash(5000, "bun run check", "1 fail", true),
     ]);
     expect(t.curStep).toBe(4);
-    expect(t.marks.get("step:5")).toEqual({ start: 0, end: 5000 });
-    expect(t.marks.get("step:4")).toEqual({ start: 5000 });
+    expect(t.marks.get(5)).toEqual({ start: 0, end: 5000 });
+    expect(t.marks.get(4)).toEqual({ start: 5000 });
   });
 
   test("TDD: red and green runs before the first commit are not a problem, a fix or a review", () => {
@@ -589,7 +589,7 @@ describe("task scope", () => {
     ];
     const t = fold([...events, { t: "flow", at: 9, step: 5, task: "feat/a", ahead: true }]);
     expect(t.prove.attempts).toBe(3);
-    expect(t.marks.has("step:5")).toBe(true);
+    expect(t.marks.has(5)).toBe(true);
   });
 
   test("a handled review round stays handled when the next refresh re-reads the rounds", () => {
@@ -648,7 +648,7 @@ describe("task scope", () => {
     const next = fold([{ t: "flow", at: 9, step: 1, task: "1.3", ahead: true }], old);
     expect(next).toMatchObject({ curStep: 1, rounds: 0, fixing: false });
     expect(next.prove.status).toBe("none");
-    expect(next.marks.has("step:5")).toBe(false);
+    expect(next.marks.has(5)).toBe(false);
     expect(fold([{ t: "call", at: 10, name: "write", input: {} }], next).fixing).toBe(false);
   });
 

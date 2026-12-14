@@ -14,7 +14,7 @@ export type Node = {
   /** Elapsed (running) or duration (done), ms. */
   ms?: number | undefined;
   /** Tracker mark key, for the completion fade. */
-  key?: string;
+  key?: number;
   color?: Color;
 };
 export type Inputs = {
@@ -123,7 +123,7 @@ export const paintSegs = (segs: Seg[], o: Opts): string =>
   segs.map(([c, text, bold]) => (c === undefined ? text : o.paint(c, text, bold))).join("");
 
 /** How long a node ran; a running one counts to `now`, or to when the agent went idle. */
-export const markMs = (t: Tracker, key: string, now: number): number | undefined => {
+export const markMs = (t: Tracker, key: number, now: number): number | undefined => {
   const m = t.marks.get(key);
   const until = t.running ? now : Math.min(now, t.stoppedAt ?? now);
   return m === undefined ? undefined : Math.max(0, (m.end ?? until) - m.start);

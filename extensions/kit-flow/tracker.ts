@@ -34,9 +34,9 @@ export type Tracker = {
   activeBlock: string | undefined;
   last: Last | undefined;
   /** Start and end of loop steps (`step:4`). */
-  marks: Map<string, Mark>;
+  marks: Map<number, Mark>;
   /** Latest node completion: its mark key and time, for the fade and the edge pulse. */
-  lastDone: { key: string; at: number } | undefined;
+  lastDone: { key: number; at: number } | undefined;
   /** When the agent last went idle; the title's clock stops there once everything is done. */
   stoppedAt: number | undefined;
   /** The IPD task the task-scoped fields (pr, prove, fixing, rounds, step marks) belong to. */
@@ -107,7 +107,7 @@ export type Ev =
 const READ_ONLY = /^(reviewer|scout|explore|codebase-memory.*)$/u;
 const readsOnly = (agent: string): boolean => KIND_OF_AGENT.has(agent) || READ_ONLY.test(agent);
 
-const withEntry = <V>(map: Map<string, V>, key: string, value: V): Map<string, V> =>
+const withEntry = <K, V>(map: Map<K, V>, key: K, value: V): Map<K, V> =>
   new Map(map).set(key, value);
 
 /** Names of the agents a `task` call spawns: top-level `agent` or `tasks[].agent`; a spawn without one is `task`. */
@@ -122,10 +122,10 @@ const spawns = (input: Record<string, unknown>): string[] => {
   });
 };
 
-const finish = (t: Tracker, key: string, at: number): Tracker => {
+const finish = (t: Tracker, key: number, at: number): Tracker => {
   const m = t.marks.get(key);
-  // `onStep` only finishes a step it entered, so the mark exists.
-  if (m === undefined || m.end !== undefined) {
+  // Narrowing only: `onStep` finishes just the current step, which it entered and has not ended.
+  if (m === undefined) {
     return t;
   }
   return { ...t, marks: withEntry(t.marks, key, { ...m, end: at }), lastDone: { key, at } };
@@ -229,12 +229,12 @@ const onStep = (t: Tracker, at: number): Tracker => {
   }
   let next = t;
   if (t.curStep !== undefined) {
-    next = finish(next, `step:${t.curStep}`, at);
+    next = finish(next, t.curStep, at);
   }
   // A step entered for the first time, or again (review after a fix), starts its clock.
-  const entered = step === undefined ? undefined : next.marks.get(`step:${step}`);
+  const entered = step === undefined ? undefined : next.marks.get(step);
   if (step !== undefined && (entered === undefined || entered.end !== undefined)) {
-    next = { ...next, marks: withEntry(next.marks, `step:${step}`, { start: at }) };
+    next = { ...next, marks: withEntry(next.marks, step, { start: at }) };
   }
   return { ...next, curStep: step, red };
 };
@@ -260,7 +260,7 @@ const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
         rounds: 0,
         roundsHandled: 0,
         curStep: undefined,
-        marks: new Map([...t.marks].filter(([key]) => !key.startsWith("step:"))),
+        marks: new Map(),
       }
     : t;
   return { ...base, taskKey: ev.task, gitStep: ev.step, ahead: ev.ahead };

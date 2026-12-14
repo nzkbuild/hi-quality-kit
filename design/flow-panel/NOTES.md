@@ -5,8 +5,8 @@ Supersedes the checklist notes below; they stay as history only, and where they 
 | Frame | Doop frame id | PNG |
 |---|---|---|
 | a kit project: stages, loop sub-graph, back-edge, next+expect, owner branch (120) | `qrjbp-Bzkb` | `frames/graph-a-kit-120.png` |
-| b todo view: phases, parallel branches join (120) | `id1SC323U6` | `frames/graph-b-todo-120.png` |
-| c one tick later: flash, spinner moved, edge lit (120) | `aa0zL7JkbT` | `frames/graph-c-todo-tick-120.png` |
+| b todo view: phases, parallel branches join (120; removed by D114) | `id1SC323U6` | `frames/graph-b-todo-120.png` |
+| c one tick later: flash, spinner moved, edge lit (120; removed by D114) | `aa0zL7JkbT` | `frames/graph-c-todo-tick-120.png` |
 | d compact kit view (80) | `JxjihDoMAq` | `frames/graph-d-compact-80.png` |
 | e collapsed after `/flow`: footer `current → next` (120) | `KltJdnp8-t` | `frames/graph-e-collapsed-120.png` |
 | f problem state (120) | `p4LM0WhGWu` | `frames/graph-f-problem-120.png` |
@@ -121,8 +121,8 @@ Doop page `v2`: https://doop.design/c/q9RdxoYyhC?page=xz1EhgqxiA. Frames draft, 
 | Frame | Doop frame id | PNG |
 |---|---|---|
 | a kit graph (120) | `0dk6d_jKLS` | `frames/v2-a-kit-120.png` |
-| b todo, parallel branches (120) | `5EuN76KinB` | `frames/v2-b-todo-120.png` |
-| c one tick later (120) | `FttRMZKsfi` | `frames/v2-c-todo-tick-120.png` |
+| b todo, parallel branches (120; removed by D114) | `5EuN76KinB` | `frames/v2-b-todo-120.png` |
+| c one tick later (120; removed by D114) | `FttRMZKsfi` | `frames/v2-c-todo-tick-120.png` |
 | d compact (80) | `72bDCOJfyd` | `frames/v2-d-compact-80.png` |
 | e collapsed footer (120) | `WQL9dEysjs` | `frames/v2-e-collapsed-120.png` |
 | f problem (120) | `SWgRNWkSzJ` | `frames/v2-f-problem-120.png` |
@@ -161,4 +161,4 @@ Kit frame a: 8 content rows plus 2 borders = 10, at the cap (stage, owner x2, lo
 - No step start time was recorded. Built: the tracker keeps per-step marks from omp events.
 - "last event" had no source. Built: the tracker writes the `last` row from check, PR and CI results.
 - Retry count had no home. Built: check attempts per task (`attempt N`, no fixed limit).
-- Cost has no per-step split; the panel shows the session total only.
+- Cost is not shown (D114); OMP's footer has the session total.

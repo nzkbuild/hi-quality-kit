@@ -20,17 +20,15 @@ export const chainIdx = (cur: number): number => Math.max(0, CHAIN.indexOf(nodeO
 export const stepAfter = (cur: number): number =>
   cur === STEP.fix ? STEP.review : (CHAIN[CHAIN.indexOf(cur) + 1] ?? 0);
 
-const finishedMs = (t: Tracker, prefix: string): number[] =>
-  [...t.marks]
-    .filter(([key, m]) => key.startsWith(prefix) && m.end !== undefined)
-    .map(([, m]) => (m.end ?? m.start) - m.start);
+const finishedMs = (t: Tracker): number[] =>
+  [...t.marks.values()].flatMap((m) => (m.end === undefined ? [] : [m.end - m.start]));
 
 type Counts = {
   done: number;
   total: number;
   durations: number[];
   /** Mark key of the node running now, whose elapsed time the estimate counts. */
-  running?: string;
+  running?: number;
 };
 
 const counts = ({ flow, t }: KitInputs): Counts => {
@@ -42,8 +40,8 @@ const counts = ({ flow, t }: KitInputs): Counts => {
     // The last step done is all eight: `tell` counts as finished.
     done: cur === STEP.tell ? STEPS.length : cur - 1,
     total: STEPS.length,
-    durations: finishedMs(t, "step:"),
-    running: `step:${cur}`,
+    durations: finishedMs(t),
+    running: cur,
   };
 };
 

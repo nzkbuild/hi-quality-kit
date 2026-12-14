@@ -205,7 +205,7 @@ describe("what the tracker and views count", () => {
 
   test("an idle agent stops the step clock", () => {
     const t = fold([...loopAt(5), { t: "agent_end", at: T0 + 10_000 }]);
-    expect(markMs(t, "step:5", T0 + 1_000_000)).toBe(10_000);
+    expect(markMs(t, 5, T0 + 1_000_000)).toBe(10_000);
   });
 
   test("the first hint names the real base branch", () => {
@@ -244,7 +244,7 @@ describe("the estimate after a fix round", () => {
       { t: "call", at: T0 + 30_000, name: "edit", input: {} },
       bash(T0 + 40_000, "bun run check", "14 pass"),
     ]);
-    expect(markMs(t, "step:5", T0 + 50_000)).toBe(10_000);
+    expect(markMs(t, 5, T0 + 50_000)).toBe(10_000);
   });
 });
 

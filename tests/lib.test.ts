@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchVerified, sha256 } from "../scripts/lib";
+import { fetchVerified, SETTINGS, sha256 } from "../scripts/lib";
 
 const bytes = new TextEncoder().encode("pinned release bytes");
 const key = `${process.platform}-${process.arch}`;
@@ -32,6 +32,13 @@ test("fetchVerified refuses bytes whose sha256 differs and writes nothing", asyn
   );
   expect(String(error)).toContain("checksum mismatch");
   expect(existsSync(dest)).toBe(false);
+});
+
+test("SETTINGS caps subagent concurrency at half the cores, at least 1", () => {
+  const cap = Number(SETTINGS["task.maxConcurrency"]);
+  expect(Number.isInteger(cap)).toBe(true);
+  expect(cap).toBeGreaterThanOrEqual(1);
+  expect(cap).toBeLessThanOrEqual(Math.max(1, availableParallelism() / 2));
 });
 
 test("fetchVerified writes the file when the sha256 matches", async () => {

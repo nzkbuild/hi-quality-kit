@@ -136,7 +136,7 @@ const stepLead = (flow: FlowState, ctx: Ctx): Piece => {
   if (flow.step === undefined || cur === undefined) {
     return part("accent", "lead", { pre: `${liveGlyph(ctx)} `, flex: id, post: "" });
   }
-  const e = markMs(t, `step:${cur}`, ctx.o.now);
+  const e = markMs(t, cur, ctx.o.now);
   const after = stepAfter(cur);
   const next = after === 0 ? "" : ` → ${STEPS[after - 1] ?? ""}`;
   const post = e === undefined ? "" : ` ${clock(e)}`;
