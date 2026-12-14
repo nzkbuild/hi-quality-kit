@@ -157,11 +157,6 @@ export default function kitHealth(pi: ExtensionAPI): void {
     );
     const pull = behind > 0 ? "git pull --ff-only && " : "";
     const fix = `cd ${source ?? "<kit checkout>"} && ${pull}bun scripts/install.ts && bun scripts/doctor.ts`;
-    const content = `hi-quality-kit is out of date on this machine:\n- ${issues.join("\n- ")}\nBefore the owner's task, run \`${fix}\`, then tell the owner to start a new session so OMP loads the updated kit.`;
-    pi.sendMessage(
-      { customType: "hqk-kit-health", content, display: true },
-      { deliverAs: "nextTurn" },
-    );
     ctx.ui.notify(
       `hi-quality-kit out of date: ${issues.length} problem(s). Fix: ${fix}`,
       "warning",

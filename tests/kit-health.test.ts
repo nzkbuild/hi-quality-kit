@@ -13,15 +13,20 @@ import {
 import { TOOLS } from "../scripts/cli-table";
 import { gitIn, gitRepo, tree } from "./helpers";
 
-test("the extension loads from an installed copy that has no node_modules", () => {
-  const copy = tree();
+/** Copies the extension and what it imports into `copy`, as the installed kit has them (no node_modules). */
+const installedCopy = (copy: string): void => {
   cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
   cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
-  mkdirSync(join(copy, "scripts"));
+  mkdirSync(join(copy, "scripts"), { recursive: true });
   for (const file of ["code-intel.ts", "cli-table.ts"]) {
     cpSync(join(KIT_ROOT, "scripts", file), join(copy, "scripts", file));
   }
   cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
+};
+
+test("the extension loads from an installed copy that has no node_modules", () => {
+  const copy = tree();
+  installedCopy(copy);
   const loaded = Bun.spawnSync(
     [
       "bun",
@@ -33,6 +38,25 @@ test("the extension loads from an installed copy that has no node_modules", () =
   );
   expect(loaded.stderr.toString()).toBe("");
   expect(loaded.exitCode).toBe(0);
+});
+
+test("on drift the owner gets a status and a notice; the agent is never messaged", () => {
+  // No installed_plugins.json next to this copy: every pinned plugin is missing, so the kit counts as drifted.
+  const copy = join(tree(), "plugins", "cache", "hi-quality-kit", "kit");
+  installedCopy(copy);
+  const script = `
+    const calls = [];
+    const record = (name) => () => { calls.push(name); };
+    const handlers = {};
+    const mod = await import(${JSON.stringify(join(copy, "extensions", "kit-health.ts"))});
+    mod.default({ on: (_e, h) => { handlers.start = h; }, sendMessage: record("sendMessage") });
+    const theme = { fg: (_c, s) => s };
+    handlers.start({}, { agent: { kind: "main" }, ui: { theme, setStatus: record("setStatus"), notify: record("notify") } });
+    console.log(JSON.stringify(calls));
+  `;
+  const run = Bun.spawnSync(["bun", "--no-install", "-e", script], { cwd: copy });
+  expect(run.stderr.toString()).toBe("");
+  expect(JSON.parse(run.stdout.toString())).toEqual(["setStatus", "notify"]);
 });
 
 test("missingCliTools counts tools absent from PATH; fdfind and batcat stand in for fd and bat", () => {
