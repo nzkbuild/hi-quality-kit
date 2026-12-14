@@ -130,32 +130,32 @@
   },
   "binaries": {
     "codebase-memory-mcp": {
-      "version": "0.12.1",
-      "url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.12.1/{asset}",
+      "version": "0.13.0",
+      "url": "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.13.0/{asset}",
       "assets": {
         "win32-x64": {
           "file": "codebase-memory-mcp-windows-amd64.zip",
-          "sha256": "4e4e0f16b45233af5c757a1fcbe3c3b16e9056375b1fbe2ce020b6de75dedcc0"
+          "sha256": "8b73424bf60e94f74ab8a87476d69f999c6285400ef9e3e42cf391e7ad5f5f1e"
         },
         "win32-arm64": {
           "file": "codebase-memory-mcp-windows-arm64.zip",
-          "sha256": "934ab6bd67a76c6ebd9e110d87b7090ffd629919bedaeddabe5a19175038b063"
+          "sha256": "5408391ec265530c1bd7c6f50a7f913ab9db9aafdc69ad8a2968c65d20377a27"
         },
         "linux-x64": {
-          "file": "codebase-memory-mcp-linux-amd64.tar.gz",
-          "sha256": "8453015145f072c1b9b019cbdd02cea8cc6f18cc5e116036dd20992631c638c7"
+          "file": "codebase-memory-mcp-linux-amd64-portable.tar.gz",
+          "sha256": "1d5faa15a19db9237fc5ccba5820f9c8c097b9e5001e28e99df7af98614c7681"
         },
         "linux-arm64": {
-          "file": "codebase-memory-mcp-linux-arm64.tar.gz",
-          "sha256": "8575f126092660b93b170bdc2e06f3ef2dd28d3cc49ad6d0895dc3e4767219cd"
+          "file": "codebase-memory-mcp-linux-arm64-portable.tar.gz",
+          "sha256": "499af48ba7988bb32c5a416bb7eadf1d199224fa9f0f05133d83bb6da300e558"
         },
         "darwin-x64": {
           "file": "codebase-memory-mcp-darwin-amd64.tar.gz",
-          "sha256": "ca6e64397a8ae80cec898a8205a6aa16750ac798acc05a0c3ed983837944a581"
+          "sha256": "b09ecd25a5c48c2488372cb499ede085375eb3fd5832b6eb4560051234eab2ca"
         },
         "darwin-arm64": {
           "file": "codebase-memory-mcp-darwin-arm64.tar.gz",
-          "sha256": "9bfcbe38414b47969a3e1d1c1999f5357409387c86fa3d24221b5458267660d2"
+          "sha256": "c4ec889c02b6d002173090ac12edd4e4070186b09375650bdf42336be63093ba"
         }
       }
     },
@@ -235,6 +235,79 @@
     "actions/setup-python": {
       "ref": "v7.1.0",
       "sha": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
+    }
+  },
+  "cli": {
+    "uv": {
+      "version": "0.13.15",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/{asset}",
+      "assets": {
+        "linux-x64": {
+          "file": "uv-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
+        },
+        "linux-arm64": {
+          "file": "uv-aarch64-unknown-linux-gnu.tar.gz",
+          "sha256": "9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767"
+        },
+        "darwin-x64": {
+          "file": "uv-x86_64-apple-darwin.tar.gz",
+          "sha256": "75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5"
+        },
+        "darwin-arm64": {
+          "file": "uv-aarch64-apple-darwin.tar.gz",
+          "sha256": "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21"
+        }
+      }
+    },
+    "uvTools": {
+      "ast-grep-cli": "0.51.4",
+      "yq": "4.4.5"
+    },
+    "release": {
+      "eza": {
+        "version": "0.23.5",
+        "url": "https://github.com/eza-community/eza/releases/download/v0.23.5/{asset}",
+        "assets": {
+          "linux-x64": {
+            "file": "eza_x86_64-unknown-linux-gnu.tar.gz",
+            "sha256": "35c70c5c43c29108075e58b893234c67ef585f0b53a7eaf8e9e7d4eec9f339b4"
+          },
+          "linux-arm64": {
+            "file": "eza_aarch64-unknown-linux-gnu.tar.gz",
+            "sha256": "40b87ae8628aa2ff0f0d2dc24ab52f689631366385c3da630bae745671fd71ec"
+          }
+        }
+      },
+      "delta": {
+        "version": "0.23.0",
+        "url": "https://github.com/dandavison/delta/releases/download/0.23.0/{asset}",
+        "assets": {
+          "linux-x64": {
+            "file": "delta-0.23.0-x86_64-unknown-linux-gnu.tar.gz",
+            "sha256": "eca9c305f0164bc51413f68aa0722c5bf9d879881fe006a65464ff4325519f26"
+          },
+          "linux-arm64": {
+            "file": "delta-0.23.0-aarch64-unknown-linux-gnu.tar.gz",
+            "sha256": "372f3247b8a53201f254a914afebf168e56428d2bb4a2066c6cdf917c6a2ba21"
+          },
+          "darwin-arm64": {
+            "file": "delta-0.23.0-aarch64-apple-darwin.tar.gz",
+            "sha256": "59d7c09bf77d0e7c16de6a763401192a0fb21d72f76d037caa75493fbbfa751e"
+          }
+        }
+      }
+    }
+  },
+  "codeIntel": {
+    "codegraph": {
+      "npm": "@colbymchenry/codegraph",
+      "version": "1.6.7"
+    },
+    "graphify": {
+      "pypi": "graphifyy",
+      "version": "0.9.130",
+      "extras": ["mcp", "sql"]
     }
   }
 }

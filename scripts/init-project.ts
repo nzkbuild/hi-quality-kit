@@ -14,6 +14,7 @@ import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
 import {
+  buildIndexes,
   freshCloneBuilds,
   removeRetired,
   showStackSkills,
@@ -147,6 +148,9 @@ if (
   console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
 }
 console.log(`clone: ${freshCloneBuilds(target)}`);
+for (const line of buildIndexes(target)) {
+  console.log(line);
+}
 console.log(
   "\nNext: tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §8.4 (the Actions policy and the GitHub ruleset).",
 );

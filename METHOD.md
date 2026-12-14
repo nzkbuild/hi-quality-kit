@@ -13,7 +13,7 @@ The owner states goals and steers. The agent does everything else and proves qua
 Each step's lead skill and the machine gate that holds it: `pipeline.json`. The owner is asked only at the points `rules/hqk-core.md` lists. Where a project stands (step, IPD task, task-loop step, next, owner actions) is worked out from the repo by `extensions/kit-flow.ts`: in the footer, in the `/flow` panel and in the agent's prompt.
 
 ## 2. IPD task loop (every task)
-1. Read the task and the AFD, BSD, CAPABILITIES, DBD parts and Doop frames it names. A `draft` frame blocks the task.
+1. Read the task and the AFD, BSD, CAPABILITIES, DBD parts and Doop frames it names. A `draft` frame blocks the task. Explore code through the graph tools first, one tool per question (`AGENTS.md` "Code Intelligence & CLI Routing"), and read line ranges, not whole files.
 2. Branch from `staging`: `feat/<task>` or `fix/<thing>`.
 3. Risky task (money, sign-in, permissions, secrets, webhooks, parsers, retries, concurrency): plan before code. The default model writes a short threat model for the PR body: what goes wrong through a plausible call or input. A `security-auditor` in plan mode turns each item into a test case; a `task` agent writes those tests, watches them fail, then builds until they pass. Every task: write the test from "Done when" and watch it fail (`tdd`), then the smallest code that passes (`ponytail`). UI parts from the registry; screens follow the frame.
 4. Tick the IPD task, put its minutes and tokens in the progress table, and commit; then prove it: `bun run check`, the task's tests, and a `verify-<app>` drive of every feature the task touched (feature file added or updated in the same PR), evidence saved. CI runs `bun run journeys` when the project defines it. Screens: compare with the frame at 390 and 1440 wide. Code covered by a formal `verify-<area>` skill: run its check. Money, permissions, retries or concurrency without one: run `create-formal-verification-skill` first.
@@ -77,7 +77,7 @@ Lenses: decisions sweep (superseded decisions still stated); permissions and flo
 - Install, settings and model roles: `scripts/install.ts`; `scripts/doctor.ts` checks them and says what to fix. Kit agents name roles, never provider models.
 - Project guards and gates live in `templates/.omp/` and are kit-managed (read-only in a project). Their block messages say how to proceed; what runs where: `LINT.md` §8.
 - A kit upgrade's `.omp/kit-lock.json` change passes with an agent DECISIONS row naming it; only a gate loosening needs Who = `owner`.
-- MCP: Doop, Mobbin (sign in before the design step, §8.2), `codebase-memory-mcp`, `antislop-contrast`. Others need a DECISIONS row.
+- MCP: Doop, Mobbin (sign in before the design step, §8.2), `codebase-memory-mcp`, `codegraph`, `antislop-contrast`. Others need a DECISIONS row. graphify runs as a CLI and a lefthook step, not as an MCP server (D110).
 
 ## 8. Starting
 ### 8.1 New machine

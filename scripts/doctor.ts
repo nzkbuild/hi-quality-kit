@@ -32,20 +32,27 @@ import {
   KIT_ROOT,
 } from "./lib";
 import type { FallbackRole } from "./lib";
-import { mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib";
+import { formatCheck, mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib";
+import type { Check } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
+import { INDEX_BUILDS, WANTED_MCP, indexCommand, indexStates, toolVersion } from "./code-intel";
+import { cliChecks } from "./cli-checks";
 
 const kitPlugin = z
   .object({ version: z.string() })
   .parse(JSON.parse(readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")));
 
 // `warn` marks an optional capability: reported, never fails the run.
-type Check = { name: string; ok: boolean; detail: string; warn?: boolean };
 const checks: Check[] = [];
-const check = (name: string, ok: boolean, detail: string, warn = false): void => {
-  checks.push({ name, ok, detail, warn });
+const check = (
+  name: string,
+  ok: boolean,
+  detail: string,
+  opts: { warn?: boolean; fix?: string } = {},
+): void => {
+  checks.push({ name, ok, detail, ...opts });
 };
 
 const semverAtLeast = (have: string, want: string): boolean => {
@@ -100,7 +107,8 @@ check("bun", Bun.version === versions.runtime.bun, `${Bun.version} (want ${versi
 check(
   "bun on PATH",
   Bun.which("bun") !== null,
-  `${Bun.which("bun") ?? "missing"} (git hooks run \`bun x\` in non-interactive shells; missing: ln -s ~/.bun/bin/bun ~/.bun/bin/bunx ~/.local/bin/)`,
+  `${Bun.which("bun") ?? "missing"} (git hooks run \`bun x\` in non-interactive shells)`,
+  { fix: "ln -s ~/.bun/bin/bun ~/.bun/bin/bunx ~/.local/bin/" },
 );
 const node = run(["node", "--version"]).stdout.trim().replace(/^v/u, "");
 check(
@@ -129,7 +137,7 @@ for (const [name, pin] of Object.entries(versions.binaries)) {
 
 const dir = agentDir();
 const mcp = readJsonFile(join(dir, "mcp.json"), McpConfig);
-for (const name of [...Object.keys(versions.mcp), "codebase-memory-mcp"]) {
+for (const name of [...Object.keys(WANTED_MCP), "codebase-memory-mcp"]) {
   check(
     `mcp ${name}`,
     mcp.mcpServers?.[name] !== undefined,
@@ -156,7 +164,7 @@ for (const [name, server] of Object.entries(versions.mcp)) {
     `${name} sign-in`,
     signedIn,
     signedIn ? "signed in" : "not signed in: sign in before the design step (METHOD.md §8.2)",
-    true,
+    { warn: true, fix: "/mcp (inside omp: sign in to the server)" },
   );
 }
 // User-level context and sticky rules ride in every session, kit project or not.
@@ -169,7 +177,7 @@ for (const file of ["AGENTS.md", "RULES.md"]) {
     empty
       ? "none"
       : `${path.replace(homedir(), "~")} loads in every session and can conflict with the kit's rules`,
-    true,
+    { warn: true, fix: `mv ${path} ${path}.off` },
   );
 }
 // The skills hook injects these bodies; a skill it cannot find degrades to a bare "Read skill://…" line.
@@ -188,19 +196,55 @@ for (const agent of ["codebase-memory", "codebase-memory-scout", "codebase-memor
     "written by the codebase-memory installer",
   );
 }
-const autoIndex = run([
-  join(binDir, exe("codebase-memory-mcp")),
-  "config",
-  "get",
-  "auto_index",
-]).stdout;
-check(
-  "codebase-memory auto_index",
-  /\btrue\b/u.test(autoIndex),
-  /\btrue\b/u.test(autoIndex)
-    ? "on: a session indexes its project"
-    : "off: projects stay unindexed",
+const cbmBin = join(binDir, exe("codebase-memory-mcp"));
+for (const [key, on, off] of [
+  ["auto_index", "on: a session indexes its project", "off: projects stay unindexed"],
+  [
+    "auto_watch",
+    "on: a session keeps its index fresh",
+    "off: a session's index goes stale after edits",
+  ],
+] as const) {
+  const enabled = /\btrue\b/u.test(run([cbmBin, "config", "get", key]).stdout);
+  check(`codebase-memory ${key}`, enabled, enabled ? on : off, {
+    fix: `${cbmBin} config set ${key} true`,
+  });
+}
+
+// Code-intelligence tools at their pins, then the cwd project's indexes (warn: a project may not use them yet).
+const { codegraph, graphify } = versions.codeIntel;
+for (const [name, pin] of [
+  ["codegraph", codegraph.version],
+  ["graphify", graphify.version],
+] as const) {
+  const have = toolVersion(name);
+  check(name, have === pin, have === "" ? `missing (want ${pin})` : `${have} (want ${pin})`);
+}
+const singleTool = !JSON.stringify(mcp.mcpServers?.["codegraph"] ?? {}).includes(
+  "CODEGRAPH_MCP_TOOLS",
 );
+check(
+  "mcp codegraph tools",
+  singleTool,
+  singleTool
+    ? "default single tool (codegraph_explore)"
+    : "CODEGRAPH_MCP_TOOLS is set: unset it for the single tool (codegraph_explore)",
+);
+const project = process.cwd();
+const states = indexStates(project);
+if (states !== undefined) {
+  for (const build of INDEX_BUILDS) {
+    const { tool } = build;
+    const state = states[tool];
+    check(
+      `${tool} index`,
+      state === "fresh",
+      state === "fresh" ? "present, newer than the last commit" : `${state} in ${project}`,
+      { warn: true, fix: indexCommand(build) },
+    );
+  }
+}
+checks.push(...cliChecks());
 
 const config = parseConfigList(await configRun);
 for (const [key, want] of Object.entries(SETTINGS)) {
@@ -216,18 +260,15 @@ const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["task", `subagents that write code: install.ts sets ${MODEL_ROLES.task}`],
 ];
 for (const [role, use] of ownModelRoles) {
-  check(
-    `${role} role`,
-    differsFromDefault(roles, role),
-    `${roleModel(roles, role)} (${use})`,
-    true,
-  );
+  check(`${role} role`, differsFromDefault(roles, role), `${roleModel(roles, role)} (${use})`, {
+    warn: true,
+  });
 }
 check(
   "slow role",
   roles["slow"] !== undefined,
   `${roleModel(roles, "slow")} (the kit's review agents: your strongest reasoning model)`,
-  true,
+  { warn: true },
 );
 try {
   for (const [role, model, known] of kitRoleModels(
@@ -247,8 +288,9 @@ check(
   "judge role",
   judge.startsWith("typesafe/jev"),
   judge === ""
-    ? "unset: every judged rule stays silent; set modelRoles.judge to a typesafe/jev model (/model)"
+    ? "unset: every judged rule stays silent; set modelRoles.judge to a typesafe/jev model"
     : `${judge}: judged rules need a typesafe/jev model`,
+  { fix: "/model (inside omp: set the judge role to a typesafe/jev model)" },
 );
 const ttsrOn = config.get("ttsr.enabled");
 check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
@@ -310,9 +352,7 @@ for (const { name, path } of resolved) {
 }
 
 for (const item of checks) {
-  const failMark = item.warn === true ? "warn" : "FAIL";
-  const mark = item.ok ? "ok  " : failMark;
-  console.log(`${mark} ${item.name}: ${item.detail}`);
+  console.log(formatCheck(item));
 }
 const failed = checks.filter((item) => !item.ok && item.warn !== true).length;
 console.log(

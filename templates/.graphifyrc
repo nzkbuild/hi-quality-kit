@@ -1,0 +1,4 @@
+# graphify project defaults (read by `graphify query`; explicit --budget/--depth override).
+# Small answers keep a lookup cheaper than reading the files it points at.
+query_budget=1500
+query_depth=2

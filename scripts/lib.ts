@@ -29,6 +29,11 @@ export type Versions = {
     { repo: string; path?: string; ref: string; sha: string; version: string }
   >;
   binaries: Record<string, Binary>;
+  cli: { uv: Binary; uvTools: Record<string, string>; release: Record<string, Binary> };
+  codeIntel: {
+    codegraph: { npm: string; version: string };
+    graphify: { pypi: string; version: string; extras: string[] };
+  };
   mcp: Record<string, { type: string; url: string }>;
   projectSkills: Record<string, string>;
   devDependencies: Record<string, string>;

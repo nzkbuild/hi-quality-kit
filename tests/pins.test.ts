@@ -46,10 +46,15 @@ test("dev tools and binaries carry exact versions", () => {
   for (const version of Object.values(versions.devDependencies)) {
     expect(version).toMatch(/^\d+\.\d+\.\d+$/u);
   }
-  for (const binary of Object.values(versions.binaries)) {
+  const { uv, release, uvTools } = versions.cli;
+  for (const binary of [...Object.values(versions.binaries), uv, ...Object.values(release)]) {
     for (const asset of Object.values(binary.assets)) {
       expect(asset.sha256).toMatch(/^[0-9a-f]{64}$/u);
     }
+  }
+  const { codegraph, graphify } = versions.codeIntel;
+  for (const version of [...Object.values(uvTools), codegraph.version, graphify.version]) {
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/u);
   }
 });
 

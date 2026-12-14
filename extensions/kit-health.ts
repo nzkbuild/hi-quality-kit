@@ -7,6 +7,8 @@ import type {
 } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
 import kit from "../.omp-plugin/plugin.json" with { type: "json" };
 import pinned from "../versions.json" with { type: "json" };
+import { indexStates } from "../scripts/code-intel";
+import { TOOLS } from "../scripts/cli-table";
 
 const MARKETPLACE = "hi-quality-kit";
 
@@ -110,6 +112,22 @@ const problems = (
   return { source, issues, behind };
 };
 
+/** Graph tools missing from PATH and indexes of `root` that are missing or older than its last commit (none outside git). */
+export const graphGaps = (root: string): string[] => [
+  ...["codegraph", "graphify"]
+    .filter((tool) => Bun.which(tool) === null)
+    .map((tool) => `${tool} missing`),
+  ...Object.entries(indexStates(root) ?? {})
+    .filter(([, state]) => state !== "fresh")
+    .map(([index, state]) => `${index} index ${state}`),
+];
+
+/** The modern CLI tools (scripts/cli-table.ts) found nowhere on PATH (optional ones skipped), by `Bun.which` only (Debian `fdfind`/`batcat` count). */
+export const missingCliTools = (PATH = Bun.env["PATH"] ?? ""): string[] =>
+  TOOLS.filter(
+    (tool) => tool.optional !== true && tool.bins.every((bin) => Bun.which(bin, { PATH }) === null),
+  ).map((tool) => tool.name);
+
 export default function kitHealth(pi: ExtensionAPI): void {
   pi.on("session_start", (_event, ctx) => {
     if (ctx.agent.kind === "sub") {
@@ -119,9 +137,17 @@ export default function kitHealth(pi: ExtensionAPI): void {
     const { theme } = ctx.ui;
     const label = theme.fg("muted", "hi-quality-kit");
     if (issues.length === 0) {
+      const gaps = graphGaps(process.cwd());
+      const cli = missingCliTools().length;
+      const graphNote =
+        gaps.length === 0 ? "" : ` ${theme.fg("warning", `graph: ${gaps.join(", ")}`)}`;
+      const cliNote =
+        cli === 0
+          ? ""
+          : ` ${theme.fg("warning", `cli: ${cli} tools missing (bun ${join(import.meta.dir, "..", "scripts", "cli-tools.ts")})`)}`;
       ctx.ui.setStatus(
         MARKETPLACE,
-        `${theme.fg("success", "✔")} ${label} ${theme.fg("text", kit.version)}`,
+        `${theme.fg("success", "✔")} ${label} ${theme.fg("text", kit.version)}${graphNote}${cliNote}`,
       );
       return;
     }
