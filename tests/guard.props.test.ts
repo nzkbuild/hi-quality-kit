@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { gitViolation } from "../templates/.omp/hooks/pre/git-rules";
-import { unseenWrite, writtenPaths } from "../templates/.omp/scripts/writes";
+import { writtenPaths } from "../templates/.omp/scripts/writes";
 import { git, inLine, quoted, repoDir, sep, sibling } from "./arb";
 
 // One row per git run the guard blocks: force push, release push, hard reset, history rewrite, hook bypass.
@@ -133,14 +133,12 @@ test.each([
 describe("false blocks and package edits (X01-X03)", () => {
   test("X01: grep with a flag bundle over a glob, beside any command, writes nothing", () => {
     const grep = fc
-      .tuple(fc.constantFrom("-ln", "-rln", "-cl", "-nl", "-lv"), quoted("deslop"))
+      .tuple(fc.constantFrom("-ln", "-rln", "-cl", "-nl", "-lv"), quoted("ponytail"))
       .map(([flags, word]) => `grep ${flags} ${word} tests/*.ts`);
     fc.assert(
       fc.property(fc.tuple(sibling, sep, grep), ([before, op, read]) => {
         const command = before + op + read;
-        return (
-          unseenWrite(command, "/repo") === undefined && writtenPaths(command, "/repo").length === 0
-        );
+        return writtenPaths(command, "/repo").length === 0;
       }),
     );
   });
@@ -173,7 +171,7 @@ describe("false blocks and package edits (X01-X03)", () => {
     fc.assert(
       fc.property(opener, prose, (open, body) => {
         const command = [open, ...body, "EOF"].join("\n");
-        return unseenWrite(command, "/repo") === undefined && gitViolation(command) === undefined;
+        return writtenPaths(command, "/repo").length === 0 && gitViolation(command) === undefined;
       }),
     );
   });
@@ -185,6 +183,6 @@ describe("false blocks and package edits (X01-X03)", () => {
     "sh <(cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\n)",
     `bash -c "$(cat <<'EOF'\nsed -i s/a/b/ src/a.ts\nEOF\n)"`,
   ])("X03: a heredoc that runs as shell is still judged: %s", (command) => {
-    expect(unseenWrite(command, "/repo")).toEqual({ path: "src/a.ts" });
+    expect(writtenPaths(command, "/repo")).toContain("src/a.ts");
   });
 });

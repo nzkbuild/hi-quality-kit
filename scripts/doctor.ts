@@ -5,7 +5,6 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
-  IGNORED_SKILLS,
   MARKETPLACE,
   MODEL_ROLES,
   SETTINGS,
@@ -18,15 +17,12 @@ import {
   kitRoleModels,
   exe,
   installedVersion,
-  loadedSkillDirs,
   looseSkillRoots,
   parseConfigList,
   parseModelCatalog,
   pinnedSkillNames,
-  pinnedSkillRoots,
   pluginsDir,
   readJsonFile,
-  run,
   skillDirs,
   versions,
   KIT_ROOT,
@@ -36,9 +32,7 @@ import { formatCheck, mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib
 import type { Check } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
-import { driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
-import { INDEX_BUILDS, WANTED_MCP, indexCommand, indexStates, toolVersion } from "./code-intel";
-import { cliChecks } from "./cli-checks";
+import { corePins, driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
 
 const kitPlugin = z
   .object({ version: z.string() })
@@ -69,32 +63,12 @@ const semverAtLeast = (have: string, want: string): boolean => {
 };
 
 // Every OMP start costs seconds of CPU: launch all of them now (one per core at a time) and read results where needed.
-const pinnedDirs = pinnedSkillRoots();
-const ignored = IGNORED_SKILLS.map((pattern) => new Bun.Glob(pattern));
 const ompVersionRun = runAsync(["omp", "--version"]);
 const configRun = mustRunAsync(["omp", "config", "list", "--json"]);
 // runAsync rejects only when the binary is missing, not on a non-zero exit; `model catalog` awaits it.
 const modelsCmd = ["omp", "models", "--json"];
 const modelsRun = runAsync(modelsCmd);
 const ttsrRun = runAsync(["omp", "ttsr", "list"]);
-// Resolution: the copy OMP actually loads, for the kit's own skills and one skill per pinned plugin.
-const probes = [
-  ...new Set([
-    ...readdirSync(join(import.meta.dir, "..", "skills")),
-    ...pinnedDirs
-      .map((root) =>
-        loadedSkillDirs(root)
-          .map(([, name]) => name)
-          .find((name) => !ignored.some((glob) => glob.match(name))),
-      )
-      .filter((name) => name !== undefined),
-  ]),
-];
-const resolvedRuns = probes.map(async (name) => {
-  const read = await runAsync(["omp", "read", `skill://${name}`]);
-  const first = read.stdout.split("\n")[0] ?? "";
-  return { name, path: /^\[Skill file: (.+)\]$/u.exec(first)?.[1] ?? "unknown skill" };
-});
 
 const ompVersion = await ompVersionRun;
 const omp = ompVersion.stdout.trim().replace(/^omp\//u, "");
@@ -110,15 +84,8 @@ check(
   `${Bun.which("bun") ?? "missing"} (git hooks run \`bun x\` in non-interactive shells)`,
   { fix: "ln -s ~/.bun/bin/bun ~/.bun/bin/bunx ~/.local/bin/" },
 );
-const node = run(["node", "--version"]).stdout.trim().replace(/^v/u, "");
-check(
-  "node",
-  semverAtLeast(node, "22.13.0"),
-  `${node || "missing"} (want >= 22.13.0; pinned ${versions.runtime.node})`,
-);
-
 const gaps = pluginGaps(
-  { "hi-quality-kit": { version: kitPlugin.version }, ...versions.plugins },
+  { "hi-quality-kit": { version: kitPlugin.version }, ...corePins() },
   installedPlugins(pluginsDir),
 );
 check("plugins", gaps.length === 0, gaps.length === 0 ? "all at their pins" : gaps.join("; "));
@@ -137,7 +104,8 @@ for (const [name, pin] of Object.entries(versions.binaries)) {
 
 const dir = agentDir();
 const mcp = readJsonFile(join(dir, "mcp.json"), McpConfig);
-for (const name of [...Object.keys(WANTED_MCP), "codebase-memory-mcp"]) {
+// Design MCPs are configured but disabled until an agent mounts them, so only the entry is checked.
+for (const name of Object.keys(versions.mcp)) {
   check(
     `mcp ${name}`,
     mcp.mcpServers?.[name] !== undefined,
@@ -163,7 +131,9 @@ for (const [name, server] of Object.entries(versions.mcp)) {
   check(
     `${name} sign-in`,
     signedIn,
-    signedIn ? "signed in" : "not signed in: sign in before the design step (METHOD.md §8.2)",
+    signedIn
+      ? "signed in"
+      : "not signed in: sign in before the design step (METHOD.md §4 (design step))",
     { warn: true, fix: "/mcp (inside omp: sign in to the server)" },
   );
 }
@@ -184,77 +154,13 @@ for (const file of ["AGENTS.md", "RULES.md"]) {
 for (const skill of Object.values(HOOK_SKILLS)) {
   check(`hook skill ${skill}`, skillBody(skill) !== undefined, "resolved from the plugin cache");
 }
-check(
-  "skill codebase-memory",
-  existsSync(join(dir, "skills", "codebase-memory", "SKILL.md")),
-  "written by the codebase-memory installer",
-);
-for (const agent of ["codebase-memory", "codebase-memory-scout", "codebase-memory-auditor"]) {
-  check(
-    `agent ${agent}`,
-    existsSync(join(dir, "agents", `${agent}.md`)),
-    "written by the codebase-memory installer",
-  );
-}
-const cbmBin = join(binDir, exe("codebase-memory-mcp"));
-for (const [key, on, off] of [
-  ["auto_index", "on: a session indexes its project", "off: projects stay unindexed"],
-  [
-    "auto_watch",
-    "on: a session keeps its index fresh",
-    "off: a session's index goes stale after edits",
-  ],
-] as const) {
-  const enabled = /\btrue\b/u.test(run([cbmBin, "config", "get", key]).stdout);
-  check(`codebase-memory ${key}`, enabled, enabled ? on : off, {
-    fix: `${cbmBin} config set ${key} true`,
-  });
-}
-
-// Code-intelligence tools at their pins, then the cwd project's indexes (warn: a project may not use them yet).
-const { codegraph, graphify } = versions.codeIntel;
-for (const [name, pin] of [
-  ["codegraph", codegraph.version],
-  ["graphify", graphify.version],
-] as const) {
-  const have = toolVersion(name);
-  check(name, have === pin, have === "" ? `missing (want ${pin})` : `${have} (want ${pin})`);
-}
-const singleTool = !JSON.stringify(mcp.mcpServers?.["codegraph"] ?? {}).includes(
-  "CODEGRAPH_MCP_TOOLS",
-);
-check(
-  "mcp codegraph tools",
-  singleTool,
-  singleTool
-    ? "default single tool (codegraph_explore)"
-    : "CODEGRAPH_MCP_TOOLS is set: unset it for the single tool (codegraph_explore)",
-);
-const project = process.cwd();
-const states = indexStates(project);
-if (states !== undefined) {
-  for (const build of INDEX_BUILDS) {
-    const { tool } = build;
-    const state = states[tool];
-    check(
-      `${tool} index`,
-      state === "fresh",
-      state === "fresh" ? "present, newer than the last commit" : `${state} in ${project}`,
-      { warn: true, fix: indexCommand(build) },
-    );
-  }
-}
-checks.push(...cliChecks());
-
 const config = parseConfigList(await configRun);
 for (const [key, want] of Object.entries(SETTINGS)) {
   const value = config.get(key) ?? "";
   check(key, value === want, value === "" ? "unset" : value.slice(-80));
 }
 
-// Judged rules (`question:`) fire only when the judge role is a native TypeSafe jev model (ttsr.judge auto).
 const roles = modelRoles(config.get("modelRoles") ?? "{}");
-const judge = roles["judge"] ?? "";
 const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],
   ["task", `subagents that write code: install.ts sets ${MODEL_ROLES.task}`],
@@ -284,18 +190,8 @@ try {
 } catch (error) {
   check("model catalog", false, String(error));
 }
-check(
-  "judge role",
-  judge.startsWith("typesafe/jev"),
-  judge === ""
-    ? "unset: every judged rule stays silent; set modelRoles.judge to a typesafe/jev model"
-    : `${judge}: judged rules need a typesafe/jev model`,
-  { fix: "/model (inside omp: set the judge role to a typesafe/jev model)" },
-);
 const ttsrOn = config.get("ttsr.enabled");
 check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
-const ttsrMode = config.get("ttsr.judge");
-check("ttsr.judge", ttsrMode !== "off", ttsrMode ?? "unset");
 const kitRules = readdirSync(join(KIT_ROOT, "rules"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => name.slice(0, -3));
@@ -340,14 +236,6 @@ for (const root of looseSkillRoots(dir)) {
     shadows.length === 0
       ? "no copy of a pinned skill"
       : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts`,
-  );
-}
-const resolved = await Promise.all(resolvedRuns);
-for (const { name, path } of resolved) {
-  check(
-    `skill ${name} loads pinned copy`,
-    path.startsWith(pluginsDir),
-    path.replace(homedir(), "~"),
   );
 }
 

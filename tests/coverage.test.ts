@@ -1,15 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { judge, summaryLines } from "../templates/.omp/scripts/coverage";
+import { judge, lcovLines } from "../templates/.omp/scripts/coverage";
 import { floorLowered, floorOf } from "../templates/.omp/scripts/gate-ratchet";
 
 describe("coverage floor", () => {
-  test("summaryLines reads vitest json-summary totals", () => {
-    expect(summaryLines({ total: { lines: { total: 200, covered: 150, pct: 75 } } })).toEqual({
-      total: 200,
-      covered: 150,
-    });
-    expect(() => summaryLines({})).toThrow("no total.lines counts");
-    expect(() => summaryLines({ total: { lines: { pct: 75 } } })).toThrow("no total.lines counts");
+  test("lcovLines sums LF/LH over files", () => {
+    expect(
+      lcovLines("SF:a\nLF:100\nLH:80\nend_of_record\nSF:b\nLF:100\nLH:70\nend_of_record\n"),
+    ).toEqual({ total: 200, covered: 150 });
+    expect(lcovLines("")).toEqual({ total: 0, covered: 0 });
+    expect(() => lcovLines("SF:a\n")).toThrow("no LF/LH line counts");
   });
   test("floorOf: committed floor, or 0 with no file", () => {
     expect(floorOf('{ "lines": 72 }')).toBe(72);

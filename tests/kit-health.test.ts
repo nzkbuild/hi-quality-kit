@@ -1,26 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import type { InstalledPluginsRegistry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
-import {
-  commitsBehind,
-  driftedFiles,
-  graphGaps,
-  missingCliTools,
-  pluginGaps,
-} from "../extensions/kit-health";
-import { TOOLS } from "../scripts/cli-table";
+import { commitsBehind, driftedFiles, corePins, pluginGaps } from "../extensions/kit-health";
 import { gitIn, gitRepo, tree } from "./helpers";
 
 /** Copies the extension and what it imports into `copy`, as the installed kit has them (no node_modules). */
 const installedCopy = (copy: string): void => {
   cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
   cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
-  mkdirSync(join(copy, "scripts"), { recursive: true });
-  for (const file of ["code-intel.ts", "cli-table.ts"]) {
-    cpSync(join(KIT_ROOT, "scripts", file), join(copy, "scripts", file));
-  }
   cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
 };
 
@@ -59,43 +48,12 @@ test("on drift the owner gets a status and a notice; the agent is never messaged
   expect(JSON.parse(run.stdout.toString())).toEqual(["setStatus", "notify"]);
 });
 
-test("missingCliTools counts tools absent from PATH; fdfind and batcat stand in for fd and bat", () => {
-  const bin = tree();
-  const stub = (name: string): void =>
-    writeFileSync(join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
-  expect(missingCliTools(bin)).toHaveLength(9);
-  for (const name of ["rg", "fdfind", "batcat", "jq"]) {
-    stub(name);
+test("corePins leaves stack plugins to the project that uses them", () => {
+  const core = Object.keys(corePins());
+  expect(core).toContain("ponytail");
+  for (const stack of ["expo", "stripe", "docker", "hono"]) {
+    expect(core).not.toContain(stack);
   }
-  const missing = missingCliTools(bin);
-  expect(missing).toHaveLength(5);
-  expect(missing).not.toContain("fd");
-  expect(missing).not.toContain("bat");
-  expect(missing).toContain("eza");
-});
-
-test("missingCliTools ignores optional tools: everything but sd on PATH means nothing missing", () => {
-  const bin = tree();
-  for (const tool of TOOLS.filter((t) => t.optional !== true)) {
-    writeFileSync(join(bin, tool.bins[0] ?? tool.name), "#!/bin/sh\n", { mode: 0o755 });
-  }
-  expect(missingCliTools(bin)).toEqual([]);
-});
-
-test("graphGaps names a project's missing graph indexes without running any tool", () => {
-  const root = gitRepo({ "a.ts": "export {};\n" });
-  const gaps = graphGaps(root);
-  expect(gaps).toContain("codegraph index missing");
-  expect(gaps).toContain("graphify index missing");
-});
-
-test("graphGaps in a subdirectory of an indexed repo reports no missing index", () => {
-  const root = gitRepo({ "sub/a.ts": "export {};\n" });
-  for (const path of [".codegraph/codegraph.db", "graphify-out/graph.json"]) {
-    mkdirSync(join(root, path, ".."), { recursive: true });
-    writeFileSync(join(root, path), "x");
-  }
-  expect(graphGaps(join(root, "sub")).filter((gap) => gap.includes("index"))).toEqual([]);
 });
 
 describe("driftedFiles (installed kit copy against its source checkout)", () => {

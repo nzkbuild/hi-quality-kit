@@ -1,7 +1,6 @@
-import { existsSync, lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { CODE_FILE } from "./gates";
 
 /**
  * The string fields of a tool call. Fields nested in arrays of objects (`edits[].diff`, `edits[].new_string`,
@@ -22,9 +21,9 @@ const INTERPRETER =
   /(?:^|[\s;&|(/])(?:python3?|node|bun|deno)\s+(?:[^\n|;&]*\s)?(?:-c|-e|--eval|-|<<-?)(?=[\s'"]|$)/mu;
 // Git plumbing that writes the work tree without naming a path (`checkout-index -a`).
 const TREE_WRITE = /\bgit\s+checkout-index\b/u;
-const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
+export const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
 const IN_PLACE = new RegExp(
-  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
+  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|(?:^|[;&|(])\s*(?:ex|vi|vim|nvim)\s|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed|ex|vi|vim|nvim)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
   "mu",
 );
 const LEADING_WRAPPER = new RegExp(
@@ -36,11 +35,6 @@ const PATH_WRITE = new RegExp(
   String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm|update-index)\b|${PKG_EDIT.source}`,
   "u",
 );
-// Not after a dash: `grep -ln` names no copy tool.
-const COPY = /(?<![\w-])(cp|mv|install|rsync|ln|dd)\s/u;
-const EXPANDED = /[$`*?[]/u;
-const FLAG_DIR = /(?:^|\s)(?:-[A-Za-z]*?t|--target-directory=)(["']?)([^\s"'-][^\s"']*)\1/gu;
-const DD_KEY = /(^|\s)(?:(?:if|of)=|\w+=\S*)/gu;
 const FILE_API =
   /\bwriteFile|\bappendFile|\bBun\.write\b|\.write_(?:text|bytes)\(|\bopen\([^)]*["'][wa]/u;
 const REWRITE =
@@ -59,6 +53,9 @@ const READER =
   /^(?:cd|grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
 const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
+// Download and sort commands that write the file named by their output flag (`curl -fsSLo f`, `wget -O f`, `sort -o f`).
+const OUTPUT_FILE =
+  /(?:^|[\s;&|(])(?:curl|wget|sort)(?:\s[^|;&]*?)?\s(?:-[A-Za-z]*[oO]|--output-document)(?:\s+|=)(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
 // A plain cat or tee command fed by a quoted heredoc, writing files or stdout with nothing piped after.
@@ -209,20 +206,6 @@ const segments = (command: string, cwd: string): Segment[] => {
   }));
 };
 
-const TEST_RUNNER =
-  /^(?:(?:uv|poetry|pipenv)\s+run\s+|python3?\s+-m\s+|(?:bunx|npx|pnpx)\s+|bun\s+x\s+)?(?:pytest|vitest|jest)\b|^(?:bun|npm|pnpm|yarn)\s+(?:run\s+)?(?:test|coverage)\b/u;
-
-const LEADING_CD = /^\s*cd\s+(["']?)[^\s"';&|<>]+\1\s*&&/u;
-
-/** True when the command, past any leading `cd … &&`, starts a test runner, not when it only names one. */
-export const runsTests = (command: string): boolean => {
-  let rest = command;
-  while (LEADING_CD.test(rest)) {
-    rest = rest.replace(LEADING_CD, "");
-  }
-  return TEST_RUNNER.test(rest.trim());
-};
-
 const segmentPath = (token: string, dir: string, cwd: string): string | undefined =>
   token === "" || token.includes("://") ? undefined : repoPath(resolve(dir, tilde(token)), cwd);
 
@@ -234,7 +217,11 @@ export const bashPaths = (command: string, cwd: string): string[] =>
 
 const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
   [
-    ...[...text.matchAll(REDIRECT), ...text.matchAll(OUTPUT_FLAG)].map((match) => match[2] ?? ""),
+    ...[
+      ...text.matchAll(REDIRECT),
+      ...text.matchAll(OUTPUT_FLAG),
+      ...text.matchAll(OUTPUT_FILE),
+    ].map((match) => match[2] ?? ""),
     ...[...text.matchAll(TEE)].flatMap((match) =>
       (match[1] ?? "")
         .split(/\s+/u)
@@ -281,79 +268,6 @@ export const treeWrites = (command: string, cwd: string): string[] =>
     .filter(({ text }) => TREE_RESTORE.test(text) || TREE_WRITE.test(text))
     .flatMap((segment) => segmentWrites(segment, cwd));
 
-const checkedText = (file: string): boolean =>
-  CODE_FILE.test(file) || file.endsWith("DECISIONS.md");
-
-type CopyWord =
-  | { kind: "repo"; path: string }
-  | { kind: "plainOutside" }
-  | { kind: "unseenOutside" }
-  | { kind: "missing" };
-
-const copyWord = (word: string, dir: string, cwd: string): CopyWord => {
-  if (EXPANDED.test(word)) {
-    return { kind: "unseenOutside" };
-  }
-  const path = segmentPath(word, dir, cwd);
-  if (path !== undefined) {
-    return { kind: "repo", path };
-  }
-  try {
-    const stat = statSync(resolve(dir, tilde(word)), { throwIfNoEntry: false });
-    if (stat === undefined) {
-      return { kind: "missing" };
-    }
-    return { kind: stat.isFile() && !checkedText(word) ? "plainOutside" : "unseenOutside" };
-  } catch {
-    return { kind: "unseenOutside" };
-  }
-};
-
-const copyIn = (text: string, dir: string, cwd: string): UnseenWrite | undefined => {
-  const match = COPY.exec(text);
-  if (match === null) {
-    return undefined;
-  }
-  const copy = text.slice(match.index);
-  const flagged =
-    match[1] === "rsync" ? [] : [...copy.matchAll(FLAG_DIR)].flatMap((found) => found[2] ?? []);
-  const operands = match[1] === "dd" ? copy.replaceAll(DD_KEY, (_, space: string) => space) : copy;
-  const words = [...argumentsOf(operands), ...flagged];
-  const kinds = words.map((word) => copyWord(word, dir, cwd));
-  const repo = kinds.flatMap((word) => (word.kind === "repo" ? [word.path] : []));
-  const outside = kinds.filter(
-    (word) => word.kind === "plainOutside" || word.kind === "unseenOutside",
-  );
-  const namesRepo = repo.length > 0;
-  const bringsUnseen =
-    outside.some((word) => word.kind === "unseenOutside") ||
-    (outside.length > 0 && repo.some((file) => checkedText(file)));
-  return namesRepo && bringsUnseen ? { reason: "a copy in from outside the repo" } : undefined;
-};
-
-/** A write the edit tools never saw: a repo file, or a command form whose files the guard cannot name. */
-export type UnseenWrite =
-  | { path: string }
-  | { reason: "a patch or rewrite" | "a copy in from outside the repo" };
-
-export const unseenWrite = (command: string, cwd: string): UnseenWrite | undefined =>
-  segments(command, cwd)
-    .map(({ text, dir, reader }): UnseenWrite | undefined => {
-      if (reader !== undefined) {
-        const path = redirectTargets(reader, dir, cwd).find((file) => checkedText(file));
-        return path === undefined ? undefined : { path };
-      }
-      if (REWRITE.test(text.trimStart())) {
-        return { reason: "a patch or rewrite" };
-      }
-      const filled = FILE_API.test(text)
-        ? text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? [])
-        : contentTargets(text, dir, cwd);
-      const path = filled.find((file) => checkedText(file));
-      return path === undefined ? copyIn(text, dir, cwd) : { path };
-    })
-    .find((unseen) => unseen !== undefined);
-
 /** The text of a tool call that is not an edit (a bash command or an eval cell) and the repo paths it writes. */
 export type ToolWrite = { text: string; written: string[] };
 
@@ -370,19 +284,6 @@ export const writtenBy = (toolName: string, input: ToolInput, cwd: string): Tool
   const named =
     runsCode && EVAL_WRITE.test(text) ? bashPaths(text.replaceAll(String.raw`\n`, "\n"), cwd) : [];
   return { text, written: [...new Set([...named, ...writtenPaths(text, cwd)])] };
-};
-
-export const evalUnseenWrite = (
-  code: string,
-  written: string[],
-  cwd: string,
-): UnseenWrite | undefined => {
-  const unseen = unseenWrite(code, cwd);
-  if (unseen !== undefined) {
-    return unseen;
-  }
-  const path = EVAL_WRITE.test(code) ? written.find((file) => checkedText(file)) : undefined;
-  return path === undefined ? undefined : { path };
 };
 
 type Section = { op: string; arg: string; body: string };

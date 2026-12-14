@@ -8,7 +8,7 @@ Question: can someone use this without confusion? Watch behavior; people say the
 
 **When:** wireframes (structure, flows, navigation logic), prototypes (interactions, task completion), final UI (labels, hierarchy, feedback).
 
-**Mode:** start moderated (ask "what are you thinking here?"); use unmoderated for more users and natural behavior. In this kit the participant is a fresh agent per persona (`METHOD.md` §5 Persona usability); people are optional extras.
+**Mode:** start moderated (ask "what are you thinking here?"); use unmoderated for more users and natural behavior. In this kit the participant is a fresh agent per persona (`METHOD.md` §5 Usability); people are optional extras.
 
 ### Plan
 - **One test = one objective**, behavioral: "Check whether a new user can set up X without help".

@@ -46,15 +46,10 @@ test("dev tools and binaries carry exact versions", () => {
   for (const version of Object.values(versions.devDependencies)) {
     expect(version).toMatch(/^\d+\.\d+\.\d+$/u);
   }
-  const { uv, release, uvTools } = versions.cli;
-  for (const binary of [...Object.values(versions.binaries), uv, ...Object.values(release)]) {
+  for (const binary of Object.values(versions.binaries)) {
     for (const asset of Object.values(binary.assets)) {
       expect(asset.sha256).toMatch(/^[0-9a-f]{64}$/u);
     }
-  }
-  const { codegraph, graphify } = versions.codeIntel;
-  for (const version of [...Object.values(uvTools), codegraph.version, graphify.version]) {
-    expect(version).toMatch(/^\d+\.\d+\.\d+$/u);
   }
 });
 
@@ -170,5 +165,13 @@ test.each(["check.yml", "gates.yml"])("CI actions in %s are pinned by commit", (
   const workflow = readFileSync(join(KIT_ROOT, "templates", ".github", "workflows", file), "utf8");
   for (const line of workflow.split("\n").filter((row) => row.includes("uses:"))) {
     expect(line).toMatch(/@[0-9a-f]{40} #/u);
+  }
+});
+
+test("every stack plugin names a pinned plugin", () => {
+  for (const names of Object.values(versions.stackPlugins)) {
+    for (const name of names) {
+      expect(versions.plugins).toHaveProperty(name);
+    }
   }
 });

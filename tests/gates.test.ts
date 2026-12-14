@@ -1,24 +1,19 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CODE_FILE,
   KINDS,
   assumedClaims,
   branchDiff,
-  editProblem,
   evidenceFile,
-  PR_MAX_LINES,
   gatePassed,
   prKind,
   prProblems,
   requiredKinds,
-  sizeGate,
 } from "../templates/.omp/scripts/gates";
 import type { Exec, Kind } from "../templates/.omp/scripts/gates";
-import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import { mergeGate } from "../templates/.omp/hooks/pre/skills";
-import { recordEvidence, reviewState } from "../templates/.omp/scripts/reviews";
 import { execIn as exec, gitIn, gitRepo, tree } from "./helpers";
 
 describe("CODE_FILE (suppressions and gates apply to code only)", () => {
@@ -39,39 +34,6 @@ const docs = (root: string, files: Record<string, string>): void => {
     writeFileSync(join(root, "docs", name), text);
   }
 };
-
-describe("editProblem (docs before code, design before screens)", () => {
-  test("product code waits for a filled PRD and IPD", () => {
-    const root = tree();
-    expect(editProblem(root, ["src/modules/cart/index.ts"])?.gate).toBe("spec");
-    docs(root, { "PRD.md": "# PRD — <product>\n", "IPD.md": "# IPD — Shop\n" });
-    expect(editProblem(root, ["src/modules/cart/index.ts"])?.reason).toContain("docs/PRD.md");
-    docs(root, { "PRD.md": "# PRD — Shop\n" });
-    expect(editProblem(root, ["src/modules/cart/index.ts"])).toBeUndefined();
-  });
-  test("screen code waits for a passed Design gate; tests, config and design drafts do not", () => {
-    const root = tree();
-    docs(root, { "PRD.md": "# PRD — Shop\n", "IPD.md": "# IPD — Shop\n" });
-    expect(editProblem(root, ["src/app/Home.tsx"])?.gate).toBe("design");
-    for (const file of [
-      "src/app/Home.test.tsx",
-      "vite.config.ts",
-      "design/home.html",
-      "apps/web/design/a.css",
-      "packages/ui/src/Button.tsx",
-      "packages/ui/src/theme.css",
-    ]) {
-      expect(editProblem(root, [file])).toBeUndefined();
-    }
-    mkdirSync(join(root, "evidence"), { recursive: true });
-    writeFileSync(join(root, "evidence", "design-gate.png"), "x");
-    docs(root, {
-      "VERIFICATION.md":
-        "| # | Gate | Phase | Date | Result | Defects | Evidence |\n|---|---|---|---|---|---|---|\n| 1 | Design gate | 0 | 2026-12-08 | pass | none | `evidence/design-gate.png` |\n",
-    });
-    expect(editProblem(root, ["src/app/Home.tsx"])).toBeUndefined();
-  });
-});
 
 describe("requiredKinds (the reviews a diff needs)", () => {
   test.each([
@@ -136,7 +98,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qm", "evidence");
     expect(await prProblems(exec(root), feature)).toEqual([]);
   });
-  test("code changed after a verdict, a ref instead of a sha, or a verdict not added on the branch is stale", async () => {
+  test("a verdict of any commit of the branch counts, also after later code; a ref instead of a sha or an uncommitted verdict does not", async () => {
     const { root, git } = repo();
     const reviewed = await git("rev-parse", "HEAD");
     for (const kind of ["review", "ui"] as const) {
@@ -148,7 +110,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qm", "evidence");
     writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 2;\n");
     await git("commit", "-qam", "change");
-    expect(await prProblems(exec(root), feature)).toHaveLength(3);
+    expect(kinds(await prProblems(exec(root), feature))).toEqual(["security"]);
     await git("switch", "-q", "staging");
     await git("merge", "-q", "feat/login");
     await git("switch", "-qc", "feat/next");
@@ -170,7 +132,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qm", "evidence and ledger");
     expect(await prProblems(exec(root), feature)).toEqual([]);
   });
-  test("a later commit voids only the verdicts whose area it touches", async () => {
+  test("a later commit voids no verdict: one pass per kind, even when more code follows", async () => {
     const { root, git } = repo();
     const head = await git("rev-parse", "HEAD");
     for (const kind of KINDS) {
@@ -184,10 +146,10 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     writeFileSync(join(root, "src", "cart", "total.ts"), "export const t = 1;\n");
     await git("add", ".");
     await git("commit", "-qm", "logic");
-    expect(kinds(await prProblems(exec(root), feature))).toEqual(["review"]);
+    expect(await prProblems(exec(root), feature)).toEqual([]);
     writeFileSync(join(root, "src", "auth", "Login.tsx"), "// why\nexport const a = 2; // more\n");
     await git("commit", "-qam", "screen");
-    expect(kinds(await prProblems(exec(root), feature))).toEqual([...KINDS]);
+    expect(await prProblems(exec(root), feature)).toEqual([]);
   });
   test("a branch that only moves an auth screen out of src/auth still needs the security review", async () => {
     const { root, git } = repo();
@@ -337,131 +299,8 @@ describe("prKind (what a PR into main is)", () => {
   });
 });
 
-const adds =
-  (n: number): Exec =>
-  () =>
-    Promise.resolve({ code: 0, stdout: `${n}\t0\tsrc/a.ts\n` });
-
-// Counting, deletions, binary rows and branch rows: tests/gates.props.test.ts. The rest run real git.
-describe("sizeGate (PRs stay reviewable)", () => {
-  test("a PR at the limit passes; one line over is blocked", async () => {
-    const pr = { base: "staging", branch: "feat/x", head: "HEAD" };
-    expect(await sizeGate(adds(PR_MAX_LINES), pr)).toBeUndefined();
-    expect(await sizeGate(adds(PR_MAX_LINES + 1), pr)).toContain(`adds ${PR_MAX_LINES + 1} lines`);
-  });
-  test("a PR's own .gitattributes cannot hide its lines (`* -diff`)", async () => {
-    const { root, git } = repo();
-    writeFileSync(join(root, ".gitattributes"), "* -diff\n");
-    writeFileSync(join(root, "src", "big.ts"), "export const a = 1;\n".repeat(PR_MAX_LINES));
-    await git("add", ".");
-    await git("commit", "-qm", "big");
-    expect(
-      await sizeGate(exec(root), { base: "staging", branch: "feat/login", head: "HEAD" }),
-    ).toContain("Split it");
-  });
-  test("a branch row never approves a code file git counts as binary", async () => {
-    const { root, git } = repo();
-    mkdirSync(join(root, "docs"), { recursive: true });
-    writeFileSync(join(root, "src", "config.ts"), "export const k = 1; // \0\n");
-    writeFileSync(
-      join(root, "docs", "DECISIONS.md"),
-      "| D1 | 2026-12-13 | `feat/login` | x | agent |\n",
-    );
-    await git("add", ".");
-    await git("commit", "-qm", "nul");
-    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toContain("src/config.ts");
-  });
-  test("a branch row approves a binary file of an unlisted type; a .glb needs none", async () => {
-    const { root, git } = repo();
-    mkdirSync(join(root, "docs"), { recursive: true });
-    writeFileSync(join(root, "src", "scene.glb"), "\0glTF");
-    await git("add", ".");
-    await git("commit", "-qm", "glb");
-    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toBeUndefined();
-    writeFileSync(join(root, "src", "model.dat"), "\0data");
-    await git("add", ".");
-    await git("commit", "-qm", "dat");
-    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toContain("model.dat");
-    writeFileSync(
-      join(root, "docs", "DECISIONS.md"),
-      "| D1 | 2026-12-13 | `feat/login` ships a model | x | agent |\n",
-    );
-    await git("add", ".");
-    await git("commit", "-qm", "row");
-    expect(await sizeGate(exec(root), { ...feature, head: "HEAD" })).toBeUndefined();
-  });
-  test.each(["src/nul.ts", "src/1.sql"])(
-    "a text file a NUL byte makes binary is blocked, whatever its size: %s",
-    async (file) => {
-      const { root, git } = repo();
-      writeFileSync(join(root, file), "select 1; -- \0\n");
-      writeFileSync(join(root, "src", "logo.png"), "\0PNG");
-      await git("add", ".");
-      await git("commit", "-qm", "nul");
-      const problem = await sizeGate(exec(root), { ...feature, head: "HEAD" });
-      expect(problem).toContain(file);
-      expect(problem).not.toContain("logo.png");
-    },
-  );
-});
-
-describe("size gate leaves out generated files", () => {
-  const pr = { base: "staging", branch: "feat/login", head: "HEAD" };
-  const big = "{}\n".repeat(PR_MAX_LINES + 1);
-  test("drizzle snapshots under migrations/meta do not count", async () => {
-    const { root, git } = repo();
-    mkdirSync(join(root, "db", "migrations", "meta"), { recursive: true });
-    writeFileSync(join(root, "db", "migrations", "meta", "0001_snapshot.json"), big);
-    await git("add", ".");
-    await git("commit", "-qm", "snap");
-    expect(await sizeGate(exec(root), pr)).toBeUndefined();
-  });
-  test("a file the base .gitattributes marks linguist-generated does not count; other files do", async () => {
-    const { root, git } = repo();
-    writeFileSync(join(root, ".gitattributes"), "gen/** linguist-generated\n");
-    await git("add", ".");
-    await git("commit", "-qm", "attrs");
-    await git("switch", "-q", "staging");
-    await git("merge", "-q", "feat/login");
-    await git("switch", "-qc", "feat/next");
-    mkdirSync(join(root, "gen"), { recursive: true });
-    writeFileSync(join(root, "gen", "routeTree.gen.ts"), big);
-    await git("add", ".");
-    await git("commit", "-qm", "gen");
-    const next = { ...pr, branch: "feat/next" };
-    expect(await sizeGate(exec(root), next)).toBeUndefined();
-    writeFileSync(join(root, "src", "big.ts"), big);
-    await git("add", ".");
-    await git("commit", "-qm", "big");
-    expect(await sizeGate(exec(root), next)).toContain("Split it");
-  });
-  test("a generated or snapshot code file with a NUL byte is still blocked as binary", async () => {
-    const { root, git } = repo();
-    writeFileSync(join(root, ".gitattributes"), "**/*.gen.ts linguist-generated\n");
-    await git("add", ".");
-    await git("commit", "-qm", "attrs");
-    await git("switch", "-q", "staging");
-    await git("merge", "-q", "feat/login");
-    await git("switch", "-qc", "feat/next");
-    writeFileSync(join(root, "src", "x.gen.ts"), "export const a = 1; // \0\n");
-    await git("add", ".");
-    await git("commit", "-qm", "nul");
-    expect(await sizeGate(exec(root), { ...pr, branch: "feat/next" })).toContain(
-      "code must be text",
-    );
-  });
-  test("the PR's own .gitattributes cannot mark its code generated", async () => {
-    const { root, git } = repo();
-    writeFileSync(join(root, ".gitattributes"), "src/** linguist-generated\n");
-    writeFileSync(join(root, "src", "big.ts"), big);
-    await git("add", ".");
-    await git("commit", "-qm", "sneaky");
-    expect(await sizeGate(exec(root), pr)).toContain("Split it");
-  });
-});
-
-describe("docs after a clean review keep the verdict; code voids it (report item 9)", () => {
-  test("docs-only commits keep every verdict, a code commit voids the review", async () => {
+describe("docs after a clean review keep the verdict", () => {
+  test("docs-only and code commits after the verdict keep it", async () => {
     const { root, git } = repo();
     const head = await git("rev-parse", "HEAD");
     for (const kind of KINDS) {
@@ -473,40 +312,11 @@ describe("docs after a clean review keep the verdict; code voids it (report item
     expect(await prProblems(exec(root), feature)).toEqual([]);
     writeFileSync(join(root, "src", "auth", "Login.tsx"), "export const a = 9;\n");
     await git("commit", "-qam", "code");
-    expect(kinds(await prProblems(exec(root), feature))).toContain("review");
+    expect(await prProblems(exec(root), feature)).toEqual([]);
   });
 });
 
-const turn = (agent: string, id: string, sha: string): SessionEntry => ({
-  id,
-  parentId: null,
-  timestamp: "2026-12-07T00:00:00Z",
-  type: "message",
-  message: {
-    role: "toolResult",
-    toolCallId: id,
-    toolName: "task",
-    content: [],
-    details: { results: [{ id, agent, output: `done\nReviewed: ${sha}\nVerdict: clean` }] },
-    isError: false,
-    timestamp: 0,
-  },
-});
-
-describe("kit upgrade from a project whose pinned gates ask for verify and comments (D81)", () => {
-  test("verdicts of verify-driver and comment-sicko are recorded under the old kinds", async () => {
-    const { root, git } = repo();
-    const head = await git("rev-parse", "HEAD");
-    const sha = head.slice(0, 12);
-    const { clean } = reviewState([
-      turn("verify-driver", "a", sha),
-      turn("comment-sicko", "b", sha),
-    ]);
-    expect(clean.map(({ agent }) => agent)).toEqual(["verify-driver", "comment-sicko"]);
-    await recordEvidence(exec(root), root, clean);
-    expect(existsSync(join(root, ".omp", "evidence", `verify-${sha}`))).toBe(true);
-    expect(existsSync(join(root, ".omp", "evidence", `comments-${sha}`))).toBe(true);
-  });
+describe("kit upgrade", () => {
   test("a PR of kit-managed files, the lock and package.json pins needs no review", async () => {
     const { root, git } = repo();
     await git("switch", "-qc", "chore/kit-upgrade");

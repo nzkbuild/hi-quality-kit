@@ -30,12 +30,14 @@ mkdir -p docs && cp "$KIT"/templates/docs/*.md docs/
 git add -A && commit -m "chore: scaffold" --no-verify
 
 expect init 0 bun "$KIT/scripts/init-project.ts" .
-grep -q gitleaks lefthook.yml && echo "ok   scaffold lefthook replaced" || { echo "FAIL lefthook not replaced"; fail=1; }
-# A re-run must not overwrite the scaffold's original kept in lefthook.yml.bak.
+[ ! -e lefthook.yml ] && grep -q scaffold-hook lefthook.yml.bak && [ -x .githooks/pre-commit ] && echo "ok   scaffold hook file retired, kit hooks added" || { echo "FAIL scaffold hook file not retired"; fail=1; }
+# A re-run must not overwrite the scaffold's original kept in the .bak.
 expect init-rerun 0 bun "$KIT/scripts/init-project.ts" .
-grep -q scaffold-hook lefthook.yml.bak && echo "ok   rerun keeps scaffold .bak" || { echo "FAIL rerun overwrote lefthook.yml.bak"; fail=1; }
+grep -q scaffold-hook lefthook.yml.bak && echo "ok   rerun keeps scaffold .bak" || { echo "FAIL rerun overwrote the .bak"; fail=1; }
 # init writes package.json in oxfmt form, so a kit upgrade (init re-run) never starts with a red check.
 expect init-rerun-formatted 0 bun x oxfmt --check package.json
+# A project's own vitest stays in its devDependencies (its tests need it); the scaffold's lefthook goes.
+rm -rf /tmp/hqk-init-vitest && mkdir -p /tmp/hqk-init-vitest/src && printf '{"name":"x","devDependencies":{"vitest":"3.2.4","@vitest/coverage-v8":"3.2.4","lefthook":"1.0.0"}}' > /tmp/hqk-init-vitest/package.json && bun "$KIT/scripts/init-project.ts" /tmp/hqk-init-vitest > /dev/null 2>&1; [ "$(jq -r '.devDependencies | [has("vitest"), has("@vitest/coverage-v8"), has("lefthook")] | @csv' /tmp/hqk-init-vitest/package.json)" = "true,true,false" ] && echo "ok   init keeps project vitest" || { echo "FAIL init dropped project vitest"; fail=1; }; rm -rf /tmp/hqk-init-vitest
 rm -rf /tmp/hqk-init-docs && mkdir -p /tmp/hqk-init-docs && printf '{"name":"x"}' > /tmp/hqk-init-docs/package.json && mkdir /tmp/hqk-init-docs/src && bun "$KIT/scripts/init-project.ts" /tmp/hqk-init-docs > /dev/null 2>&1; [ ! -e /tmp/hqk-init-docs/docs ] && echo "ok   init adds no docs" || { echo "FAIL init added docs"; fail=1; }; rm -rf /tmp/hqk-init-docs
 # The project names its own entry point (IPD 0.2).
 bun -e 'const f="knip.json";const k=JSON.parse(await Bun.file(f).text());k.workspaces["."].entry.push("src/index.ts");k.workspaces["."].project.push("src/**/*.ts");await Bun.write(f,JSON.stringify(k,null,2)+"\n")'
@@ -66,9 +68,6 @@ expect docs-check-clean 0 bun .omp/scripts/docs-check.ts
 [ -f .omp/scripts/release.ts ] && [ -f .github/workflows/version.yml ] && [ "$(jq -r .version package.json)" = 0.1.0 ] && echo "ok   release ready" || { echo "FAIL release not set up"; fail=1; }
 expect release-headers-bad 1 sh -c 'printf "added stuff\n" | bun .omp/scripts/release.ts headers'
 expect release-headers-ok 0 sh -c 'printf "feat(app): add login\n" | bun .omp/scripts/release.ts headers'
-# Judged rules ship with the project: they register here, not outside it.
-omp ttsr list 2>/dev/null | grep -q hqk-no-gaming-checks && echo "ok   project rule loads" || { echo "FAIL project rule missing"; fail=1; }
-(cd /tmp && omp ttsr list 2>/dev/null | grep -q hqk-no-gaming-checks && { echo "FAIL judge rule leaks globally"; fail=1; } || echo "ok   no global judge rule")
 # expect_rule <name> <text>: `bun run check` fails, and its log names the reason.
 expect_rule() {
   expect "$1" nonzero bun run check
@@ -121,7 +120,7 @@ rm src/parse.ts
 printf 'export const isMap = (value: object): boolean => value instanceof Map;\n' > src/kind.ts
 expect_rule check-nkzw-plugin "no-instanceof"
 rm src/kind.ts
-printf 'import { test } from "vitest";\n\ntest.only("x", () => {});\n' > src/only.test.ts
+printf 'import { test } from "bun:test";\n\ntest.only("x", () => {});\n' > src/only.test.ts
 expect_rule check-only-tests-plugin "no-only-tests"
 rm src/only.test.ts
 
@@ -199,7 +198,7 @@ git reset -q src/leak.ts && rm src/leak.ts
 # Coverage floor: a gain raises the committed floor, a drop below it fails, a lowered floor fails the ratchet.
 COV=(bun run coverage)
 expect coverage-no-tests 0 "${COV[@]}"
-printf 'import { expect, test } from "vitest";\nimport { add } from "./add";\n\ntest("adds", () => {\n  expect(add(2, 3)).toBe(5);\n});\n' > src/add.test.ts
+printf 'import { expect, test } from "bun:test";\nimport { add } from "./add";\n\ntest("adds", () => {\n  expect(add(2, 3)).toBe(5);\n});\n' > src/add.test.ts
 expect coverage-raise-needs-commit nonzero "${COV[@]}"
 grep -q '"lines": 100' .omp/coverage.json && echo "ok   coverage floor raised to 100" || { echo "FAIL coverage floor not raised"; fail=1; }
 git add src/add.test.ts .omp/coverage.json && commit -m "test: add" --no-verify

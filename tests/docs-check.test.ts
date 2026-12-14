@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  checkCapabilities,
   checkDocsSize,
   checkDecisionRefs,
   checkDecisionsAppendOnly,
   checkIpd,
+  checkLessons,
   checkPrd,
   checkPrdTests,
   checkProject,
@@ -164,38 +164,7 @@ describe("checkIpd", () => {
   });
 });
 
-const caps = (row: string): string =>
-  `## 3. Permissions\n| Permission | Means | Roles | Test |\n|---|---|---|---|\n${row}\n`;
 const exists = (path: string): boolean => path === "tests/roles.test.ts";
-
-describe("checkCapabilities", () => {
-  test("passes a row whose test file exists", () => {
-    expect(
-      checkCapabilities(
-        caps("| billing.view | See bills | admin | `tests/roles.test.ts` |"),
-        exists,
-      ),
-    ).toEqual([]);
-  });
-
-  test("skips a template placeholder row", () => {
-    expect(
-      checkCapabilities(caps("| <permission> | <means> | <roles> | `<test file>` |"), exists),
-    ).toEqual([]);
-  });
-
-  test.each([
-    [
-      "| billing.view | See bills | admin | `tests/missing.test.ts` |",
-      "billing.view: test file tests/missing.test.ts does not exist",
-    ],
-    ["| billing.view | See bills | admin |  |", "billing.view names no test file"],
-  ])("reports %s", (row, message) => {
-    expect(checkCapabilities(caps(row), exists)).toEqual([
-      { file: "docs/CAPABILITIES.md", line: 4, rule: "capability-test", message },
-    ]);
-  });
-});
 
 const cases = (row: string): string =>
   `## 6b. Edge cases (expected behaviour)\n| # | Case | Expected | Test |\n|---|---|---|---|\n${row}\n`;
@@ -254,6 +223,25 @@ describe("checkProject", () => {
     expect(checkProject(root).map((v) => `${v.file}: ${v.message}`)).toEqual([
       'apps/web/package.json: b "^1.0.0" is not an exact version',
     ]);
+  });
+});
+
+const entries = (n: number): string => `# Lessons\n${"- a lesson\n".repeat(n)}`;
+
+describe("checkLessons (a capped list)", () => {
+  test("20 entries pass; 21 fail and say to merge or promote", () => {
+    expect(checkLessons(entries(20))).toEqual([]);
+    const [found] = checkLessons(entries(21));
+    expect(found?.rule).toBe("lessons-cap");
+    expect(found?.message).toContain("Merge entries, or promote one to a test or lint rule");
+  });
+  test("checkProject reads docs/LESSONS.md and leaves DECISIONS and LESSONS out of the word budget", () => {
+    const root = tree({
+      "docs/PRD.md": "Size: small\n",
+      "docs/LESSONS.md": entries(21),
+      "docs/DECISIONS.md": `${"word ".repeat(9000)}\n`,
+    });
+    expect(at(checkProject(root))).toEqual(["docs/LESSONS.md:1 lessons-cap"]);
   });
 });
 

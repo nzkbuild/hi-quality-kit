@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { parseRuleAgents, ruleAppliesToAgent } from "@oh-my-pi/pi-coding-agent/capability/rule";
-import { z } from "zod";
 import { KIT_ROOT } from "../scripts/lib";
 
 // Every repo path the agent rules and README point at must exist.
@@ -45,47 +43,4 @@ test.each([
     .map((name) => name.replace(strip, ""))
     .filter((name) => !(row ?? "").includes(`\`${name}\``));
   expect(missing).toEqual([]);
-});
-
-test("every judged rule has a confirmed yes and no case, and every case names a shipped rule", () => {
-  const rules = join(KIT_ROOT, "templates", ".agents", "rules");
-  const judged = readdirSync(rules)
-    .filter((file) => /^question: /mu.test(readFileSync(join(rules, file), "utf8")))
-    .map((file) => file.replace(/\.md$/u, ""));
-  const { cases } = z
-    .object({ cases: z.array(z.object({ rule: z.string(), yes: z.boolean() })) })
-    .parse(JSON.parse(readFileSync(join(KIT_ROOT, "tests", "rule-cases.json"), "utf8")));
-  const missing = judged.filter(
-    (rule) =>
-      !cases.some((c) => c.rule === rule && c.yes) || !cases.some((c) => c.rule === rule && !c.yes),
-  );
-  expect(missing).toEqual([]);
-  expect(cases.filter((c) => !judged.includes(c.rule)).map((c) => c.rule)).toEqual([]);
-});
-
-test("the skipped-steps judge skips read-only reviewers and investigators, not agents that write", () => {
-  const text = readFileSync(
-    join(KIT_ROOT, "templates", ".agents", "rules", "hqk-no-skipped-steps.md"),
-    "utf8",
-  );
-  const { agents } = z
-    .object({ agents: z.unknown() })
-    .parse(Bun.YAML.parse(text.split("---")[1] ?? ""));
-  const patterns = parseRuleAgents(agents) ?? [];
-  const applies = (name: string): boolean => ruleAppliesToAgent({ agents: patterns }, name);
-  expect(patterns).toHaveLength(1);
-  expect(
-    [
-      "scout",
-      "reviewer",
-      "interface-reviewer",
-      "security-auditor",
-      "thermo-nuclear-code-quality-review",
-      "cavecrew-investigator",
-      "codebase-memory-scout",
-    ].filter((name) => applies(name)),
-  ).toEqual([]);
-  expect(
-    ["main", "sub", "task", "builder", "cavecrew-builder"].every((name) => applies(name)),
-  ).toBe(true);
 });

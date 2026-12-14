@@ -17,21 +17,32 @@ Version 0.1 · <date> · Depends on: PRD, DECISIONS. Stack from `~/hi-quality-ki
 | Language | typescript | 7.0.2 |
 | Lint | oxlint + oxlint-tsgolint | 1.96.0 / 7.0.2009 (`~/hi-quality-kit/LINT.md`) |
 | Format | oxfmt | 0.81.0 |
-| Git hooks | lefthook | 2.2.4 |
 | Module boundaries | dependency-cruiser | 18.9.0 |
 | Dead code | knip | 6.51.1 |
 | Copy-paste | jscpd | 5.4.3 |
 | Commit messages | @commitlint/cli + config-conventional | 21.3.0 |
 | Secrets scan | gitleaks | 8.30.1 |
-| Unit tests | vitest | 5.1.2 |
+| Unit tests | bun test | 1.4.5 (built in) |
 
 No other runtime dependency without a line in this table.
+
+## 3b. Architecture
+Modules, what each owns, and the allowed imports (enforced by `.dependency-cruiser.project.mjs`). Events are facts: past tense, ids only, idempotent handlers.
+
+## 3c. Data and API
+Entities and fields, relations, endpoints (request, response, refusal codes), permissions per entity (enforced on the server, not the UI).
 
 ## 4. Where state lives
 ## 5. Infrastructure
 ## 5b. Volume and load
 ## 5c. Service levels and alerts
 ## 5d. Cost
+## 5e. Operations
+- Deploy: `staging` deploys on merge; `main` takes release PRs only.
+- Backup: what, how often, where; restore drilled once.
+- Rollback: the exact command.
+- Secrets: names only, in the host's secret store.
+
 ## 6. Non-functional
 Performance budgets for the performance gate (METHOD §5), measured under throttled mobile network and CPU. Defaults are Google's "good" Core Web Vitals thresholds; change them only with a DECISIONS row.
 | Measure | Budget |
