@@ -10,7 +10,7 @@ import guard, {
   suppressionViolation,
 } from "../templates/.omp/hooks/pre/guard";
 import { toolInput, touchedPaths, writtenPaths } from "../templates/.omp/scripts/writes";
-import { gitViolation } from "../templates/.omp/hooks/pre/git-rules";
+import { gitViolation } from "../templates/.omp/scripts/git-rules";
 import { tree } from "./helpers";
 
 type GuardPi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage">;

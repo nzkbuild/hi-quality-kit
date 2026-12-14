@@ -6,9 +6,9 @@ import type {
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "./approve-run";
-import { gitRuns, gitViolation, pushes } from "./git-rules";
-import type { GitRuns } from "./git-rules";
+import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
+import { gitRuns, gitViolation, pushes } from "../../scripts/git-rules";
+import type { GitRuns } from "../../scripts/git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
 import {

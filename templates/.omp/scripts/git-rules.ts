@@ -1,4 +1,4 @@
-import { withoutDataHeredocs } from "../../scripts/writes";
+import { withoutDataHeredocs } from "./writes";
 
 const LEFTHOOK_OFF = /\bLEFTHOOK\w*=/u;
 // A word that runs git, also with a path, a `!` magic, or a Python string prefix glued on in an eval cell.
