@@ -6,7 +6,7 @@ import type {
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { evalRunsApprove, runsApprove } from "./approve-run";
+import { commandIndex, evalRunsApprove, runsApprove } from "./approve-run";
 import { gitRuns, gitViolation, pushes } from "./git-rules";
 import type { GitRuns } from "./git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
@@ -20,7 +20,6 @@ import {
   treeWrites,
   strings,
   toolInput,
-  WRAPPER,
   writtenBy,
 } from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
@@ -152,18 +151,16 @@ const decisionsWrite = (text: string, written: string[], cwd: string): Block | u
 
 // A patch applier writes the files its patch names, which the guard cannot read from the command.
 const PATCH_DENIED = "apply patches with the edit tool so the guard sees the change";
-const READ_ONLY_PATCH = /^--(?:check|stat|numstat|summary|dry-run)$/u;
-// Eval cells are code, not shell: a patch command anywhere in a string or template counts.
-const EVAL_PATCH =
-  /(?:^|[\s;&|(`'"])(?:git\s+(?:-\S+(?:\s+[^\s-]\S*)?\s+)*(?:apply|am)|patch)\s(?![^\n;&|`'"]*\s--(?:check|stat|numstat|summary|dry-run)\b)/u;
+const READ_ONLY_PATCH = /^--(?:check|stat|numstat|summary|dry-run|abort|continue|skip|quit)$/u;
 
-const WRAPPER_WORD = new RegExp(String.raw`^(?:${WRAPPER}|\w+=.*|-.*|\d+)$`, "u");
-
-const patchRefusal = (run: GitRuns): Block | undefined => {
+// In eval code a string like `print('patch notes')` splits into a `patch` argv; real use carries a flag (`-p1`, `-i`).
+const patchRefusal = (run: GitRuns, inCode = false): Block | undefined => {
   const patches = run.argvs.some((argv) => {
-    const first = argv.find((word) => !WRAPPER_WORD.test(word)) ?? "";
+    const at = commandIndex(argv);
+    const first = argv[at] ?? "";
     return (
       (first === "patch" || first.endsWith("/patch")) &&
+      (!inCode || argv.slice(at + 1).some((word) => word.startsWith("-"))) &&
       !argv.some((word) => READ_ONLY_PATCH.test(word))
     );
   });
@@ -227,7 +224,7 @@ const doomedWord = (argv: string[], root: string): string | undefined => {
     return undefined;
   }
   const operands = args.filter((arg) => !arg.startsWith("-"));
-  // `{}` or no operand at all (xargs-fed) is unresolved: safe only inside a `find` that starts in the repo.
+  // `{}` or no operand at all (xargs-fed) is unresolved. Covered: a `find` whose start is outside the repo. Not covered: a start of `.git` or the repo root itself.
   if (
     (operands.length === 0 || operands.includes("{}")) &&
     (starts === undefined || badStart !== undefined)
@@ -284,7 +281,7 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
     return block(APPROVE_DENIED);
   }
   return (
-    (EVAL_PATCH.test(code) ? block(PATCH_DENIED) : undefined) ??
+    patchRefusal(gitRuns(code), true) ??
     decisionsWrite(code, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );

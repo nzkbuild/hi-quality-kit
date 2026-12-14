@@ -131,8 +131,6 @@ pkg.version ??= "0.1.0";
 pkg.packageManager = `bun@${versions.runtime.bun}`;
 pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
 delete pkg.devDependencies["lefthook"];
-delete pkg.devDependencies["vitest"];
-delete pkg.devDependencies["@vitest/coverage-v8"];
 // Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
 const roots = ["src", "apps", "packages"].filter((dir) => existsSync(join(target, dir)));
 if (roots.length === 0) {

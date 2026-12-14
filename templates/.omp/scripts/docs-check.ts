@@ -1,5 +1,5 @@
 // Doc and pin rules a machine can check: exact versions, append-only DECISIONS, D-ids that resolve,
-// PRD open questions with a default and an answer-by, IPD tasks with a Done when, a LESSONS file of at most 20 lines.
+// PRD open questions with a default and an answer-by, IPD tasks with a Done when, a LESSONS file of at most 20 entries.
 // Run from the project root: bun .omp/scripts/docs-check.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -154,6 +154,10 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "git apply --check x.patch",
     "git apply --stat x.patch",
     "git -C . apply --check x.patch",
+    "git am --abort",
+    "git am --continue",
+    "git am --skip",
+    "git am --quit",
     "sort /tmp/d",
   ])("%s passes", async (command) => {
     expect(await call("main", "bash", { command })).toBeUndefined();
@@ -197,6 +201,19 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "%s is blocked: it writes DECISIONS.md or a kit file, or a patch the guard cannot read",
     async (command) => {
       expect(await call("main", "bash", { command })).toMatchObject(blocked);
+    },
+  );
+  test.each([
+    "// fix the patch here",
+    "print('patch notes')",
+    "await sh('git apply --check x.patch')",
+  ])("eval %s passes", async (code) => {
+    expect(await call("main", "eval", { code })).toBeUndefined();
+  });
+  test.each(["await $`git apply /tmp/fix.patch`", "$`patch -p1 < x`", "sh('git -C . apply x')"])(
+    "eval %s is blocked",
+    async (code) => {
+      expect(await call("main", "eval", { code })).toMatchObject(blocked);
     },
   );
   test("eval cannot apply a patch with git -C either", async () => {
