@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Draft, for review | <owner> | <approvers> | 0.1 · <date> |
 
-Size: <small | medium | large> (METHOD §3)
+Size: <small | medium/large> (METHOD §3)
 
 Sources: <where the requirements come from>. Each open decision in §8 has its own "Answer by" point. The agent works on the default until then; no answer by then means the default stands.
 
@@ -13,7 +13,7 @@ Sources: <where the requirements come from>. Each open decision in §8 has its o
 | Role | Side | Does |
 |---|---|---|
 
-### Personas (used by the persona usability gate, METHOD §5)
+### Personas (used by the usability gate, METHOD §5)
 | Persona | Role | Device and setting | Comfort with tech | Main flows |
 |---|---|---|---|---|
 
@@ -58,7 +58,10 @@ The agent fills every row at intake. Each becomes a rule in §6 or a question in
 ### Should (after MVP)
 ### Later
 
-## 5. User stories (main ones)
+## 5. Main flows and screens
+One line per flow (who, steps, result); one line per screen (route, role, states: empty, loading, error, blocked).
+
+## 5b. User stories (main ones)
 ## 6. Rules (testable)
 | # | Rule | Test |
 |---|---|---|

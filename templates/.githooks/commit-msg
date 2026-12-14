@@ -1,0 +1,4 @@
+#!/usr/bin/env bun
+import { $ } from "bun";
+
+process.exit((await $`bun x commitlint --edit ${process.argv[2]}`.nothrow()).exitCode);

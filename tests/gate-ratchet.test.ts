@@ -183,7 +183,7 @@ describe("loosenings: other gate files", () => {
     ["build", { build: "true" }],
     ["a lifecycle script", { postinstall: "echo x >> $GITHUB_ENV" }],
   ])("a changed CI script fails: %s", (_name, now) => {
-    const before = { ...scripts, coverage: "vitest run --coverage.enabled" };
+    const before = { ...scripts, coverage: "bun test --coverage" };
     const base = json({ scripts: before });
     expect(
       loosenings({ file: "package.json", base, now: json({ scripts: { ...before, ...now } }) }),
@@ -195,7 +195,7 @@ describe("loosenings: other gate files", () => {
     ["overrides", { overrides: { oxlint: "file:./o" } }],
     ["workspaces", { workspaces: ["tools/*"] }],
     ["a checker spec", { devDependencies: { typescript: "file:./fake-ts", zod: "4" } }],
-    ["a scoped checker spec", { devDependencies: { typescript: "7.0.2", "@vitest/x": "2" } }],
+    ["a scoped checker spec", { devDependencies: { typescript: "7.0.2", "@commitlint/x": "2" } }],
   ])("package.json: a changed %s fails", (_name, change) => {
     const base = { devDependencies: { typescript: "7.0.2", zod: "4" } };
     const now = json({ ...base, ...change });
@@ -248,7 +248,6 @@ describe("loosenings: other gate files", () => {
   });
   test.each([
     ".gitleaksignore",
-    "vitest.config.ts",
     "vite.config.ts",
     ".gitattributes",
     "src/.gitattributes",
@@ -294,7 +293,7 @@ describe("ownerApproved", () => {
     expect(
       ownerApproved(
         base,
-        `${base}\n| D3 | 2026-12-06 | lefthook.yml | - | x | owner |`,
+        `${base}\n| D3 | 2026-12-06 | .githooks/pre-commit | - | x | owner |`,
         "knip.json",
       ),
     ).toBe(false);

@@ -288,13 +288,14 @@ export const gateFiles = (files: string[]): string[] => [
     "tsconfig.base.json",
     "knip.json",
     ".jscpd.json",
-    "lefthook.yml",
+    ".githooks/pre-commit",
+    ".githooks/commit-msg",
     ".dependency-cruiser.mjs",
     ".gitleaks.toml",
     ".gitleaksignore",
     "bunfig.toml",
     "bun.lock",
-    ...["vitest", "vite"].flatMap((tool) =>
+    ...["vite"].flatMap((tool) =>
       ["ts", "mts", "cts", "js", "mjs", "cjs"].map((ext) => `${tool}.config.${ext}`),
     ),
     ".oxfmtrc.json",

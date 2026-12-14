@@ -1,6 +1,6 @@
 # IPD — <product>: implementation plan
 
-Version 0.1 · <date> · Depends on: PRD, DECISIONS, CAPABILITIES, AFD, BSD, DBD, TRD, ARCHITECTURE. Work one task per session. Tick `[x]` only when its "Done when" check passes. Before each phase starts, the full audit (METHOD §6) runs and its findings are fixed.
+Version 0.1 · <date> · Depends on: PRD, DECISIONS, DBD, TRD. Work one task per session. Tick `[x]` only when its "Done when" check passes.
 
 ## Phase 0 — Foundation (deliverable: <one sentence>)
 | # | Task | Needs | Done when | Size | |
@@ -18,7 +18,7 @@ Size: S = one file or a small change, low risk · M = a few files or one flow ·
 Start from the budgets per size in `~/hi-quality-kit/rules/hqk-core.md`. Ranges stay "uncalibrated" until a phase has recorded actuals below; then use its tokens and minutes per size.
 
 ## Definition of Done
-Every task: METHOD §2, plus actuals recorded below. Every phase: the stand-in gates of METHOD §5, results in `VERIFICATION.md`.
+Every task: METHOD §2, plus actuals recorded below. Every phase: the phase-end gates of METHOD §5, results in `VERIFICATION.md`.
 
 ## Progress
 | Phase | Task | Size | Minutes | Tokens | Done |

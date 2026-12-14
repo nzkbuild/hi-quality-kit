@@ -38,11 +38,8 @@ import {
   versions,
   writeJson,
 } from "./lib";
-import { CODEGRAPH_ENV, WANTED_MCP, mergeMcpServers, pythonOk, toolVersion } from "./code-intel";
-import { ensureUv, installCliTools } from "./cli-tools";
-
-// Installers must never prompt, phone home or edit shell rc files.
-Object.assign(process.env, CODEGRAPH_ENV, { UV_NO_MODIFY_PATH: "1" });
+import { corePins } from "../extensions/kit-health";
+import { cleanLegacy } from "./legacy-cleanup";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
@@ -99,7 +96,8 @@ const listedJson = PluginList.parse(
   JSON.parse(run(["omp", "plugin", "list", "--json"]).stdout || "{}"),
 );
 const installedIds = (listedJson.marketplace ?? []).map((plugin) => plugin.id);
-const kitPlugins = new Set(["hi-quality-kit", ...Object.keys(versions.plugins)]);
+const core = corePins();
+const kitPlugins = new Set(["hi-quality-kit", ...Object.keys(core)]);
 // OMP refuses two installs of one plugin package, so the same plugin from another marketplace
 // (e.g. ponytail@ponytail) must go before the pinned copy can install. Ask once, then swap.
 const upstream = installedIds.filter((id) => {
@@ -145,7 +143,7 @@ try {
     renameSync(aside, modules);
   }
 }
-for (const [name, { version }] of Object.entries(versions.plugins)) {
+for (const [name, { version }] of Object.entries(core)) {
   // Pinned to a commit: an installed copy at the pinned version needs no re-copy.
   if (
     installedIds.includes(`${name}@${MARKETPLACE}`) &&
@@ -157,62 +155,16 @@ for (const [name, { version }] of Object.entries(versions.plugins)) {
   }
 }
 
-// A plugin the kit stopped pinning (impeccable, database-skills, email-best-practices) would keep its skills in every session.
+// A stack plugin (init-project installs it per project) or a retired pin would keep its skills in every session.
 for (const id of installedIds) {
   const [name, market] = id.split("@");
   if (market === MARKETPLACE && name !== undefined && !kitPlugins.has(name)) {
-    mustRun(["omp", "plugin", "uninstall", id]);
-    console.log(`${id}: uninstalled (no longer pinned)`);
+    mustRun(["omp", "plugin", "uninstall", id, "--scope", "user"]);
+    console.log(`${id}: uninstalled from the user scope (stack plugins install per project)`);
   }
 }
 
 const agent = agentDir();
-
-step(`codebase-memory-mcp ${versions.binaries["codebase-memory-mcp"]?.version}`);
-const cbm = await installFromRelease("codebase-memory-mcp", "codebase-memory-mcp");
-// Writes the MCP entry, the codebase-memory skill and its three agents into OMP's agent dir.
-mustRun([cbm, "install", "--clients=omp", "-y"]);
-// Upstream default is off, which leaves every project unindexed and every graph lookup empty.
-mustRun([cbm, "config", "set", "auto_index", "true"]);
-// A CLI-indexed repo is never watched; this keeps a session-indexed one fresh. OMP and cbm have no tool
-// allow-list, so every cbm tool schema stays in context (the routing policy in AGENTS.md says which to use).
-mustRun([cbm, "config", "set", "auto_watch", "true"]);
-
-const { codegraph, graphify } = versions.codeIntel;
-step("Modern CLI tools");
-try {
-  await installCliTools({ dryRun: false });
-} catch (error) {
-  console.log(`skipped (non-fatal): ${String(error)}\n  retry: bun scripts/cli-tools.ts`);
-}
-
-step(`codegraph ${codegraph.version}`);
-if (toolVersion("codegraph") === codegraph.version) {
-  console.log("already at the pin");
-} else {
-  // --prefix keeps the binary in ~/.local/bin beside the other kit tools: no sudo, no root-owned npm dir.
-  const prefix = process.platform === "win32" ? [] : ["--prefix", join(homedir(), ".local")];
-  mustRun(["npm", "install", "-g", ...prefix, `${codegraph.npm}@${codegraph.version}`]);
-  console.log(`installed ${codegraph.npm}@${codegraph.version}`);
-}
-
-step(`graphify ${graphify.version}`);
-if (toolVersion("graphify") === graphify.version) {
-  console.log("already at the pin");
-} else {
-  const uv = await ensureUv();
-  if (!pythonOk()) {
-    mustRun([uv, "python", "install", "3.12"]);
-  }
-  const spec = `${graphify.pypi}[${graphify.extras.join(",")}]==${graphify.version}`;
-  // UV_TOOL_BIN_DIR puts graphify and graphify-mcp in ~/.local/bin; the pin is exact, so reinstall replaces.
-  const env = { ...process.env, UV_TOOL_BIN_DIR: binDir };
-  const result = Bun.spawnSync([uv, "tool", "install", "--force", spec], { env });
-  if (result.exitCode !== 0) {
-    throw new Error(`uv tool install ${spec} failed:\n${result.stderr.toString()}`);
-  }
-  console.log(`installed ${spec}`);
-}
 
 step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
 console.log(await installFromRelease("gitleaks", "gitleaks"));
@@ -220,10 +172,24 @@ console.log(await installFromRelease("gitleaks", "gitleaks"));
 step("MCP servers");
 const mcpFile = join(agent, "mcp.json");
 const mcp = readJsonFile(mcpFile, McpConfig);
-// graphify-mcp stays unregistered: the CLI's terse lookups cover it with no schema cost.
-mcp.mcpServers = mergeMcpServers(mcp.mcpServers, WANTED_MCP);
+// Design MCPs stay configured but off: their tool schemas cost context in every session. An agent turns one on
+// with `o2ctl mcp mount <name>` (OMP skips a server whose entry says "enabled": false).
+const wantedMcp = Object.fromEntries(
+  Object.entries(versions.mcp).map(([name, server]) => {
+    const old = mcp.mcpServers?.[name];
+    return [name, { ...(typeof old === "object" ? old : {}), ...server, enabled: false }];
+  }),
+);
+// Servers older kits registered are dropped; their tools are removed in the upgrade cleanup below.
+const legacyMcp = new Set(["codebase-memory-mcp", "codegraph"]);
+mcp.mcpServers = {
+  ...Object.fromEntries(
+    Object.entries(mcp.mcpServers ?? {}).filter(([name]) => !legacyMcp.has(name)),
+  ),
+  ...wantedMcp,
+};
 writeJson(mcpFile, mcp);
-console.log(`${mcpFile}: ${Object.keys(WANTED_MCP).join(", ")}`);
+console.log(`${mcpFile}: ${Object.keys(wantedMcp).join(", ")} (disabled until mounted)`);
 
 step("Settings");
 const current = ompConfig();
@@ -269,5 +235,8 @@ for (const [from, to] of moves) {
 if (moves.length === 0) {
   console.log("none");
 }
+
+step("Upgrade cleanup");
+console.log(cleanLegacy(homedir(), agent).join("\n") || "none");
 
 console.log(`\nDone. Next: README.md "Install" step 6.`);

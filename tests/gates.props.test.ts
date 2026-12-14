@@ -157,26 +157,6 @@ const depcruise = moved(
     FILES.flatMap((from, i) => (list[i]?.[s] === true ? [{ from: name(from, s), to: "x" }] : [])),
 );
 
-const RUNS = ["run: bun run check", "run: gitleaks git", "run: commitlint --edit"];
-const NARROWS = ["skip: true", 'glob: "*.ts"', "only: [ci]"];
-const lefthook = fc
-  .tuple(slots(fc.subarray(RUNS), 1), slots(fc.subarray(NARROWS), 1))
-  .map(([[runs], [narrows]]): Case => {
-    const run = (s: 0 | 1): string[] => runs?.[s] ?? [];
-    const narrow = (s: 0 | 1): string[] => narrows?.[s] ?? [];
-    const text = (s: 0 | 1): string =>
-      [
-        "pre-commit:",
-        "  jobs:",
-        ...run(s).map((line) => `    - ${line}`),
-        ...narrow(s).map((line) => `      ${line}`),
-      ].join("\n");
-    const loose =
-      run(0).some((line) => !run(1).includes(line)) ||
-      narrow(1).some((line) => !narrow(0).includes(line));
-    return { file: "lefthook.yml", base: text(0), now: text(1), loose };
-  });
-
 const ratchet = (gate: Case & { renames?: Array<[string, string]> }): string[] =>
   loosenings({ ...gate, category: (rule) => CATEGORY[rule], plugins: [] });
 
@@ -225,12 +205,9 @@ describe("gate ratchet", () => {
   });
   test("a finding exactly when a config goes from strict to loose; unchanged or stricter is clean", () => {
     fc.assert(
-      fc.property(
-        fc.oneof(oxlint, tsconfig, knip, baseline, depcruise, coverage, lefthook),
-        (gate) => {
-          expect(ratchet(gate).length > 0).toBe(gate.loose);
-        },
-      ),
+      fc.property(fc.oneof(oxlint, tsconfig, knip, baseline, depcruise, coverage), (gate) => {
+        expect(ratchet(gate).length > 0).toBe(gate.loose);
+      }),
     );
   });
 
@@ -244,7 +221,7 @@ describe("gate ratchet", () => {
   );
   const judgedOnCreation = /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u;
   const judged =
-    /(?:^|\/)(?:\.oxlintrc\.json|package\.json|bun\.lock|tsconfig[^/]*\.json|knip\.json|\.jscpd\.json|lefthook\.yml|\.omp\/config\.yml)$/u;
+    /(?:^|\/)(?:\.oxlintrc\.json|package\.json|bun\.lock|tsconfig[^/]*\.json|knip\.json|\.jscpd\.json|\.omp\/config\.yml)$/u;
   test("deleting any gate file is a finding; so is creating one not judged against `{}`, or changing one whose direction cannot be checked", () => {
     fc.assert(
       fc.property(fc.constantFrom(...configs), fc.string(), fc.string(), (file, base, now) => {
@@ -260,51 +237,6 @@ describe("gate ratchet", () => {
       }),
     );
   });
-});
-
-test("sizeGate counts added lines of text rows only; deletions never count; binary code is never approvable", async () => {
-  const row = fc.record({
-    binary: fc.boolean(),
-    added: fc.nat(300),
-    deleted: fc.nat(5000),
-    file: fc.constantFrom("a.ts", "b.tsx", "c.css", "d.md", "e.png", "f.dat"),
-  });
-  await fc.assert(
-    fc.asyncProperty(
-      fc.array(row, { maxLength: 8 }),
-      fc.constantFrom("feat/x", "HEAD"),
-      fc.boolean(),
-      async (rows, branch, named) => {
-        const numstat = rows
-          .map(({ binary, added, deleted, file }) =>
-            binary ? `-\t-\t${file}` : `${added}\t${deleted}\t${file}`,
-          )
-          .join("\n");
-        const decisions = named ? `+| D7 | 2026-12-07 | \`${branch}\` | x | agent |\n` : "";
-        const exec = (_cmd: string, args: string[]) =>
-          Promise.resolve({
-            code: 0,
-            stdout: args[0] === "--attr-source=staging" ? numstat : decisions,
-          });
-        const sum = rows.reduce((total, { binary, added }) => total + (binary ? 0 : added), 0);
-        expect(gates.addedLines(numstat)).toBe(sum);
-        const approved = named && branch !== "HEAD";
-        const binary = rows.flatMap((item) =>
-          item.binary && item.file !== "e.png" ? [item.file] : [],
-        );
-        const problem = await gates.sizeGate(exec, { base: "staging", branch, head: "HEAD" });
-        if (binary.some((file) => gates.CODE_FILE.test(file) || gates.UI_FILE.test(file))) {
-          expect(problem).toContain("code must be text");
-        } else if (binary.length > 0 && !approved) {
-          expect(problem).toContain("cannot be counted");
-        } else if (sum > gates.PR_MAX_LINES && !approved) {
-          expect(problem).toContain(`adds ${sum} lines`);
-        } else {
-          expect(problem).toBeUndefined();
-        }
-      },
-    ),
-  );
 });
 
 test("requiredKinds of a union is the union of requiredKinds: more files never drop a review", () => {

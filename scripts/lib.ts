@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { availableParallelism, homedir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import pinned from "../versions.json" with { type: "json" };
 import { z } from "zod";
@@ -23,17 +23,14 @@ type Asset = { file: string; sha256: string };
 type Binary = { version: string; url: string; assets: Record<string, Asset> };
 export type Versions = {
   omp: { package: string; version: string };
-  runtime: { bun: string; node: string };
+  runtime: { bun: string };
   plugins: Record<
     string,
     { repo: string; path?: string; ref: string; sha: string; version: string }
   >;
   binaries: Record<string, Binary>;
-  cli: { uv: Binary; uvTools: Record<string, string>; release: Record<string, Binary> };
-  codeIntel: {
-    codegraph: { npm: string; version: string };
-    graphify: { pypi: string; version: string; extras: string[] };
-  };
+  /** Plugins init-project installs project-scoped when it finds the stack; every other pin installs globally. */
+  stackPlugins: Record<string, string[]>;
   mcp: Record<string, { type: string; url: string }>;
   projectSkills: Record<string, string>;
   devDependencies: Record<string, string>;
@@ -154,8 +151,10 @@ export const IGNORED_SKILLS = [
   "antislop-layoutmobile",
 ];
 
+export type Stack = keyof typeof pinned.stackPlugins;
+
 /** Skills a stack needs, as `skills.manualSkills` globs; `expo-*`, `stripe-*` and `otel-*` skills in IGNORED_SKILLS stay off. */
-export const STACK_SKILLS = {
+export const STACK_SKILLS: Partial<Record<Stack, readonly string[]>> = {
   mobile: [
     "expo-*",
     "eas-*",
@@ -173,8 +172,7 @@ export const STACK_SKILLS = {
   stripe: ["stripe-*"],
   otel: ["otel-*"],
   python: ["modern-python"],
-} as const;
-export type Stack = keyof typeof STACK_SKILLS;
+};
 
 /**
  * Skills hidden from the skill list but still read by `skill://<name>` (kit skills point at some): helpers no
@@ -216,7 +214,7 @@ export const modelRoles = (json: string): Record<string, string> =>
     ),
   );
 
-/** The roles kit agents and the advisor use; `judge` has no fallback and stays out. */
+/** The roles kit agents and the advisor use. */
 export type FallbackRole = "advisor" | "task" | "slow";
 
 /** The model a role resolves to: its own, else OMP's fallback (an advisor never falls back to the default). */
@@ -241,7 +239,7 @@ export const SETTINGS: Record<string, string> = {
   "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
   "task.autoParallel": "on",
-  "task.maxConcurrency": String(Math.max(1, Math.floor(availableParallelism() / 2))),
+  "task.maxConcurrency": "1",
   "task.agentPrewalkAuto": JSON.stringify({ task: "on" }),
 };
 
@@ -268,7 +266,7 @@ export const kitRoleModels = (
 
 /**
  * Each plugin's own `defaultMode` key in `<config dir>/<name>/config.json` (`hooks/ponytail-config.js`).
- * caveman has none here: its root package needs a pnpm install OMP cannot run, so the kit pins only its
+ * caveman has none here: its root package needs a package-manager install OMP cannot run, so the kit pins only its
  * `plugins/caveman` skills, and `extensions/caveman-voice.ts` adds the ultracave voice to every prompt.
  */
 export const DEFAULT_MODES = { ponytail: "ultra" } as const;
@@ -435,7 +433,7 @@ const ModelCatalog = z.object({ models: z.array(z.object({ selector: z.string() 
 export const parseModelCatalog = (json: string): Set<string> =>
   new Set(ModelCatalog.parse(JSON.parse(json)).models.map((model) => model.selector));
 
-/** Version text of a pinned binary: gitleaks answers `version`, codebase-memory-mcp `--version`. */
+/** Version text of a pinned binary: gitleaks answers `version`. */
 export const installedVersion = (path: string): string =>
   `${run([path, "--version"]).stdout} ${run([path, "version"]).stdout}`.trim();
 
