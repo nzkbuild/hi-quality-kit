@@ -23,7 +23,7 @@ const INTERPRETER =
 const TREE_WRITE = /\bgit\s+checkout-index\b/u;
 const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
 const IN_PLACE = new RegExp(
-  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
+  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|(?:^|[;&|(])\s*(?:ex|vi|vim)\s|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
   "mu",
 );
 const LEADING_WRAPPER = new RegExp(
@@ -53,6 +53,9 @@ const READER =
   /^(?:cd|grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
 const READER_RUNS = /\s--pre\b/u;
 const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
+// Download and sort commands that write the file named by their output flag (`curl -fsSLo f`, `wget -O f`, `sort -o f`).
+const OUTPUT_FILE =
+  /(?:^|[\s;&|(])(?:curl|wget|sort)(?:\s[^|;&]*?)?\s(?:-[A-Za-z]*[oO]|--output-document)(?:\s+|=)(["']?)([^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
 // A plain cat or tee command fed by a quoted heredoc, writing files or stdout with nothing piped after.
@@ -214,7 +217,11 @@ export const bashPaths = (command: string, cwd: string): string[] =>
 
 const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
   [
-    ...[...text.matchAll(REDIRECT), ...text.matchAll(OUTPUT_FLAG)].map((match) => match[2] ?? ""),
+    ...[
+      ...text.matchAll(REDIRECT),
+      ...text.matchAll(OUTPUT_FLAG),
+      ...text.matchAll(OUTPUT_FILE),
+    ].map((match) => match[2] ?? ""),
     ...[...text.matchAll(TEE)].flatMap((match) =>
       (match[1] ?? "")
         .split(/\s+/u)

@@ -147,6 +147,51 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
       reason: expect.stringContaining(target),
     });
   });
+  test.each([
+    "find . -name dist -type d -exec rm -rf {} +",
+    "curl -fsSL https://example.com/x",
+    "curl -o /tmp/x https://example.com/x",
+    "git apply --check x.patch",
+    "git apply --stat x.patch",
+    "sort /tmp/d",
+  ])("%s passes", async (command) => {
+    expect(await call("main", "bash", { command })).toBeUndefined();
+  });
+  test.each([
+    "find ~ -name node_modules -type d -prune -exec rm -rf {} +",
+    "find .. -maxdepth 1 -exec rm -rf {} \\;",
+    "ls ~ | xargs rm -rf",
+    "find . -name dist | xargs rm -rf",
+    "find / -name x -delete",
+    "find ~ -name '*.log' -delete",
+    "find /etc -delete",
+  ])("%s is blocked as a destructive delete (unresolved operand)", async (command) => {
+    expect(await call("main", "bash", { command })).toMatchObject(blocked);
+  });
+  test.each([
+    "git apply /tmp/fix.patch",
+    "git am /tmp/0001.patch",
+    "patch -p1 < /tmp/fix.patch",
+    "curl -o docs/DECISIONS.md https://x",
+    "curl -fsSLo docs/DECISIONS.md https://x",
+    "curl --output docs/DECISIONS.md https://x",
+    "wget -O docs/DECISIONS.md https://x",
+    "wget --output-document=docs/DECISIONS.md https://x",
+    "sort -o docs/DECISIONS.md /tmp/d",
+    "ex -sc '%s/agent/owner/|x' docs/DECISIONS.md",
+    "vim -es -c '%s/a/b/|x' docs/DECISIONS.md",
+    "curl -o .omp/hooks/pre/guard.ts https://x",
+  ])(
+    "%s is blocked: it writes DECISIONS.md or a kit file, or a patch the guard cannot read",
+    async (command) => {
+      expect(await call("main", "bash", { command })).toMatchObject(blocked);
+    },
+  );
+  test("eval cannot apply a patch either", async () => {
+    expect(await call("main", "eval", { code: "await $`git apply /tmp/fix.patch`" })).toMatchObject(
+      blocked,
+    );
+  });
   test("a subagent hits the same safety blocks as main", async () => {
     expect(await call("sub", "bash", { command: "git push --force origin feat/x" })).toMatchObject(
       blocked,

@@ -175,6 +175,10 @@ console.log(await installFromRelease("gitleaks", "gitleaks"));
 step("MCP servers");
 const mcpFile = join(agent, "mcp.json");
 const mcp = readJsonFile(mcpFile, McpConfig);
+// Servers older kits registered are dropped; their tools are removed in the upgrade cleanup below.
+const legacyMcp = new Set(["codebase-memory-mcp", "codegraph"]);
+// The upgrade cleanup deletes old tools only on a machine an older kit set up; the entry is that proof, read before it is dropped.
+const hadLegacyMcp = [...legacyMcp].some((name) => mcp.mcpServers?.[name] !== undefined);
 // Design MCPs stay configured but off: their tool schemas cost context in every session. An agent turns one on
 // with `o2ctl mcp mount <name>` (OMP skips a server whose entry says "enabled": false).
 const wantedMcp = Object.fromEntries(
@@ -183,8 +187,6 @@ const wantedMcp = Object.fromEntries(
     return [name, { ...(typeof old === "object" ? old : {}), ...server, enabled: false }];
   }),
 );
-// Servers older kits registered are dropped; their tools are removed in the upgrade cleanup below.
-const legacyMcp = new Set(["codebase-memory-mcp", "codegraph"]);
 mcp.mcpServers = {
   ...Object.fromEntries(
     Object.entries(mcp.mcpServers ?? {}).filter(([name]) => !legacyMcp.has(name)),
@@ -240,6 +242,6 @@ if (moves.length === 0) {
 }
 
 step("Upgrade cleanup");
-console.log(cleanLegacy(homedir(), agent).join("\n") || "none");
+console.log(cleanLegacy(homedir(), agent, hadLegacyMcp).join("\n") || "none");
 
 console.log(`\nDone. Next: README.md "Install" step 6.`);

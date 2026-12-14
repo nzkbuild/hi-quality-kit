@@ -9,7 +9,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { z } from "zod";
 
 const Manifest = z.union([
@@ -44,7 +44,7 @@ const removeLinks = (bin: string, hqk: string, links: Record<string, string>): s
       lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() === true
         ? readlinkSync(link)
         : undefined;
-    if (target === undefined || (target !== links[name] && !target.startsWith(hqk))) {
+    if (target === undefined || (target !== links[name] && !target.startsWith(hqk + sep))) {
       return [];
     }
     unlinkSync(link);
@@ -68,9 +68,14 @@ const removeRcBlocks = (home: string): string[] =>
     return [`${rc}: hqk block removed`];
   });
 
-export const cleanLegacy = (home: string, agent: string): string[] => {
+/** `oldMcp`: the agent's mcp.json still named a server an older kit registered (read before install rewrites it). */
+export const cleanLegacy = (home: string, agent: string, oldMcp = false): string[] => {
   const bin = join(home, ".local", "bin");
   const hqk = join(home, ".local", "share", "hqk");
+  // Without a kit footprint the tools below are the owner's own; only the kit's own rc block goes.
+  if (!existsSync(hqk) && !oldMcp) {
+    return removeRcBlocks(home);
+  }
   const manifestFile = join(hqk, "installed.json");
   const manifest = existsSync(manifestFile)
     ? Manifest.parse(JSON.parse(readFileSync(manifestFile, "utf8")))
@@ -79,6 +84,9 @@ export const cleanLegacy = (home: string, agent: string): string[] => {
   const [files, links] = Array.isArray(manifest)
     ? [manifest, {}]
     : [manifest.files, manifest.links];
+  // A manifest entry outside the kit's bin and hqk folders is never the kit's to delete.
+  const inKit = (path: string): boolean =>
+    [bin, hqk].some((dir) => resolve(path).startsWith(dir + sep));
   const log = [...uvUninstall(bin, hqk), ...removeLinks(bin, hqk, links)];
   const delta = join(hqk, "delta.gitconfig");
   if (existsSync(delta)) {
@@ -94,7 +102,7 @@ export const cleanLegacy = (home: string, agent: string): string[] => {
   }
   log.push(...removeRcBlocks(home));
   for (const path of [
-    ...files,
+    ...files.filter((file) => inKit(file)),
     hqk,
     join(bin, "codebase-memory-mcp"),
     join(bin, "codegraph"),

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -193,6 +194,58 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
   }
   expect(readlinkSync(join(home, ".local/bin/bat"))).toBe("/usr/bin/other");
   expect(existsSync(join(home, "agent/agents/mine.md"))).toBe(true);
+});
+
+test("upgrade cleanup deletes no tool when the kit left no footprint", () => {
+  const home = tree({
+    ".local/bin/codegraph": "x",
+    ".local/bin/codebase-memory-mcp": "x",
+    ".cache/codebase-memory-mcp/db": "x",
+    "agent/agents/codebase-memory.md": "x",
+    "agent/skills/codebase-memory/SKILL.md": "x",
+  });
+  expect(cleanLegacy(home, join(home, "agent"))).toEqual([]);
+  for (const kept of [
+    ".local/bin/codegraph",
+    ".local/bin/codebase-memory-mcp",
+    ".cache/codebase-memory-mcp/db",
+    "agent/agents/codebase-memory.md",
+    "agent/skills/codebase-memory/SKILL.md",
+  ]) {
+    expect(existsSync(join(home, kept))).toBe(true);
+  }
+});
+
+test("an old kit entry in mcp.json is a footprint", () => {
+  const home = tree({ ".local/bin/codegraph": "x" });
+  cleanLegacy(home, join(home, "agent"), true);
+  expect(existsSync(join(home, ".local/bin/codegraph"))).toBe(false);
+});
+
+test("a manifest entry outside the kit's bin and hqk folders is kept", () => {
+  const home = tree({ ".local/bin/eza": "x", "work/notes.txt": "x", "etc/passwd-copy": "x" });
+  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  writeFileSync(
+    join(home, ".local/share/hqk/installed.json"),
+    JSON.stringify([
+      join(home, ".local/bin/eza"),
+      join(home, "work/notes.txt"),
+      join(home, ".local/bin/../../etc/passwd-copy"),
+    ]),
+  );
+  cleanLegacy(home, join(home, "agent"));
+  expect(existsSync(join(home, ".local/bin/eza"))).toBe(false);
+  expect(existsSync(join(home, "work/notes.txt"))).toBe(true);
+  expect(existsSync(join(home, "etc/passwd-copy"))).toBe(true);
+});
+
+test("a link into a folder that only shares the hqk prefix is kept", () => {
+  const home = tree();
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  symlinkSync(join(home, ".local/share/hqk-mine/yq"), join(home, ".local/bin/yq"));
+  cleanLegacy(home, join(home, "agent"));
+  expect(lstatSync(join(home, ".local/bin/yq")).isSymbolicLink()).toBe(true);
 });
 
 test("a role saved as an empty string reads as unset", () => {
