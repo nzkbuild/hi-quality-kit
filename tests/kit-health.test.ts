@@ -35,6 +35,31 @@ test("the extension loads from an installed copy that has no node_modules", () =
   expect(loaded.exitCode).toBe(0);
 });
 
+test("on drift the owner gets a status and a notice; the agent is never messaged", () => {
+  const root = tree();
+  const copy = join(root, "plugins", "cache", "hi-quality-kit", "kit");
+  mkdirSync(join(copy, "scripts"), { recursive: true });
+  cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
+  cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
+  for (const file of ["code-intel.ts", "cli-table.ts"]) {
+    cpSync(join(KIT_ROOT, "scripts", file), join(copy, "scripts", file));
+  }
+  cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
+  const script = `
+    const calls = [];
+    const record = (name) => () => { calls.push(name); };
+    const handlers = {};
+    const mod = await import(${JSON.stringify(join(copy, "extensions", "kit-health.ts"))});
+    mod.default({ on: (_e, h) => { handlers.start = h; }, sendMessage: record("sendMessage") });
+    const theme = { fg: (_c, s) => s };
+    handlers.start({}, { agent: { kind: "main" }, ui: { theme, setStatus: record("setStatus"), notify: record("notify") } });
+    console.log(JSON.stringify(calls));
+  `;
+  const run = Bun.spawnSync(["bun", "--no-install", "-e", script], { cwd: copy });
+  expect(run.stderr.toString()).toBe("");
+  expect(JSON.parse(run.stdout.toString())).toEqual(["setStatus", "notify"]);
+});
+
 test("missingCliTools counts tools absent from PATH; fdfind and batcat stand in for fd and bat", () => {
   const bin = tree();
   const stub = (name: string): void =>
