@@ -279,7 +279,7 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
     return block(APPROVE_DENIED);
   }
   return (
-    (SPAWNS.test(code) ? patchRefusal(gitRuns(code)) : undefined) ??
+    patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??
     decisionsWrite(code, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );

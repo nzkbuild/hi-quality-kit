@@ -218,6 +218,8 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "sh('patch lib/a.txt fix.diff')",
     "subprocess.run('patch < x.diff', shell=True)",
     "sh('env patch < x')",
+    "subprocess.getoutput('git apply x.patch')",
+    'spawnSync("git apply x", {shell:true})',
   ])("eval %s is blocked", async (code) => {
     expect(await call("main", "eval", { code })).toMatchObject(blocked);
   });
