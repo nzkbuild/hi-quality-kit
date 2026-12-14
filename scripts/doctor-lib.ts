@@ -44,3 +44,18 @@ export const stdoutOrThrow = (cmd: string[], result: RunResult): string => {
 /** Async `mustRun`: same error text. */
 export const mustRunAsync = async (cmd: string[]): Promise<string> =>
   stdoutOrThrow(cmd, await runAsync(cmd));
+
+/** One doctor check; `fix` is the single command that clears it. */
+export type Check = { name: string; ok: boolean; detail: string; warn?: boolean; fix?: string };
+
+// Most kit checks clear with a re-run of the installer.
+const DEFAULT_FIX = "bun scripts/install.ts";
+
+/** A doctor output line; every failing or warning line ends with `fix: <command>`. */
+export const formatCheck = (item: Check): string => {
+  if (item.ok) {
+    return `ok   ${item.name}: ${item.detail}`;
+  }
+  const mark = item.warn === true ? "warn" : "FAIL";
+  return `${mark} ${item.name}: ${item.detail}; fix: ${item.fix ?? DEFAULT_FIX}`;
+};

@@ -2,6 +2,7 @@
 
 // Usage: bun scripts/freshness.ts [issue]   (needs network, `npm` and an authenticated `gh`;
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
+import { z } from "zod";
 import { mustRun, versions } from "./lib";
 
 export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown" | "failed";
@@ -27,6 +28,11 @@ export const gap = (pinned: string, latest: string): Gap => {
 };
 
 const npmLatest = (pkg: string): string => mustRun(["npm", "view", pkg, "version"]).trim();
+const pypiLatest = (pkg: string): string =>
+  z
+    .object({ info: z.object({ version: z.string() }) })
+    .parse(JSON.parse(mustRun(["curl", "-fsSL", `https://pypi.org/pypi/${pkg}/json`]))).info
+    .version;
 const ghLatest = (repo: string): string =>
   mustRun(["gh", "api", `repos/${repo}/releases/latest`, "-q", ".tag_name"])
     .trim()
@@ -78,6 +84,8 @@ export const pinRow = (name: string, pinned: string, lookup: () => string): Row 
   }
 };
 
+const repoOf = (url: string): string => /github\.com\/([^/]+\/[^/]+)\//u.exec(url)?.[1] ?? "";
+
 const collect = (): Row[] => [
   pinRow("omp", versions.omp.version, () => npmLatest(versions.omp.package)),
   pinRow("bun", versions.runtime.bun, () => ghLatest("oven-sh/bun").replace(/^bun-v/u, "")),
@@ -91,10 +99,23 @@ const collect = (): Row[] => [
       stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
   }),
-  ...Object.entries(versions.binaries).map(([name, pin]) => {
-    const repo = /github\.com\/([^/]+\/[^/]+)\//u.exec(pin.url)?.[1] ?? "";
+  ...Object.entries({
+    ...versions.binaries,
+    uv: versions.cli.uv,
+    ...versions.cli.release,
+  }).map(([name, pin]) => {
+    const repo = repoOf(pin.url);
     return pinRow(name, pin.version, () => (repo === "" ? "" : ghLatest(repo)));
   }),
+  ...Object.entries(versions.cli.uvTools).map(([name, version]) =>
+    pinRow(`uv tool ${name}`, version, () => pypiLatest(name)),
+  ),
+  pinRow("codegraph", versions.codeIntel.codegraph.version, () =>
+    npmLatest(versions.codeIntel.codegraph.npm),
+  ),
+  pinRow("graphify", versions.codeIntel.graphify.version, () =>
+    pypiLatest(versions.codeIntel.graphify.pypi),
+  ),
 ];
 
 const isBehind = (row: Row): boolean => row.gap !== "none" && row.gap !== "ahead";

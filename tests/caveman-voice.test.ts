@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import { FALLBACK, appendRules, ultracaveRules } from "../extensions/caveman-voice";
@@ -51,6 +51,10 @@ test("the extension loads from an installed copy that has no node_modules", () =
   cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
   cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
   cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
+  mkdirSync(join(copy, "scripts"));
+  for (const file of ["code-intel.ts", "cli-table.ts"]) {
+    cpSync(join(KIT_ROOT, "scripts", file), join(copy, "scripts", file));
+  }
   const loaded = Bun.spawnSync(
     [
       "bun",

@@ -13,7 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { z } from "zod";
-import { MANUAL_SKILLS, STACK_SKILLS, mustRun, readJsonFile, run } from "./lib";
+import { INDEX_BUILDS, indexCommand } from "./code-intel";
+import { KIT_ROOT, MANUAL_SKILLS, STACK_SKILLS, mustRun, readJsonFile, run } from "./lib";
 import type { Stack } from "./lib";
 
 const unignoreRouteTrees = (text: string): string =>
@@ -179,6 +180,36 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
       );
     }
   }
+};
+
+/**
+ * Builds the project's code-graph indexes with the local tools: codegraph (`init`, a re-run is a no-op) and
+ * graphify (`update`, AST only, no LLM). A missing or failing tool is reported with its fix, never fatal.
+ * codebase-memory-mcp has no step here: an OMP session indexes and then watches the project (auto_index, auto_watch);
+ * a CLI-indexed repo is not watched.
+ */
+export const buildIndexes = (
+  root: string,
+  base: Record<string, string | undefined> = process.env,
+): string[] => {
+  const lines = INDEX_BUILDS.map((build) => {
+    const { tool, args } = build;
+    const env: Record<string, string | undefined> = { ...base, ...build.env };
+    const path = Bun.which(tool, { PATH: env["PATH"] ?? "" });
+    if (path === null) {
+      return `skip ${tool} index (not installed); fix: bun ${join(KIT_ROOT, "scripts", "install.ts")}`;
+    }
+    const built = Bun.spawnSync([path, ...args], { cwd: root, env });
+    if (built.exitCode === 0) {
+      return `index ${tool}`;
+    }
+    const why = built.stderr.toString().trim().split("\n").at(-1) ?? "";
+    return `FAILED ${tool} index: ${why}; fix: cd ${root} && ${indexCommand(build)}`;
+  });
+  return [
+    ...lines,
+    "codebase-memory-mcp: indexes and watches the project in its first OMP session (a CLI index is not watched)",
+  ];
 };
 
 export const freshCloneBuilds = (root: string): string => {

@@ -15,3 +15,18 @@ commit-msg:
   jobs:
     - name: commitlint
       run: bun x commitlint --edit {1}
+
+# Keep the graphify code graph current after history moves. Runs in the background, capped at 60 s where
+# `timeout` (or Homebrew's `gtimeout`) exists, and never fails a git command: no graphify, an error or a hang all exit 0.
+post-commit:
+  jobs:
+    - name: graphify
+      run: &graphify "command -v graphify >/dev/null || exit 0; t=$(command -v timeout || command -v gtimeout); (GRAPHIFY_BACKEND=none ${t:+$t 60} graphify update . || true) </dev/null >/dev/null 2>&1 &"
+post-checkout:
+  jobs:
+    - name: graphify
+      run: *graphify
+post-merge:
+  jobs:
+    - name: graphify
+      run: *graphify

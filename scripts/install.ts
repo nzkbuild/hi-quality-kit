@@ -38,6 +38,11 @@ import {
   versions,
   writeJson,
 } from "./lib";
+import { CODEGRAPH_ENV, WANTED_MCP, mergeMcpServers, pythonOk, toolVersion } from "./code-intel";
+import { ensureUv, installCliTools } from "./cli-tools";
+
+// Installers must never prompt, phone home or edit shell rc files.
+Object.assign(process.env, CODEGRAPH_ENV, { UV_NO_MODIFY_PATH: "1" });
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
@@ -169,6 +174,45 @@ const cbm = await installFromRelease("codebase-memory-mcp", "codebase-memory-mcp
 mustRun([cbm, "install", "--clients=omp", "-y"]);
 // Upstream default is off, which leaves every project unindexed and every graph lookup empty.
 mustRun([cbm, "config", "set", "auto_index", "true"]);
+// A CLI-indexed repo is never watched; this keeps a session-indexed one fresh. OMP and cbm have no tool
+// allow-list, so every cbm tool schema stays in context (the routing policy in AGENTS.md says which to use).
+mustRun([cbm, "config", "set", "auto_watch", "true"]);
+
+const { codegraph, graphify } = versions.codeIntel;
+step("Modern CLI tools");
+try {
+  await installCliTools({ dryRun: false });
+} catch (error) {
+  console.log(`skipped (non-fatal): ${String(error)}\n  retry: bun scripts/cli-tools.ts`);
+}
+
+step(`codegraph ${codegraph.version}`);
+if (toolVersion("codegraph") === codegraph.version) {
+  console.log("already at the pin");
+} else {
+  // --prefix keeps the binary in ~/.local/bin beside the other kit tools: no sudo, no root-owned npm dir.
+  const prefix = process.platform === "win32" ? [] : ["--prefix", join(homedir(), ".local")];
+  mustRun(["npm", "install", "-g", ...prefix, `${codegraph.npm}@${codegraph.version}`]);
+  console.log(`installed ${codegraph.npm}@${codegraph.version}`);
+}
+
+step(`graphify ${graphify.version}`);
+if (toolVersion("graphify") === graphify.version) {
+  console.log("already at the pin");
+} else {
+  const uv = await ensureUv();
+  if (!pythonOk()) {
+    mustRun([uv, "python", "install", "3.12"]);
+  }
+  const spec = `${graphify.pypi}[${graphify.extras.join(",")}]==${graphify.version}`;
+  // UV_TOOL_BIN_DIR puts graphify and graphify-mcp in ~/.local/bin; the pin is exact, so reinstall replaces.
+  const env = { ...process.env, UV_TOOL_BIN_DIR: binDir };
+  const result = Bun.spawnSync([uv, "tool", "install", "--force", spec], { env });
+  if (result.exitCode !== 0) {
+    throw new Error(`uv tool install ${spec} failed:\n${result.stderr.toString()}`);
+  }
+  console.log(`installed ${spec}`);
+}
 
 step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
 console.log(await installFromRelease("gitleaks", "gitleaks"));
@@ -176,20 +220,10 @@ console.log(await installFromRelease("gitleaks", "gitleaks"));
 step("MCP servers");
 const mcpFile = join(agent, "mcp.json");
 const mcp = readJsonFile(mcpFile, McpConfig);
-// A server the owner disabled (`"enabled": false`) stays disabled.
-const Disabled = z.looseObject({ enabled: z.literal(false) });
-const disabled = (name: string): boolean => Disabled.safeParse(mcp.mcpServers?.[name]).success;
-mcp.mcpServers = {
-  ...mcp.mcpServers,
-  ...Object.fromEntries(
-    Object.entries(versions.mcp).map(([name, server]) => [
-      name,
-      disabled(name) ? { ...server, enabled: false } : server,
-    ]),
-  ),
-};
+// graphify-mcp stays unregistered: the CLI's terse lookups cover it with no schema cost.
+mcp.mcpServers = mergeMcpServers(mcp.mcpServers, WANTED_MCP);
 writeJson(mcpFile, mcp);
-console.log(`${mcpFile}: ${Object.keys(versions.mcp).join(", ")}`);
+console.log(`${mcpFile}: ${Object.keys(WANTED_MCP).join(", ")}`);
 
 step("Settings");
 const current = ompConfig();
