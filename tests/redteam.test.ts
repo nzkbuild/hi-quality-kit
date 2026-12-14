@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { gitViolation } from "../templates/.omp/hooks/pre/git-rules";
+import { gitViolation } from "../templates/.omp/scripts/git-rules";
 import guard from "../templates/.omp/hooks/pre/guard";
 import { decisionsPath, sep, wrappers } from "./arb";
 import { tree } from "./helpers";

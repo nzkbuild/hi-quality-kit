@@ -20,6 +20,7 @@
     "erasableSyntaxOnly": true,
     "noUncheckedSideEffectImports": true,
     "isolatedModules": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["bun"]
   }
 }

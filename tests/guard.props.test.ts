@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { gitViolation } from "../templates/.omp/hooks/pre/git-rules";
+import { gitViolation } from "../templates/.omp/scripts/git-rules";
 import { writtenPaths } from "../templates/.omp/scripts/writes";
 import { git, inLine, quoted, repoDir, sep, sibling } from "./arb";
 

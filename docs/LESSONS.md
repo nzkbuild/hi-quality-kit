@@ -9,3 +9,5 @@ A mistake seen twice gets one line here. Seen a third time, it becomes a test or
 - A review blocks only on behaviour, security or a broken test. Style blockers caused about 5 rounds per PR.
 - Commands for the owner's terminal must be one short line. Long pasted lines wrap and break, so put long text in a file first.
 - If a file may have changed since you last read it, read it again before editing. 11% of edits failed on stale anchors.
+- A fresh scaffold must pass `bun run check` before an agent starts. A red check from missing Bun types (TypeScript 7 needs explicit `types`) cost 7 extra turns, about 3.5x tokens.
+- OMP loads every file in `.omp/hooks/pre/` as a hook. Helper modules belong in `.omp/scripts/`.
