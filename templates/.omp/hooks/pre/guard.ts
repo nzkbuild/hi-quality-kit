@@ -8,6 +8,7 @@ import type {
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { evalRunsApprove, runsApprove } from "./approve-run";
 import { gitRuns, gitViolation, pushes } from "./git-rules";
+import type { GitRuns } from "./git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
 import {
@@ -19,6 +20,7 @@ import {
   treeWrites,
   strings,
   toolInput,
+  WRAPPER,
   writtenBy,
 } from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
@@ -153,18 +155,23 @@ const PATCH_DENIED = "apply patches with the edit tool so the guard sees the cha
 const READ_ONLY_PATCH = /^--(?:check|stat|numstat|summary|dry-run)$/u;
 // Eval cells are code, not shell: a patch command anywhere in a string or template counts.
 const EVAL_PATCH =
-  /(?:^|[\s;&|(`'"])(?:git\s+(?:-\S+\s+)*(?:apply|am)|patch)\s(?![^\n;&|`'"]*\s--(?:check|stat|numstat|summary|dry-run)\b)/u;
+  /(?:^|[\s;&|(`'"])(?:git\s+(?:-\S+(?:\s+[^\s-]\S*)?\s+)*(?:apply|am)|patch)\s(?![^\n;&|`'"]*\s--(?:check|stat|numstat|summary|dry-run)\b)/u;
 
-const patchRefusal = (argvs: string[][]): Block | undefined => {
-  const applies = argvs.some((argv) => {
-    const [first = "", ...rest] = argv.filter((word) => !/^(?:\w+=|-)/u.test(word));
+const WRAPPER_WORD = new RegExp(String.raw`^(?:${WRAPPER}|\w+=.*|-.*|\d+)$`, "u");
+
+const patchRefusal = (run: GitRuns): Block | undefined => {
+  const patches = run.argvs.some((argv) => {
+    const first = argv.find((word) => !WRAPPER_WORD.test(word)) ?? "";
     return (
-      (first === "patch" || first.endsWith("/patch") || /^git$|\/git$/u.test(first)) &&
-      !argv.some((word) => READ_ONLY_PATCH.test(word)) &&
-      (first.endsWith("patch") || ["apply", "am"].includes(rest[0] ?? ""))
+      (first === "patch" || first.endsWith("/patch")) &&
+      !argv.some((word) => READ_ONLY_PATCH.test(word))
     );
   });
-  return applies ? block(PATCH_DENIED) : undefined;
+  const applies = run.calls.some(
+    (call) =>
+      ["apply", "am"].includes(call.sub) && !call.args.some((arg) => READ_ONLY_PATCH.test(arg)),
+  );
+  return patches || applies ? block(PATCH_DENIED) : undefined;
 };
 
 const RM_TARGET_FLAGS = /^-[a-zA-Z]*[rR]|^--recursive$/u;
@@ -184,7 +191,11 @@ const unsafeTarget = (word: string, root: string): boolean => {
 /** The paths a `find` starts from (the words before its first test); none means the current folder. */
 const findStarts = (argv: string[]): string[] | undefined => {
   const at = argv.findIndex((word) => word === "find" || word.endsWith("/find"));
-  const rest = argv.slice(at + 1);
+  let rest = argv.slice(at + 1);
+  // Leading options: -H -L -P -O<n> -D <debugopts>.
+  while (/^-(?:[HLP]|O\d?)$/u.test(rest[0] ?? "") || rest[0] === "-D") {
+    rest = rest.slice(rest[0] === "-D" ? 2 : 1);
+  }
   const end = rest.findIndex((word) => FIND_TEST.test(word));
   return at === -1 ? undefined : rest.slice(0, end === -1 ? rest.length : end);
 };
@@ -258,7 +269,7 @@ const bashGate = async (
     );
   }
   return (
-    patchRefusal(gitRuns(command).argvs) ??
+    patchRefusal(gitRuns(command)) ??
     decisionsWrite(command, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );

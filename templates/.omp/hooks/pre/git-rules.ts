@@ -166,8 +166,10 @@ const readsConfig = (argv: string[]): boolean => {
   );
 };
 
+export type GitRuns = { argvs: string[][]; calls: GitCall[] };
+
 /** The commands of shell text and the git runs among them. */
-export const gitRuns = (command: string) => {
+export const gitRuns = (command: string): GitRuns => {
   const argvs = commands(withoutDataHeredocs(command));
   return { argvs, calls: argvs.flatMap((argv) => gitCalls(argv)) };
 };

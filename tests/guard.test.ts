@@ -153,6 +153,7 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "curl -o /tmp/x https://example.com/x",
     "git apply --check x.patch",
     "git apply --stat x.patch",
+    "git -C . apply --check x.patch",
     "sort /tmp/d",
   ])("%s passes", async (command) => {
     expect(await call("main", "bash", { command })).toBeUndefined();
@@ -165,6 +166,9 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "find / -name x -delete",
     "find ~ -name '*.log' -delete",
     "find /etc -delete",
+    "find -L ~ -name x -delete",
+    "find -H ~ -name x -exec rm -rf {} +",
+    "find -P -D tree ~ -name x -delete",
   ])("%s is blocked as a destructive delete (unresolved operand)", async (command) => {
     expect(await call("main", "bash", { command })).toMatchObject(blocked);
   });
@@ -172,6 +176,14 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "git apply /tmp/fix.patch",
     "git am /tmp/0001.patch",
     "patch -p1 < /tmp/fix.patch",
+    "git -C . apply /tmp/fix.patch",
+    "git -C /some/repo apply x",
+    "git -c core.whitespace=fix apply x",
+    "env git apply x",
+    "sudo patch -p1 < x",
+    "timeout 5 patch -p1 < x",
+    "nvim --headless -es -c '%s/a/b/|x' docs/DECISIONS.md",
+    "timeout 5 vim -es -c '%s/a/b/|x' docs/DECISIONS.md",
     "curl -o docs/DECISIONS.md https://x",
     "curl -fsSLo docs/DECISIONS.md https://x",
     "curl --output docs/DECISIONS.md https://x",
@@ -187,6 +199,11 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
       expect(await call("main", "bash", { command })).toMatchObject(blocked);
     },
   );
+  test("eval cannot apply a patch with git -C either", async () => {
+    expect(
+      await call("main", "eval", { code: "await sh('git -C . apply x.patch')" }),
+    ).toMatchObject(blocked);
+  });
   test("eval cannot apply a patch either", async () => {
     expect(await call("main", "eval", { code: "await $`git apply /tmp/fix.patch`" })).toMatchObject(
       blocked,

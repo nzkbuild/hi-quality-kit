@@ -21,9 +21,9 @@ const INTERPRETER =
   /(?:^|[\s;&|(/])(?:python3?|node|bun|deno)\s+(?:[^\n|;&]*\s)?(?:-c|-e|--eval|-|<<-?)(?=[\s'"]|$)/mu;
 // Git plumbing that writes the work tree without naming a path (`checkout-index -a`).
 const TREE_WRITE = /\bgit\s+checkout-index\b/u;
-const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
+export const WRAPPER = "xargs|env|sudo|time|nohup|nice|timeout|exec|command";
 const IN_PLACE = new RegExp(
-  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|(?:^|[;&|(])\s*(?:ex|vi|vim)\s|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
+  String.raw`\b(?:sed|perl)\s(?:[^|;&]*[\s'"])?(?:-(?![IMm])\w*i|--in-place)|(?:^|[;&|(])\s*(?:ex|vi|vim|nvim)\s|\b(?:${WRAPPER})\s[^|;&]*?\b(?:sd|ed|ex|vi|vim|nvim)\s|(?:^|[;&|(])\s*(?:sd|ed)\s|(?:^|[;&|(])\s*(?:sh|bash|zsh|dash)\s+-c\s*["']?\s*(?:sd|ed)\s|-exec\s+(?:sd|ed)\s`,
   "mu",
 );
 const LEADING_WRAPPER = new RegExp(
