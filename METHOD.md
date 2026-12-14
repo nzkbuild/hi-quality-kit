@@ -48,7 +48,7 @@ A fresh agent is a `task` subagent given only what the gate names. Record each r
 | Usability | For each PRD persona, a fresh agent completes every main flow in a real browser at 390 and 1440 |
 | Accessibility | `better-interface` reports no blocker; an axe scan finds zero serious or critical issues; every main flow works keyboard-only |
 | Performance | Core Web Vitals meet TRD targets on throttled mobile |
-| Phase exit | `ponytail-audit` is clean; `burn-down` shrank `.omp/baseline.json`; IPD progress is recorded |
+| Phase exit | `ponytail-audit` is clean; `burn-down` shrank `.omp/baseline.json`; `maintain-verification-skill` ends clean or changed; IPD progress is recorded |
 
 ## 6. Starting
 **New machine:** `README.md` "Install".
