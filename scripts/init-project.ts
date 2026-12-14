@@ -149,6 +149,8 @@ pkg.scripts = {
   // Tests plus the line-coverage floor; CI runs it.
   coverage:
     "bun test --pass-with-no-tests --coverage --coverage-reporter=lcov --coverage-dir=coverage && bun .omp/scripts/coverage.ts",
+  // The commit-msg hook runs this; knip counts a script's binary as the dependency's use.
+  commitlint: "commitlint",
   prepare: "git config core.hooksPath .githooks",
 };
 writeJson(pkgFile, pkg);
