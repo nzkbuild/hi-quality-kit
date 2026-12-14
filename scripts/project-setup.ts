@@ -336,7 +336,7 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
  * skills load only here. A failing install is reported with its fix, never fatal.
  */
 export const installStackPlugins = (root: string, stacks: Stack[]): string[] => {
-  const wanted = [...new Set(stacks.flatMap((stack) => versions.stackPlugins[stack] ?? []))];
+  const wanted = [...new Set(stacks.flatMap((stack) => versions.stackPlugins[stack]))];
   if (wanted.length === 0) {
     return [];
   }
@@ -344,7 +344,9 @@ export const installStackPlugins = (root: string, stacks: Stack[]): string[] => 
     (
       PluginList.parse(JSON.parse(run(["omp", "plugin", "list", "--json"], root).stdout || "{}"))
         .marketplace ?? []
-    ).map((plugin) => plugin.id),
+    )
+      .filter((plugin) => plugin.scope === "project")
+      .map((plugin) => plugin.id),
   );
   return wanted.map((name) => {
     const id = `${name}@${MARKETPLACE}`;

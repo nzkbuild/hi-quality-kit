@@ -10,6 +10,6 @@ const formatted = staged.filter((file) => /\.(?:[cm]?[jt]sx?|jsonc?|css|md|ya?ml
 const run = async (cmd: Promise<{ exitCode: number }>): Promise<boolean> => (await cmd).exitCode === 0;
 const results = await Promise.all([
   run($`gitleaks git --pre-commit --staged --redact --no-banner`.nothrow()),
-  formatted.length === 0 ? true : run($`bun x oxfmt --check ${formatted}`.nothrow()),
+  formatted.length === 0 ? true : run($`bun x oxfmt --check --no-error-on-unmatched-pattern ${formatted}`.nothrow()),
 ]);
 process.exit(results.every(Boolean) ? 0 : 1);

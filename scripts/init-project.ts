@@ -131,6 +131,8 @@ pkg.version ??= "0.1.0";
 pkg.packageManager = `bun@${versions.runtime.bun}`;
 pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
 delete pkg.devDependencies["lefthook"];
+delete pkg.devDependencies["vitest"];
+delete pkg.devDependencies["@vitest/coverage-v8"];
 // Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
 const roots = ["src", "apps", "packages"].filter((dir) => existsSync(join(target, dir)));
 if (roots.length === 0) {
@@ -148,7 +150,7 @@ pkg.scripts = {
   check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && ${jscpd.join(" ")} --fail-on-new-clones && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
   // Tests plus the line-coverage floor; CI runs it.
   coverage:
-    "bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage && bun .omp/scripts/coverage.ts",
+    "bun test --pass-with-no-tests --coverage --coverage-reporter=lcov --coverage-dir=coverage && bun .omp/scripts/coverage.ts",
   prepare: "git config core.hooksPath .githooks",
 };
 writeJson(pkgFile, pkg);

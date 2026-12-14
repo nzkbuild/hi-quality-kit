@@ -96,6 +96,9 @@ const listedJson = PluginList.parse(
   JSON.parse(run(["omp", "plugin", "list", "--json"]).stdout || "{}"),
 );
 const installedIds = (listedJson.marketplace ?? []).map((plugin) => plugin.id);
+const userIds = (listedJson.marketplace ?? [])
+  .filter((plugin) => plugin.scope === "user")
+  .map((plugin) => plugin.id);
 const core = corePins();
 const kitPlugins = new Set(["hi-quality-kit", ...Object.keys(core)]);
 // OMP refuses two installs of one plugin package, so the same plugin from another marketplace
@@ -156,7 +159,7 @@ for (const [name, { version }] of Object.entries(core)) {
 }
 
 // A stack plugin (init-project installs it per project) or a retired pin would keep its skills in every session.
-for (const id of installedIds) {
+for (const id of userIds) {
   const [name, market] = id.split("@");
   if (market === MARKETPLACE && name !== undefined && !kitPlugins.has(name)) {
     mustRun(["omp", "plugin", "uninstall", id, "--scope", "user"]);

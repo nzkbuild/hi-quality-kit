@@ -150,7 +150,7 @@ const decisionsWrite = (text: string, written: string[], cwd: string): Block | u
 
 const RM_TARGET_FLAGS = /^-[a-zA-Z]*[rR]|^--recursive$/u;
 
-/** A recursive `rm` aimed at the repo root, the home folder, `.git` or anything outside the repo. */
+/** A recursive `rm` aimed at the repo root, the home folder, `.git`, anything outside the repo, or a variable it cannot resolve. */
 const destructiveDelete = (argvs: string[][], cwd: string): string | undefined => {
   const home = homedir();
   const root = resolve(cwd);
@@ -161,16 +161,21 @@ const destructiveDelete = (argvs: string[][], cwd: string): string | undefined =
       continue;
     }
     for (const word of args.filter((arg) => !arg.startsWith("-"))) {
-      const target = resolve(root, word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home));
+      const swapped = word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home);
+      const target = resolve(root, swapped);
       const inside = relative(root, target);
       const outside =
         (inside.startsWith("..") || isAbsolute(inside)) && !target.startsWith(`${tmpdir()}/`);
+      // An unexpanded variable or substitution may name anything; a bare `*` or `.*` deletes the folder's contents.
       if (
+        /[$`]/u.test(swapped) ||
         outside ||
+        target === home ||
         inside === "" ||
         inside === ".git" ||
         inside.startsWith(".git/") ||
-        word.startsWith("*")
+        inside === "*" ||
+        inside === ".*"
       ) {
         return word;
       }

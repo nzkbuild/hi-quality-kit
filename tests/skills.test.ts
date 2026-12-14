@@ -82,7 +82,7 @@ const delivered = (jobId: string, text: string): SessionEntry => ({
 const thermoSha = (entries: SessionEntry[]): string | undefined =>
   cleanVerdicts(entries).findLast((verdict) => verdict.agent === THERMO)?.reviewed;
 
-describe("reviewState verdicts (gh pr create needs a clean thermo verdict on HEAD)", () => {
+describe("reviewState verdicts (gh pr create needs a clean thermo verdict on the branch)", () => {
   test("a thermo job's clean result through wait, async delivery or a sync result", () => {
     expect(thermoSha([spawn("R", THERMO), waited("R", output("Verdict: clean"))])).toBe("3dfcc0c1");
     expect(thermoSha([spawn("R", THERMO), delivered("R", output("Verdict: clean"))])).toBe(

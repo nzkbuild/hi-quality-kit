@@ -82,7 +82,15 @@ export const cleanLegacy = (home: string, agent: string): string[] => {
   const log = [...uvUninstall(bin, hqk), ...removeLinks(bin, hqk, links)];
   const delta = join(hqk, "delta.gitconfig");
   if (existsSync(delta)) {
-    Bun.spawnSync(["git", "config", "--global", "--fixed-value", "--unset", "include.path", delta]);
+    Bun.spawnSync([
+      "git",
+      "config",
+      "--global",
+      "--fixed-value",
+      "--unset-all",
+      "include.path",
+      delta,
+    ]);
   }
   log.push(...removeRcBlocks(home));
   for (const path of [

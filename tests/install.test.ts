@@ -125,7 +125,12 @@ test("init finds stacks that only need a plugin, and installs each plugin in the
   expect(stacks).toEqual(["mobile", "hono", "react"]);
   const bin = tree();
   const log = join(bin, "calls");
-  const listed = JSON.stringify({ marketplace: [{ id: "expo@hi-quality-kit", entries: [] }] });
+  const listed = JSON.stringify({
+    marketplace: [
+      { id: "expo@hi-quality-kit", scope: "project", entries: [] },
+      { id: "hono@hi-quality-kit", scope: "user", entries: [] },
+    ],
+  });
   writeFileSync(
     join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "plugin list --json") echo '${listed}' ;;\nesac\n`,

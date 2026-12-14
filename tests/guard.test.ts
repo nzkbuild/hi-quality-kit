@@ -121,6 +121,7 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     ["main", "bash", { command: "cp /tmp/x src/a.ts" }],
     ["main", "bash", { command: "rm -rf node_modules dist" }],
     ["main", "bash", { command: "rm -rf /tmp/scratch" }],
+    ["main", "bash", { command: "rm -rf *.log" }],
     ["main", "eval", { code: "print(1)" }],
   ] as const)("%s %s %j passes", async (kind, tool, input) => {
     expect(await call(kind, tool, input)).toBeUndefined();
@@ -134,6 +135,11 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     ["rm -rf /etc", "/etc"],
     ["rm -rf ../../../../../../usr", "../../../../../../usr"],
     ["rm -rf *", "*"],
+    ["rm -rf ./*", "./*"],
+    ['rm -rf "$PWD"', "$PWD"],
+    ["rm -rf $(pwd)", "rm -r $"],
+    [`rm -rf $\{HOME}`, `$\{HOME}`],
+    ["rm -rf src/../*", "src/../*"],
     ["cd /tmp && sh -c 'rm -fr /var/lib'", "/var/lib"],
   ])("%s is blocked as a destructive delete", async (command, target) => {
     expect(await call("main", "bash", { command })).toMatchObject({

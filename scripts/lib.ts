@@ -474,7 +474,11 @@ export const McpConfig = z.looseObject({
 export const PluginList = z.looseObject({
   marketplace: z
     .array(
-      z.looseObject({ id: z.string(), entries: z.array(z.looseObject({ version: z.string() })) }),
+      z.looseObject({
+        id: z.string(),
+        scope: z.string().optional(),
+        entries: z.array(z.looseObject({ version: z.string() })),
+      }),
     )
     .optional(),
   npm: z

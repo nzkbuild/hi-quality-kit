@@ -1,6 +1,6 @@
 # Lessons
 
-A mistake seen twice gets one line here. Seen a third time, it becomes a test or lint rule and leaves the list. 20 lines max.
+A mistake seen twice gets one line here. Seen a third time, it becomes a test or lint rule and leaves the list. 20 entries max.
 
 - Run heavy commands one at a time (type-aware lint, `bun test`, LSP servers): running them in parallel froze the 4-core VPS four times (12/10–12/14).
 - Before building or keeping a kit feature, prove it on a real project. Everything up to v2.8 was measured only on the kit repo itself.
