@@ -11,11 +11,11 @@ import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-ent
 import {
   CODE_FILE,
   EVIDENCE_DIR,
-  KIND_OF_AGENT,
   UI_FILE,
   baseRef,
   editProblem,
   git,
+  lines,
   prKind,
   prProblems,
   productLogic,
@@ -23,7 +23,14 @@ import {
   testFile,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
-import { THERMO, blockedOnBranch, recordEvidence, reviewState } from "../../scripts/reviews";
+import {
+  THERMO,
+  TRACKED_AGENTS,
+  blockedOnBranch,
+  evidenceKindOf,
+  recordEvidence,
+  reviewState,
+} from "../../scripts/reviews";
 import {
   EDIT_TOOLS,
   runsTests,
@@ -79,16 +86,70 @@ export const checksArgs = (mergeArgs: string): string[] => {
   return ["pr", "checks", ...(selector === undefined ? [] : [selector]), ...repo];
 };
 
-/** Blocks `gh pr merge` until every CI check on the PR passed. */
+// `gh -q` prints the plain lines parsed here; no JSON handling needed.
+const JQ_REQUIRED =
+  '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context';
+
+/** The status checks the base branch's ruleset requires; none when unreadable or none required. */
+const requiredChecks = async (viewArgs: string[], exec: Exec): Promise<string[]> => {
+  const view = await exec("gh", [
+    ...viewArgs,
+    "--json",
+    "baseRefName,url",
+    "-q",
+    '.baseRefName + " " + .url',
+  ]);
+  const [base = "", url = ""] = view.stdout.trim().split(" ");
+  const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//u.exec(url)?.[1];
+  if (view.code !== 0 || base === "" || repo === undefined) {
+    return [];
+  }
+  const rules = await exec("gh", [
+    "api",
+    `repos/${repo}/rules/branches/${base}`,
+    "-q",
+    JQ_REQUIRED,
+  ]);
+  return rules.code === 0 ? lines(rules.stdout) : [];
+};
+
+const notGreen = (detail: string, out: string): string =>
+  `hi-quality-kit: CI is not green on this PR (${detail}). Wait for every check to pass, fix any failure, then merge.\n\n${out.slice(-1500)}`;
+
+/**
+ * Blocks `gh pr merge` until the checks the base branch's ruleset requires passed (`gh api .../rules/branches`);
+ * when the ruleset cannot be read or requires none, until every check passed.
+ */
 export const mergeGate = async (command: string, exec: Exec): Promise<string | undefined> => {
   const merge = PR_MERGE.exec(command);
   if (merge === null) {
     return undefined;
   }
-  const checks = await exec("gh", checksArgs(merge[1] ?? ""));
-  return checks.code === 0
+  const checksCommand = checksArgs(merge[1] ?? "");
+  const required = await requiredChecks(["pr", "view", ...checksCommand.slice(2)], exec);
+  if (required.length === 0) {
+    const checks = await exec("gh", checksCommand);
+    return checks.code === 0
+      ? undefined
+      : notGreen(`\`gh pr checks\` exit ${checks.code}`, checks.stdout);
+  }
+  const checks = await exec("gh", [
+    ...checksCommand,
+    "--json",
+    "name,bucket",
+    "-q",
+    '.[] | .name + "\t" + .bucket',
+  ]);
+  const passed = new Set(
+    lines(checks.stdout)
+      .map((line) => line.split("\t"))
+      .filter(([, bucket]) => bucket === "pass" || bucket === "skipping")
+      .map(([name]) => name),
+  );
+  const open = required.filter((name) => !passed.has(name));
+  return open.length === 0
     ? undefined
-    : `hi-quality-kit: CI is not green on this PR (\`gh pr checks\` exit ${checks.code}). Wait for every check to pass, fix any failure, then merge.\n\n${checks.stdout.slice(-1500)}`;
+    : notGreen(`required checks not passed: ${open.join(", ")}`, checks.stdout);
 };
 
 /** The value of a `gh pr create` flag (`--base x`, `--base=x`, `-B x`), unquoted, without an `owner:` prefix. */
@@ -233,7 +294,7 @@ export default function skills(pi: HookAPI): void {
     }
     const command = event.toolName === "bash" ? input["command"] : undefined;
     if (event.toolName === "task") {
-      const agents = strings(input, ["agent"]).filter((agent) => KIND_OF_AGENT.has(agent));
+      const agents = strings(input, ["agent"]).filter((agent) => TRACKED_AGENTS.has(agent));
       if (agents.length === 0) {
         return undefined;
       }
@@ -246,10 +307,10 @@ export default function skills(pi: HookAPI): void {
         await baseRef(exec),
       );
       const capped = agents
-        .map((agent) => KIND_OF_AGENT.get(agent))
+        .map((agent) => evidenceKindOf(agent))
         .find(
           (kind) =>
-            onBranch.filter(({ agent }) => KIND_OF_AGENT.get(agent) === kind).length >= MAX_ROUNDS,
+            onBranch.filter(({ agent }) => evidenceKindOf(agent) === kind).length >= MAX_ROUNDS,
         );
       if (capped !== undefined) {
         return { block: true, reason: roundsReached(capped) };

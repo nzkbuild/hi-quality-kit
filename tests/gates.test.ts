@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CODE_FILE,
@@ -16,6 +16,9 @@ import {
   sizeGate,
 } from "../templates/.omp/scripts/gates";
 import type { Exec, Kind } from "../templates/.omp/scripts/gates";
+import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
+import { mergeGate } from "../templates/.omp/hooks/pre/skills";
+import { recordEvidence, reviewState } from "../templates/.omp/scripts/reviews";
 import { execIn as exec, gitIn, gitRepo, tree } from "./helpers";
 
 describe("CODE_FILE (suppressions and gates apply to code only)", () => {
@@ -400,4 +403,151 @@ describe("sizeGate (PRs stay reviewable)", () => {
       expect(problem).not.toContain("logo.png");
     },
   );
+});
+
+describe("size gate leaves out generated files", () => {
+  const pr = { base: "staging", branch: "feat/login", head: "HEAD" };
+  const big = "{}\n".repeat(PR_MAX_LINES + 1);
+  test("drizzle snapshots under migrations/meta do not count", async () => {
+    const { root, git } = repo();
+    mkdirSync(join(root, "db", "migrations", "meta"), { recursive: true });
+    writeFileSync(join(root, "db", "migrations", "meta", "0001_snapshot.json"), big);
+    await git("add", ".");
+    await git("commit", "-qm", "snap");
+    expect(await sizeGate(exec(root), pr)).toBeUndefined();
+  });
+  test("a file the base .gitattributes marks linguist-generated does not count; other files do", async () => {
+    const { root, git } = repo();
+    writeFileSync(join(root, ".gitattributes"), "gen/** linguist-generated\n");
+    await git("add", ".");
+    await git("commit", "-qm", "attrs");
+    await git("switch", "-q", "staging");
+    await git("merge", "-q", "feat/login");
+    await git("switch", "-qc", "feat/next");
+    mkdirSync(join(root, "gen"), { recursive: true });
+    writeFileSync(join(root, "gen", "routeTree.gen.ts"), big);
+    await git("add", ".");
+    await git("commit", "-qm", "gen");
+    const next = { ...pr, branch: "feat/next" };
+    expect(await sizeGate(exec(root), next)).toBeUndefined();
+    writeFileSync(join(root, "src", "big.ts"), big);
+    await git("add", ".");
+    await git("commit", "-qm", "big");
+    expect(await sizeGate(exec(root), next)).toContain("Split it");
+  });
+  test("a generated or snapshot code file with a NUL byte is still blocked as binary", async () => {
+    const { root, git } = repo();
+    writeFileSync(join(root, ".gitattributes"), "**/*.gen.ts linguist-generated\n");
+    await git("add", ".");
+    await git("commit", "-qm", "attrs");
+    await git("switch", "-q", "staging");
+    await git("merge", "-q", "feat/login");
+    await git("switch", "-qc", "feat/next");
+    writeFileSync(join(root, "src", "x.gen.ts"), "export const a = 1; // \0\n");
+    await git("add", ".");
+    await git("commit", "-qm", "nul");
+    expect(await sizeGate(exec(root), { ...pr, branch: "feat/next" })).toContain(
+      "code must be text",
+    );
+  });
+  test("the PR's own .gitattributes cannot mark its code generated", async () => {
+    const { root, git } = repo();
+    writeFileSync(join(root, ".gitattributes"), "src/** linguist-generated\n");
+    writeFileSync(join(root, "src", "big.ts"), big);
+    await git("add", ".");
+    await git("commit", "-qm", "sneaky");
+    expect(await sizeGate(exec(root), pr)).toContain("Split it");
+  });
+});
+
+describe("docs after a clean review keep the verdict; code voids it (report item 9)", () => {
+  test("docs-only commits keep every verdict, a code commit voids the review", async () => {
+    const { root, git } = repo();
+    const head = await git("rev-parse", "HEAD");
+    for (const kind of KINDS) {
+      record(root, kind, head);
+    }
+    docs(root, { "PRD.md": "x\n", "DECISIONS.md": "| D1 | x |\n", "VERIFICATION.md": "v\n" });
+    await git("add", ".");
+    await git("commit", "-qm", "docs");
+    expect(await prProblems(exec(root), feature)).toEqual([]);
+    writeFileSync(join(root, "src", "auth", "Login.tsx"), "export const a = 9;\n");
+    await git("commit", "-qam", "code");
+    expect(kinds(await prProblems(exec(root), feature))).toContain("review");
+  });
+});
+
+const turn = (agent: string, id: string, sha: string): SessionEntry => ({
+  id,
+  parentId: null,
+  timestamp: "2026-12-07T00:00:00Z",
+  type: "message",
+  message: {
+    role: "toolResult",
+    toolCallId: id,
+    toolName: "task",
+    content: [],
+    details: { results: [{ id, agent, output: `done\nReviewed: ${sha}\nVerdict: clean` }] },
+    isError: false,
+    timestamp: 0,
+  },
+});
+
+describe("kit upgrade from a project whose pinned gates ask for verify and comments (D81)", () => {
+  test("verdicts of verify-driver and comment-sicko are recorded under the old kinds", async () => {
+    const { root, git } = repo();
+    const head = await git("rev-parse", "HEAD");
+    const sha = head.slice(0, 12);
+    const { clean } = reviewState([
+      turn("verify-driver", "a", sha),
+      turn("comment-sicko", "b", sha),
+    ]);
+    expect(clean.map(({ agent }) => agent)).toEqual(["verify-driver", "comment-sicko"]);
+    await recordEvidence(exec(root), root, clean);
+    expect(existsSync(join(root, ".omp", "evidence", `verify-${sha}`))).toBe(true);
+    expect(existsSync(join(root, ".omp", "evidence", `comments-${sha}`))).toBe(true);
+  });
+  test("a PR of kit-managed files, the lock and package.json pins needs no review", async () => {
+    const { root, git } = repo();
+    await git("switch", "-qc", "chore/kit-upgrade");
+    mkdirSync(join(root, ".omp", "hooks", "pre"), { recursive: true });
+    writeFileSync(join(root, ".omp", "hooks", "pre", "guard.ts"), "// c\nexport const g = 1;\n");
+    writeFileSync(join(root, ".omp", "kit-lock.json"), "{}\n");
+    writeFileSync(join(root, "package.json"), '{"devDependencies":{"jscpd":"4.0.5"}}\n');
+    await git("add", ".");
+    await git("commit", "-qm", "upgrade");
+    const pr = { ...feature, base: "feat/login", branch: "chore/kit-upgrade" };
+    expect(await prProblems(exec(root), pr)).toEqual([]);
+  });
+});
+
+// A stubbed `gh`: `pr view` names the base and PR url, `api` answers the ruleset, `pr checks` the checks.
+const ghStub =
+  (rules: { code: number; stdout: string }, checks: string, exit = 8): Exec =>
+  (_cmd, args) => {
+    const key = args.slice(0, 2).join(" ");
+    if (key === "pr view") {
+      return Promise.resolve({ code: 0, stdout: "staging https://github.com/o/r/pull/3\n" });
+    }
+    return key === "api repos/o/r/rules/branches/staging"
+      ? Promise.resolve(rules)
+      : Promise.resolve({ code: exit, stdout: checks });
+  };
+
+describe("mergeGate waits only on the checks the ruleset requires (report item 6)", () => {
+  const ruleset = { code: 0, stdout: "ci\n" };
+  const merge = "gh pr merge 3 --squash";
+  test("an unrelated pending check does not hold the merge; a required one does", async () => {
+    const checks = "ci\tpass\nWeb-Update approval\tpending\n";
+    expect(await mergeGate(merge, ghStub(ruleset, checks))).toBeUndefined();
+    expect(await mergeGate(merge, ghStub(ruleset, "ci\tfail\n", 1))).toContain("ci");
+    expect(await mergeGate(merge, ghStub(ruleset, ""))).toContain("ci");
+  });
+  test("when the ruleset cannot be read, every check must pass", async () => {
+    const noRules = { code: 1, stdout: "" };
+    expect(await mergeGate(merge, ghStub(noRules, "Web-Update approval\tpending\n"))).toContain(
+      "exit 8",
+    );
+    expect(await mergeGate(merge, ghStub(noRules, "", 0))).toBeUndefined();
+  });
 });

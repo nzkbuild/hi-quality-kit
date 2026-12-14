@@ -14,7 +14,7 @@ import {
 } from "../../templates/.omp/scripts/gates";
 import type { Exec } from "../../templates/.omp/scripts/gates";
 import { STAGES, STEPS } from "./model";
-import type { FlowState, Stage } from "./model";
+import type { FlowState, Stage, Stranded } from "./model";
 
 type Task = { id: string; phase: number; title: string; done: boolean };
 
@@ -39,7 +39,7 @@ const ipdTasks = (ipd: string): Task[] =>
 
 type Loop = {
   step: number;
-  stranded: string | undefined;
+  stranded: Stranded | undefined;
   base: string | undefined;
   branch: string | undefined;
   /** The branch has commits ahead of base: the work is committed. */
@@ -89,10 +89,13 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
   const name = branch.stdout.trim();
   const onBase = BASE_BRANCHES.has(name);
   const dirty = dirtyCode(status.stdout);
-  const dirtyNote =
+  const dirtyNote: Stranded | undefined =
     dirty.length === 0
       ? undefined
-      : `${dirty.length} code file(s) changed and not committed${onBase ? ` on ${name}, not on a task branch` : ""}`;
+      : {
+          kind: onBase ? "onBase" : "uncommitted",
+          text: `${dirty.length} code file(s) changed and not committed${onBase ? ` on ${name}, not on a task branch` : ""}`,
+        };
   if (onBase) {
     return {
       step: dirty.length > 0 ? 2 : 1,
@@ -114,7 +117,10 @@ const loopStep = async (exec: Exec): Promise<Loop> => {
   }
   return {
     step: 5,
-    stranded: `HEAD ${head.stdout.trim().slice(0, 7)}: ${problems.join("; ")}`,
+    stranded: {
+      kind: "review",
+      text: `HEAD ${head.stdout.trim().slice(0, 7)}: ${problems.join("; ")}`,
+    },
     base,
     branch: name,
     ahead,
@@ -218,8 +224,21 @@ export const promptBlock = (state: FlowState): string =>
         ]),
     `- next: ${state.next}`,
     ...(state.owner.length > 0 ? [`- waiting on the owner: ${state.owner.join("; ")}`] : []),
-    ...(state.stranded === undefined ? [] : [`- left open: ${state.stranded}`]),
+    ...(state.stranded === undefined ? [] : [`- left open: ${state.stranded.text}`]),
   ].join("\n");
 
-export const strandMessage = (stranded: string): string =>
-  `The last turn ended with the IPD task loop half done: ${stranded}. Finish that step first, or tell the owner in one line why it stays open.`;
+/** One reminder per stranded state; a step that waits on the owner, a commit or a branch says so and stops there. */
+export const strandMessage = (state: FlowState, stranded: Stranded): string => {
+  const said = `The last turn ended with the IPD task loop half done: ${stranded.text}.`;
+  if (state.owner.length > 0) {
+    return `${said} It waits on the owner (${state.owner.join("; ")}): tell them in one line, do not repeat it.`;
+  }
+  if (stranded.kind === "onBase") {
+    const base = state.base ?? "the base branch";
+    return `${said} Branch from ${base} (feat/<task> or fix/<thing>), carry the changes over, then commit.`;
+  }
+  if (stranded.kind === "uncommitted") {
+    return `${said} The review waits for the commit: commit first, then review.`;
+  }
+  return `${said} Finish that step first, or tell the owner in one line why it stays open.`;
+};

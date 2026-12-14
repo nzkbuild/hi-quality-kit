@@ -103,7 +103,7 @@ export const reasonOf = (ctx: Ctx): Reason | undefined => {
   if (flow?.stranded === undefined) {
     return undefined;
   }
-  return { color: "warning", text: `⚠ ${flow.stranded}`, tag: undefined, foot: undefined };
+  return { color: "warning", text: `⚠ ${flow.stranded.text}`, tag: undefined, foot: undefined };
 };
 
 const stepLabel = ({ inp }: Ctx, s: number): string => {
@@ -138,9 +138,8 @@ const loopNodes = (ctx: Ctx, cur: number): { nodes: Node[]; red?: Reason } => {
   const kind = t.red;
   const red = problemOf(ctx);
   const nodes = CHAIN.map((s): Node => {
-    const key = `step:${s}`;
     const state = stepState(s, cur, kind);
-    const n: Node = { label: stepLabel(ctx, s), state, key, ms: markMs(t, key, ctx.o.now) };
+    const n: Node = { label: stepLabel(ctx, s), state, key: s, ms: markMs(t, s, ctx.o.now) };
     if (state === "problem" && kind !== undefined) {
       n.ms = ctx.o.now - redSince(t, kind, ctx.o.now);
     }
@@ -205,11 +204,11 @@ const withFix = (nodes: Node[], cur: number, ctx: Ctx): Node[] => {
   const fix: Node = {
     label: "fix",
     state: "run",
-    key: `step:${STEP.fix}`,
-    ms: markMs(ctx.inp.t, `step:${STEP.fix}`, ctx.o.now),
+    key: STEP.fix,
+    ms: markMs(ctx.inp.t, STEP.fix, ctx.o.now),
   };
   return nodes.flatMap((n) =>
-    n.key === `step:${STEP.review}` ? [fix, { ...n, state: "next" as const }] : [n],
+    n.key === STEP.review ? [fix, { ...n, state: "next" as const }] : [n],
   );
 };
 

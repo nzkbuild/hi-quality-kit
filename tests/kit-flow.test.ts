@@ -77,7 +77,8 @@ describe("flowState", () => {
     writeFileSync(join(root, "form.ts"), "export const x = 1;\n");
     const state = await flow(root);
     expect(state?.step).toBe(3);
-    expect(state?.stranded).toContain("not committed");
+    expect(state?.stranded).toMatchObject({ kind: "uncommitted" });
+    expect(state?.stranded?.text).toContain("not committed");
   });
 
   test("a new file in a new directory counts as uncommitted code, spaces included", async () => {
@@ -87,7 +88,7 @@ describe("flowState", () => {
     writeFileSync(join(root, "src", "my dir", "form.ts"), "export const x = 1;\n");
     const state = await flow(root);
     expect(state?.step).toBe(3);
-    expect(state?.stranded).toContain("1 code file(s)");
+    expect(state?.stranded?.text).toContain("1 code file(s)");
   });
 
   test("a new file on staging is step 2 and stranded", async () => {
@@ -96,20 +97,21 @@ describe("flowState", () => {
     writeFileSync(join(root, "src", "form.ts"), "export const x = 1;\n");
     const state = await flow(root);
     expect(state?.step).toBe(2);
-    expect(state?.stranded).toContain("not on a task branch");
+    expect(state?.stranded).toMatchObject({ kind: "onBase" });
+    expect(state?.stranded?.text).toContain("not on a task branch");
   });
 
   test("a renamed code file is counted once, under its new path", async () => {
     const { root, git } = committed();
     git(["mv", "form.ts", "signin form.ts"]);
     const state = await flow(root);
-    expect(state?.stranded).toContain("1 code file(s)");
+    expect(state?.stranded?.text).toContain("1 code file(s)");
   });
 
   test("committed code without a verdict is stranded", async () => {
     const { root } = committed();
     const state = await flow(root);
-    expect(state?.stranded).toContain("review verdict");
+    expect(state?.stranded?.text).toContain("review verdict");
   });
 
   test("a verdict file that is not committed does not count", async () => {
@@ -117,7 +119,7 @@ describe("flowState", () => {
     writeVerdict(root, `review-${sha(git)}`);
     const state = await flow(root);
     expect(state?.step).not.toBe(7);
-    expect(state?.stranded).toContain("review verdict");
+    expect(state?.stranded?.text).toContain("review verdict");
   });
 
   test("a bare review- file does not count", async () => {
@@ -126,7 +128,7 @@ describe("flowState", () => {
     git(["add", "."]);
     git(["commit", "-qm", "evidence"]);
     const state = await flow(root);
-    expect(state?.stranded).toContain("review verdict");
+    expect(state?.stranded?.text).toContain("review verdict");
   });
 
   test("a committed verdict still holds after a docs-only commit", async () => {
@@ -194,6 +196,6 @@ describe("prompt text", () => {
     const prompt = promptBlock(state);
     expect(prompt).toContain("- task: 1.3 Sign-in form (phase 1)");
     expect(prompt).toContain("- loop step: 5/8 review");
-    expect(prompt).toContain(`- left open: ${state.stranded}`);
+    expect(prompt).toContain(`- left open: ${state.stranded?.text}`);
   });
 });

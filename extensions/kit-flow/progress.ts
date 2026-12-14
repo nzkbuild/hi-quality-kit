@@ -1,8 +1,7 @@
 import { STAGES, STEP, STEPS, nodeOf } from "./model";
-import { isDone, todoTotal } from "./tracker";
 import type { Tracker } from "./tracker";
 import { markMs } from "./draw";
-import type { Inputs } from "./draw";
+import type { KitInputs } from "./draw";
 
 /** Loop steps drawn as a chain; `fix` (6) hangs under review as a back-edge. */
 export const CHAIN: number[] = Object.values(STEP).filter((s) => s !== STEP.fix);
@@ -12,7 +11,6 @@ export type Progress = {
   total: number;
   pct: number;
   etaMs: number | undefined;
-  approx: boolean;
 };
 
 /** Position in `CHAIN` of the node that shows `cur`; a fix sits under review. */
@@ -22,39 +20,18 @@ export const chainIdx = (cur: number): number => Math.max(0, CHAIN.indexOf(nodeO
 export const stepAfter = (cur: number): number =>
   cur === STEP.fix ? STEP.review : (CHAIN[CHAIN.indexOf(cur) + 1] ?? 0);
 
-const finishedMs = (t: Tracker, prefix: string): number[] =>
-  [...t.marks]
-    .filter(([key, m]) => key.startsWith(prefix) && m.end !== undefined && m.unseen !== true)
-    .map(([, m]) => (m.end ?? m.start) - m.start);
-
-export const todoCounts = (t: Tracker): { done: number; total: number } => ({
-  done: t.todos.reduce((n, p) => n + p.tasks.filter((k) => isDone(k.status)).length, 0),
-  total: todoTotal(t.todos),
-});
+const finishedMs = (t: Tracker): number[] =>
+  [...t.marks.values()].flatMap((m) => (m.end === undefined ? [] : [m.end - m.start]));
 
 type Counts = {
   done: number;
   total: number;
   durations: number[];
   /** Mark key of the node running now, whose elapsed time the estimate counts. */
-  running?: string;
+  running?: number;
 };
 
-const runningTodo = (t: Tracker): string | undefined => {
-  const phase = t.todos.find((p) => p.tasks.some((k) => k.status === "in_progress"));
-  const task = phase?.tasks.find((k) => k.status === "in_progress");
-  return phase === undefined || task === undefined ? undefined : `t:${phase.name}/${task.content}`;
-};
-
-const counts = ({ flow, t }: Inputs): Counts => {
-  if (flow === undefined) {
-    const running = runningTodo(t);
-    return {
-      ...todoCounts(t),
-      durations: finishedMs(t, "t:"),
-      ...(running === undefined ? {} : { running }),
-    };
-  }
+const counts = ({ flow, t }: KitInputs): Counts => {
   const cur = t.curStep;
   if (flow.step === undefined || cur === undefined) {
     return { done: STAGES.indexOf(flow.stage), total: STAGES.length, durations: [] };
@@ -63,8 +40,8 @@ const counts = ({ flow, t }: Inputs): Counts => {
     // The last step done is all eight: `tell` counts as finished.
     done: cur === STEP.tell ? STEPS.length : cur - 1,
     total: STEPS.length,
-    durations: finishedMs(t, "step:"),
-    running: `step:${cur}`,
+    durations: finishedMs(t),
+    running: cur,
   };
 };
 
@@ -83,11 +60,10 @@ const etaOf = (c: Counts, t: Tracker, now: number): number | undefined => {
 };
 
 /**
- * Percent done. Kit project: done of the 8 task-loop steps of the current task (before the loop:
- * done of the 6 stages). Plain session: done of the todo items; `approx` while the list grew this
- * turn. ETA: mean duration of finished nodes times nodes left, only from 2 finished nodes on.
+ * Percent done: done of the 8 task-loop steps of the current task (before the loop: done of the 6
+ * stages). ETA: mean duration of finished steps times steps left, only from 2 finished steps on.
  */
-export const progressOf = (inp: Inputs, now: number): Progress => {
+export const progressOf = (inp: KitInputs, now: number): Progress => {
   const c = counts(inp);
   const { done, total } = c;
   return {
@@ -95,6 +71,5 @@ export const progressOf = (inp: Inputs, now: number): Progress => {
     total,
     pct: total === 0 ? 0 : Math.round((done / total) * 100),
     etaMs: etaOf(c, inp.t, now),
-    approx: inp.flow === undefined && inp.t.todoGrew,
   };
 };

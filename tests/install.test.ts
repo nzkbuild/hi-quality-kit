@@ -21,10 +21,14 @@ import {
   loadedSkillDirs,
   run,
   skillDirs,
+  versions,
 } from "../scripts/lib";
 import {
   cloneFiles,
+  formatWritten,
   freshCloneBuilds,
+  kitLockText,
+  moveProjectRules,
   removeRetired,
   showStackSkills,
   unignoreAndBuildRouteTrees,
@@ -302,7 +306,7 @@ test("an upgrade removes retired kit scripts and unedited retired docs; edited d
   expect(git(["commit", "-qm", "retire"])).toBe("");
 
   const docs = [
-    "KEEP docs/MIGRATION.md (edited): delete it by hand unless it holds a real migration",
+    "KEEP docs/MIGRATION.md (edited): delete it by hand (and drop links to it from CLAUDE.md) unless it holds a real migration",
     "gone docs/RISKS.md (unchanged kit template)",
   ];
 
@@ -327,4 +331,112 @@ test("an upgrade removes retired kit scripts and unedited retired docs; edited d
 
 test("listing a fresh clone's files fails loudly outside a git repo instead of listing nothing", () => {
   expect(() => cloneFiles(tree())).toThrow(/ls-files/u);
+});
+
+const cruiser = (rules: string): string =>
+  `export default { forbidden: [{ name: "no-circular", from: {}, to: { circular: true } }${rules}], options: {} };\n`;
+const UI_RULE = `, { name: "ui-not-to-db", severity: "error", from: { path: "^src/ui" }, to: { path: "^src/db" } }`;
+
+test("an upgrade moves the project's own cruiser rules into its project file, merged by name", async () => {
+  const root = tree({
+    ".dependency-cruiser.mjs": cruiser(UI_RULE),
+    "kit.mjs": cruiser(""),
+    ".dependency-cruiser.project.mjs": `export default [{ name: "old", from: {}, to: {} }];\n`,
+  });
+  const [old, kit, project] = [
+    ".dependency-cruiser.mjs",
+    "kit.mjs",
+    ".dependency-cruiser.project.mjs",
+  ].map((name) => join(root, name));
+  expect(await moveProjectRules(old ?? "", kit ?? "", project ?? "")).toEqual([
+    "moved rule ui-not-to-db to .dependency-cruiser.project.mjs",
+  ]);
+  const text = readFileSync(project ?? "", "utf8");
+  expect(text.indexOf('"old"')).toBeLessThan(text.indexOf('"ui-not-to-db"'));
+  expect(text).toContain("export default rules");
+  expect(await moveProjectRules(old ?? "", kit ?? "", project ?? "")).toEqual([]);
+});
+
+test("the kit's cruiser template takes project rules from a project-owned file; configs ignore the generated route tree", () => {
+  const templates = join(KIT_ROOT, "templates");
+  const read = (name: string): string => readFileSync(join(templates, name), "utf8");
+  expect(read(".dependency-cruiser.mjs")).toContain(
+    'import projectRules from "./.dependency-cruiser.project.mjs"',
+  );
+  expect(read(".dependency-cruiser.project.mjs")).toContain("const rules = []");
+  for (const name of [".oxlintrc.json", ".oxfmtrc.json"]) {
+    expect(read(name)).toContain('"**/routeTree.gen.ts"');
+  }
+});
+
+test("everything init writes is in the pinned oxfmt's form", () => {
+  const root = tree({
+    "package.json": JSON.stringify({ dependencies: { stripe: "1" } }),
+    ".omp/config.yml": "task:\n  enableLsp: true\n",
+  });
+  showStackSkills(root);
+  const oxfmt = [join(KIT_ROOT, "node_modules", ".bin", "oxfmt")];
+  expect(run([...oxfmt, "--check", ".omp/config.yml"], root).code).not.toBe(0);
+  formatWritten(root, oxfmt);
+  expect(run([...oxfmt, "--check", ".omp/config.yml"], root).code).toBe(0);
+});
+
+test("an upgrade removes untracked retired evidence kinds, never tracked ones", () => {
+  const evidence = join(".omp", "evidence");
+  const root = gitRepo({
+    [join(evidence, "verify-kept", "a.txt")]: "x\n",
+    [join(evidence, "review-abc", "a.txt")]: "x\n",
+  });
+  for (const path of ["verify-old.json", "comments-123", join("verify-nbdy-hub", "a.txt")]) {
+    mkdirSync(join(root, evidence, path, ".."), { recursive: true });
+    writeFileSync(join(root, evidence, path), "x\n");
+  }
+  expect(removeRetired(root, tree()).toSorted()).toEqual([
+    "gone .omp/evidence/comments-123 (retired evidence, untracked)",
+    "gone .omp/evidence/verify-nbdy-hub (retired evidence, untracked)",
+    "gone .omp/evidence/verify-old.json (retired evidence, untracked)",
+  ]);
+  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(["review-abc", "verify-kept"]);
+});
+
+test("an upgrade keeps retired-kind evidence for HEAD or its ancestors, removes other shas'", () => {
+  const evidence = join(".omp", "evidence");
+  const root = gitRepo({ "a.txt": "x\n" });
+  const head = run(["git", "rev-parse", "HEAD"], root).stdout.trim();
+  mkdirSync(join(root, evidence), { recursive: true });
+  for (const name of [`verify-${head}`, `comments-${head}`, `verify-${"0".repeat(40)}`]) {
+    writeFileSync(join(root, evidence, name), "");
+  }
+  expect(removeRetired(root, tree())).toEqual([
+    `gone .omp/evidence/verify-${"0".repeat(40)} (retired evidence, untracked)`,
+  ]);
+  expect(readdirSync(join(root, evidence)).toSorted()).toEqual([
+    `comments-${head}`,
+    `verify-${head}`,
+  ]);
+});
+
+test("the kit lock records the files init created, by hash, apart from the kit-managed ones", () => {
+  const lock = z
+    .looseObject({
+      files: z.record(z.string(), z.string()),
+      added: z.record(z.string(), z.string()),
+    })
+    .parse(JSON.parse(kitLockText("abc", { "a.ts": "h" }, { ".jscpd.json": "s" })));
+  expect(lock.files).toEqual({ "a.ts": "h" });
+  expect(lock.added).toEqual({ ".jscpd.json": "s" });
+});
+
+test("the kit lock carries the kit's dev tool pins for the ratchet", () => {
+  const lock = z
+    .looseObject({ kit: z.string(), devDependencies: z.record(z.string(), z.string()) })
+    .parse(JSON.parse(kitLockText("abc", { "a.ts": "h" }, {})));
+  expect(lock.kit).toBe("abc");
+  expect(lock.devDependencies).toEqual(versions.devDependencies);
+});
+
+test("the retired-docs message and the project CLAUDE.md template agree: no project copy, no links", () => {
+  const claude = readFileSync(join(KIT_ROOT, "templates", "CLAUDE.md"), "utf8");
+  expect(claude).toContain("docs/LINT.md");
+  expect(claude).toContain("never link to a project copy");
 });

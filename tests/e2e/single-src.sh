@@ -43,6 +43,19 @@ bun x oxfmt --write . > /dev/null 2>&1
 git add -A
 expect kit-commit 0 commit -m "chore: add hi-quality-kit"
 expect check-clean 0 bun run check
+# The project's own cruiser rules live in .dependency-cruiser.project.mjs and are enforced; init never overwrites it.
+cp .dependency-cruiser.project.mjs /tmp/hqk-e2e-project.mjs
+printf 'export default [{ name: "index-not-to-add", severity: "error", from: { path: "^src/index[.]ts$" }, to: { path: "^src/add[.]ts$" } }];\n' > .dependency-cruiser.project.mjs
+expect project-rule-enforced 1 bun .omp/scripts/depcruise.ts
+grep -q "index-not-to-add" "$P.project-rule-enforced.log" && echo "ok   project rule named in output" || { echo "FAIL project rule not reported"; fail=1; }
+expect init-keeps-project-rules 0 bun "$KIT/scripts/init-project.ts" .
+grep -q index-not-to-add .dependency-cruiser.project.mjs && echo "ok   init kept project rules" || { echo "FAIL init overwrote project rules"; fail=1; }
+cp /tmp/hqk-e2e-project.mjs .dependency-cruiser.project.mjs && rm /tmp/hqk-e2e-project.mjs
+expect depcruise-no-baseline-warning 0 sh -c '! bun .omp/scripts/depcruise.ts 2>&1 | grep -q "does not exist"'
+# A tracked, generated route tree is ignored by lint and format, not by git.
+mkdir -p src/routes && printf '// generated\nexport const routeTree = 1\n' > src/routeTree.gen.ts
+expect routetree-format-ignored 0 bun x oxfmt --check --no-error-on-unmatched-pattern src/routeTree.gen.ts
+rm -r src/routes src/routeTree.gen.ts
 
 # Doc rules run inside `bun run check`; the fresh templates pass them.
 for s in docs-check gate-ratchet; do

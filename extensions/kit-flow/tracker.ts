@@ -2,13 +2,12 @@
  * Session tracker as a pure reducer: `track(state, event)` returns the next state. No clock, no I/O:
  * every event carries its time, so tests feed events and read states.
  */
-import type { TodoPhase, TodoStatus } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
+import type { TodoPhase } from "@oh-my-pi/pi-coding-agent/tools/details/todo";
 import { KIND_OF_AGENT } from "../../templates/.omp/scripts/gates";
 import { onBash } from "./bash";
 import { STEP } from "./model";
 
-/** `unseen`: finished the first time the tracker looked, so its duration is unknown. */
-export type Mark = { start: number; end?: number; unseen?: boolean };
+export type Mark = { start: number; end?: number };
 export type Pr = {
   n?: number | undefined;
   url?: string | undefined;
@@ -20,19 +19,10 @@ export type Pr = {
 /** `expected`: a red the method asks for (the failing test of test-first), shown without alarm. */
 export type Tone = "ok" | "fail" | "expected";
 export type Last = { tone: Tone; label: string; text: string; at: number };
-export type Sub = { name: string; agent: string; model: string | undefined; since: number };
 
 export type Tracker = {
   running: boolean;
   startedAt: number | undefined;
-  cost: number;
-  model: string | undefined;
-  tokPerSec: number | undefined;
-  turnStartedAt: number | undefined;
-  /** Tools executing now, by call id (omp runs several at once). */
-  tools: Map<string, { name: string; since: number }>;
-  /** Subagents by the `task` call that spawned them. */
-  subs: Map<string, Sub[]>;
   prove: { attempts: number; status: "none" | "pass" | "fail"; at: number; detail: string };
   fixing: boolean;
   /** Blocked review verdicts on this branch for the busiest reviewer kind (the D102 hook's own count). */
@@ -43,10 +33,10 @@ export type Tracker = {
   blocks: Map<string, number>;
   activeBlock: string | undefined;
   last: Last | undefined;
-  /** Start and end of loop steps (`step:4`), todo phases (`p:Name`) and todo tasks (`t:Name/task`). */
-  marks: Map<string, Mark>;
+  /** Start and end of loop steps (`step:4`). */
+  marks: Map<number, Mark>;
   /** Latest node completion: its mark key and time, for the fade and the edge pulse. */
-  lastDone: { key: string; at: number } | undefined;
+  lastDone: { key: number; at: number } | undefined;
   /** When the agent last went idle; the title's clock stops there once everything is done. */
   stoppedAt: number | undefined;
   /** The IPD task the task-scoped fields (pr, prove, fixing, rounds, step marks) belong to. */
@@ -60,19 +50,11 @@ export type Tracker = {
   /** What is red at `curStep`: the local check, or CI at the PR step. */
   red: Red | undefined;
   todos: TodoPhase[];
-  todoGrew: boolean;
-  todoTotalAtTurn: number;
 };
 
 export const newTracker = (): Tracker => ({
   running: false,
   startedAt: undefined,
-  cost: 0,
-  model: undefined,
-  tokPerSec: undefined,
-  turnStartedAt: undefined,
-  tools: new Map(),
-  subs: new Map(),
   prove: { attempts: 0, status: "none", at: 0, detail: "" },
   fixing: false,
   rounds: 0,
@@ -91,14 +73,11 @@ export const newTracker = (): Tracker => ({
   curStep: undefined,
   red: undefined,
   todos: [],
-  todoGrew: false,
-  todoTotalAtTurn: 0,
 });
 
 export type ResultEv = {
   t: "result";
   at: number;
-  id: string;
   name: string;
   input: Record<string, unknown>;
   isError: boolean;
@@ -108,17 +87,13 @@ export type ResultEv = {
 type CallEv = {
   t: "call";
   at: number;
-  id: string;
   name: string;
   input: Record<string, unknown>;
 };
 export type Ev =
-  | { t: "agent_start" | "agent_end" | "turn_start" | "turn_end"; at: number }
-  | { t: "tool_start"; at: number; id: string; name: string }
-  | { t: "tool_end"; at: number; id: string }
+  | { t: "agent_start" | "agent_end"; at: number }
   | CallEv
   | ResultEv
-  | { t: "message"; at: number; model: string; output: number; cost: number }
   | { t: "reviews"; at: number; blocked: Array<{ agent: string; reviewed: string }> }
   | {
       t: "flow";
@@ -132,64 +107,28 @@ export type Ev =
 const READ_ONLY = /^(reviewer|scout|explore|codebase-memory.*)$/u;
 const readsOnly = (agent: string): boolean => KIND_OF_AGENT.has(agent) || READ_ONLY.test(agent);
 
-export const todoTotal = (phases: TodoPhase[]): number =>
-  phases.reduce((sum, phase) => sum + phase.tasks.length, 0);
-export const isDone = (status: TodoStatus): boolean =>
-  status === "completed" || status === "abandoned";
-
-/** Index of the first todo phase with an unfinished item; -1 when every phase is done. */
-export const openPhaseIndex = (phases: TodoPhase[]): number =>
-  phases.findIndex((p) => !p.tasks.every((k) => isDone(k.status)));
-
-const withEntry = <V>(map: Map<string, V>, key: string, value: V): Map<string, V> =>
+const withEntry = <K, V>(map: Map<K, V>, key: K, value: V): Map<K, V> =>
   new Map(map).set(key, value);
 
-/** Agents a `task` call spawns: top-level `agent` or `tasks[].agent`, each with its name and optional model. */
-const spawns = (
-  input: Record<string, unknown>,
-): Array<{ name: string; agent: string; model: string | undefined }> => {
+/** Names of the agents a `task` call spawns: top-level `agent` or `tasks[].agent`; a spawn without one is `task`. */
+const spawns = (input: Record<string, unknown>): string[] => {
   const items: unknown[] = Array.isArray(input["tasks"]) ? input["tasks"] : [input];
   return items.flatMap((item) => {
     if (typeof item !== "object" || item === null) {
       return [];
     }
-    const rec = new Map(Object.entries(item));
-    const str = (key: string): string | undefined => {
-      const value: unknown = rec.get(key);
-      return typeof value === "string" ? value : undefined;
-    };
-    const agent = str("agent") ?? "task";
-    return [{ name: str("name") ?? agent, agent, model: str("model") }];
+    const agent: unknown = new Map(Object.entries(item)).get("agent");
+    return [typeof agent === "string" ? agent : "task"];
   });
 };
 
-type MarkFlags = { running: boolean; finished: boolean };
-
-const mark = (t: Tracker, key: string, flags: MarkFlags, at: number): Tracker => {
+const finish = (t: Tracker, key: number, at: number): Tracker => {
   const m = t.marks.get(key);
-  if (flags.finished && m?.end === undefined) {
-    const seen: Mark = m === undefined ? { start: at, end: at, unseen: true } : { ...m, end: at };
-    return { ...t, marks: withEntry(t.marks, key, seen), lastDone: { key, at } };
+  // Narrowing only: `onStep` finishes just the current step, which it entered and has not ended.
+  if (m === undefined) {
+    return t;
   }
-  if (flags.running && m === undefined) {
-    return { ...t, marks: withEntry(t.marks, key, { start: at }) };
-  }
-  return t;
-};
-
-const syncTodos = (t: Tracker, phases: TodoPhase[], at: number): Tracker => {
-  const grew = todoTotal(t.todos) > 0 && todoTotal(phases) > todoTotal(t.todos);
-  let next: Tracker = { ...t, todos: phases, todoGrew: t.todoGrew || grew };
-  for (const phase of phases) {
-    const started = phase.tasks.some((task) => task.status !== "pending");
-    const finished = phase.tasks.length > 0 && phase.tasks.every((task) => isDone(task.status));
-    next = mark(next, `p:${phase.name}`, { running: started, finished }, at);
-    for (const task of phase.tasks) {
-      const flags = { running: task.status === "in_progress", finished: isDone(task.status) };
-      next = mark(next, `t:${phase.name}/${task.content}`, flags, at);
-    }
-  }
-  return next;
+  return { ...t, marks: withEntry(t.marks, key, { ...m, end: at }), lastDone: { key, at } };
 };
 
 const askText = (input: Record<string, unknown>): string => {
@@ -228,30 +167,14 @@ const onResult = (before: Tracker, ev: ResultEv): Tracker => {
   if (ev.name === "ask") {
     return { ...t, ask: undefined };
   }
-  if (ev.name === "task") {
-    const subs = new Map(t.subs);
-    subs.delete(ev.id);
-    return { ...t, subs };
-  }
-  return ev.name === "todo" && ev.phases !== undefined ? syncTodos(t, ev.phases, ev.at) : t;
+  return ev.name === "todo" && ev.phases !== undefined ? { ...t, todos: ev.phases } : t;
 };
 
 const onCall = (t: Tracker, ev: CallEv): Tracker => {
   const agents = ev.name === "task" ? spawns(ev.input) : [];
-  let next = t;
-  if (ev.name === "ask") {
-    next = { ...t, ask: { since: ev.at, text: askText(ev.input) } };
-  } else if (ev.name === "task") {
-    next = {
-      ...t,
-      subs: withEntry(
-        t.subs,
-        ev.id,
-        agents.map((s) => ({ ...s, since: ev.at })),
-      ),
-    };
-  }
-  const reading = agents.length > 0 && agents.every((s) => readsOnly(s.agent));
+  const next: Tracker =
+    ev.name === "ask" ? { ...t, ask: { since: ev.at, text: askText(ev.input) } } : t;
+  const reading = agents.length > 0 && agents.every((s) => readsOnly(s));
   const writes = ev.name === "edit" || ev.name === "write" || (ev.name === "task" && !reading);
   if (t.ahead && writes && (t.prove.status === "fail" || t.rounds > t.roundsHandled)) {
     return { ...next, fixing: true, roundsHandled: t.rounds };
@@ -306,23 +229,14 @@ const onStep = (t: Tracker, at: number): Tracker => {
   }
   let next = t;
   if (t.curStep !== undefined) {
-    next = mark(next, `step:${t.curStep}`, { running: false, finished: true }, at);
+    next = finish(next, t.curStep, at);
   }
   // A step entered for the first time, or again (review after a fix), starts its clock.
-  const entered = step === undefined ? undefined : next.marks.get(`step:${step}`);
+  const entered = step === undefined ? undefined : next.marks.get(step);
   if (step !== undefined && (entered === undefined || entered.end !== undefined)) {
-    next = { ...next, marks: withEntry(next.marks, `step:${step}`, { start: at }) };
+    next = { ...next, marks: withEntry(next.marks, step, { start: at }) };
   }
   return { ...next, curStep: step, red };
-};
-
-const onMessage = (t: Tracker, ev: Extract<Ev, { t: "message" }>): Tracker => {
-  const start = t.turnStartedAt;
-  const rate =
-    start !== undefined && ev.at > start && ev.output > 0
-      ? ev.output / ((ev.at - start) / 1000)
-      : t.tokPerSec;
-  return { ...t, cost: t.cost + ev.cost, model: ev.model, tokPerSec: rate };
 };
 
 /** `blocked` is already limited to this branch's commits (`blockedOnBranch`); rounds = the busiest reviewer. */
@@ -346,21 +260,11 @@ const onFlow = (t: Tracker, ev: Extract<Ev, { t: "flow" }>): Tracker => {
         rounds: 0,
         roundsHandled: 0,
         curStep: undefined,
-        marks: new Map([...t.marks].filter(([key]) => !key.startsWith("step:"))),
+        marks: new Map(),
       }
     : t;
   return { ...base, taskKey: ev.task, gitStep: ev.step, ahead: ev.ahead };
 };
-
-const toolEnd = (t: Tracker, id: string): Tracker => {
-  const tools = new Map(t.tools);
-  tools.delete(id);
-  return { ...t, tools };
-};
-
-/** The tool started last among those still running. */
-export const currentTool = (t: Tracker): { name: string; since: number } | undefined =>
-  [...t.tools.values()].at(-1);
 
 const reduce = (t: Tracker, ev: Ev): Tracker => {
   switch (ev.t) {
@@ -368,28 +272,13 @@ const reduce = (t: Tracker, ev: Ev): Tracker => {
       return { ...t, running: true, startedAt: t.startedAt ?? ev.at, stoppedAt: undefined };
     }
     case "agent_end": {
-      return { ...t, running: false, stoppedAt: ev.at, tools: new Map() };
-    }
-    case "turn_start": {
-      return { ...t, turnStartedAt: ev.at, todoTotalAtTurn: todoTotal(t.todos) };
-    }
-    case "turn_end": {
-      return todoTotal(t.todos) === t.todoTotalAtTurn ? { ...t, todoGrew: false } : t;
-    }
-    case "tool_start": {
-      return { ...t, tools: withEntry(t.tools, ev.id, { name: ev.name, since: ev.at }) };
-    }
-    case "tool_end": {
-      return toolEnd(t, ev.id);
+      return { ...t, running: false, stoppedAt: ev.at };
     }
     case "call": {
       return onCall(t, ev);
     }
     case "result": {
       return onResult(t, ev);
-    }
-    case "message": {
-      return onMessage(t, ev);
     }
     case "reviews": {
       return onReviews(t, ev);

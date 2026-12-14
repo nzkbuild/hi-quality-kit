@@ -41,7 +41,6 @@ const fakePi = (): {
       commands.set(name, def.handler);
     },
     exec: () => Promise.resolve({ stdout: "", stderr: "", code: 0, killed: false }),
-    getThinkingLevel: () => [].at(0),
   };
   const fire = async (
     name: string,
@@ -57,9 +56,9 @@ const fakePi = (): {
   return { pi, fire, sent, command: (n) => commands.get(n) };
 };
 
-type Calls = { widgets: number; unmounts: number; status: string[] };
+type Calls = { widgets: number; unmounts: number; status: string[]; notes: string[] };
 const fakeCtx = (kind: "main" | "sub", cwd: string): { ctx: ExtensionContext; calls: Calls } => {
-  const calls: Calls = { widgets: 0, unmounts: 0, status: [] };
+  const calls: Calls = { widgets: 0, unmounts: 0, status: [], notes: [] };
   const ctx: unknown = {
     cwd,
     agent: { kind },
@@ -69,6 +68,7 @@ const fakeCtx = (kind: "main" | "sub", cwd: string): { ctx: ExtensionContext; ca
     ui: {
       theme: { fg: (_c: string, text: string) => text, bold: (text: string) => text },
       setTitle: () => {},
+      notify: (note: string) => calls.notes.push(note),
       setStatus: (_key: string, text: string | undefined) => calls.status.push(text ?? ""),
       setWidget: (_key: string, content: unknown) => {
         if (content === undefined) {
@@ -107,20 +107,51 @@ describe("wiring", () => {
     expect(calls.widgets + calls.status.length).toBe(0);
   });
 
-  test("a todo result mounts the panel in a plain session; malformed phases are ignored", async () => {
+  test("outside a kit project there is no widget and no status line, with todos or without", async () => {
     const { pi, fire } = fakePi();
     kitFlow(pi);
     const { ctx, calls } = fakeCtx("main", gitRepo({ "a.txt": "x" }));
     await fire("session_start", {}, ctx);
+    expect(calls.status.at(-1)).toBeFalsy();
     await fire("tool_result", todoResult([{ name: "A", tasks: "nope" }, 7, null]), ctx);
-    expect(calls.widgets).toBe(0);
     await fire(
       "tool_result",
       todoResult([{ name: "A", tasks: [{ content: "x", status: "in_progress" }] }, { tasks: [] }]),
       ctx,
     );
-    expect(calls.widgets).toBe(1);
-    expect(calls.status.at(-1)).toContain("0/1");
+    expect(calls.widgets).toBe(0);
+    expect(calls.status.length).toBeGreaterThan(0);
+    expect(calls.status.every((s) => s === "")).toBe(true);
+  });
+
+  test("/flow outside a kit project says it is for kit projects and changes nothing", async () => {
+    const { pi, fire, command } = fakePi();
+    kitFlow(pi);
+    const { ctx, calls } = fakeCtx("main", gitRepo({ "a.txt": "x" }));
+    await fire("session_start", {}, ctx);
+    const before = calls.status.length;
+    await command("flow")?.("", ctx);
+    expect(calls.notes).toEqual(["The flow panel shows only in kit projects."]);
+    expect(calls.status.length).toBe(before);
+    expect(calls.widgets + calls.unmounts).toBe(0);
+  });
+
+  test("outside a kit project no repaint timer runs while the agent works", async () => {
+    const { pi, fire } = fakePi();
+    kitFlow(pi);
+    const { ctx, calls } = fakeCtx("main", gitRepo({ "a.txt": "x" }));
+    await fire("session_start", {}, ctx);
+    jest.useFakeTimers();
+    try {
+      await fire("before_agent_start", { systemPrompt: [] }, ctx);
+      await fire("agent_start", {}, ctx);
+      const before = calls.status.length;
+      jest.advanceTimersByTime(3000);
+      expect(calls.status.length - before).toBe(0);
+      await fire("agent_end", {}, ctx);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("in a kit project one reminder per session names the missing steps", async () => {
@@ -161,7 +192,9 @@ describe("wiring", () => {
     expect(calls.widgets).toBe(1);
     await command("flow")?.({}, ctx);
     expect(calls.unmounts).toBe(1);
-    expect(calls.status.at(-1)).toContain("/flow shows");
+    const hidden = calls.status.at(-1) ?? "";
+    expect(hidden).toContain("/flow shows");
+    expect(hidden).not.toMatch(/\$|ctx|opus/u);
     await command("flow")?.({}, ctx);
     expect(calls.widgets).toBe(2);
   });
@@ -221,7 +254,9 @@ const flowAt = (over: Partial<FlowState> = {}): FlowState => ({
 describe("stranded loop", () => {
   test("a stranded loop is reported", () => {
     const { pi, sent } = fakePi();
-    new Session(pi).nudgeStranded(flowAt({ stranded: "1 code file(s) not committed" }));
+    new Session(pi).nudgeStranded(
+      flowAt({ stranded: { kind: "uncommitted", text: "1 code file(s) not committed" } }),
+    );
     expect(sent[0]?.content).toContain("1 code file(s) not committed");
   });
 });
@@ -233,6 +268,7 @@ const setup = (motion: () => Motion): { s: Session; ctx: ExtensionContext; calls
   const { ctx, calls } = fakeCtx("main", kitDir());
   const s = new Session(pi, motion, () => 120);
   s.reset(ctx.ui);
+  s.adopt(flowAt({ step: 5 }));
   return { s, ctx, calls };
 };
 
@@ -265,21 +301,14 @@ describe("timer", () => {
       const start = 1_000_000;
       setSystemTime(new Date(start));
       s.feed({ t: "agent_start", at: start });
-      s.feed({
-        t: "result",
-        at: start,
-        id: "td",
-        name: "todo",
-        input: {},
-        isError: false,
-        text: "",
-        phases: [{ name: "A", tasks: [{ content: "Work", status: "in_progress" }] }],
-      });
+      await s.toggle(ctx);
+      s.adopt(flowAt({ step: 5 }));
       s.start();
       const before = calls.status.length;
       jest.advanceTimersByTime(3000);
       expect(calls.status.length).toBe(before + 3);
       expect(calls.status.at(-1)).toContain("0:03");
+      await s.toggle(ctx);
       s.note(ended);
       s.stop();
       const after = calls.status.length;
@@ -302,7 +331,7 @@ describe("timer", () => {
       const shown = calls.status.length;
       jest.advanceTimersByTime(2000);
       expect(calls.status.length).toBe(shown + 2);
-      expect(calls.status.at(-1)).toContain("/flow hides");
+      expect(calls.status.at(-1)).toBeFalsy();
       s.stop();
     } finally {
       jest.useRealTimers();

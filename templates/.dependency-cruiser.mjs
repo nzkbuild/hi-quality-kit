@@ -1,7 +1,9 @@
 // dependency-cruiser 18.9.0. Every rule is an error (warnings fail, LINT.md).
-// The kit's folder convention (ARCHITECTURE §4) is enforced below; add the project's allowed module edges
-// (ARCHITECTURE §3) to `forbidden`.
+// The kit's folder convention (ARCHITECTURE §4) is enforced below. The project's own module-boundary rules
+// (ARCHITECTURE §3) live in .dependency-cruiser.project.mjs, which init never overwrites.
 // .omp/scripts/depcruise.ts runs one cruise per workspace with `--ts-config <workspace>/tsconfig.json`.
+
+import projectRules from "./.dependency-cruiser.project.mjs";
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 const config = {
@@ -96,6 +98,7 @@ const config = {
       from: { path: "(^|/)src/modules/" },
       to: { path: "(^|/)src/app/" },
     },
+    ...projectRules,
   ],
   options: {
     doNotFollow: { path: ["node_modules"] },

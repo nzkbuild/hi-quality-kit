@@ -2,10 +2,22 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import { KIND_OF_AGENT, REVIEW_AGENT, evidenceFile, writeEvidence } from "./gates";
-import type { Exec } from "./gates";
+import type { EvidenceKind, Exec } from "./gates";
 
 export const THERMO = REVIEW_AGENT.review;
-const TRACKED: ReadonlySet<string> = new Set(KIND_OF_AGENT.keys());
+// Projects on kit 2.6.1 or older pin PR gates (CI runs the base branch's copy) that want a verdict of these
+// two retired agents. Their clean verdicts are recorded under the old evidence names; the gates never ask.
+const LEGACY_KIND_OF_AGENT = new Map<string, EvidenceKind>([
+  ["verify-driver", "verify"],
+  ["comment-sicko", "comments"],
+]);
+export const TRACKED_AGENTS: ReadonlySet<string> = new Set([
+  ...KIND_OF_AGENT.keys(),
+  ...LEGACY_KIND_OF_AGENT.keys(),
+]);
+/** The evidence kind of a review agent, current or legacy. */
+export const evidenceKindOf = (agent: string): EvidenceKind | undefined =>
+  KIND_OF_AGENT.get(agent) ?? LEGACY_KIND_OF_AGENT.get(agent);
 const HOST_TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
 const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
 const JUDGE_FLAG =
@@ -77,7 +89,7 @@ const trackedSpawns = (entry: SessionEntry): Run[] => {
   }
   const { details } = entry.message;
   return [...runsOf(details, "progress"), ...runsOf(details, "results")].filter((run) =>
-    TRACKED.has(run.agent),
+    TRACKED_AGENTS.has(run.agent),
   );
 };
 
@@ -102,7 +114,7 @@ const trackedOutputs = (entry: SessionEntry, jobs: ReadonlyMap<string, string>):
     });
   }
   return toolName === "task"
-    ? runsOf(details, "results").filter((run) => TRACKED.has(run.agent))
+    ? runsOf(details, "results").filter((run) => TRACKED_AGENTS.has(run.agent))
     : [];
 };
 
@@ -169,7 +181,7 @@ export const recordEvidence = async (
 ): Promise<void> => {
   const records = new Map(
     clean.flatMap(({ agent, reviewed }) => {
-      const kind = KIND_OF_AGENT.get(agent);
+      const kind = evidenceKindOf(agent);
       return kind === undefined
         ? []
         : [[evidenceFile(kind, reviewed), { kind, reviewed }] as const];

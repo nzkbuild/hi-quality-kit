@@ -388,6 +388,54 @@ describe("uninstall", () => {
   });
 });
 
+const bin = (home: string, name: string): string => join(home, ".local", "bin", name);
+const manifestOf = (home: string): string => join(home, ".local", "share", "hqk", "installed.json");
+const isLinkAt = (path: string): boolean => {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
+describe("uninstall links", () => {
+  test("a link the user made survives; the kit's own is removed", () => {
+    const home = newHome();
+    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    symlinkSync(join(stubs, "fdfind"), bin(home, "fd"));
+    cli(home);
+    expect(readlinkSync(bin(home, "fd"))).toBe(join(stubs, "fdfind"));
+    expect(readFileSync(manifestOf(home), "utf8")).not.toContain(`"fd"`);
+    expect(cli(home, "--uninstall").code).toBe(0);
+    expect(readlinkSync(bin(home, "fd"))).toBe(join(stubs, "fdfind"));
+    expect(existsSync(bin(home, "bat"))).toBe(false);
+    expect(existsSync(bin(home, "yq"))).toBe(false);
+  });
+
+  test("a 2.7.0-style install (links, bare-list manifest) leaves no dangling link; fd stays", () => {
+    const home = newHome();
+    cli(home);
+    const manifest = join(home, ".local", "share", "hqk", "installed.json");
+    writeFileSync(manifest, "[]\n");
+    expect(cli(home, "--uninstall").code).toBe(0);
+    expect(readlinkSync(bin(home, "fd"))).toBe(join(stubs, "fdfind"));
+    for (const name of ["ast-grep", "yq"]) {
+      expect(existsSync(bin(home, name)) || isLinkAt(bin(home, name))).toBe(false);
+    }
+  });
+
+  test("a uv link made before the manifest listed links is recorded by the next install; fd and bat are not", () => {
+    const home = newHome();
+    cli(home);
+    const manifest = manifestOf(home);
+    writeFileSync(manifest, "[]\n");
+    cli(home);
+    const text = readFileSync(manifest, "utf8");
+    expect(text).toContain(`"yq"`);
+    expect(text).not.toMatch(/"(fd|bat)"/u);
+  });
+});
+
 describe("check", () => {
   test("passes after install, fails before", () => {
     const home = newHome();

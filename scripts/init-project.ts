@@ -15,7 +15,10 @@ import { z } from "zod";
 import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
 import {
   buildIndexes,
+  formatWritten,
   freshCloneBuilds,
+  adoptProjectRules,
+  kitLockText,
   removeRetired,
   showStackSkills,
   unignoreAndBuildRouteTrees,
@@ -49,6 +52,22 @@ const GATE_FILES: Record<string, true> = {
 // gate-ratchet fails when anything edits them, and the judged rules in .agents/rules/ too.
 const KIT_MANAGED = /^\.omp[\\/](hooks|scripts)[\\/]|^\.agents[\\/]rules[\\/]/u;
 const locked: Record<string, string> = {};
+// Template files init newly creates: the lock records their final hash (`added`) so the ratchet accepts a
+// created file as the kit wrote it, and nothing edited afterwards.
+const added: string[] = [];
+
+// The project's own cruiser rules move into its project file (created by the walk below when absent)
+// before the kit's config replaces the old one.
+const CRUISER = ".dependency-cruiser.mjs";
+if (existsSync(join(target, CRUISER)) && !existsSync(join(target, `${CRUISER}.bak`))) {
+  for (const line of await adoptProjectRules(
+    join(target, CRUISER),
+    join(templates, CRUISER),
+    join(target, ".dependency-cruiser.project.mjs"),
+  )) {
+    console.log(line);
+  }
+}
 
 // Docs belong to METHOD step 2 and are sized to the project (METHOD §3); init never adds them.
 for (const file of walk(templates).filter(
@@ -62,6 +81,7 @@ for (const file of walk(templates).filter(
     console.log(`kit  ${rel}`);
   } else if (!existsSync(dest)) {
     cpSync(file, dest, { recursive: true });
+    added.push(rel.split("\\").join("/"));
     console.log(`add  ${rel}`);
   } else if (GATE_FILES[rel] === true && !existsSync(`${dest}.bak`)) {
     // A .bak means an earlier run already replaced this file: never overwrite the owner's original.
@@ -85,11 +105,6 @@ for (const line of removeRetired(target, KIT_ROOT)) {
   console.log(line);
 }
 const kitSha = run(["git", "-C", KIT_ROOT, "rev-parse", "HEAD"]).stdout.trim();
-writeFileSync(
-  join(target, ".omp", "kit-lock.json"),
-  `${JSON.stringify({ kit: kitSha === "" ? "unknown" : kitSha, files: locked }, null, 2)}\n`,
-);
-console.log(`lock .omp/kit-lock.json (${Object.keys(locked).length} kit-managed files)`);
 const stacks = showStackSkills(target);
 console.log(
   `skills .omp/config.yml: ${stacks.length === 0 ? "no stack skills listed" : `listed for ${stacks.join(", ")}`}`,
@@ -133,13 +148,23 @@ console.log(
 );
 
 mustRun(["bun", "install"], target);
-// oxfmt sorts package.json keys; formatting with the pinned oxfmt keeps `check` green after an init re-run.
-mustRun(["bun", "x", "oxfmt", "--write", "package.json"], target);
+// oxfmt sorts package.json keys; formatting what init wrote with the pinned oxfmt keeps `check` green.
+formatWritten(target);
 unignoreAndBuildRouteTrees(target);
 if (!existsSync(join(target, JSCPD_BASELINE))) {
   mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
+  added.push(JSCPD_BASELINE);
   console.log(`add  ${JSCPD_BASELINE} (clones already in the code recorded once; new ones fail)`);
 }
+// The lock's `added` hashes are of the final (formatted) content.
+const addedHashes = Object.fromEntries(
+  added
+    .filter((rel) => existsSync(join(target, rel)))
+    .map((rel) => [rel, sha256(readFileSync(join(target, rel)))]),
+);
+writeFileSync(join(target, ".omp", "kit-lock.json"), kitLockText(kitSha, locked, addedHashes));
+console.log(`lock .omp/kit-lock.json (${Object.keys(locked).length} kit-managed files)`);
+formatWritten(target);
 const mwg = versions.projectSkills["modern-web-guidance"];
 if (
   mwg !== undefined &&

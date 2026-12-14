@@ -5,8 +5,8 @@ Supersedes the checklist notes below; they stay as history only, and where they 
 | Frame | Doop frame id | PNG |
 |---|---|---|
 | a kit project: stages, loop sub-graph, back-edge, next+expect, owner branch (120) | `qrjbp-Bzkb` | `frames/graph-a-kit-120.png` |
-| b todo view: phases, parallel branches join (120) | `id1SC323U6` | `frames/graph-b-todo-120.png` |
-| c one tick later: flash, spinner moved, edge lit (120) | `aa0zL7JkbT` | `frames/graph-c-todo-tick-120.png` |
+| b todo view: phases, parallel branches join (120; removed by D114) | `id1SC323U6` | `frames/graph-b-todo-120.png` |
+| c one tick later: flash, spinner moved, edge lit (120; removed by D114) | `aa0zL7JkbT` | `frames/graph-c-todo-tick-120.png` |
 | d compact kit view (80) | `JxjihDoMAq` | `frames/graph-d-compact-80.png` |
 | e collapsed after `/flow`: footer `current → next` (120) | `KltJdnp8-t` | `frames/graph-e-collapsed-120.png` |
 | f problem state (120) | `p4LM0WhGWu` | `frames/graph-f-problem-120.png` |
@@ -34,10 +34,10 @@ One accent colour (accent blue). Success green marks only done glyphs, traversed
 - Max 3 parallel rows; more: last row `… +N more`.
 
 ## Layout and height cap
-- Height cap 10 lines including borders (8 content). Kit full view: stage row, owner branch row (2 rows when shown), loop row, back-edge rows (2), expect row, last row, agent row; when over 8 content rows, rows drop in a fixed order and the bottom border names them. Todo view: phase row, up to 3 branch rows, expect row.
+- Height cap 10 lines including borders (8 content). Kit full view: stage row, owner branch row (2 rows when shown), loop row, back-edge rows (2), expect row, last row; when over 8 content rows, rows drop in a fixed order and the bottom border names them. No todo view and no agent row (D114: OMP's todo widget, working row and Subagents panel show those).
 - Frame a draws 7 content rows; a problem (frame f) adds its reason row and keeps the owner and back-edge rows; the height cap drops owner last. Rows with nothing to show are omitted, not blank.
-- Title: kit `Phase n · task id title`; todo `todo · done/total`.
-- Footer order: `<spinner> <current> <elapsed> → <next> · <percent> · <done/total> · ◇ owner now: <action> · $<cost> · /flow hides`. The step timer, percent, count and hint are never cut (the hint may shorten to `/flow`). When tight: the owner text shrinks to 12 columns, `→ <next>` drops whole, the cost drops whole, the owner text shrinks to its `◇ owner now` cue, the hint shortens to `/flow`, the attempt count drops, the lead text shrinks to 4 columns, the owner cue drops, the lead text goes, and last the lead glyph goes. Plain-session bits (context, tool, model) drop one by one before the cost. Floor: 30 columns (two-digit counts and an hour timer: `1:02:04 · ~67% · 10/15 · /flow`). Collapsed (e): panel gone, footer ends `/flow shows`. Problem: `⚠` replaces spinner, footer in error colour.
+- Title: kit `Phase n · task id title` (kit projects only; no panel elsewhere).
+- Footer (kit projects, only while the panel is hidden) order: `<spinner> <current> <elapsed> → <next> · <percent> · <done/total> · ◇ owner now: <action> · /flow shows`. No cost, context or model (D114). The step timer, percent, count and hint are never cut (the hint may shorten to `/flow`). When tight: the owner text shrinks to 12 columns, `→ <next>` drops whole, the owner text shrinks to its `◇ owner now` cue, the hint shortens to `/flow`, the attempt count drops, the lead text shrinks to 4 columns, the owner cue drops, the lead text goes, and last the lead glyph goes. Floor: 30 columns (two-digit counts and an hour timer: `1:02:04 · ~67% · 10/15 · /flow`). Collapsed (e): panel gone, footer ends `/flow shows`. Problem: `⚠` replaces spinner, footer in error colour.
 
 ## Truncation (80 cols)
 - Row width = cols − 4. 80 cols uses the compact view (d): one graph row `✓ stages ━▶ ▶ LOOP ▸ ✓ prove ━▶ ⠹ review ━▶ ◆ PR ─ ○ tell` plus one `expect:` row. Only the current sub-step ±1 is shown; earlier stages fold to `✓ stages`, loop steps before current fold to the last done one, later ones to `○ tell` / `… +N`.
@@ -121,8 +121,8 @@ Doop page `v2`: https://doop.design/c/q9RdxoYyhC?page=xz1EhgqxiA. Frames draft, 
 | Frame | Doop frame id | PNG |
 |---|---|---|
 | a kit graph (120) | `0dk6d_jKLS` | `frames/v2-a-kit-120.png` |
-| b todo, parallel branches (120) | `5EuN76KinB` | `frames/v2-b-todo-120.png` |
-| c one tick later (120) | `FttRMZKsfi` | `frames/v2-c-todo-tick-120.png` |
+| b todo, parallel branches (120; removed by D114) | `5EuN76KinB` | `frames/v2-b-todo-120.png` |
+| c one tick later (120; removed by D114) | `FttRMZKsfi` | `frames/v2-c-todo-tick-120.png` |
 | d compact (80) | `72bDCOJfyd` | `frames/v2-d-compact-80.png` |
 | e collapsed footer (120) | `WQL9dEysjs` | `frames/v2-e-collapsed-120.png` |
 | f problem (120) | `SWgRNWkSzJ` | `frames/v2-f-problem-120.png` |
@@ -132,29 +132,28 @@ New tokens: `--color-accent-hi` (pulse head), `--color-success-bg-mid` (second f
 ## What changed and why
 | Change | Why | Motion |
 |---|---|---|
-| Title carries `██████░░ 6/8 · 2:14 · ctx 38% · $0.42` (kit) or `33% · 3:20 · ctx · $` (todo) | The owner asks "how far, how long, how much". Answer in the border, no extra row. Solid glyphs, so it reads in `NO_COLOR` | none; changes only when a node completes or each second for the clock |
+| Title carries `██████░░ 6/8 · 2:14` (kit projects only, D114) | The owner asks "how far, how long". Answer in the border, no extra row. Solid glyphs, so it reads in `NO_COLOR` | none; changes only when a node completes or each second for the clock |
 | Elapsed `m:ss` on every running node | Tells "stuck" from "slow" at a glance. Parallel branches each have their own timer | clock text changes once per second; it rides the 100 ms repaint when animated and the 1 s repaint when static, no timer of its own |
 | Duration on done nodes, only when 10 s or more | Shows where time went. Below 10 s it is noise and costs columns | static |
 | `last` row: `✓ prove  bun run check green · 14 tests   3s ago` | The one fact missing in v1: what just happened. Also lets the AI's own statement be checked against evidence | the age (`just now`, `3s ago`) is success-hi for 1 s, then muted |
 | Pulse on the lit edge | Draws the eye to the edge that just fired, which is the "what changed" cue | one pass: a 2-cell bright head (`accent-hi` or `success-hi`) moves along the edge in about 300 ms (3 ticks), then the edge settles. Never loops. Not drawn under reduced motion or `NO_COLOR` |
 | Done flash fades in two steps | v1 was a hard 400 ms block. Fade reads smoother and is shorter | tick 0 `success-bg` + `success-hi`, tick 1 `success-bg-mid` + `success`, tick 2 settled: 200 ms total (strip under frame c) |
 | Problem frame: bar tip, node, title tag and footer in error colour; `⚠ blocked 0:12`, `attempt 2 of 3` | Shows time stuck and that retries are bounded, so the owner knows when to step in | none; the spinner stops, which is the cue |
-| Collapsed footer keeps bar, elapsed, next, cost | A hidden panel must not hide progress | footer spinner only |
-| 80 columns: drop ctx and cost first, then durations, then bar to `6/8` | Priority from v1 truncation order, plus the new fields | n/a |
-| Owner addition (2026-12-14): percent done and time left in the title, e.g. `██████░░ 75% · ~4m left · 6/8`; footer shows the percent | The owner asked "how many % is left". Kit: the 8 task-loop steps of the current task. Plain session: todo items; `~60%` while the list grew this turn, so a growing list never reads as a silent drop. Time left = average finished-node duration × nodes after the current one, plus what is left of the average for the running node; shown only after 2 nodes finished and hidden once the running node passes the average or while blocked, always with `~` | none |
-| Owner addition (2026-12-14): agent row, e.g. `⠇ opus-5.5 main · bash 0:12 · 62 tok/s  +2 sub: sonnet FlowPanelV2 1:14` | The owner asked which AI is working and what it does. Fields only where the omp extension types expose them (model, main/sub, current tool and its elapsed, subagents, tokens); the rest is left out, not guessed | spinner only |
+| Collapsed footer keeps elapsed, next and percent | A hidden panel must not hide progress | footer spinner only |
+| 80 columns: drop durations first, then bar to `6/8` | Priority from v1 truncation order | n/a |
+| Owner addition (2026-12-14): percent done and time left in the title, e.g. `██████░░ 75% · ~4m left · 6/8`; footer shows the percent | The owner asked "how many % is left": the 8 task-loop steps of the current task. Time left = average finished-node duration × nodes after the current one, plus what is left of the average for the running node; shown only after 2 nodes finished and hidden once the running node passes the average or while blocked, always with `~` | none |
 
-Built differently (D108 scope): the done flash toggles bold only, no `success-bg` tint (omp's `Paint` has no background); the problem row shows `attempt N` without "of 3" (nothing in the method sets a limit); the `ago` text stays muted; the collapsed footer carries the percent, elapsed, next and cost, not the bar.
+Removed by D114: the agent row (model, tool, tokens per second, subagents), context % and cost; OMP's footer, working row and Subagents panel show them.
+
+Built differently (D108 scope): the done flash toggles bold only, no `success-bg` tint (omp's `Paint` has no background); the problem row shows `attempt N` without "of 3" (nothing in the method sets a limit); the `ago` text stays muted; the collapsed footer carries the percent, elapsed and next, not the bar.
 
 ## Kept out (see REFERENCES.md)
 Sparkline, emoji stage icons, timeline bars, constant shimmer, true-colour gradient bar, mouse, cost per node.
 
 ## Height
-Kit frame a: 8 content rows plus 2 borders = 10, at the cap (stage, owner x2, loop, back-edge x2, expect, last). Owner and back-edge rows only show when they apply, so normal height is 6 to 8. Todo b/c: 6 content rows plus borders = 8. Problem f: 5 + 2 = 7.
+Kit frame a: 8 content rows plus 2 borders = 10, at the cap (stage, owner x2, loop, back-edge x2, expect, last). Owner and back-edge rows only show when they apply, so normal height is 6 to 8. Problem f: 5 + 2 = 7.
 
 ## Data sources (checked in omp types)
-- context %: `ctx.getContextUsage()` gives `{ tokens, contextWindow, percent }`.
-- cost: sum `usage.cost` from `message_end` events in the extension; no direct session total on `ctx.ui`.
 - time: extension clock; start a timer when a node turns running, stop on done or problem.
 - `setWidget` with `{ render(width) }` gives full control of rows; at most 10 lines.
 
@@ -162,4 +161,4 @@ Kit frame a: 8 content rows plus 2 borders = 10, at the cap (stage, owner x2, lo
 - No step start time was recorded. Built: the tracker keeps per-step marks from omp events.
 - "last event" had no source. Built: the tracker writes the `last` row from check, PR and CI results.
 - Retry count had no home. Built: check attempts per task (`attempt N`, no fixed limit).
-- Cost has no per-step split; the panel shows the session total only.
+- Cost is not shown (D114); OMP's footer has the session total.
