@@ -13,15 +13,20 @@ import {
 import { TOOLS } from "../scripts/cli-table";
 import { gitIn, gitRepo, tree } from "./helpers";
 
-test("the extension loads from an installed copy that has no node_modules", () => {
-  const copy = tree();
+/** Copies the extension and what it imports into `copy`, as the installed kit has them (no node_modules). */
+const installedCopy = (copy: string): void => {
   cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
   cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
-  mkdirSync(join(copy, "scripts"));
+  mkdirSync(join(copy, "scripts"), { recursive: true });
   for (const file of ["code-intel.ts", "cli-table.ts"]) {
     cpSync(join(KIT_ROOT, "scripts", file), join(copy, "scripts", file));
   }
   cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
+};
+
+test("the extension loads from an installed copy that has no node_modules", () => {
+  const copy = tree();
+  installedCopy(copy);
   const loaded = Bun.spawnSync(
     [
       "bun",
@@ -36,15 +41,9 @@ test("the extension loads from an installed copy that has no node_modules", () =
 });
 
 test("on drift the owner gets a status and a notice; the agent is never messaged", () => {
-  const root = tree();
-  const copy = join(root, "plugins", "cache", "hi-quality-kit", "kit");
-  mkdirSync(join(copy, "scripts"), { recursive: true });
-  cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
-  cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
-  for (const file of ["code-intel.ts", "cli-table.ts"]) {
-    cpSync(join(KIT_ROOT, "scripts", file), join(copy, "scripts", file));
-  }
-  cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
+  // No installed_plugins.json next to this copy: every pinned plugin is missing, so the kit counts as drifted.
+  const copy = join(tree(), "plugins", "cache", "hi-quality-kit", "kit");
+  installedCopy(copy);
   const script = `
     const calls = [];
     const record = (name) => () => { calls.push(name); };
