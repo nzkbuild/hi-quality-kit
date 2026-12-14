@@ -5,7 +5,7 @@ const RUNNER =
 // Env options whose next word is a value, not the command.
 const VALUE_OPTION = /^(?:-u|-C|-S|--unset|--chdir|-n|-s|-t)$/u;
 // Code in an eval cell that starts a process.
-const SPAWNS =
+export const SPAWNS =
   /\b(?:spawn|exec|execSync|system|popen|Popen|run|call|check_output|check_call)\b|\$`|\bsh\(/u;
 
 /** Index of the command word in argv before `end`: past env/sudo/timeout-style wrappers, `N=` words, options (and their values) and durations. */

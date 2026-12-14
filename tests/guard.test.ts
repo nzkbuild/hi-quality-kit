@@ -210,12 +210,17 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
   ])("eval %s passes", async (code) => {
     expect(await call("main", "eval", { code })).toBeUndefined();
   });
-  test.each(["await $`git apply /tmp/fix.patch`", "$`patch -p1 < x`", "sh('git -C . apply x')"])(
-    "eval %s is blocked",
-    async (code) => {
-      expect(await call("main", "eval", { code })).toMatchObject(blocked);
-    },
-  );
+  test.each([
+    "await $`git apply /tmp/fix.patch`",
+    "$`patch -p1 < x`",
+    "sh('git -C . apply x')",
+    "await $`patch < fix.diff`",
+    "sh('patch lib/a.txt fix.diff')",
+    "subprocess.run('patch < x.diff', shell=True)",
+    "sh('env patch < x')",
+  ])("eval %s is blocked", async (code) => {
+    expect(await call("main", "eval", { code })).toMatchObject(blocked);
+  });
   test("eval cannot apply a patch with git -C either", async () => {
     expect(
       await call("main", "eval", { code: "await sh('git -C . apply x.patch')" }),

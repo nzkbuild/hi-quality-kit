@@ -6,7 +6,7 @@ import type {
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
-import { commandIndex, evalRunsApprove, runsApprove } from "./approve-run";
+import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "./approve-run";
 import { gitRuns, gitViolation, pushes } from "./git-rules";
 import type { GitRuns } from "./git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
@@ -153,14 +153,12 @@ const decisionsWrite = (text: string, written: string[], cwd: string): Block | u
 const PATCH_DENIED = "apply patches with the edit tool so the guard sees the change";
 const READ_ONLY_PATCH = /^--(?:check|stat|numstat|summary|dry-run|abort|continue|skip|quit)$/u;
 
-// In eval code a string like `print('patch notes')` splits into a `patch` argv; real use carries a flag (`-p1`, `-i`).
-const patchRefusal = (run: GitRuns, inCode = false): Block | undefined => {
+const patchRefusal = (run: GitRuns): Block | undefined => {
   const patches = run.argvs.some((argv) => {
     const at = commandIndex(argv);
     const first = argv[at] ?? "";
     return (
       (first === "patch" || first.endsWith("/patch")) &&
-      (!inCode || argv.slice(at + 1).some((word) => word.startsWith("-"))) &&
       !argv.some((word) => READ_ONLY_PATCH.test(word))
     );
   });
@@ -281,7 +279,7 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
     return block(APPROVE_DENIED);
   }
   return (
-    patchRefusal(gitRuns(code), true) ??
+    (SPAWNS.test(code) ? patchRefusal(gitRuns(code)) : undefined) ??
     decisionsWrite(code, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );
