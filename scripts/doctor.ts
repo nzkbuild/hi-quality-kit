@@ -177,10 +177,15 @@ check(
   { warn: true },
 );
 try {
-  for (const [role, model, known] of kitRoleModels(
-    parseModelCatalog(stdoutOrThrow(modelsCmd, await modelsRun)),
-    roles,
-  )) {
+  const catalog = parseModelCatalog(stdoutOrThrow(modelsCmd, await modelsRun));
+  // OMP lists only models of providers you are signed in to: no credentials (a clean CI home), no catalog.
+  if (catalog.size === 0) {
+    check("model catalog", false, "empty: no provider signed in, so role models are not checked", {
+      warn: true,
+      fix: "/login (inside omp: sign in to a provider)",
+    });
+  }
+  for (const [role, model, known] of catalog.size === 0 ? [] : kitRoleModels(catalog, roles)) {
     check(
       `${role} model exists`,
       known,
