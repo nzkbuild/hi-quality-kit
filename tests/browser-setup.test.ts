@@ -10,6 +10,7 @@ import {
   writeBrowserConfig,
 } from "../scripts/browser-setup";
 import { KIT_ROOT, versions } from "../scripts/lib";
+import { stackDevDependencies } from "../scripts/project-setup";
 import { tree } from "./helpers";
 
 const cache = (home: string, rel: string): string => {
@@ -170,6 +171,39 @@ describe("agents/browser.md", () => {
   test("exists on disk", () => {
     expect(existsSync(nodePath.join(KIT_ROOT, "agents", "browser.md"))).toBe(
       true
+    );
+  });
+});
+
+const read = (...path: string[]): string =>
+  readFileSync(nodePath.join(KIT_ROOT, ...path), "utf-8");
+
+describe("React Grab: the owner points at a component from their laptop", () => {
+  test("react-grab is pinned exactly and only for a React + Vite project", () => {
+    expect(versions.stackDevDependencies["react+vite"]).toEqual({
+      "react-grab": "0.2.0",
+    });
+    expect(stackDevDependencies(["react", "vite"])).toEqual({
+      "react-grab": "0.2.0",
+    });
+    expect(stackDevDependencies(["vite", "hono", "react"])).toEqual({
+      "react-grab": "0.2.0",
+    });
+    expect(stackDevDependencies(["react"])).toEqual({});
+    expect(stackDevDependencies(["vite"])).toEqual({});
+    expect(stackDevDependencies([])).toEqual({});
+  });
+  test("the scaffold task carries the dev-only import and never `grab init`", () => {
+    const ipd = read("templates", "docs", "IPD.md");
+    expect(ipd).toContain(
+      'if (import.meta.env.DEV) { await import("react-grab"); }'
+    );
+    expect(ipd).toContain("never run `npx grab init`");
+  });
+  test("the README guide tunnels the dev server; kit-mode says to open the pasted file and line", () => {
+    expect(read("README.md")).toContain("ssh -L 5173:localhost:5173");
+    expect(read("skills", "kit-mode", "SKILL.md")).toContain(
+      "(at <path>:<line>:<col>)"
     );
   });
 });

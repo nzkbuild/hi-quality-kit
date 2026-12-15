@@ -31,6 +31,7 @@ import {
   kitLockText,
   removeRetired,
   showStackSkills,
+  stackDevDependencies,
   unignoreAndBuildRouteTrees,
 } from "./project-setup";
 import {
@@ -165,7 +166,11 @@ const pkg = readJsonFile(pkgFile, Pkg);
 // .omp/scripts/release.ts checks and tags this version.
 pkg.version ??= "0.1.0";
 pkg.packageManager = `bun@${versions.runtime.bun}`;
-pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
+pkg.devDependencies = {
+  ...pkg.devDependencies,
+  ...versions.devDependencies,
+  ...stackDevDependencies(stacks),
+};
 delete pkg.devDependencies["lefthook"];
 // Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
 const roots = ["src", "apps", "packages"].filter((dir) =>

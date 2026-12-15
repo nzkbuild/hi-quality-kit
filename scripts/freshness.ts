@@ -104,9 +104,12 @@ const collect = (): Row[] => [
   pinRow("bun", versions.runtime.bun, () =>
     ghLatest("oven-sh/bun").replace(/^bun-v/u, "")
   ),
-  ...Object.entries(versions.devDependencies).map(([name, version]) =>
-    pinRow(name, version, () => npmLatest(name))
-  ),
+  ...[
+    ...Object.entries(versions.devDependencies),
+    ...Object.values(versions.stackDevDependencies).flatMap((deps) =>
+      Object.entries(deps)
+    ),
+  ].map(([name, version]) => pinRow(name, version, () => npmLatest(name))),
   ...Object.entries(versions.plugins).map(([name, pin]) => {
     // A plugin without releases is pinned to a commit: compare with the head of its default branch.
     const stable = STABLE.test(pin.version);

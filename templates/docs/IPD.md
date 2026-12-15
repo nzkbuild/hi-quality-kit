@@ -6,7 +6,7 @@ Version 0.1 · <date> · Depends on: PRD, DECISIONS, DBD, TRD. Work one task per
 | # | Task | Needs | Done when | Size | |
 |---|---|---|---|---|---|
 | 0.1 | Scaffold with the TRD §2 command | — | dev server runs | S | [ ] |
-| 0.2 | Pin TRD §3 exactly; run `~/hi-quality-kit/scripts/init-project.ts`; lint, hooks and CI as `~/hi-quality-kit/LINT.md` §8; then clear every finding on the scaffold: fix the code, delete what knip and depcruise show is unused, list each real exception (CSS-only deps, framework-required exports) in `knip.json` with a DECISIONS row | 0.1 | `bun install --frozen-lockfile` and `bun run check` pass in CI | M | [ ] |
+| 0.2 | Pin TRD §3 exactly; run `~/hi-quality-kit/scripts/init-project.ts`; lint, hooks and CI as `~/hi-quality-kit/LINT.md` §8; then clear every finding on the scaffold: fix the code, delete what knip and depcruise show is unused, list each real exception (CSS-only deps, framework-required exports) in `knip.json` with a DECISIONS row; React + Vite only: add `if (import.meta.env.DEV) { await import("react-grab"); }` at the top of the entry file (init-project adds the pinned `react-grab`; never run `npx grab init`) | 0.1 | `bun install --frozen-lockfile` and `bun run check` pass in CI | M | [ ] |
 | 0.3 | Run `create-verification-skill`: `.omp/skills/verify-<app>/` launches the app from empty data, drives one flow and keeps its evidence | 0.2 | the generated skill ran end to end once; run recorded in `VERIFICATION.md`; 0.1–0.3 ship as one branch and one PR, opened after 0.3 | M | [ ] |
 
 ## Estimate (agent effort, not calendar; METHOD §2)

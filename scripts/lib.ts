@@ -30,6 +30,8 @@ export type Versions = {
   mcp: Record<string, { type: string; url: string }>;
   projectSkills: Record<string, string>;
   devDependencies: Record<string, string>;
+  /** Dev tools added only when the project has every stack in the key (`react+vite`). */
+  stackDevDependencies: Record<string, Record<string, string>>;
 };
 
 export const versions: Versions = pinned;
