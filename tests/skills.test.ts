@@ -32,7 +32,7 @@ describe("leadSkill (lead skill per edited file)", () => {
 
 describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
   const root = tree();
-  const tdd = join(root, "kit___mattpocock___1.0", "skills", "engineering", "tdd");
+  const tdd = join(root, "kit___mattpocock-skills___1.0", "skills", "engineering", "tdd");
   mkdirSync(tdd, { recursive: true });
   writeFileSync(join(tdd, "SKILL.md"), "red green\n");
   const lazy = join(root, "kit___kit___1.9", "skills", "ponytail");

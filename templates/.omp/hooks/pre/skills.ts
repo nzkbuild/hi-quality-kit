@@ -33,7 +33,7 @@ export const HOOK_SKILLS = {
 // OMP's plugin cache: every pinned plugin, one version each.
 const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
 // pstack ships a `tdd` too; the kit's copy is the mattpocock one.
-const SKILL_OWNER = new Map([["tdd", "*___mattpocock___*"]]);
+const SKILL_OWNER = new Map([["tdd", "*___mattpocock-skills___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
 const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
 
