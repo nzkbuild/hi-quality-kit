@@ -114,7 +114,7 @@ const sensitive = (file: string): boolean =>
 
 // The kit's own hooks and gate scripts: a change there can disable the checks it is judged by.
 const KIT_CONTROL = /(?:^|\/)\.omp\/(?:hooks|scripts)\//u;
-const DOCS = /(?:^|\/)docs\/|\.md$/u;
+const DOCS = /^(?:docs\/|[^/]+\.md$)/u;
 
 /** A diff that touches a sensitive area or the kit's own guards: the security review applies. */
 export const risky = (files: string[]): boolean =>
@@ -253,7 +253,7 @@ const verifiedCode = async (exec: Exec, head: string, files: Set<string>): Promi
       if (ancestor.code !== 0) {
         return false;
       }
-      const since = await exec("git", ["diff", "--name-only", sha, head]);
+      const since = await exec("git", ["diff", "--name-only", "--no-renames", sha, head]);
       return since.code === 0 && docsOnly(lines(since.stdout).filter((file) => !recorded(file)));
     }),
   );
@@ -296,10 +296,10 @@ export const releaseProblems = async (exec: Exec, head: string): Promise<string[
     showAt(exec, head, PRD),
     tag === ""
       ? git(exec, ["ls-tree", "-r", "--name-only", head])
-      : git(exec, ["diff", "--name-only", "--diff-filter=d", tag, head]),
+      : git(exec, ["diff", "--name-only", "--no-renames", "--diff-filter=d", tag, head]),
     tag === ""
       ? git(exec, ["ls-tree", "-r", "--name-only", head])
-      : git(exec, ["diff", "--name-only", tag, head]),
+      : git(exec, ["diff", "--name-only", "--no-renames", tag, head]),
   ]);
   const files = new Set(lines(counted));
   // Deleted files count as change: a deletion-only release ships different code.

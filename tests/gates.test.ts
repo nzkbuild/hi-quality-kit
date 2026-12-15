@@ -89,6 +89,9 @@ describe("docsOnly (releases that need no verifier)", () => {
   test.each([
     [["METHOD.md", "README.md", "docs/PRD.md", "docs/research/lauren-tan.md"], true],
     [["docs/x.md", "src/a.ts"], false],
+    [["src/modules/docs/index.ts"], false],
+    [["src/content/post.md"], false],
+    [["CHANGELOG.md", "README.md"], true],
     [["templates/.omp/scripts/gates.ts"], false],
     [[], true],
   ])("%j docs-only: %j", (files, expected) => {
@@ -195,6 +198,23 @@ describe("release needs a verifier verdict on the code it ships", () => {
     await git("rm", "-q", join("src", "app.ts"));
     await git("commit", "-qm", "drop app");
     expect(await verifyProblems()).toHaveLength(1);
+  });
+
+  test("moving code into docs/ still needs a verdict", async () => {
+    const { root, git } = repo();
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    const head = await git("rev-parse", "HEAD");
+    record(root, "verify", head.trim());
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    await git("tag", "v0.0.1");
+    mkdirSync(join(root, "docs"), { recursive: true });
+    await git("mv", join("src", "app.ts"), join("docs", "app.ts"));
+    await git("commit", "-qm", "move into docs");
+    expect(await verifyLines(root)).toHaveLength(1);
   });
 
   test("a verdict for an unknown commit is ignored, not a crash", async () => {
