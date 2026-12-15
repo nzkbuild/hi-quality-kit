@@ -149,13 +149,11 @@ const RETIRED_DOCS: Record<string, string> = {
   ),
 };
 
-// Evidence kinds the kit no longer writes (two retired bridge agents).
-const RETIRED_EVIDENCE = /^(?:verify|comments)-/u;
-
+// Evidence kinds the kit no longer writes (the retired comments bridge agent). verify- is current: the release gate reads it.
 const retiredEvidence = (root: string): string[] => {
   const dir = join(root, ".omp", "evidence");
   const names = (existsSync(dir) ? readdirSync(dir) : []).filter((name) =>
-    RETIRED_EVIDENCE.test(name),
+    name.startsWith("comments-"),
   );
   if (names.length === 0) {
     return [];
@@ -175,7 +173,7 @@ const retiredEvidence = (root: string): string[] => {
     })
     .filter((name) => {
       // Evidence an agent wrote for HEAD or its history is not yet committed: keep it.
-      const sha = /^(?:verify|comments)-([0-9a-f]{7,40})$/u.exec(name)?.[1];
+      const sha = /^comments-([0-9a-f]{7,40})$/u.exec(name)?.[1];
       return (
         sha === undefined ||
         run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], root).code !== 0

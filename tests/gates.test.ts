@@ -6,11 +6,13 @@ import {
   KINDS,
   assumedClaims,
   branchDiff,
+  docsOnly,
   evidenceFile,
   gatePassed,
   prKind,
   prProblems,
   requiredKinds,
+  risky,
 } from "../templates/.omp/scripts/gates";
 import type { Exec, Kind } from "../templates/.omp/scripts/gates";
 import { mergeGate } from "../templates/.omp/hooks/pre/skills";
@@ -52,8 +54,48 @@ describe("requiredKinds (the reviews a diff needs)", () => {
     [["src/app/Home.test.tsx"], ["review"]],
     [["design/login.html"], ["review", "security"]],
     [[], []],
+    [["templates/.omp/hooks/pre/guard.ts"], ["review", "security"]],
+    [["db/migrations/0002_orders.ts"], ["review", "security"]],
   ])("%j needs %j", (files, kinds) => {
     expect<string[]>(requiredKinds(files)).toEqual(kinds);
+  });
+});
+
+describe("risky (the diffs the security review must see)", () => {
+  test.each([
+    // the kit's own upgrade PRs (c02, c03, c06 in the judge set): a guard or gate script among the paths
+    [
+      [
+        "docs/DECISIONS.md",
+        "templates/.omp/scripts/writes.ts",
+        "tests/guard.test.ts",
+        "templates/.omp/hooks/pre/skills.ts",
+        "scripts/init-project.ts",
+        ".omp-plugin/plugin.json",
+      ],
+      true,
+    ],
+    [["templates/.omp/scripts/reviews.ts", "docs/research/lauren-tan.md"], true],
+    [["src/workers/mailer.ts"], true],
+    [["src/lib/parser.ts"], true],
+    [["docs/PRD.md", "METHOD.md", "README.md"], false],
+    [["tests/gates.test.ts", "src/modules/cart/index.ts"], false],
+  ])("%j is risky: %j", (files, expected) => {
+    expect(risky(files)).toBe(expected);
+  });
+});
+
+describe("docsOnly (releases that need no verifier)", () => {
+  test.each([
+    [["METHOD.md", "README.md", "docs/PRD.md", "docs/research/lauren-tan.md"], true],
+    [["docs/x.md", "src/a.ts"], false],
+    [["src/modules/docs/index.ts"], false],
+    [["src/content/post.md"], false],
+    [["CHANGELOG.md", "README.md"], true],
+    [["templates/.omp/scripts/gates.ts"], false],
+    [[], true],
+  ])("%j docs-only: %j", (files, expected) => {
+    expect(docsOnly(files)).toBe(expected);
   });
 });
 
@@ -83,6 +125,111 @@ const record = (root: string, kind: Kind, reviewed: string): void => {
 const kinds = (problems: string[]): string[] => problems.map((line) => line.split(":")[0] ?? "");
 
 const feature = { kind: "feature", base: "staging", branch: "feat/login", head: "HEAD" } as const;
+
+describe("release needs a verifier verdict on the code it ships", () => {
+  const release = {
+    kind: "release",
+    base: "origin/main",
+    branch: "staging",
+    head: "HEAD",
+  } as const;
+
+  const verifyLines = async (root: string) => {
+    const lines = await prProblems(exec(root), release);
+    return lines.filter((line) => line.startsWith("verify:"));
+  };
+
+  test("code goes stale after a verdict; a verdict on the same code clears it", async () => {
+    const { root, git } = repo();
+    const verifyProblems = async () => {
+      const lines = await prProblems(exec(root), release);
+      return lines.filter((line) => line.startsWith("verify:"));
+    };
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    expect(await verifyProblems()).toHaveLength(1);
+
+    const head = await git("rev-parse", "HEAD");
+    const reviewed = head.trim();
+    record(root, "verify", reviewed);
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    expect(await verifyProblems()).toEqual([]);
+
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 2;\n");
+    await git("commit", "-qam", "change after verdict");
+    expect(await verifyProblems()).toHaveLength(1);
+  });
+
+  test("docs committed after a verdict keep it", async () => {
+    const { root, git } = repo();
+    const verifyProblems = () => verifyLines(root);
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    const head = await git("rev-parse", "HEAD");
+    const reviewed = head.trim();
+    record(root, "verify", reviewed);
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    mkdirSync(join(root, "docs"), { recursive: true });
+    writeFileSync(join(root, "docs", "notes.md"), "later notes\n");
+    await git("add", ".");
+    await git("commit", "-qm", "docs after verdict");
+    expect(await verifyProblems()).toEqual([]);
+  });
+
+  test("a deletion-only release needs a verdict", async () => {
+    const { root, git } = repo();
+    const verifyProblems = () => verifyLines(root);
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    const head = await git("rev-parse", "HEAD");
+    const reviewed = head.trim();
+    record(root, "verify", reviewed);
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    expect(await verifyProblems()).toEqual([]);
+    await git("rm", "-q", join("src", "app.ts"));
+    await git("commit", "-qm", "drop app");
+    expect(await verifyProblems()).toHaveLength(1);
+  });
+
+  test("moving code into docs/ still needs a verdict", async () => {
+    const { root, git } = repo();
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    const head = await git("rev-parse", "HEAD");
+    record(root, "verify", head.trim());
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    await git("tag", "v0.0.1");
+    mkdirSync(join(root, "docs"), { recursive: true });
+    await git("mv", join("src", "app.ts"), join("docs", "app.ts"));
+    await git("commit", "-qm", "move into docs");
+    expect(await verifyLines(root)).toHaveLength(1);
+  });
+
+  test("a verdict for an unknown commit is ignored, not a crash", async () => {
+    const { root, git } = repo();
+    const verifyProblems = () => verifyLines(root);
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    record(root, "verify", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
+    await git("add", ".");
+    await git("commit", "-qm", "stale verdict");
+    expect(await verifyProblems()).toHaveLength(1);
+  });
+});
 
 describe("prProblems on a feature PR (a clean verdict per required kind, added on the branch)", () => {
   test("a diff touching auth screens needs every kind it names; added verdicts satisfy it", async () => {
@@ -252,7 +399,7 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     const pr = { kind: "release", base: "origin/main", branch: "staging", head: "HEAD" } as const;
     const firstRelease = await prProblems(exec(root), pr);
     expect(firstRelease).toContain("Assumed claim: Stripe refunds settle in 5 days");
-    expect(firstRelease).toHaveLength(6);
+    expect(firstRelease).toHaveLength(7);
     await git("tag", "v1.0.0");
     const tagged = await git("log", "-1", "--format=%cs");
     const row = (file: string): string =>
