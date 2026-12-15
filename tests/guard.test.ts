@@ -263,9 +263,22 @@ test.each([
 ])("bash never writes kit evidence: %s", (command) => {
   expect(call("main", "bash", { command })).toEqual(evidenceBlocked);
 });
-test("in-place sed scripts and eval text that is not a write stay allowed", () => {
-  expect(call("main", "bash", { command: "sed -i 's/ *$//' src/a.ts" })).toBeUndefined();
-  expect(call("main", "eval", { code: `const s = \`\${n}\`; print(s)` })).toBeUndefined();
+test.each([
+  `cd /root/hqk-p3b && : > .omp/evidence/review-${SHA}`,
+  `cp /tmp/review-${SHA} .omp/e*/`,
+  `cp /tmp/x .omp/[e]vidence/review-${SHA}`,
+  `pushd .omp/evidence && : > review-${SHA}`,
+  `echo x > \`printf .omp/evidence\`/review-${SHA}`,
+  `d=.omp/evidence; : > "$d/review-${SHA}"`,
+  `cp /tmp/x "$H/security-${SHA}"`,
+])("bash never writes a verdict file: %s", (command) => {
+  expect(call("main", "bash", { command })).toEqual(evidenceBlocked);
+});
+test("unresolved targets with no verdict, DECISIONS or evidence name stay allowed", () => {
+  expect(call("main", "bash", { command: "sed -i '$d' src/a.ts" })).toBeUndefined();
+  expect(call("main", "bash", { command: 'out=$(mktemp); git diff > "$out"' })).toBeUndefined();
+  expect(call("main", "bash", { command: 'echo x > "$TMPDIR/x"' })).toBeUndefined();
+  expect(call("main", "eval", { code: `await Bun.write("out.txt", \`\${n}\`)` })).toBeUndefined();
 });
 test("eval never writes kit evidence either", () => {
   expect(call("main", "eval", { code: `Bun.write(".omp/evidence/review-${SHA}", "")` })).toEqual(

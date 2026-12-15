@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import type {
   BashToolResultEvent,
   ExtensionAPI,
@@ -78,8 +78,16 @@ const holdsProtected = (file: string): boolean =>
 const isProtected = (file: string): boolean =>
   isDecisions(file) || file.startsWith(".omp/evidence/");
 
-// A variable or command substitution that starts a path or folder (`$d/review`, `/tmp/$x`) could name any folder.
-const UNRESOLVED = /(?:^|\/)[$`]/u;
+/** Base names of kit verdicts and owner files, in any folder: `review-<sha>`, `security-<sha>`, `ui-<sha>`, `verify-<sha>`, `decisions.md`. */
+const EVIDENCE_NAME = /^(?:(?:review|security|ui|verify)-[0-9a-f]{7,40}|decisions\.md)$/iu;
+/** The same names, or the evidence folder, as they appear in command text. */
+const EVIDENCE_TEXT =
+  /(?:review|security|ui|verify)-[0-9a-f]{7,40}|decisions\.md|\.omp\/evidence/iu;
+/** Command text that may write: a redirect, a copy, move or link, an in-place edit, a tree restore. */
+const WRITE_HINT =
+  /[>]|\b(?:tee|cp|mv|install|ln|touch|dd|truncate|sponge|rsync|sed|perl)\b|git\s+(?:checkout|restore)/u;
+/** A write target that cannot be resolved to one literal path: a variable, command substitution or glob. */
+const UNRESOLVED = /[$`*?[]/u;
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
@@ -144,20 +152,28 @@ const writeGate = (
 };
 
 /**
- * Bash and eval never write DECISIONS.md or .omp/evidence/ (the kit records verdicts there), by any name or through a
- * folder that holds them when a command restores a whole tree (`git checkout <ref> -- docs`): a copy, move or dd brings
- * rows the guard cannot read. A variable or glob in a write target fails closed.
+ * Bash and eval never write a verdict or DECISIONS file, by base name in any folder (a `cd` into a sibling worktree
+ * does not help), nor anything in .omp/evidence/. A write target that cannot be resolved (a variable, substitution or
+ * glob) is blocked only when the same command names a verdict, DECISIONS or .omp/evidence. A folder that holds them
+ * is blocked when a command restores a whole tree (`git checkout <ref> -- docs`, `cp -r`).
  */
 const protectedWrite = (text: string, written: string[], cwd: string): Block | undefined => {
+  const real = realPaths(written, cwd);
   const unresolved = written.find((file) => UNRESOLVED.test(file));
+  // A target outside the repo (after `cd` into a sibling) is dropped from `written`, so the names are read from the text too.
+  const named =
+    WRITE_HINT.test(text) &&
+    text.split(/[\s"'`;&|()<>=]+/u).some((token) => EVIDENCE_NAME.test(basename(token)));
   const path =
-    unresolved ??
-    realPaths(written, cwd).find((file) => isProtected(file)) ??
+    real.find((file) => EVIDENCE_NAME.test(basename(file)) || isProtected(file)) ??
+    (named || (unresolved !== undefined && EVIDENCE_TEXT.test(text))
+      ? (unresolved ?? "")
+      : undefined) ??
     realPaths(treeWrites(text, cwd), cwd).find((file) => holdsProtected(file));
   return path === undefined
     ? undefined
     : block(
-        `${path || "."}: bash and eval never write docs/DECISIONS.md or .omp/evidence/; edit DECISIONS with the edit tool, agents may not write owner rows (Who = owner), and name every other write target literally.`,
+        `${path || "."}: bash and eval never write a verdict file (review-, security-, ui-, verify-), DECISIONS.md or anything in .omp/evidence/. Name write targets literally. The kit's hook records verdicts after a task-spawned reviewer; edit DECISIONS with the edit tool.`,
       );
 };
 

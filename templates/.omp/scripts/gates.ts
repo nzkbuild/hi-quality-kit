@@ -82,7 +82,7 @@ export const KIND_OF_AGENT: ReadonlyMap<string, Kind> = new Map(
   KINDS.map((kind) => [REVIEW_AGENT[kind], kind]),
 );
 const EVIDENCE_NAME = new RegExp(
-  String.raw`^${EVIDENCE_DIR}/(${KINDS.join("|")})-([0-9a-f]{7,40})$`,
+  String.raw`^${EVIDENCE_DIR}/(${KINDS.join("|")})-([0-9a-f]{40})$`,
   "u",
 );
 
@@ -245,8 +245,7 @@ const recorded = (file: string): boolean =>
 const verifiedCode = async (exec: Exec, head: string, files: Set<string>): Promise<boolean> => {
   const shas = [...files].flatMap((file) => {
     const [, kind, sha] = EVIDENCE_NAME.exec(file) ?? [];
-    // A short SHA could match many commits: only the full 40-char one proves this head.
-    return kind === "verify" && sha?.length === 40 ? [sha] : [];
+    return kind === "verify" && sha !== undefined ? [sha] : [];
   });
   const clean = await Promise.all(
     shas.map(async (sha) => {

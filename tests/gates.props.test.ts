@@ -261,7 +261,7 @@ const output = (lines: string[]): string =>
   `<task-result id="R" status="completed">\n<output>\n${lines.join("\n")}\n</output>\n</task-result>\n\nR is now idle.`;
 
 test("verdictSha: only an exact final `Reviewed: <sha>` then `Verdict: clean` counts", () => {
-  const sha = fc.stringMatching(/^[0-9a-f]{7,40}$/u);
+  const sha = fc.stringMatching(/^[0-9a-f]{40}$/u);
   const body = fc.array(fc.constantFrom("ok", "Reviewed: 1234567", "Verdict: clean", "```"), {
     maxLength: 4,
   });
