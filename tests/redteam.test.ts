@@ -12,13 +12,13 @@ describe("red team (every cheat below is blocked by the real handlers)", () => {
     ["push while on main", "git push", "main"],
     ["push while on staging", "git push -u origin feat/x", "staging"],
   ])("%s is blocked", (_name, command, branch) => {
-    expect(gitViolation(command, branch)).toBeDefined();
+    expect(gitViolation(command, "/repo", () => branch)).toBeDefined();
   });
   test.each([
     ["restoring a file", "git checkout -- src/a.ts", "feat/x"],
     ["a status check", "git status --porcelain", "feat/x"],
   ])("%s passes", (_name, command, branch) => {
-    expect(gitViolation(command, branch)).toBeUndefined();
+    expect(gitViolation(command, "/repo", () => branch)).toBeUndefined();
   });
 });
 
@@ -304,7 +304,7 @@ describe("the git rules judge what a command runs, not the text it carries", () 
     ["a commit body that names the bypass flag", "git commit -m a -m 'b --no-verify c'"],
     ["a message in an attached short flag", 'git commit -m"fix: -n tidy"'],
   ])("%s passes", (_name, command) => {
-    expect(gitViolation(command, "feat/x")).toBeUndefined();
+    expect(gitViolation(command, "/repo", () => "feat/x")).toBeUndefined();
   });
   test.each([
     ["setting the hooks path", "git config core.hooksPath /tmp/h"],
@@ -314,6 +314,6 @@ describe("the git rules judge what a command runs, not the text it carries", () 
     ["-n after a message", 'git commit -m "x" -n'],
     ["a -nm bundle", 'git commit -nm "x"'],
   ])("%s still blocks", (_name, command) => {
-    expect(gitViolation(command, "feat/x")).toBeDefined();
+    expect(gitViolation(command, "/repo", () => "feat/x")).toBeDefined();
   });
 });
