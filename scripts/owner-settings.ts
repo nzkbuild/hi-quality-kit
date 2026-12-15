@@ -5,7 +5,14 @@ import { modelRoles } from "./lib";
 // Shared CLI flag reader for install and doctor.
 export const argValue = (flag: string): string | undefined => {
   const at = process.argv.indexOf(flag);
-  return at === -1 ? undefined : process.argv[at + 1];
+  if (at === -1) {
+    return undefined;
+  }
+  const value = process.argv[at + 1];
+  if (value === undefined || value.startsWith("--")) {
+    throw new Error(`${flag} needs a value`);
+  }
+  return value;
 };
 
 export const numberArg = (flag: string, fallback: number): number => {

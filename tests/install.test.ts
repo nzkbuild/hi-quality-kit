@@ -26,7 +26,7 @@ import {
   skillDirs,
   versions,
 } from "../scripts/lib";
-import { BUDGETS, changesFor, ownerValues, probeRoles } from "../scripts/owner-settings";
+import { BUDGETS, argValue, changesFor, ownerValues, probeRoles } from "../scripts/owner-settings";
 import {
   cloneFiles,
   formatWritten,
@@ -589,6 +589,16 @@ test("a setting already at its wanted value is no change, so a re-run writes not
   expect(changesFor(wanted, current)).toEqual([
     { key: "advisor.enabled", from: "true", to: "false" },
   ]);
+});
+
+test("a flag with no value is an error, not an absent flag", () => {
+  const saved = process.argv;
+  process.argv = ["bun", "install.ts", "--budget"];
+  try {
+    expect(() => argValue("--budget")).toThrow("--budget needs a value");
+  } finally {
+    process.argv = saved;
+  }
 });
 
 test("a budget changes its roles, keeps the other roles, and names each role that moves", () => {
