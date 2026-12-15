@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitViolation } from "../templates/.omp/scripts/git-rules";
@@ -32,14 +32,14 @@ const verdict = (command: string, session: string): string | undefined =>
   gitViolation(command, session, oracle);
 
 describe("push rule reads the checkout the push runs in", () => {
-  test("a cd into the feature worktree from main is allowed", () => {
+  test("a cd into the feature worktree from main is blocked", () => {
     const { main, wt } = repos();
-    expect(verdict(`cd ${wt} && git push -u origin feat/x`, main)).toBeUndefined();
+    expect(verdict(`cd ${wt} && git push -u origin feat/x`, main)).toBeDefined();
   });
 
-  test("git -C a feature worktree from main is allowed", () => {
+  test("git -C a feature worktree from main is blocked", () => {
     const { main, wt } = repos();
-    expect(verdict(`git -C ${wt} push -u origin feat/x`, main)).toBeUndefined();
+    expect(verdict(`git -C ${wt} push -u origin feat/x`, main)).toBeDefined();
   });
 
   test("git -C the main checkout from a feature worktree is blocked", () => {
@@ -61,6 +61,27 @@ describe("push rule reads the checkout the push runs in", () => {
     const { root, main, wt } = repos();
     expect(verdict(`git -C ${root} -C main push`, wt)).toBeDefined();
     expect(verdict(`git -C ${main} -C ../wt push -u origin feat/x`, root)).toBeUndefined();
+  });
+});
+
+describe("a session on main blocks every push, wherever it runs", () => {
+  test.each([
+    ["a plain push", (_main: string, _wt: string) => "git push origin feat/x"],
+    ["a cd into the worktree", (_main: string, wt: string) => `cd ${wt} && git push origin feat/x`],
+    ["git -C the worktree", (_main: string, wt: string) => `git -C ${wt} push origin feat/x`],
+    [
+      "a symlinked -C to main's git dir (B1)",
+      (_main: string, wt: string) => `git -C ${wt}/l/.. push origin HEAD`,
+    ],
+    [
+      "an exported GIT_DIR (B2)",
+      (main: string, wt: string) =>
+        `read GIT_DIR <<< ${main}/.git; export GIT_DIR; cd ${wt} && git push origin HEAD`,
+    ],
+  ])("%s is blocked", (_name, build) => {
+    const { main, wt } = repos();
+    symlinkSync(join(main, ".git"), join(wt, "l"));
+    expect(verdict(build(main, wt), main)).toBeDefined();
   });
 });
 
@@ -120,9 +141,9 @@ describe("unresolvable push directories fail closed", () => {
 });
 
 describe("a literal cd chain judges the push at its folder", () => {
-  test("cd literal && git push from main is judged at the worktree", () => {
+  test("cd literal && git push from a main session is blocked", () => {
     const { main, wt } = repos();
-    expect(verdict(`cd ${wt} && git push origin feat/x`, main)).toBeUndefined();
+    expect(verdict(`cd ${wt} && git push origin feat/x`, main)).toBeDefined();
   });
 
   test("a cd chain then a push to a protected branch is still blocked", () => {

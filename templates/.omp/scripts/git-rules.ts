@@ -461,6 +461,11 @@ export const gitViolation = (
   if (calls.some((call) => switchesToProtected(call))) {
     return "switch to main|staging and push in one command";
   }
+  // The session checkout check origin/main has: a session on a protected branch blocks every push, wherever it runs.
+  const session = branchAt(["-C", cwd]);
+  if (PROTECTED.has(session ?? "")) {
+    return `push while on ${session}`;
+  }
   const branches = pushPlaces(withoutDataHeredocs(command), cwd).map((place) =>
     place === undefined ? undefined : branchAt(place),
   );
