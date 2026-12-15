@@ -119,18 +119,18 @@
       "sha": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
       "version": "main.afa8da9"
     },
-    "pstack": {
-      "repo": "backnotprop/pstack",
-      "ref": "main",
-      "sha": "58ed5ba6de650f1388de151375a9ba0b98ffba94",
-      "version": "main.58ed5ba"
-    },
     "modern-python": {
       "repo": "trailofbits/skills",
       "path": "plugins/modern-python/skills/modern-python",
       "ref": "main",
       "sha": "149d7b21f4067765b82e67029730b42d228ef4b4",
       "version": "main.149d7b2"
+    }
+  },
+  "mirrors": {
+    "pstack": {
+      "repo": "backnotprop/pstack",
+      "sha": "58ed5ba6de650f1388de151375a9ba0b98ffba94"
     }
   },
   "binaries": {

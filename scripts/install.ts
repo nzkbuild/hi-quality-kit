@@ -47,6 +47,7 @@ import {
 } from "./owner-settings";
 import { corePins } from "../extensions/kit-health";
 import { cleanLegacy } from "./legacy-cleanup";
+import { ensureMirror, withMirror } from "./pstack-mirror";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
@@ -211,6 +212,14 @@ for (const id of userIds) {
   }
 }
 
+// Pinned skill repos (no plugin): a checkout per pin under the agent folder, read through `skills.customDirectories`.
+step("Skill mirrors");
+const mirrorRoot = join(agentDir(), "kit");
+for (const [name, pin] of Object.entries(versions.mirrors)) {
+  const dir = ensureMirror(mirrorRoot, name, pin, `https://github.com/${pin.repo}.git`);
+  console.log(`${dir}: ${pin.sha.slice(0, 7)}`);
+}
+
 const agent = agentDir();
 
 step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
@@ -243,6 +252,13 @@ console.log(`${mcpFile}: ${Object.keys(wantedMcp).join(", ")} (disabled until mo
 step("Settings");
 const current = ompConfig();
 const wanted = kitSettings(availableParallelism());
+let customDirs = current.get("skills.customDirectories") ?? "";
+for (const [name, pin] of Object.entries(versions.mirrors)) {
+  customDirs = withMirror(customDirs, mirrorRoot, name, pin.sha);
+}
+if (customDirs !== "") {
+  wanted["skills.customDirectories"] = customDirs;
+}
 for (const change of changesFor(wanted, current)) {
   mustRun(["omp", "config", "set", change.key, wanted[change.key] ?? ""]);
 }

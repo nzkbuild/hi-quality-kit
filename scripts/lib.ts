@@ -28,6 +28,8 @@ export type Versions = {
     string,
     { repo: string; path?: string; ref: string; sha: string; version: string }
   >;
+  /** Skill repos read from a pinned checkout, not an OMP plugin (see `pstack-mirror.ts`). */
+  mirrors: Record<string, { repo: string; sha: string }>;
   binaries: Record<string, Binary>;
   /** Plugins init-project installs project-scoped when it finds the stack; every other pin installs globally. */
   stackPlugins: Record<string, string[]>;

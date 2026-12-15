@@ -44,6 +44,7 @@ import type { Check } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { corePins, driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
+import { customDirsOf, mirrorDir, mirrorHead, mirrorSkills } from "./pstack-mirror";
 
 const kitPlugin = z
   .object({ version: z.string() })
@@ -170,6 +171,28 @@ for (const [key, want] of Object.entries(kitSettings(availableParallelism()))) {
   const value = config.get(key) ?? "";
   check(key, value === want, value === "" ? "unset" : value.slice(-80), {
     fix: `bun scripts/install.ts`,
+  });
+}
+// Why a mirror check failed, in words the owner can act on.
+const mirrorDetail = (path: string, head: string | undefined, sha: string): string => {
+  if (head === undefined) {
+    return `${path} missing`;
+  }
+  if (head !== sha) {
+    return `${path} at ${head.slice(0, 7)} (want ${sha.slice(0, 7)})`;
+  }
+  return "skills.customDirectories does not list it";
+};
+// A mirror checkout must sit at its pin and be listed in `skills.customDirectories`; older folders are left for the owner to prune.
+const mirrorRoot = join(agentDir(), "kit");
+for (const [name, pin] of Object.entries(versions.mirrors)) {
+  const path = mirrorDir(mirrorRoot, name, pin.sha);
+  const head = mirrorHead(path);
+  const listed = customDirsOf(config.get("skills.customDirectories") ?? "").includes(
+    mirrorSkills(mirrorRoot, name, pin.sha),
+  );
+  check(`mirror ${name}`, head === pin.sha && listed, mirrorDetail(path, head, pin.sha), {
+    fix: "bun scripts/install.ts",
   });
 }
 const budgetName = argValue("--budget");
