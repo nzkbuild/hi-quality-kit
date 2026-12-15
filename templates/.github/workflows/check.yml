@@ -75,7 +75,7 @@ jobs:
         run: bun run deploy
       - id: live
         name: live verify-<app> drive
-        run: bun run --if-present verify:live
+        run: bun run verify:live
       - name: rollback on failed live drive (L3 only)
         if: failure() && steps.live.outcome == 'failure' && vars.AUTONOMY_LEVEL == 'L3'
-        run: bun run --if-present rollback
+        run: bun run rollback

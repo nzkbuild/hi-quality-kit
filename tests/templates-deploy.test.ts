@@ -25,9 +25,7 @@ test("the deploy job runs after release, only on a push to main", () => {
 });
 
 test("the rollback step runs only at L3 after a failed step", () => {
-  const rollback = workflow.jobs["deploy"]?.steps.find(
-    (step) => step.run === "bun run --if-present rollback",
-  );
+  const rollback = workflow.jobs["deploy"]?.steps.find((step) => step.run === "bun run rollback");
   expect(rollback?.if).toBe(
     "failure() && steps.live.outcome == 'failure' && vars.AUTONOMY_LEVEL == 'L3'",
   );

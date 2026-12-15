@@ -19,7 +19,7 @@ The project's `CLAUDE.md` holds `Autonomy: L1|L2|L3`; `kit-setup` sets it. Defau
 - **L2:** the agent merges the release PR once CI and the verifier's clean verdict are in. The `deploy` job in `check.yml` waits for the owner's approval in the `production` environment.
 - **L3:** as L2, with no reviewer on `production`, and the deploy job rolls back on a failed live drive. Set only by an owner DECISIONS row naming N clean L2 releases; then `gh variable set AUTONOMY_LEVEL --body L3`.
 
-The deploy job runs the TRD §5e command (`bun run deploy`, which needs a `deploy` script in `package.json`; a host-hook project adds a script that runs its hook), then `bun run --if-present verify:live`. It runs on pushes to `main` only.
+The deploy job runs the TRD §5e command (`bun run deploy`, which needs a `deploy` script in `package.json`; a host-hook project adds a script that runs its hook), then `bun run verify:live`. It runs on pushes to `main` only.
 
 ## 2. Task loop
 Each task runs through `kit-mode`, which picks one pstack playbook and ends at the gates below.
@@ -80,11 +80,14 @@ A fresh agent is a `task` subagent given only what the gate names. Record each r
 ```sh
 gh api -X POST "repos/{owner}/{repo}/actions/policies" --input .github/actions-policy.json   # public repos only
 gh api -X POST "repos/{owner}/{repo}/rulesets" --input .github/ruleset.json
-ID=$(gh api user --jq .id)
+OWNER=$(gh api user --jq .login)
+ID=$(gh api "users/$OWNER" --jq .id)
 printf '{"reviewers":[{"type":"User","id":%s}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' "$ID" | gh api -X PUT "repos/{owner}/{repo}/environments/production" --input -   # L1 and L2: owner approves each deploy; L3: set "reviewers":[]
 gh api -X POST "repos/{owner}/{repo}/environments/production/deployment-branch-policies" -f name=main -f type=branch   # only main may deploy
 ```
 The ruleset protects `main` and `staging`: no force push, no deletion, PRs only, and the `check` and `gates` jobs must be green. `gates` runs the base branch's gate ratchet against the PR, so a PR cannot loosen its own gates. Known limit: an admin token can edit rulesets, so agents never work with one.
+
+**Deploy approval (limit):** the reviewer is the owner's login, and `prevent_self_review` stays off so the owner can approve a run their own token started. The agent acts with the owner's token, so GitHub cannot tell agent from owner. Real separation needs a separate agent identity: a bot account or a GitHub App token. Creating one is the owner's step. Until then the guard blocks agents from approving or rejecting deployments (`gh api` on `pending_deployments` or `deployment_protection_rule`, `gh run`/`gh workflow` approve or reject), and L2 holds only as far as the guard does.
  
 ## 7. Owner-set settings
 The kit writes the settings it owns on every install. The owner chooses the models per role and the cost warning: `kit-setup` shows the diff, and nothing is written until the owner says yes (`install.ts --budget <small|medium|large> --apply`). `doctor.ts --budget <name>` compares the live values with that budget and warns on any difference, and `doctor.ts --probe` sends one call to each role's model.
