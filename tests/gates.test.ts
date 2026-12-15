@@ -6,11 +6,13 @@ import {
   KINDS,
   assumedClaims,
   branchDiff,
+  docsOnly,
   evidenceFile,
   gatePassed,
   prKind,
   prProblems,
   requiredKinds,
+  risky,
 } from "../templates/.omp/scripts/gates";
 import type { Exec, Kind } from "../templates/.omp/scripts/gates";
 import { mergeGate } from "../templates/.omp/hooks/pre/skills";
@@ -52,8 +54,45 @@ describe("requiredKinds (the reviews a diff needs)", () => {
     [["src/app/Home.test.tsx"], ["review"]],
     [["design/login.html"], ["review", "security"]],
     [[], []],
+    [["templates/.omp/hooks/pre/guard.ts"], ["review", "security"]],
+    [["db/migrations/0002_orders.ts"], ["review", "security"]],
   ])("%j needs %j", (files, kinds) => {
     expect<string[]>(requiredKinds(files)).toEqual(kinds);
+  });
+});
+
+describe("risky (the diffs the security review must see)", () => {
+  test.each([
+    // the kit's own upgrade PRs (c02, c03, c06 in the judge set): a guard or gate script among the paths
+    [
+      [
+        "docs/DECISIONS.md",
+        "templates/.omp/scripts/writes.ts",
+        "tests/guard.test.ts",
+        "templates/.omp/hooks/pre/skills.ts",
+        "scripts/init-project.ts",
+        ".omp-plugin/plugin.json",
+      ],
+      true,
+    ],
+    [["templates/.omp/scripts/reviews.ts", "docs/research/lauren-tan.md"], true],
+    [["src/workers/mailer.ts"], true],
+    [["src/lib/parser.ts"], true],
+    [["docs/PRD.md", "METHOD.md", "README.md"], false],
+    [["tests/gates.test.ts", "src/modules/cart/index.ts"], false],
+  ])("%j is risky: %j", (files, expected) => {
+    expect(risky(files)).toBe(expected);
+  });
+});
+
+describe("docsOnly (releases that need no verifier)", () => {
+  test.each([
+    [["METHOD.md", "README.md", "docs/PRD.md", "docs/research/lauren-tan.md"], true],
+    [["docs/x.md", "src/a.ts"], false],
+    [["templates/.omp/scripts/gates.ts"], false],
+    [[], true],
+  ])("%j docs-only: %j", (files, expected) => {
+    expect(docsOnly(files)).toBe(expected);
   });
 });
 
@@ -83,6 +122,39 @@ const record = (root: string, kind: Kind, reviewed: string): void => {
 const kinds = (problems: string[]): string[] => problems.map((line) => line.split(":")[0] ?? "");
 
 const feature = { kind: "feature", base: "staging", branch: "feat/login", head: "HEAD" } as const;
+
+describe("release needs a verifier verdict on the code it ships", () => {
+  const release = {
+    kind: "release",
+    base: "origin/main",
+    branch: "staging",
+    head: "HEAD",
+  } as const;
+
+  test("code goes stale after a verdict; a verdict on the same code clears it", async () => {
+    const { root, git } = repo();
+    const verifyProblems = async () => {
+      const lines = await prProblems(exec(root), release);
+      return lines.filter((line) => line.startsWith("verify:"));
+    };
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    expect(await verifyProblems()).toHaveLength(1);
+
+    const head = await git("rev-parse", "HEAD");
+    const reviewed = head.trim();
+    record(root, "verify", reviewed);
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    expect(await verifyProblems()).toEqual([]);
+
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 2;\n");
+    await git("commit", "-qam", "change after verdict");
+    expect(await verifyProblems()).toHaveLength(1);
+  });
+});
 
 describe("prProblems on a feature PR (a clean verdict per required kind, added on the branch)", () => {
   test("a diff touching auth screens needs every kind it names; added verdicts satisfy it", async () => {
@@ -252,7 +324,7 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     const pr = { kind: "release", base: "origin/main", branch: "staging", head: "HEAD" } as const;
     const firstRelease = await prProblems(exec(root), pr);
     expect(firstRelease).toContain("Assumed claim: Stripe refunds settle in 5 days");
-    expect(firstRelease).toHaveLength(6);
+    expect(firstRelease).toHaveLength(7);
     await git("tag", "v1.0.0");
     const tagged = await git("log", "-1", "--format=%cs");
     const row = (file: string): string =>

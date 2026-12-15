@@ -50,6 +50,15 @@ const SENSITIVE_WORDS = new Set([
   "webhook",
   "webhooks",
   "wallet",
+  "parser",
+  "parsers",
+  "migration",
+  "migrations",
+  "queue",
+  "queues",
+  "worker",
+  "workers",
+  "concurrency",
 ]);
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
@@ -61,12 +70,13 @@ export const REVIEWED_PATHS = [".", ...RECORDED_EVIDENCE, ...LOCKED_KIT_FILES];
 const VERIFICATION = "docs/VERIFICATION.md";
 const DECISIONS = "docs/DECISIONS.md";
 const PRD = "docs/PRD.md";
-export const KINDS = ["review", "ui", "security"] as const;
+export const KINDS = ["review", "ui", "security", "verify"] as const;
 export type Kind = (typeof KINDS)[number];
 export const REVIEW_AGENT: Record<Kind, string> = {
   review: "thermo-nuclear-code-quality-review",
   ui: "interface-reviewer",
   security: "security-auditor",
+  verify: "verifier",
 };
 export const KIND_OF_AGENT: ReadonlyMap<string, Kind> = new Map(
   KINDS.map((kind) => [REVIEW_AGENT[kind], kind]),
@@ -102,12 +112,25 @@ const sensitive = (file: string): boolean =>
     .flatMap((text) => text.toLowerCase().split(/[^a-z0-9]+/u))
     .some((word) => SENSITIVE_WORDS.has(word) || /^(?:authenticat|authoriz)/u.test(word));
 
+// The kit's own hooks and gate scripts: a change there can disable the checks it is judged by.
+const KIT_CONTROL = /(?:^|\/)\.omp\/(?:hooks|scripts)\//u;
+const DOCS = /(?:^|\/)docs\/|\.md$/u;
+
+/** A diff that touches a sensitive area or the kit's own guards: the security review applies. */
+export const risky = (files: string[]): boolean =>
+  files.some((file) => shipped(file) && (sensitive(file) || KIT_CONTROL.test(file)));
+
+/** Only Markdown or docs/ paths; an empty list counts as docs-only. */
+export const docsOnly = (files: string[]): boolean => files.every((file) => DOCS.test(file));
+
 /** The reviews a diff needs, and the verdicts a later change voids: each review whose area it touches. */
 export const requiredKinds = (files: string[]): Kind[] => {
+  // verify is not a branch review: the release gate asks for it (releaseProblems).
   const needs: Record<Kind, boolean> = {
     review: files.some((file) => CODE_FILE.test(file) || UI_FILE.test(file)),
     ui: files.some((file) => productCode(file) && UI_FILE.test(file)),
-    security: files.some((file) => shipped(file) && sensitive(file)),
+    security: risky(files),
+    verify: false,
   };
   return KINDS.filter((kind) => needs[kind]);
 };
@@ -215,6 +238,40 @@ export const assumedClaims = (verification: string): string[] =>
 const gateEvidence = (path: string): boolean =>
   path.startsWith(GATE_EVIDENCE_DIR) && !path.split("/").includes("..");
 
+const recorded = (file: string): boolean =>
+  file.startsWith(`${EVIDENCE_DIR}/`) || gateEvidence(file);
+
+// The verified code is what the release ships: only recorded evidence is ignored, locked kit files count.
+const VERIFIED_PATHS = [".", `:!${EVIDENCE_DIR}`, `:!${GATE_EVIDENCE_DIR}`];
+
+/** A verify evidence file whose commit is an ancestor of `head` with no code change since. */
+const verifiedCode = async (exec: Exec, head: string, files: Set<string>): Promise<boolean> => {
+  const shas = [...files].flatMap((file) => {
+    const [, kind, sha] = EVIDENCE_NAME.exec(file) ?? [];
+    return kind === "verify" && sha !== undefined ? [sha] : [];
+  });
+  const clean = await Promise.all(
+    shas.map(async (sha) => {
+      const ancestor = await exec("git", ["merge-base", "--is-ancestor", sha, head]);
+      const since = await git(exec, ["diff", "--name-only", sha, head, "--", ...VERIFIED_PATHS]);
+      return ancestor.code === 0 && since === "";
+    }),
+  );
+  return clean.some(Boolean);
+};
+
+const verifyProblems = async (
+  exec: Exec,
+  head: string,
+  files: Set<string>,
+  changed: string[],
+): Promise<string[]> =>
+  docsOnly(changed) || (await verifiedCode(exec, head, files))
+    ? []
+    : [
+        `verify: no clean verifier verdict on this release's code; spawn verifier on the release head, then commit ${EVIDENCE_DIR}/`,
+      ];
+
 const showAt = async (exec: Exec, head: string, file: string): Promise<string> => {
   const shown = await exec("git", ["show", `${head}:${file}`]);
   return shown.code === 0 ? shown.stdout : "";
@@ -242,12 +299,15 @@ export const releaseProblems = async (exec: Exec, head: string): Promise<string[
       : git(exec, ["diff", "--name-only", "--diff-filter=d", tag, head]),
   ]);
   const files = new Set(lines(counted));
+  const changed = [...files].filter((file) => !recorded(file));
+  const verify = await verifyProblems(exec, head, files, changed);
   const sources: GateSources = {
     evidence: (path) => gateEvidence(path) && files.has(path),
     decisions: decisionIds(decisions),
     since,
   };
   return [
+    ...verify,
     ...PHASE_GATES.flatMap((gate) =>
       gatePassed(verification, gate, sources)
         ? []

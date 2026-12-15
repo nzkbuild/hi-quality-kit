@@ -9,6 +9,7 @@
   "include": [
     "scripts",
     "bench/run.ts",
+    "bench/judge/run.ts",
     "bench/score.ts",
     "tests",
     "extensions",
