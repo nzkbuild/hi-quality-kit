@@ -298,6 +298,12 @@ const packageLoosened = (
   }),
 ];
 
+const patterns = (text: string): string[] =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"));
+
 // Every gate file without a dedicated check above (.gitleaks.toml, .gitleaksignore, .oxfmtrc.json,
 // commitlint, ruff, .omp config and lsp, every .github file including workflows, and executable config:
 // .dependency-cruiser.mjs and local jsPlugin files): any change needs an owner row.
@@ -326,6 +332,24 @@ export const configLoosenings = (
   }
   if (/^tsconfig.*\.json$/u.test(name)) {
     return tsconfigLoosened(parse(base), parse(now));
+  }
+  if (name === ".gitignore") {
+    // oxlint skips what .gitignore names, so an added pattern hides files from the lint gate.
+    const [was, is] = [patterns(base), patterns(now)];
+    const kept = was.filter((line) => is.includes(line));
+    const order = is.filter((line) => was.includes(line));
+    return [
+      ...grown(was, is, ".gitignore line"),
+      // A `!` line un-ignores a file, and a later line overrides an earlier one, so both removal and moves matter.
+      ...was
+        .filter((line) => line.startsWith("!") && !is.includes(line))
+        .map((line) => `.gitignore negation removed ${JSON.stringify(line)}`),
+      ...(JSON.stringify(kept) === JSON.stringify(order)
+        ? []
+        : [
+            ".gitignore lines reordered (a later line overrides an earlier one)",
+          ]),
+    ];
   }
   if (name === "knip.json") {
     return knipLoosened(parse(base), parse(now));

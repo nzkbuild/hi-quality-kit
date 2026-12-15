@@ -585,18 +585,14 @@ describe("kit upgrade is not a loosening", () => {
     devDependencies: { jscpd: "4.0.5" },
     added: {},
   };
-  test("a created file a new kit-lock row covers passes; an uncovered one, and an edited one, fail", () => {
-    for (const file of kit.files) {
-      expect(loosenings({ file, base: undefined, now: "{}", kit })).toEqual([]);
+  test("a created gate file fails even when a new kit-lock row covers it; an edited one fails too", () => {
+    for (const file of [...kit.files, "other.yml"]) {
+      expect(
+        loosenings({ file, base: undefined, now: "{}", kit })
+      ).toHaveLength(1);
     }
     expect(
-      loosenings({ file: "other.yml", base: undefined, now: "x", kit })
-    ).toHaveLength(1);
-    expect(
       loosenings({ file: ".github/ci.yml", base: "a", now: "b", kit })
-    ).toHaveLength(1);
-    expect(
-      loosenings({ file: ".jscpd.json", base: undefined, now: "{}" })
     ).toHaveLength(1);
   });
   test("a baseline absent at the base is raised, unless the lock's added hash matches it", () => {
@@ -710,8 +706,8 @@ describe("kit upgrade is not a loosening", () => {
       ".github/workflows/x.yml": workflow,
       ".omp/jscpd-baseline.json": baseline,
     };
-    test("the owner's upgrade passes: new files as written, first baseline, pinned devDependency", () => {
-      expect(upgrade(created, lockFor(created))).toEqual([]);
+    test("an upgrade passes for the first baseline and the pinned devDependency; its new gate files need the owner", () => {
+      expect(upgrade(created, lockFor(created))).toHaveLength(2);
       const change = kitChange(json({ files: {} }), json(lockFor(created)));
       expect(
         loosenings({
@@ -721,10 +717,6 @@ describe("kit upgrade is not a loosening", () => {
           kit: change,
         })
       ).toEqual([]);
-    });
-    test("a file edited after init fails", () => {
-      const edited = { ...created, ".jscpd.json": json({ threshold: 100 }) };
-      expect(upgrade(edited, lockFor(created))).toHaveLength(1);
     });
     test("an ordinary PR adding the same files, no lock change, fails", () => {
       for (const [file, now] of Object.entries(created)) {
