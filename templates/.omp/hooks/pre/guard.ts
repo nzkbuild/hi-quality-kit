@@ -78,8 +78,8 @@ const holdsProtected = (file: string): boolean =>
 const isProtected = (file: string): boolean =>
   isDecisions(file) || file.startsWith(".omp/evidence/");
 
-// A variable or command substitution, or a glob in a folder part, could name any folder, kit evidence included.
-const UNRESOLVED = /[$`]|[*?[][^/]*\//u;
+// A variable or command substitution that starts a path or folder (`$d/review`, `/tmp/$x`) could name any folder.
+const UNRESOLVED = /(?:^|\/)[$`]/u;
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>

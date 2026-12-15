@@ -263,6 +263,10 @@ test.each([
 ])("bash never writes kit evidence: %s", (command) => {
   expect(call("main", "bash", { command })).toEqual(evidenceBlocked);
 });
+test("in-place sed scripts and eval text that is not a write stay allowed", () => {
+  expect(call("main", "bash", { command: "sed -i 's/ *$//' src/a.ts" })).toBeUndefined();
+  expect(call("main", "eval", { code: "const s = `${n}`; print(s)" })).toBeUndefined();
+});
 test("eval never writes kit evidence either", () => {
   expect(call("main", "eval", { code: `Bun.write(".omp/evidence/review-${SHA}", "")` })).toEqual(
     evidenceBlocked,
