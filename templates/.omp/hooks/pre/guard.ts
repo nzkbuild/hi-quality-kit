@@ -7,7 +7,7 @@ import type {
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
-import { gitRuns, gitViolation, pushes } from "../../scripts/git-rules";
+import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
@@ -241,14 +241,8 @@ const destructiveDelete = (argvs: string[][], cwd: string): string | undefined =
 const APPROVE_DENIED =
   "approve.ts signs an owner DECISIONS row; only the owner runs it, in their own terminal. Agents never run it.";
 
-const bashGate = async (
-  command: string,
-  written: string[],
-  cwd: string,
-  git: GitOut,
-): Promise<Block | undefined> => {
-  const head = pushes(command) ? await git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]) : "";
-  const rule = gitViolation(command, head.trim());
+const bashGate = (command: string, written: string[], cwd: string): Block | undefined => {
+  const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
     return block(
       `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`,
@@ -271,7 +265,7 @@ const bashGate = async (
 };
 
 const evalGate = (code: string, written: string[], cwd: string): Block | undefined => {
-  const rule = gitViolation(code);
+  const rule = gitViolation(code, cwd, headBranch);
   if (rule !== undefined) {
     return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
   }
@@ -316,12 +310,12 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     return (await git(cwd, ["diff", "HEAD"])) + untracked.join("\n") + contents;
   };
 
-  pi.on("tool_call", async (event, ctx): Promise<Block | undefined> => {
+  pi.on("tool_call", (event, ctx): Block | undefined => {
     const input = toolInput(event.input);
     const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
     if (event.toolName === "bash") {
-      return bashGate(text, written, ctx.cwd, git);
+      return bashGate(text, written, ctx.cwd);
     }
     if (event.toolName === "eval") {
       return evalGate(text, written, ctx.cwd);
