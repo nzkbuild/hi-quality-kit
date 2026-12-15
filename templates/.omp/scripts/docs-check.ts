@@ -30,7 +30,8 @@ const D_ROW = /^\|\s*(?<id>D\d+)\s*\|/u;
 const BLANK = /^(?:[-–—]?|`?<[^>]*>`?)$/u;
 
 const lines = (text: string): string[] => text.split(/\r?\n/u);
-const blank = (cell: string | undefined): boolean => cell === undefined || BLANK.test(cell);
+const blank = (cell: string | undefined): boolean =>
+  cell === undefined || BLANK.test(cell);
 const record = (value: unknown): Obj => (isObj(value) ? value : {});
 
 /** Exact semver, a local or catalog reference, an npm alias to an exact version, or a git URL pinned to a commit. */
@@ -60,10 +61,13 @@ export const checkVersions = (file: string, text: string): Violation[] => {
       .filter(([, spec]) => typeof spec !== "string" || !exactSpec(spec))
       .map(([name, spec]) => ({
         file,
-        line: Math.max(1, textLines.findIndex((line) => line.includes(`"${name}"`)) + 1),
+        line: Math.max(
+          1,
+          textLines.findIndex((line) => line.includes(`"${name}"`)) + 1
+        ),
         rule: "exact-version",
         message: `${name} ${JSON.stringify(spec)} is not an exact version`,
-      })),
+      }))
   );
 };
 
@@ -96,12 +100,17 @@ export const column = (table: Table, name: RegExp): number =>
   table.header.findIndex((cell) => name.test(cell));
 
 /** Rows present at the base must stay byte-identical and in order; new rows go after them. */
-export const checkDecisionsAppendOnly = (base: string, now: string): Violation[] => {
+export const checkDecisionsAppendOnly = (
+  base: string,
+  now: string
+): Violation[] => {
   const baseRows = lines(base).filter((line) => D_ROW.test(line));
   const nowRows = lines(now)
     .map((text, index) => ({ text, line: index + 1 }))
     .filter((row) => D_ROW.test(row.text));
-  const changed = baseRows.findIndex((row, index) => nowRows[index]?.text !== row);
+  const changed = baseRows.findIndex(
+    (row, index) => nowRows[index]?.text !== row
+  );
   if (changed === -1) {
     return [];
   }
@@ -120,10 +129,14 @@ export const decisionIds = (text: string): Set<string> =>
   new Set(
     lines(text)
       .map((line) => D_ROW.exec(line)?.groups?.["id"])
-      .filter((id): id is string => id !== undefined),
+      .filter((id): id is string => id !== undefined)
   );
 
-export const checkDecisionRefs = (ids: Set<string>, file: string, text: string): Violation[] =>
+export const checkDecisionRefs = (
+  ids: Set<string>,
+  file: string,
+  text: string
+): Violation[] =>
   lines(text).flatMap((line, index) =>
     [...line.matchAll(/\bD\d+\b/gu)].flatMap((match) =>
       ids.has(match[0])
@@ -135,8 +148,8 @@ export const checkDecisionRefs = (ids: Set<string>, file: string, text: string):
               rule: "decision-ref",
               message: `${match[0]} has no row in ${DECISIONS}`,
             },
-          ],
-    ),
+          ]
+    )
   );
 
 export const checkPrd = (text: string): Violation[] =>
@@ -156,7 +169,9 @@ export const checkPrd = (text: string): Violation[] =>
 
 /** Task tables start with a `#` column and have a `Task` column; the Progress table does not start with `#`. */
 export const taskTables = (text: string): Table[] =>
-  tables(text).filter((table) => table.header[0] === "#" && column(table, /^task$/iu) !== -1);
+  tables(text).filter(
+    (table) => table.header[0] === "#" && column(table, /^task$/iu) !== -1
+  );
 
 export const checkIpd = (text: string): Violation[] =>
   taskTables(text).flatMap((table) => {
@@ -173,13 +188,19 @@ export const checkIpd = (text: string): Violation[] =>
 
 const PLACEHOLDER = /^`?<[^>]*>`?$/u;
 
-const testRow = (row: Row, cell: string, exists: (path: string) => boolean): string[] => {
+const testRow = (
+  row: Row,
+  cell: string,
+  exists: (path: string) => boolean
+): string[] => {
   const name = row.cells[0] ?? "";
   // A cell holding only `<...>` is a template placeholder, not a claim about a test.
   if (PLACEHOLDER.test(cell)) {
     return [];
   }
-  const refs = [...cell.matchAll(/`(?<ref>[^`]+)`/gu)].map((match) => match.groups?.["ref"] ?? "");
+  const refs = [...cell.matchAll(/`(?<ref>[^`]+)`/gu)].map(
+    (match) => match.groups?.["ref"] ?? ""
+  );
   const paths = (refs.length === 0 ? [cell] : refs)
     .map((ref) => /[\w@./-]+\.[a-z]\w*/iu.exec(ref)?.[0])
     .filter((path): path is string => path !== undefined);
@@ -194,7 +215,9 @@ const testRow = (row: Row, cell: string, exists: (path: string) => boolean): str
 const testCells = (text: string): Array<{ row: Row; cell: string }> =>
   tables(text).flatMap((table) => {
     const test = column(table, /^tests?$/iu);
-    return test === -1 ? [] : table.rows.map((row) => ({ row, cell: row.cells[test] ?? "" }));
+    return test === -1
+      ? []
+      : table.rows.map((row) => ({ row, cell: row.cells[test] ?? "" }));
   });
 
 const testColumnViolations =
@@ -206,7 +229,7 @@ const testColumnViolations =
         line: row.line,
         rule,
         message,
-      })),
+      }))
     );
 
 export const checkPrdTests = testColumnViolations("docs/PRD.md", "prd-test");
@@ -240,7 +263,9 @@ const decisionsAtBase = (root: string): string | undefined => {
 };
 
 const listDir = (root: string, dir: string): string[] =>
-  existsSync(nodePath.join(root, dir)) ? readdirSync(nodePath.join(root, dir)) : [];
+  existsSync(nodePath.join(root, dir))
+    ? readdirSync(nodePath.join(root, dir))
+    : [];
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
 // docs/*.md, DECISIONS.md and LESSONS.md aside (an append-only log and a capped list). A placeholder size is a
@@ -250,8 +275,13 @@ const BUDGET = new Map([
   ["medium", 12_000],
 ]);
 
-export const checkDocsSize = (prd: string, words: Record<string, number>): Violation[] => {
-  const size = /^Size:\s*(?<size>\w+)/mu.exec(prd)?.groups?.["size"]?.toLowerCase();
+export const checkDocsSize = (
+  prd: string,
+  words: Record<string, number>
+): Violation[] => {
+  const size = /^Size:\s*(?<size>\w+)/mu
+    .exec(prd)
+    ?.groups?.["size"]?.toLowerCase();
   if (size === undefined) {
     return [
       {
@@ -296,29 +326,36 @@ export const checkProject = (root: string): Violation[] => {
     existsSync(nodePath.join(root, path))
       ? readFileSync(nodePath.join(root, path), "utf-8")
       : undefined;
-  const on = (path: string, check: (text: string) => Violation[]): Violation[] => {
+  const on = (
+    path: string,
+    check: (text: string) => Violation[]
+  ): Violation[] => {
     const text = read(path);
     return text === undefined ? [] : check(text);
   };
   const packages = [
     "package.json",
     ...["apps", "packages"].flatMap((dir) =>
-      listDir(root, dir).map((name) => `${dir}/${name}/package.json`),
+      listDir(root, dir).map((name) => `${dir}/${name}/package.json`)
     ),
   ];
   const docs = listDir(root, "docs")
     .filter((name) => name.endsWith(".md"))
     .map((name) => `docs/${name}`);
-  const budgeted = docs.filter((path) => path !== DECISIONS && path !== LESSONS);
+  const budgeted = docs.filter(
+    (path) => path !== DECISIONS && path !== LESSONS
+  );
   const ids = decisionIds(read(DECISIONS) ?? "");
   return [
-    ...packages.flatMap((path) => on(path, (text) => checkVersions(path, text))),
+    ...packages.flatMap((path) =>
+      on(path, (text) => checkVersions(path, text))
+    ),
     ...on(DECISIONS, (now) => {
       const base = decisionsAtBase(root);
       return base === undefined ? [] : checkDecisionsAppendOnly(base, now);
     }),
     ...[...docs, "CLAUDE.md"].flatMap((path) =>
-      on(path, (text) => checkDecisionRefs(ids, path, text)),
+      on(path, (text) => checkDecisionRefs(ids, path, text))
     ),
     ...on("docs/PRD.md", checkPrd),
     ...on("docs/PRD.md", (prd) =>
@@ -330,14 +367,14 @@ export const checkProject = (root: string): Violation[] => {
               budgeted.map((path) => [
                 path,
                 (read(path) ?? "").split(/\s+/u).filter(Boolean).length,
-              ]),
-            ),
-          ),
+              ])
+            )
+          )
     ),
     ...on("docs/IPD.md", checkIpd),
     ...on(LESSONS, checkLessons),
     ...on("docs/PRD.md", (text) =>
-      checkPrdTests(text, (path) => existsSync(nodePath.join(root, path))),
+      checkPrdTests(text, (path) => existsSync(nodePath.join(root, path)))
     ),
   ];
 };

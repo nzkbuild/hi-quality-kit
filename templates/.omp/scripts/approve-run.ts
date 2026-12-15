@@ -13,9 +13,15 @@ export const commandIndex = (argv: string[], end = argv.length): number => {
   let first = 0;
   while (first < end) {
     const word = argv[first] ?? "";
-    if (/^\w+=/u.test(word) || word.startsWith("-") || /^\d+[smhd]?$/u.test(word)) {
+    if (
+      /^\w+=/u.test(word) ||
+      word.startsWith("-") ||
+      /^\d+[smhd]?$/u.test(word)
+    ) {
       first += VALUE_OPTION.test(word) ? 2 : 1;
-    } else if (/^(?:env|sudo|command|nice|timeout|nohup|time|exec|xargs)$/u.test(word)) {
+    } else if (
+      /^(?:env|sudo|command|nice|timeout|nohup|time|exec|xargs)$/u.test(word)
+    ) {
       first += 1;
     } else {
       break;

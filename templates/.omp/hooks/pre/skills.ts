@@ -21,7 +21,12 @@ import {
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
 import { cleanVerdicts, recordEvidence } from "../../scripts/reviews";
-import { EDIT_TOOLS, strings, toolInput, touchedPaths } from "../../scripts/writes";
+import {
+  EDIT_TOOLS,
+  strings,
+  toolInput,
+  touchedPaths,
+} from "../../scripts/writes";
 import type { ToolInput } from "../../scripts/writes";
 
 /** Skills the hook injects; doctor checks each resolves. */
@@ -33,7 +38,13 @@ export const HOOK_SKILLS = {
 } as const;
 
 // OMP's plugin cache: every pinned plugin, one version each.
-const PLUGIN_CACHE = nodePath.join(homedir(), ".omp", "plugins", "cache", "plugins");
+const PLUGIN_CACHE = nodePath.join(
+  homedir(),
+  ".omp",
+  "plugins",
+  "cache",
+  "plugins"
+);
 // pstack ships a `tdd` too; the kit's copy is the mattpocock one.
 const SKILL_OWNER = new Map([["tdd", "*___mattpocock-skills___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
@@ -41,7 +52,8 @@ const PR_MERGE = /\bgh\s+pr\s+merge\b(?<checks>.*)$/mu;
 
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
-    ? /^skill:\/\/(?<skill>[\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.groups?.["skill"]
+    ? /^skill:\/\/(?<skill>[\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")
+        ?.groups?.["skill"]
     : undefined;
 
 const COMMIT_ALL =
@@ -51,13 +63,21 @@ export const checksArgs = (mergeArgs: string): string[] => {
   // Only this command's own arguments: stop at the first shell operator.
   const own = mergeArgs.split(/&&|\|\||;|\|/u)[0] ?? "";
   const tokens = own.split(/\s+/u).filter((token) => token !== "");
-  const repoAt = tokens.findIndex((token) => token === "-R" || token === "--repo");
+  const repoAt = tokens.findIndex(
+    (token) => token === "-R" || token === "--repo"
+  );
   const repo = repoAt === -1 ? [] : ["-R", tokens[repoAt + 1] ?? ""];
   // shortcut: a quoted --body/--subject value can be taken for the selector; checks then fail closed.
   const selector = tokens.find(
-    (token, index) => !token.startsWith("-") && (repoAt === -1 || index !== repoAt + 1),
+    (token, index) =>
+      !token.startsWith("-") && (repoAt === -1 || index !== repoAt + 1)
   );
-  return ["pr", "checks", ...(selector === undefined ? [] : [selector]), ...repo];
+  return [
+    "pr",
+    "checks",
+    ...(selector === undefined ? [] : [selector]),
+    ...repo,
+  ];
 };
 
 // `gh -q` prints the plain lines parsed here; no JSON handling needed.
@@ -65,7 +85,10 @@ const JQ_REQUIRED =
   '.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context';
 
 /** The status checks the base branch's ruleset requires; none when unreadable or none required. */
-const requiredChecks = async (viewArgs: string[], exec: Exec): Promise<string[]> => {
+const requiredChecks = async (
+  viewArgs: string[],
+  exec: Exec
+): Promise<string[]> => {
   const view = await exec("gh", [
     ...viewArgs,
     "--json",
@@ -74,7 +97,8 @@ const requiredChecks = async (viewArgs: string[], exec: Exec): Promise<string[]>
     '.baseRefName + " " + .url',
   ]);
   const [base = "", url = ""] = view.stdout.trim().split(" ");
-  const repo = /github\.com\/(?<repo>[^/]+\/[^/]+)\/pull\//u.exec(url)?.groups?.["repo"];
+  const repo = /github\.com\/(?<repo>[^/]+\/[^/]+)\/pull\//u.exec(url)
+    ?.groups?.["repo"];
   if (view.code !== 0 || base === "" || repo === undefined) {
     return [];
   }
@@ -94,13 +118,19 @@ const notGreen = (detail: string, out: string): string =>
  * Blocks `gh pr merge` until the checks the base branch's ruleset requires passed (`gh api .../rules/branches`);
  * when the ruleset cannot be read or requires none, until every check passed.
  */
-export const mergeGate = async (command: string, exec: Exec): Promise<string | undefined> => {
+export const mergeGate = async (
+  command: string,
+  exec: Exec
+): Promise<string | undefined> => {
   const merge = PR_MERGE.exec(command);
   if (merge === null) {
     return undefined;
   }
   const checksCommand = checksArgs(merge.groups?.["checks"] ?? "");
-  const required = await requiredChecks(["pr", "view", ...checksCommand.slice(2)], exec);
+  const required = await requiredChecks(
+    ["pr", "view", ...checksCommand.slice(2)],
+    exec
+  );
   if (required.length === 0) {
     const checks = await exec("gh", checksCommand);
     return checks.code === 0
@@ -118,7 +148,7 @@ export const mergeGate = async (command: string, exec: Exec): Promise<string | u
     lines(checks.stdout)
       .map((line) => line.split("\t"))
       .filter(([, bucket]) => bucket === "pass" || bucket === "skipping")
-      .map(([name]) => name),
+      .map(([name]) => name)
   );
   const open = required.filter((name) => !passed.has(name));
   return open.length === 0
@@ -127,19 +157,28 @@ export const mergeGate = async (command: string, exec: Exec): Promise<string | u
 };
 
 /** The value of a `gh pr create` flag (`--base x`, `--base=x`, `-B x`), unquoted, without an `owner:` prefix. */
-export const prFlag = (command: string, names: string[]): string | undefined => {
-  const own = command.slice(command.search(PR_CREATE)).split(/&&|\|\||;|\|/u)[0] ?? "";
+export const prFlag = (
+  command: string,
+  names: string[]
+): string | undefined => {
+  const own =
+    command.slice(command.search(PR_CREATE)).split(/&&|\|\||;|\|/u)[0] ?? "";
   const tokens = own.match(/"[^"]*"|'[^']*'|\S+/gu) ?? [];
-  const at = tokens.findIndex((token) => names.includes(token.split("=")[0] ?? ""));
+  const at = tokens.findIndex((token) =>
+    names.includes(token.split("=")[0] ?? "")
+  );
   const token = tokens[at] ?? "";
-  const raw = token.includes("=") ? token.slice(token.indexOf("=") + 1) : tokens[at + 1];
+  const raw = token.includes("=")
+    ? token.slice(token.indexOf("=") + 1)
+    : tokens[at + 1];
   return at === -1 || raw === undefined
     ? undefined
     : raw.replaceAll(/^["']|["']$/gu, "").replace(/^[^:]*:/u, "");
 };
 
 /** The PR base: `--base`/`-B` of the `gh pr create` command, else staging. */
-export const prBase = (command: string): string => prFlag(command, ["--base", "-B"]) ?? "staging";
+export const prBase = (command: string): string =>
+  prFlag(command, ["--base", "-B"]) ?? "staging";
 
 /** The lead skill of the job a file edit belongs to. */
 export const leadSkill = (file: string): string | undefined => {
@@ -150,13 +189,20 @@ export const leadSkill = (file: string): string | undefined => {
 };
 
 /** A skill's SKILL.md body from the plugin cache, at any depth under a plugin's skills/. */
-export const skillBody = (name: string, root = PLUGIN_CACHE): string | undefined => {
+export const skillBody = (
+  name: string,
+  root = PLUGIN_CACHE
+): string | undefined => {
   if (!existsSync(root)) {
     return undefined;
   }
   const plugin = SKILL_OWNER.get(name) ?? "*";
-  const first = new Bun.Glob(`${plugin}/skills/**/${name}/SKILL.md`).scanSync(root).next();
-  return first.done === true ? undefined : readFileSync(nodePath.join(root, first.value), "utf-8");
+  const first = new Bun.Glob(`${plugin}/skills/**/${name}/SKILL.md`)
+    .scanSync(root)
+    .next();
+  return first.done === true
+    ? undefined
+    : readFileSync(nodePath.join(root, first.value), "utf-8");
 };
 
 const skillBlock = (name: string): string =>
@@ -169,7 +215,10 @@ export const committed = async (exec: Exec): Promise<boolean> => {
 };
 
 /** Blocks `gh pr create` on uncommitted work or a missing review or release gate. */
-export const createGate = async (command: string, exec: Exec): Promise<string | undefined> => {
+export const createGate = async (
+  command: string,
+  exec: Exec
+): Promise<string | undefined> => {
   if (!PR_CREATE.test(command)) {
     return undefined;
   }
@@ -217,27 +266,37 @@ export default function skills(pi: HookAPI): void {
     return true;
   };
 
-  pi.on("tool_call", async (event, ctx): Promise<ToolCallEventResult | undefined> => {
-    const input = toolInput(event.input);
-    const session = ctx.sessionManager.getSessionId();
-    const read = skillRead(event.toolName, input);
-    if (read !== undefined) {
-      readSkills.add(`${session}:${read}`);
-      return undefined;
+  pi.on(
+    "tool_call",
+    async (event, ctx): Promise<ToolCallEventResult | undefined> => {
+      const input = toolInput(event.input);
+      const session = ctx.sessionManager.getSessionId();
+      const read = skillRead(event.toolName, input);
+      if (read !== undefined) {
+        readSkills.add(`${session}:${read}`);
+        return undefined;
+      }
+      const exec: Exec = async (cmd, args) =>
+        pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
+      const command = event.toolName === "bash" ? input["command"] : undefined;
+      if (typeof command !== "string") {
+        return undefined;
+      }
+      const reason =
+        (await mergeGate(command, exec)) ?? (await createGate(command, exec));
+      return reason === undefined ? undefined : { block: true, reason };
     }
-    const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    const command = event.toolName === "bash" ? input["command"] : undefined;
-    if (typeof command !== "string") {
-      return undefined;
-    }
-    const reason = (await mergeGate(command, exec)) ?? (await createGate(command, exec));
-    return reason === undefined ? undefined : { block: true, reason };
-  });
+  );
 
   // Verdicts arrive in wait results and async deliveries alike; each turn's end sees both.
   pi.on("turn_end", async (_event, ctx) => {
-    const exec: Exec = async (cmd, args) => pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
-    await recordEvidence(exec, ctx.cwd, cleanVerdicts(ctx.sessionManager.getBranch()));
+    const exec: Exec = async (cmd, args) =>
+      pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
+    await recordEvidence(
+      exec,
+      ctx.cwd,
+      cleanVerdicts(ctx.sessionManager.getBranch())
+    );
   });
 
   // tool_result, not tool_call: a call the guard blocks never runs, so its skill stays unloaded.
@@ -254,7 +313,7 @@ export default function skills(pi: HookAPI): void {
         (name) =>
           name !== undefined &&
           !readSkills.has(`${session}:${name}`) &&
-          firstHandOver(session, name),
+          firstHandOver(session, name)
       );
     if (skill === undefined) {
       return undefined;

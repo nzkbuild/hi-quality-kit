@@ -18,7 +18,9 @@ const TYPES = new Map<string, Level>([
   ["test", "none"],
 ]);
 const ORDER: Level[] = ["none", "patch", "minor", "major"];
-const RELEASING = [...TYPES].flatMap(([type, level]) => (level === "none" ? [] : [type]));
+const RELEASING = [...TYPES].flatMap(([type, level]) =>
+  level === "none" ? [] : [type]
+);
 const HEADER = /^(?<type>\w+)(?:\([^()\s]+\))?(?<breaking>!)?: \S/u;
 const MAX_HEADER = 100;
 
@@ -36,7 +38,9 @@ export const headerError = (header: string): string | undefined => {
 };
 
 const firstHeaderError = (headers: string[]): string | undefined =>
-  headers.map((header) => headerError(header)).find((error) => error !== undefined);
+  headers
+    .map((header) => headerError(header))
+    .find((error) => error !== undefined);
 
 const levelOf = (header: string): Level => {
   const match = HEADER.exec(header);
@@ -46,10 +50,14 @@ const levelOf = (header: string): Level => {
 };
 
 export const bumpLevel = (headers: string[]): Level =>
-  ORDER[Math.max(0, ...headers.map((header) => ORDER.indexOf(levelOf(header))))] ?? "none";
+  ORDER[
+    Math.max(0, ...headers.map((header) => ORDER.indexOf(levelOf(header))))
+  ] ?? "none";
 
 export const nextVersion = (base: string, level: Level): string => {
-  const parts = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$/u.exec(base)?.groups;
+  const parts = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$/u.exec(
+    base
+  )?.groups;
   if (parts === undefined) {
     throw new Error(`version "${base}" is not x.y.z`);
   }
@@ -68,7 +76,7 @@ export const nextVersion = (base: string, level: Level): string => {
 export const versionError = (
   base: string,
   current: string,
-  headers: string[],
+  headers: string[]
 ): string | undefined => {
   const bad = firstHeaderError(headers);
   if (bad !== undefined) {
@@ -84,8 +92,11 @@ export const versionError = (
     : `version is ${current}; this ${level} change on top of ${base} ships as ${want}. Set it before the PR merges.`;
 };
 
-export const missedRelease = (subject: string, taggedAt: string, head: string): boolean =>
-  taggedAt !== head && levelOf(subject) !== "none";
+export const missedRelease = (
+  subject: string,
+  taggedAt: string,
+  head: string
+): boolean => taggedAt !== head && levelOf(subject) !== "none";
 
 const VERSION_FILE = Bun.env["VERSION_FILE"] ?? "package.json";
 
@@ -139,17 +150,19 @@ const tag = (): void => {
   const name = `v${versionIn(readFileSync(VERSION_FILE, "utf-8"))}`;
   const head = run(["git", "rev-parse", "HEAD"]);
   const taggedAt =
-    run(["git", "ls-remote", "--tags", "origin", `refs/tags/${name}`]).split(/\s/u)[0] ?? "";
+    run(["git", "ls-remote", "--tags", "origin", `refs/tags/${name}`]).split(
+      /\s/u
+    )[0] ?? "";
   if (taggedAt === "") {
     console.log(
-      `release: ${run(["gh", "release", "create", name, "--target", head, "--title", name, "--generate-notes"])}`,
+      `release: ${run(["gh", "release", "create", name, "--target", head, "--title", name, "--generate-notes"])}`
     );
     return;
   }
   const subject = run(["git", "log", "-1", "--format=%s", "HEAD"]);
   if (missedRelease(subject, taggedAt, head)) {
     throw new Error(
-      `release: "${subject}" merged with version ${name}, which was already released at ${taggedAt}; its PR checked against an older main. Open a \`fix:\` PR that sets the next patch version.`,
+      `release: "${subject}" merged with version ${name}, which was already released at ${taggedAt}; its PR checked against an older main. Open a \`fix:\` PR that sets the next patch version.`
     );
   }
   console.log(`release: ${name} already released`);
@@ -165,7 +178,7 @@ if (import.meta.main) {
     tag();
   } else {
     throw new Error(
-      "usage: <headers, one per line> | release.ts check <base ref>; <headers> | release.ts headers; release.ts tag",
+      "usage: <headers, one per line> | release.ts check <base ref>; <headers> | release.ts headers; release.ts tag"
     );
   }
 }

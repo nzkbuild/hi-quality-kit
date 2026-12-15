@@ -4,9 +4,17 @@
 // fails; a known edge the code no longer has is pruned from the file and fails until the file is committed.
 // gate-ratchet fails any entry added to it, so it only shrinks.
 // Usage: bun .omp/scripts/depcruise.ts [--baseline]   (--baseline records today's violations, once)
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
+
 import { gitRenames, knownEdges } from "./gate-ratchet";
 
 const KNOWN = ".omp/depcruise-known.json";
@@ -18,7 +26,7 @@ const workspaces =
     : roots.flatMap((dir) =>
         readdirSync(dir)
           .map((name) => nodePath.join(dir, name))
-          .filter((path) => existsSync(nodePath.join(path, "package.json"))),
+          .filter((path) => existsSync(nodePath.join(path, "package.json")))
       );
 
 const thisRunsParts = mkdtempSync(nodePath.join(tmpdir(), "depcruise-"));
@@ -44,10 +52,12 @@ try {
         part,
         workspace,
       ],
-      { stdout: "ignore", stderr: "inherit" },
+      { stdout: "ignore", stderr: "inherit" }
     );
     if (proc.exitCode !== 0) {
-      throw new Error(`dependency-cruiser failed on ${workspace} (exit ${String(proc.exitCode)})`);
+      throw new Error(
+        `dependency-cruiser failed on ${workspace} (exit ${String(proc.exitCode)})`
+      );
     }
     const edges: unknown = JSON.parse(readFileSync(part, "utf-8"));
     if (Array.isArray(edges)) {
@@ -75,16 +85,21 @@ if (process.argv.includes("--baseline")) {
   }
   if (added.length > 0) {
     console.error(
-      `depcruise: ${added.length} dependency violations. Fix the imports; ARCHITECTURE §3-4.`,
+      `depcruise: ${added.length} dependency violations. Fix the imports; ARCHITECTURE §3-4.`
     );
     process.exitCode = 1;
-  } else if (existsSync(KNOWN) && knownEdges(knownText).some((key) => !keys.includes(key))) {
+  } else if (
+    existsSync(KNOWN) &&
+    knownEdges(knownText).some((key) => !keys.includes(key))
+  ) {
     write(current);
     console.error(
-      `depcruise: ${KNOWN} pruned or renamed; \`git add ${KNOWN}\` and commit it with this change.`,
+      `depcruise: ${KNOWN} pruned or renamed; \`git add ${KNOWN}\` and commit it with this change.`
     );
     process.exitCode = 1;
   } else {
-    console.log(`depcruise: no new violations; ${keys.length} known edges left`);
+    console.log(
+      `depcruise: no new violations; ${keys.length} known edges left`
+    );
   }
 }

@@ -7,9 +7,18 @@ import type {
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+
+import {
+  commandIndex,
+  evalRunsApprove,
+  runsApprove,
+  SPAWNS,
+} from "../../scripts/approve-run";
 import { browserRefusal } from "../../scripts/browser-rules";
-import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
-import { deploymentApprovalRuns, evalApprovesDeployment } from "../../scripts/deploy-approval";
+import {
+  deploymentApprovalRuns,
+  evalApprovesDeployment,
+} from "../../scripts/deploy-approval";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
@@ -41,20 +50,31 @@ const SUPPRESSION =
 const ALLOWED_SUPPRESSION =
   /(?:oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
 const EVIDENCE_PATH = /\/\.omp\/evidence(?:\/|$)/u;
-const KIT_MANAGED = /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$)|\/kit-lock\.json$|$)/u;
+const KIT_MANAGED =
+  /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$)|\/kit-lock\.json$|$)/u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 const ADDING = new Set(["rep", "repn", "before", "after"]);
 
 export const addedText = (input: ToolInput): string =>
-  strings(input, ["content", "input", "new_string", "newText", "patch", "diff", "out"])
+  strings(input, [
+    "content",
+    "input",
+    "new_string",
+    "newText",
+    "patch",
+    "diff",
+    "out",
+  ])
     .flatMap(
       (text) =>
         colonSections(text)
           ?.filter((section) => ADDING.has(section.op))
           .map((section) => section.body) ??
         // hashline and patch edits: drop removed rows (-...) and apply_patch file headers
-        text.split("\n").filter((line) => !line.startsWith("-") && !line.startsWith("*** ")),
+        text
+          .split("\n")
+          .filter((line) => !line.startsWith("-") && !line.startsWith("*** "))
     )
     .join("\n");
 
@@ -70,7 +90,8 @@ export const kitManaged = (file: string): boolean => KIT_MANAGED.test(file);
 // A table row in added text with an owner cell anywhere, or ending in `owner` (a swapped Who cell).
 const OWNER_TEXT = /^[+\s]*\|.*(?:\|\s*owner\s*\||\bowner\s*\|?\s*$)/imu;
 
-const isDecisions = (file: string): boolean => file.toLowerCase().endsWith("decisions.md");
+const isDecisions = (file: string): boolean =>
+  file.toLowerCase().endsWith("decisions.md");
 
 /** True for a folder that holds `docs/DECISIONS.md` (`docs`, the repo root). */
 const holdsDecisions = (file: string): boolean =>
@@ -81,7 +102,11 @@ export const forgesOwnerRow = (paths: string[], text: string): boolean =>
   paths.some((file) => isDecisions(file)) && OWNER_TEXT.test(text);
 
 /** True when the edit's replacements, applied to the current file, make a new owner row (`ag`→`own`, `ent`→`er`). */
-const replacesIntoOwnerRow = (input: ToolInput, decisions: string, cwd: string): boolean => {
+const replacesIntoOwnerRow = (
+  input: ToolInput,
+  decisions: string,
+  cwd: string
+): boolean => {
   const file = nodePath.join(cwd, decisions);
   const before = existsSync(file) ? readFileSync(file, "utf-8") : "";
   const rows = new Set(before.split("\n"));
@@ -107,14 +132,16 @@ const codeGate = (paths: string[], input: ToolInput): Block | undefined => {
   return bad === undefined
     ? undefined
     : block(
-        `suppression not in ~/hi-quality-kit/LINT.md §6 form: "${bad}". Fix the code, or use \`// oxlint-disable-next-line <rule> -- <why>\` on that one line.`,
+        `suppression not in ~/hi-quality-kit/LINT.md §6 form: "${bad}". Fix the code, or use \`// oxlint-disable-next-line <rule> -- <why>\` on that one line.`
       );
 };
 
 /** Adopted kit files stay read-only. */
 const kitGate = (file: string): Block | undefined =>
   kitManaged(file)
-    ? block(`${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`)
+    ? block(
+        `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`
+      )
     : undefined;
 
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
@@ -126,14 +153,14 @@ const writeGate = (
   paths: string[],
   text: string,
   cwd: string,
-  input: ToolInput,
+  input: ToolInput
 ): Block | undefined => {
   const real = realPaths(paths, cwd);
   const decisions = real.find((file) => isDecisions(file));
   return forgesOwnerRow(real, text) ||
     (decisions !== undefined && replacesIntoOwnerRow(input, decisions, cwd))
     ? block(
-        "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent.",
+        "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent."
       )
     : kitRefusal(real);
 };
@@ -142,20 +169,26 @@ const writeGate = (
  * Bash and eval never write DECISIONS.md, by any name, or by a folder that holds it when a command restores a whole
  * tree (`git checkout <ref> -- docs`): a copy, move or dd brings rows the guard cannot read.
  */
-const decisionsWrite = (text: string, written: string[], cwd: string): Block | undefined => {
+const decisionsWrite = (
+  text: string,
+  written: string[],
+  cwd: string
+): Block | undefined => {
   const path =
     realPaths(written, cwd).find((file) => isDecisions(file)) ??
     realPaths(treeWrites(text, cwd), cwd).find((file) => holdsDecisions(file));
   return path === undefined
     ? undefined
     : block(
-        `${path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`,
+        `${path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`
       );
 };
 
 // A patch applier writes the files its patch names, which the guard cannot read from the command.
-const PATCH_DENIED = "apply patches with the edit tool so the guard sees the change";
-const READ_ONLY_PATCH = /^--(?:check|stat|numstat|summary|dry-run|abort|continue|skip|quit)$/u;
+const PATCH_DENIED =
+  "apply patches with the edit tool so the guard sees the change";
+const READ_ONLY_PATCH =
+  /^--(?:check|stat|numstat|summary|dry-run|abort|continue|skip|quit)$/u;
 
 const patchRefusal = (run: GitRuns): Block | undefined => {
   const patches = run.argvs.some((argv) => {
@@ -168,7 +201,8 @@ const patchRefusal = (run: GitRuns): Block | undefined => {
   });
   const applies = run.calls.some(
     (call) =>
-      ["apply", "am"].includes(call.sub) && !call.args.some((arg) => READ_ONLY_PATCH.test(arg)),
+      ["apply", "am"].includes(call.sub) &&
+      !call.args.some((arg) => READ_ONLY_PATCH.test(arg))
   );
   return patches || applies ? block(PATCH_DENIED) : undefined;
 };
@@ -183,13 +217,16 @@ const unsafeTarget = (word: string, root: string): boolean => {
   const target = nodePath.resolve(root, swapped);
   const inside = nodePath.relative(root, target);
   const outside =
-    (inside.startsWith("..") || nodePath.isAbsolute(inside)) && !target.startsWith(`${tmpdir()}/`);
+    (inside.startsWith("..") || nodePath.isAbsolute(inside)) &&
+    !target.startsWith(`${tmpdir()}/`);
   return /[$`]/u.test(swapped) || outside || target === home;
 };
 
 /** The paths a `find` starts from (the words before its first test); none means the current folder. */
 const findStarts = (argv: string[]): string[] | undefined => {
-  const at = argv.findIndex((word) => word === "find" || word.endsWith("/find"));
+  const at = argv.findIndex(
+    (word) => word === "find" || word.endsWith("/find")
+  );
   let rest = argv.slice(at + 1);
   // Leading options: -H -L -P -O<n> -D <debugopts>.
   while (/^-(?:[HLP]|O\d?)$/u.test(rest[0] ?? "") || rest[0] === "-D") {
@@ -204,7 +241,10 @@ const badOperand = (word: string, root: string): boolean => {
   const home = homedir();
   const inside = nodePath.relative(
     root,
-    nodePath.resolve(root, word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home)),
+    nodePath.resolve(
+      root,
+      word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home)
+    )
   );
   return (
     unsafeTarget(word, root) ||
@@ -237,9 +277,14 @@ const doomedWord = (argv: string[], root: string): string | undefined => {
 };
 
 /** A recursive `rm` aimed at the repo root, the home folder, `.git`, anything outside the repo, or a variable it cannot resolve. */
-const destructiveDelete = (argvs: string[][], cwd: string): string | undefined => {
+const destructiveDelete = (
+  argvs: string[][],
+  cwd: string
+): string | undefined => {
   const root = nodePath.resolve(cwd);
-  return argvs.map((argv) => doomedWord(argv, root)).find((word) => word !== undefined);
+  return argvs
+    .map((argv) => doomedWord(argv, root))
+    .find((word) => word !== undefined);
 };
 
 const APPROVE_DENIED =
@@ -251,11 +296,15 @@ const DEPLOY_DENIED =
 const browserDenied = (flag: string): string =>
   `chrome-devtools \`${flag}\` leaves the project folder or attaches the owner's own browser or profile. Only the owner authorises that, in their own terminal; use the kit's config and a \`--workspace\` inside the project or /tmp.`;
 
-const bashGate = (command: string, written: string[], cwd: string): Block | undefined => {
+const bashGate = (
+  command: string,
+  written: string[],
+  cwd: string
+): Block | undefined => {
   const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
     return block(
-      `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`,
+      `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`
     );
   }
   if (runsApprove(gitRuns(command).argvs)) {
@@ -271,7 +320,7 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
   if (doomed !== undefined) {
     return block(
-      `\`rm -r ${doomed}\` would delete the repo root, .git, your home folder or files outside the repo. Name the files inside the repo to remove.`,
+      `\`rm -r ${doomed}\` would delete the repo root, .git, your home folder or files outside the repo. Name the files inside the repo to remove.`
     );
   }
   return (
@@ -281,10 +330,16 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   );
 };
 
-const evalGate = (code: string, written: string[], cwd: string): Block | undefined => {
+const evalGate = (
+  code: string,
+  written: string[],
+  cwd: string
+): Block | undefined => {
   const rule = gitViolation(code, cwd, headBranch);
   if (rule !== undefined) {
-    return block(`blocked git command in an eval cell (${rule}). Run git through bash.`);
+    return block(
+      `blocked git command in an eval cell (${rule}). Run git through bash.`
+    );
   }
   if (evalRunsApprove(code)) {
     return block(APPROVE_DENIED);
@@ -292,19 +347,24 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   if (evalApprovesDeployment(code)) {
     return block(DEPLOY_DENIED);
   }
-  const browser = SPAWNS.test(code) ? browserRefusal(gitRuns(code).argvs, cwd) : undefined;
+  const browser = SPAWNS.test(code)
+    ? browserRefusal(gitRuns(code).argvs, cwd)
+    : undefined;
   if (browser !== undefined) {
     return block(browserDenied(browser));
   }
   return (
-    patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??
+    patchRefusal(
+      SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }
+    ) ??
     decisionsWrite(code, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );
 };
 
 // Timings differ between runs of the same failure: `time: 51.760ms`, `Finished in 24ms`, `Done in 8.14s`, `[took 1.2s]`, gitleaks `2:04PM INF` and `in 469ms`.
-const TIMING = /\b(?:time:|Finished in|Done in|took|in)\s*(?:\d+(?:\.\d+)?(?:ms|s|m|h)\s*)+/giu;
+const TIMING =
+  /\b(?:time:|Finished in|Done in|took|in)\s*(?:\d+(?:\.\d+)?(?:ms|s|m|h)\s*)+/giu;
 const CLOCK = /\b\d{1,2}:\d{2}(?:AM|PM)\b/gu;
 const TAIL = 6000;
 // Strip first, then cut: stripping after the cut would let the window start shift with the timing's length.
@@ -314,7 +374,9 @@ const failureKey = (output: string): string =>
 const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>
   event.toolName === "bash";
 
-export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessage">): void {
+export default function guard(
+  pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessage">
+): void {
   let fixTurnSent = false;
   let changed = false;
   let lastFailed = false;
@@ -328,19 +390,30 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     return result.code === 0 ? result.stdout : "";
   };
   const tree = async (cwd: string): Promise<string> => {
-    const listed = await git(cwd, ["ls-files", "--others", "--exclude-standard"]);
+    const listed = await git(cwd, [
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+    ]);
     const untracked = listed.split("\n").filter((file) => file !== "");
-    const contents = untracked.length === 0 ? "" : await git(cwd, ["hash-object", ...untracked]);
+    const contents =
+      untracked.length === 0
+        ? ""
+        : await git(cwd, ["hash-object", ...untracked]);
     return (await git(cwd, ["diff", "HEAD"])) + untracked.join("\n") + contents;
   };
 
   pi.on("tool_call", (event, ctx): Block | undefined => {
     const input = toolInput(event.input);
-    const { text, written, absolute } = writtenBy(event.toolName, input, ctx.cwd);
+    const { text, written, absolute } = writtenBy(
+      event.toolName,
+      input,
+      ctx.cwd
+    );
     changed ||= written.length > 0;
     if (absolute.some((file) => EVIDENCE_PATH.test(file))) {
       return block(
-        "hi-quality-kit: bash and eval may not write into .omp/evidence, wherever the path resolves. Verdict files come from the reviewers and the verifier through their own runs.",
+        "hi-quality-kit: bash and eval may not write into .omp/evidence, wherever the path resolves. Verdict files come from the reviewers and the verifier through their own runs."
       );
     }
     if (event.toolName === "bash") {
@@ -350,7 +423,8 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
       return evalGate(text, written, ctx.cwd);
     }
     return EDIT_TOOLS.has(event.toolName)
-      ? (writeGate(written, addedText(input), ctx.cwd, input) ?? codeGate(written, input))
+      ? (writeGate(written, addedText(input), ctx.cwd, input) ??
+          codeGate(written, input))
       : undefined;
   });
 
@@ -390,7 +464,7 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
     if (!hasCheckScript(ctx.cwd)) {
       ctx.ui.notify(
         "hi-quality-kit: no `check` script in package.json, so `bun run check` did not run. A branch cut from `staging` before the kit commit merged lacks it: merge the kit PR into `staging` and branch again (METHOD §6). A project the kit never set up: run init-project.ts.",
-        "warning",
+        "warning"
       );
       return;
     }
@@ -413,7 +487,7 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
         ownerNoted = true;
         ctx.ui.notify(
           "hi-quality-kit: `bun run check` fails with the same output after another change. A fix the agent cannot make (an owner row, a setting only the owner holds) needs the owner; no further reminder follows.",
-          "warning",
+          "warning"
         );
       }
       return;
@@ -426,7 +500,7 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
         content: `\`bun run check\` failed. You get this one fix turn; no re-check follows. Fix the root cause; never suppress. The work is done only when \`bun run check\` exits 0; report its result, not partial checks.\n\n\`\`\`\n${raw.slice(-TAIL)}\n\`\`\``,
         display: true,
       },
-      { triggerTurn: true, deliverAs: "followUp" },
+      { triggerTurn: true, deliverAs: "followUp" }
     );
   });
 }
