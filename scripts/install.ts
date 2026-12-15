@@ -24,21 +24,19 @@ import {
   McpConfig,
   agentDir,
   binDir,
-  duplicateMoves,
   exe,
   fetchVerified,
   installedVersion,
   kitSettings,
-  looseSkillRoots,
   mustRun,
   ompConfig,
   pluginsDir,
   readJsonFile,
   run,
-  skillDirs,
   versions,
   writeJson,
 } from "./lib";
+import { duplicateMoves, looseSkillRoots, skillDirs } from "./lib-skills";
 import {
   BUDGETS,
   DEFAULT_WARN_COST,

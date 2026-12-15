@@ -21,13 +21,15 @@ import {
   differsFromDefault,
   kitSettings,
   modelRoles,
-  duplicateMoves,
   roleModel,
-  loadedSkillDirs,
   run,
-  skillDirs,
   versions,
 } from "../scripts/lib";
+import {
+  duplicateMoves,
+  loadedSkillDirs,
+  skillDirs,
+} from "../scripts/lib-skills";
 import {
   BUDGETS,
   argValue,
@@ -36,10 +38,12 @@ import {
   probeRoles,
 } from "../scripts/owner-settings";
 import {
-  cloneFiles,
-  formatWritten,
   freshCloneBuilds,
   installStackPlugins,
+} from "../scripts/project-plugins";
+import {
+  cloneFiles,
+  formatWritten,
   kitLockText,
   moveProjectRules,
   removeRetired,

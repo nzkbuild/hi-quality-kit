@@ -12,13 +12,8 @@ import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import {
-  loadedSkillDirs,
-  mustRun,
-  pinnedSkillRoots,
-  run,
-  versions,
-} from "./lib";
+import { mustRun, run, versions } from "./lib";
+import { loadedSkillDirs, pinnedSkillRoots } from "./lib-skills";
 
 export type Mirror = { repo: string; sha: string };
 

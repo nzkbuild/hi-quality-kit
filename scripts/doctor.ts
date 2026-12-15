@@ -35,16 +35,15 @@ import {
   kitRoleModels,
   exe,
   installedVersion,
-  looseSkillRoots,
   parseConfigList,
   parseModelCatalog,
   pluginsDir,
   readJsonFile,
-  skillDirs,
   versions,
   KIT_ROOT,
 } from "./lib";
 import type { FallbackRole } from "./lib";
+import { looseSkillRoots, skillDirs } from "./lib-skills";
 import {
   DEFAULT_WARN_COST,
   argValue,

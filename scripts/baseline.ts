@@ -2,10 +2,21 @@
 // Usage: bun scripts/baseline.ts [--days N] [--json] [--root DIR]
 // Reads every project under DIR (default ~/.omp/agent/sessions). A top-level session is
 // <project>/<id>.jsonl; its subagent transcripts sit in <project>/<id>/**.jsonl.
-import { homedir } from "node:os";
-import { join } from "node:path";
 
-import { asRec, freshRecords, loadTraces, readSessions } from "./baseline-read";
+import { parseArgs } from "./baseline-args";
+import {
+  countRecords,
+  firstPrompt,
+  isSpawn,
+  isUserTurn,
+} from "./baseline-prompts";
+import {
+  asRec,
+  freshRecords,
+  loadTraces,
+  readSessions,
+  text,
+} from "./baseline-read";
 import type { Rec, Session, Trace } from "./baseline-read";
 import { renderMarkdown } from "./baseline-report";
 
@@ -88,7 +99,7 @@ const emptyBucket = (): Bucket => ({
 
 const num = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) ? v : 0;
-const text = (v: unknown): string => (typeof v === "string" ? v : "");
+
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const tsOf = (rec: Rec): number => Date.parse(text(rec["timestamp"]));
 
@@ -105,53 +116,6 @@ export function quantiles(values: number[]): Quantiles {
     p90: at(0.9),
     max: sorted.at(-1) ?? 0,
   };
-}
-
-const isUserTurn = (rec: Rec): boolean =>
-  rec["type"] === "message" && asRec(rec["message"])["role"] === "user";
-
-const isSpawn = (rec: Rec): boolean => {
-  if (rec["type"] !== "message") {
-    return false;
-  }
-  const content = asRec(rec["message"])["content"];
-  return (
-    Array.isArray(content) &&
-    content.some(
-      (c) => asRec(c)["type"] === "toolCall" && asRec(c)["name"] === "task"
-    )
-  );
-};
-
-function countRecords(traces: Trace[], pred: (rec: Rec) => boolean): number {
-  let n = 0;
-  for (const t of traces) {
-    n += t.records.filter(pred).length;
-  }
-  return n;
-}
-
-const promptText = (content: unknown): string => {
-  if (typeof content === "string") {
-    return content;
-  }
-  if (Array.isArray(content)) {
-    return content.map((c) => text(asRec(c)["text"])).join(" ");
-  }
-  return "";
-};
-
-function firstPrompt(records: Rec[]): string {
-  for (const rec of records) {
-    const m = asRec(rec["message"]);
-    if (rec["type"] === "message" && m["role"] === "user") {
-      return promptText(m["content"])
-        .replaceAll(/\s+/g, " ")
-        .trim()
-        .slice(0, 120);
-    }
-  }
-  return "";
 }
 
 /** Adds one record's usage to every target; returns the USD cost it carried (0 when unknown). */
@@ -427,41 +391,6 @@ export function summarize(sessions: Session[], opts: Options): Summary {
     costUsd: quantiles(costs),
     topCost: ranked.slice(0, 5),
   };
-}
-
-function parseArgs(argv: string[]): {
-  days: number;
-  json: boolean;
-  root: string;
-} {
-  const out = {
-    days: 14,
-    json: false,
-    root: join(homedir(), ".omp", "agent", "sessions"),
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i];
-    const value = (): string => {
-      const v = argv[++i];
-      if (v === undefined) {
-        throw new Error(`${flag} needs a value`);
-      }
-      return v;
-    };
-    if (flag === "--days") {
-      out.days = Number(value());
-    } else if (flag === "--json") {
-      out.json = true;
-    } else if (flag === "--root") {
-      out.root = value();
-    } else {
-      throw new Error(`unknown flag ${String(flag)}`);
-    }
-  }
-  if (!Number.isFinite(out.days) || out.days <= 0) {
-    throw new Error("--days must be a positive number");
-  }
-  return out;
 }
 
 if (import.meta.main) {

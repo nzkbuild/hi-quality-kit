@@ -23,10 +23,9 @@ import {
   versions,
   writeJson,
 } from "./lib";
+import { freshCloneBuilds, installStackPlugins } from "./project-plugins";
 import {
   formatWritten,
-  freshCloneBuilds,
-  installStackPlugins,
   adoptProjectRules,
   kitLockText,
   removeRetired,

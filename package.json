@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "bun run --parallel --no-exit-on-error lint:kit lint:tpl fmt tsc jscpd",
+    "check": "bun run --parallel --no-exit-on-error lint:kit lint:tpl fmt:kit fmt:tpl tsc jscpd",
     "lint:kit": "oxlint -c .oxlintrc.json --type-aware scripts tests bench/run.ts bench/judge/run.ts bench/score.ts extensions templates/.omp templates/commitlint.config.ts",
     "lint:tpl": "oxlint -c templates/.oxlintrc.json --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs",
-    "fmt": "oxfmt --check scripts tests bench/run.ts bench/judge/run.ts bench/score.ts extensions templates/.omp templates/commitlint.config.ts",
+    "fmt:kit": "oxfmt --check scripts tests bench/run.ts bench/judge/run.ts bench/score.ts extensions",
+    "fmt:tpl": "oxfmt --check -c templates/.oxfmtrc.json templates/.omp templates/commitlint.config.ts",
     "tsc": "tsc -p tsconfig.json",
     "jscpd": "jscpd scripts extensions templates/.omp --fail-on-empty",
     "test": "bun test --parallel=2",

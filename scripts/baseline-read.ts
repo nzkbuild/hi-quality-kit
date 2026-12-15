@@ -21,6 +21,7 @@ export type Session = {
 const isRec = (v: unknown): v is Rec =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 export const asRec = (v: unknown): Rec => (isRec(v) ? v : {});
+export const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function jsonlFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
