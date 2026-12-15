@@ -27,11 +27,8 @@ refuseClashes(project, [
 export default defineConfig({
   env: core.env,
   extends: extended,
-  ignorePatterns: [
-    ...core.ignorePatterns,
-    "**/routeTree.gen.ts",
-    ...project.ignorePatterns,
-  ],
+  // Not core's ignore list: it skips build/, generated/, *.gen.* and more, which the old template linted.
+  ignorePatterns: ["**/routeTree.gen.ts", ...project.ignorePatterns],
   plugins: [
     "eslint",
     "typescript",

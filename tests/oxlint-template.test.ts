@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -157,5 +158,93 @@ describe("oxlint.project.json", () => {
       'unknown framework "cobol"'
     );
     expect(output(project({ categories: {} }))).toContain("expected {");
+  });
+});
+
+const lint = (dir: string, config: string): Set<string> => {
+  const proc = Bun.spawnSync(
+    [
+      nodePath.join(root, "node_modules/.bin/oxlint"),
+      "-c",
+      config,
+      "-f",
+      "json",
+      ".",
+    ],
+    { cwd: dir, stdout: "pipe", stderr: "pipe" }
+  );
+  const report = z
+    .object({
+      diagnostics: z.array(
+        z.object({ filename: z.string(), code: z.string() })
+      ),
+    })
+    .parse(JSON.parse(proc.stdout.toString()));
+  return new Set(report.diagnostics.map((d) => `${d.filename} ${d.code}`));
+};
+
+// Behaviour, not config: each path below holds lines the old template flagged. Whatever the old config flagged,
+// the new one still flags, so no ignore pattern or override can have loosened it.
+describe("the template flags in every path what the old template flagged", () => {
+  const LINES = [
+    "debugger;",
+    "export const f = function () {};",
+    "export var v = 1;",
+    "console.log(1);",
+    "export const n = parseInt('1');",
+  ].join("\n");
+  const PATHS = [
+    "src/a.ts",
+    "src/a.spec.ts",
+    "src/a.test.ts",
+    "src/__tests__/b.ts",
+    "src/__tests__/b.test.ts",
+    "src/pay.gen.ts",
+    "src/pay.generated.ts",
+    "src/auto.auto.ts",
+    "src/codegen/a.ts",
+    "src/generated/a.ts",
+    "src/__generated__/a.ts",
+    "build/a.ts",
+    "out/a.ts",
+    "coverage/a.ts",
+    "dist/a.ts",
+    "public/build/a.ts",
+    "e2e/a.ts",
+    "scripts/a.ts",
+    "src/routes/a.tsx",
+    "src/schema.d.ts",
+    "src/graphql-types.ts",
+  ];
+  test("same diagnostics or more, with every framework preset on", () => {
+    const dir = mkdtempSync(nodePath.join(root, ".tmp-oxlint-"));
+    dirs.push(dir);
+    for (const file of KIT_FILES) {
+      cpSync(nodePath.join(templates, file), nodePath.join(dir, file));
+    }
+    writeFileSync(
+      nodePath.join(dir, "oxlint.project.json"),
+      JSON.stringify({
+        frameworks: ALL.map((match) => match.groups?.["name"] ?? ""),
+        ignorePatterns: [],
+        jsPlugins: [],
+        rules: {},
+        overrides: [],
+      })
+    );
+    cpSync(
+      nodePath.join(root, "tests/fixtures/old-configs/oxlintrc.json"),
+      nodePath.join(dir, "old.oxlintrc.json")
+    );
+    for (const path of PATHS) {
+      mkdirSync(nodePath.dirname(nodePath.join(dir, path)), {
+        recursive: true,
+      });
+      writeFileSync(nodePath.join(dir, path), LINES);
+    }
+    const before = lint(dir, "old.oxlintrc.json");
+    const after = lint(dir, "oxlint.config.ts");
+    expect(before.size).toBeGreaterThan(PATHS.length);
+    expect([...before].filter((finding) => !after.has(finding))).toEqual([]);
   });
 });

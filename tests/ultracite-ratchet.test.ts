@@ -246,4 +246,31 @@ describe("a pull request cannot loosen the lint gate", () => {
       "gate-ratchet: apps/web/oxlint.project.json: apps/web/oxlint.project.json created"
     );
   });
+  test.each([
+    ".oxlintrc.jsonc",
+    "oxlint.config.mts",
+    ".oxfmtrc.jsonc",
+    "oxfmt.config.mts",
+  ])("%s, at the root or nested, is a gate file: creating it fails", (name) => {
+    for (const file of [name, `src/${name}`]) {
+      loosens(
+        { [file]: "{}\n" },
+        `gate-ratchet: ${file}: ${file} created (direction cannot be checked)`
+      );
+    }
+  });
+  test("a nested lint config a PR pins in the kit lock itself still needs the owner", () => {
+    const nested = '{ "rules": { "eslint/no-var": "off" } }\n';
+    const pinned = JSON.parse(lockText({}));
+    pinned.files = JSON.parse(baseFiles()[".omp/kit-lock.json"] ?? "{}").files;
+    pinned.added = { "src/.oxlintrc.json": sha(nested) };
+    loosens(
+      {
+        "src/.oxlintrc.json": nested,
+        ".omp/kit-lock.json": json(pinned),
+        "docs/DECISIONS.md": `${HEAD}| D1 | 2026-01-01 | start | - | - | agent |\n| D2 | 2026-01-02 | kit-lock.json: kit upgrade | - | - | agent |\n`,
+      },
+      "gate-ratchet: src/.oxlintrc.json: src/.oxlintrc.json created"
+    );
+  });
 });

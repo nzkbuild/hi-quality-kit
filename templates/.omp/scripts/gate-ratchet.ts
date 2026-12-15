@@ -208,6 +208,10 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
+// The root files, `.github/`, `.githooks/` and `.omp/` are where init-project.ts writes.
+const kitWrites = (file: string): boolean =>
+  !file.includes("/") || /^\.(?:github|githooks|omp)\//u.test(file);
+
 // A created package.json or tsconfig is judged against an empty one; any other created gate file counts.
 const fileLoosenings = ({
   file,
@@ -224,7 +228,11 @@ const fileLoosenings = ({
   if (base !== undefined) {
     return configLoosenings(file, base, now, options);
   }
-  if (kit?.files.includes(file) === true || kit?.added[file] === sha256(now)) {
+  // Only a path init writes counts: a PR could pin any file, nested lint configs included, in the lock it edits.
+  if (
+    kitWrites(file) &&
+    (kit?.files.includes(file) === true || kit?.added[file] === sha256(now))
+  ) {
     return [];
   }
   return /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u.test(file)
@@ -263,12 +271,16 @@ export const loosenings = (gate: Gate): string[] => {
 };
 
 const TREE_GATE =
-  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.json|\.oxfmtrc\.json|oxlint\.(?:config|kit|presets|project)\.ts|oxlint\.project\.json|oxfmt\.config\.ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
+  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.jsonc?|\.oxfmtrc\.jsonc?|oxlint\.(?:config|kit|presets|project)\.m?ts|oxlint\.project\.json|oxfmt\.config\.m?ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
 
 /** Gate files; `files` lists the tree at the base and now, so a deleted or created one still counts. */
 export const gateFiles = (files: string[]): string[] => [
   ...new Set([
     ".oxlintrc.json",
+    ".oxlintrc.jsonc",
+    "oxlint.config.mts",
+    ".oxfmtrc.jsonc",
+    "oxfmt.config.mts",
     "oxlint.project.json",
     ...KIT_CONFIGS,
     "package.json",

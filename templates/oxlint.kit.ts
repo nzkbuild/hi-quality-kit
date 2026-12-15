@@ -291,6 +291,15 @@ export const kitRules: DummyRuleMap = {
 };
 
 export const kitOverrides: OxlintOverride[] = [
+  // Core turns this rule off in spec and __tests__ files; the old template ran it there. The `*.test.ts` override
+  // below comes later and still wins for those files, as before.
+  {
+    files: [
+      "**/*.{test,spec,test-d,spec-d}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+      "**/__tests__/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+    ],
+    rules: { "eslint/no-empty-function": "error" },
+  },
   { files: ["**/*.{js,jsx,mjs,cjs}"], rules: { "eslint/no-undef": "error" } },
   {
     files: ["**/*.test.ts", "**/*.test.tsx", "**/e2e/**"],
