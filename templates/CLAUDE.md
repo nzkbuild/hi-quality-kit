@@ -10,3 +10,5 @@ Per task: open `docs/IPD.md`, take the task named in the prompt (or the first op
 <the project's own rules, each with its DECISIONS row>
 
 Commands: `bun dev`, `bun run check`, `bun test`.
+
+Autonomy: L2

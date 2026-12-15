@@ -54,3 +54,27 @@ jobs:
       - run: bun .omp/scripts/release.ts tag
         env:
           GH_TOKEN: ${{ github.token }}
+
+  deploy:
+    needs: release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: deploy (TRD §5e command)
+        run: bun run deploy
+      - name: live verify-<app> drive
+        run: bun run --if-present verify:live
+      - name: rollback on failed live drive (L3 only)
+        if: failure() && vars.AUTONOMY_LEVEL == 'L3'
+        run: bun run --if-present rollback
