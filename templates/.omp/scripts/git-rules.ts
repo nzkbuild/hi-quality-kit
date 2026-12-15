@@ -20,35 +20,66 @@ const SHELL_TOKEN =
   /'([^']*)'?|"((?:[^"\\]|\\.)*)"?|\\(.?)|([;&|()`\n])|([\s<>])|([^\s'"\\;&|()`<>]+)/gsu;
 
 /**
- * The simple commands of shell text as unquoted argv lists. Operators, parentheses, backticks and newlines end a
- * command; `<` and `>` end a word. A word that still holds shell text (`sh -c '…'`, `eval "…"`, `sh("…")` in an
- * eval cell) is split again.
+ * The argv lists of the simple commands in shell text. A word that still holds shell text (`sh -c '…'`, `eval "…"`)
+ * is split again by `commands`.
  */
-const parse = (text: string): string[][] => {
-  const out: string[][] = [[]];
+type Simple = { argv: string[]; joiner: string };
+
+/** The text of one shell word token: the quoted, escaped or bare piece that matched. */
+const tokenText = (
+  single: string | undefined,
+  double: string | undefined,
+  escaped: string | undefined,
+  bare: string | undefined,
+): string => single ?? double?.replaceAll(/\\(.)/gsu, "$1") ?? escaped ?? bare ?? "";
+
+/**
+ * The simple commands of shell text with the operators written just before each (`&&`, `;`, `|`, `(`, `` ` ``, …).
+ * Parentheses, backticks, pipes, background `&`, `||` and newlines all end a command; the joiner keeps them visible.
+ */
+const simples = (text: string): Simple[] => {
+  const out: Simple[] = [];
+  let argv: string[] = [];
   let word: string | undefined;
+  let joiner = "";
+  let current = "";
   for (const [, single, double, escaped, operator, space, bare] of text.matchAll(SHELL_TOKEN)) {
     if (escaped === "\n") {
       continue;
     }
     if (operator === undefined && space === undefined) {
-      word = (word ?? "") + (single ?? double?.replaceAll(/\\(.)/gsu, "$1") ?? escaped ?? bare);
+      if (argv.length === 0 && word === undefined) {
+        current = joiner;
+        joiner = "";
+      }
+      word = (word ?? "") + tokenText(single, double, escaped, bare);
       continue;
     }
     if (word !== undefined) {
-      out.at(-1)?.push(word);
+      argv.push(word);
+      word = undefined;
     }
-    word = undefined;
-    if (operator !== undefined) {
-      out.push([]);
+    if (operator === undefined) {
+      continue;
     }
+    if (argv.length > 0) {
+      out.push({ argv, joiner: current });
+      argv = [];
+      joiner = "";
+    }
+    joiner += operator;
   }
-  // An unclosed quote reads to the end; that word is split again below like any shell text.
+  // An unclosed quote reads to the end; that word is split again by `commands` like any shell text.
   if (word !== undefined) {
-    out.at(-1)?.push(word);
+    argv.push(word);
   }
-  return out.filter((argv) => argv.length > 0);
+  if (argv.length > 0) {
+    out.push({ argv, joiner: current });
+  }
+  return out;
 };
+
+const parse = (text: string): string[][] => simples(text).map(({ argv }) => argv);
 
 const commands = (text: string): string[][] => {
   const top = parse(text);
@@ -269,59 +300,114 @@ const locate = (base: string | undefined, call: GitCall): string[] | undefined =
   ];
 };
 
-/** The folder after a `cd`; undefined when it cannot be known (no argument, `-`, options, a variable). */
-const cdTarget = (base: string | undefined, argv: string[]): string | undefined => {
-  const target = argv[1] === "--" ? argv[2] : argv[1];
-  if (base === undefined || target === undefined || target.startsWith("-")) {
-    return undefined;
-  }
-  return UNREADABLE.test(target) ? undefined : resolve(base, target);
-};
-
-// Words before the command itself: keywords, grouping, builtin prefixes and `NAME=value` assignments.
+// Words that start no command of their own: grouping, builtin prefixes and `then`-style keywords.
 // A `then` key would make a Record thenable, so these static words are a Set.
 const LEADING = new Set(["then", "do", "else", "{", "}", "!", "builtin", "command"]);
+// Words that open or close a compound command: a command after one is not in a plain chain.
+const KEYWORDS = new Set([
+  ...LEADING,
+  "if",
+  "elif",
+  "fi",
+  "while",
+  "until",
+  "for",
+  "case",
+  "esac",
+  "select",
+  "function",
+  "done",
+]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/u;
 const GIT_FOLDER_ASSIGNMENT = /^GIT_(?:DIR|WORK_TREE)=/u;
-// These run text the guard cannot read, so the folder is unknown after them.
-const HIDDEN_RUNS = new Set(["eval", "source", "."]);
+// Heads that change the folder or run text the guard cannot read.
+const MOVERS = new Set(["cd", "pushd", "popd", "eval", "source", "."]);
+// A directory option of a wrapper command that is not git (`env -C dir`, `--chdir=dir`).
+const WRAPPER_DIR = /^(?:-[CD]|--chdir)/u;
 
 const commandWords = (argv: string[]): string[] => {
   const start = argv.findIndex((word) => !LEADING.has(word) && !ASSIGNMENT.test(word));
   return start === -1 ? [] : argv.slice(start);
 };
 
-const leavesKnownFolder = (argv: string[], words: string[]): boolean =>
-  HIDDEN_RUNS.has(words[0] ?? "") ||
-  words[0] === "pushd" ||
-  words[0] === "popd" ||
-  argv.some((word) => GIT_FOLDER_ASSIGNMENT.test(word));
+/** A command joined to the one before only by `&&` or `;`, and not led by a keyword or an assignment. */
+const isPlain = ({ argv, joiner }: Simple): boolean => {
+  const head = argv[0] ?? "";
+  return (
+    (joiner === "" || joiner === ";" || joiner === "&&") &&
+    !KEYWORDS.has(head) &&
+    !ASSIGNMENT.test(head)
+  );
+};
+
+/** Whether a simple command can move the folder, or run shell text that can. */
+const movesFolder = (argv: string[]): boolean => {
+  const head = commandWords(argv)[0] ?? "";
+  return (
+    MOVERS.has(head) ||
+    UNREADABLE.test(head) ||
+    argv.some((word) => GIT_FOLDER_ASSIGNMENT.test(word)) ||
+    (gitCalls(argv).length === 0 && argv.some((word) => WRAPPER_DIR.test(word)))
+  );
+};
+
+/** The path of a plain `cd <literal path>` (exactly two words), or undefined for any other command. */
+const plainCd = (simple: Simple): string | undefined => {
+  const target = simple.argv[1];
+  return isPlain(simple) &&
+    simple.argv.length === 2 &&
+    simple.argv[0] === "cd" &&
+    target !== undefined &&
+    !target.startsWith("-") &&
+    !UNREADABLE.test(target)
+    ? target
+    : undefined;
+};
 
 /**
- * Where each git push runs, in command order: the location its git options name, or undefined when unknown.
- * A `cd` moves the folder for every later command in the text, subshells included (conservative). Shell text
- * inside a word runs in the folder of its word and does not move the folder for later commands.
+ * The folder a plain literal `cd` moves to when it always runs and the command after it keeps the chain (`&&` or
+ * `;`). A cd after `&&` may be skipped, and one before `|`, `&` or `||` runs elsewhere, so neither is a known move.
+ */
+const cdFolder = (chain: Simple[], index: number): string | undefined => {
+  const simple = chain[index];
+  const next = chain[index + 1];
+  if (simple === undefined || (simple.joiner !== "" && simple.joiner !== ";")) {
+    return undefined;
+  }
+  if (next !== undefined && next.joiner !== "&&" && next.joiner !== ";") {
+    return undefined;
+  }
+  return plainCd(simple);
+};
+
+/**
+ * Where each git push runs, in command order. A push has a known place only when it sits in a plain top-level chain
+ * and every folder move in the text is a literal `cd` in that chain; any other push is undefined (unknown, blocked).
  */
 const pushPlaces = (text: string, session: string | undefined): Array<string[] | undefined> => {
-  const top = parse(text);
+  const chain = simples(text);
+  const all = commands(text);
+  const unknown =
+    all.filter((argv) => movesFolder(argv)).length !==
+    chain.filter((_simple, index) => cdFolder(chain, index) !== undefined).length;
+  const total = all.flatMap((argv) => gitCalls(argv)).filter((call) => call.sub === "push").length;
   const places: Array<string[] | undefined> = [];
   let base = session;
-  for (const argv of top) {
-    const here = base;
-    const words = commandWords(argv);
-    for (const part of argv.filter((word) => SHELL_TEXT.test(word))) {
-      places.push(...pushPlaces(part, here));
+  for (const [index, simple] of chain.entries()) {
+    const folder = cdFolder(chain, index);
+    if (folder !== undefined && !unknown) {
+      base = base === undefined ? undefined : resolve(base, folder);
+      continue;
     }
-    for (const call of gitCalls(argv)) {
+    const known = !unknown && isPlain(simple);
+    for (const call of gitCalls(simple.argv)) {
       if (call.sub === "push") {
-        places.push(locate(here, call));
+        places.push(known ? locate(base, call) : undefined);
       }
     }
-    if (words[0] === "cd") {
-      base = cdTarget(base, words);
-    } else if (leavesKnownFolder(argv, words)) {
-      base = undefined;
-    }
+  }
+  while (places.length < total) {
+    places.push(undefined);
   }
   return places;
 };

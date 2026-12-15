@@ -87,9 +87,35 @@ describe("unresolvable push directories fail closed", () => {
       (m: string) => `export GIT_DIR=${m}/.git && git push origin feat/x`,
       "wt",
     ],
+    ["a subshell cd then push", (_m: string, w: string) => `(cd ${w}) && git push`, "main"],
+    [
+      "a subshell cd with status",
+      (_m: string, w: string) => `(cd ${w} && git status) && git push`,
+      "main",
+    ],
+    ["a pipe cd", (_m: string, w: string) => `cd ${w} | cat; git push`, "main"],
+    ["a command substitution cd", (_m: string, w: string) => `x=$(cd ${w}); git push`, "main"],
+    ["a skipped && cd", (_m: string, w: string) => `false && cd ${w}; git push`, "main"],
+    ["a background cd", (_m: string, w: string) => `cd ${w} & git push`, "main"],
+    ["an if-false cd", (_m: string, w: string) => `if false; then cd ${w}; fi; git push`, "main"],
+    ["a cd after ||", (_m: string, w: string) => `false || cd ${w}; git push`, "main"],
+    ["a CDPATH-style cd", (_m: string, w: string) => `CDPATH=${w} cd x; git push`, "main"],
+    ["a push inside sh -c", (_m: string, _w: string) => `sh -c 'git push origin feat/x'`, "wt"],
   ])("%s is blocked", (_name, build, which) => {
     const { main, wt } = repos();
     const session = which === "wt" ? wt : main;
-    expect(verdict(build(main), session)).toBeDefined();
+    expect(verdict(build(main, wt), session)).toBeDefined();
+  });
+});
+
+describe("a literal cd chain judges the push at its folder", () => {
+  test("cd literal && git push from main is judged at the worktree", () => {
+    const { main, wt } = repos();
+    expect(verdict(`cd ${wt} && git push origin feat/x`, main)).toBeUndefined();
+  });
+
+  test("a cd chain then a push to a protected branch is still blocked", () => {
+    const { main, wt } = repos();
+    expect(verdict(`cd ${wt} && git push origin main`, main)).toBeDefined();
   });
 });

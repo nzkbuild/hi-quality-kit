@@ -75,10 +75,7 @@ describe("gitViolation over shell spellings", () => {
       fc.constant("git checkout main -- src/a.ts && git push origin feat/x"),
     );
     fc.assert(
-      fc.property(
-        inLine(safe),
-        (command) => gitViolation(command, "/repo", () => "feat/x") === undefined,
-      ),
+      fc.property(safe, (command) => gitViolation(command, "/repo", () => "feat/x") === undefined),
     );
   });
 });
