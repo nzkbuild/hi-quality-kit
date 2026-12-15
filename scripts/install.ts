@@ -9,14 +9,12 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { availableParallelism, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import {
   DEFAULT_MODES,
   KIT_ROOT,
-  MODEL_ROLES,
-  SETTINGS,
   PluginList,
   MARKETPLACE,
   McpConfig,
@@ -26,8 +24,8 @@ import {
   exe,
   fetchVerified,
   installedVersion,
+  kitSettings,
   looseSkillRoots,
-  modelRoles,
   mustRun,
   ompConfig,
   pinnedSkillNames,
@@ -38,11 +36,57 @@ import {
   versions,
   writeJson,
 } from "./lib";
+import {
+  BUDGETS,
+  DEFAULT_CAPS,
+  argValue,
+  changesFor,
+  isBudget,
+  numberArg,
+  ownerValues,
+} from "./owner-settings";
 import { corePins } from "../extensions/kit-health";
 import { cleanLegacy } from "./legacy-cleanup";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
+
+// Owner-only settings (`kit-setup` asks for them): a budget's models and cost caps. Writes nothing without --apply.
+const ownerSettings = (budget: string): void => {
+  if (!isBudget(budget)) {
+    throw new Error(`--budget must be one of ${Object.keys(BUDGETS).join(", ")}`);
+  }
+  const caps = {
+    warnCost: numberArg("--warn-cost", DEFAULT_CAPS.warnCost),
+    maxCost: numberArg("--max-cost", DEFAULT_CAPS.maxCost),
+  };
+  const current = ompConfig();
+  const wanted = ownerValues(budget, caps, current);
+  const diff = changesFor(wanted, current);
+  for (const change of diff) {
+    console.log(`${change.key}: ${change.from} -> ${change.to}`);
+  }
+  if (!process.argv.includes("--apply")) {
+    console.log(
+      diff.length === 0
+        ? "owner settings already match"
+        : "dry run: nothing written. Re-run with --apply",
+    );
+    return;
+  }
+  for (const [key, value] of Object.entries(wanted)) {
+    if (diff.some((change) => change.key === key || change.key.startsWith(`${key}.`))) {
+      mustRun(["omp", "config", "set", key, value]);
+    }
+  }
+  console.log(`owner settings written: budget ${budget}`);
+};
+
+const budgetArg = argValue("--budget");
+if (budgetArg !== undefined) {
+  ownerSettings(budgetArg);
+  process.exit(0);
+}
 
 const installFromRelease = async (name: string, binary: string): Promise<string> => {
   const pin = versions.binaries[name];
@@ -198,18 +242,13 @@ console.log(`${mcpFile}: ${Object.keys(wantedMcp).join(", ")} (disabled until mo
 
 step("Settings");
 const current = ompConfig();
-for (const [key, value] of Object.entries(SETTINGS)) {
-  if (current.get(key) !== value) {
-    mustRun(["omp", "config", "set", key, value]);
-  }
+const wanted = kitSettings(availableParallelism());
+for (const change of changesFor(wanted, current)) {
+  mustRun(["omp", "config", "set", change.key, wanted[change.key] ?? ""]);
+}
+for (const [key, value] of Object.entries(wanted)) {
   console.log(`${key} = ${value}`);
 }
-const roles = modelRoles(current.get("modelRoles") ?? "{}");
-const wantRoles = JSON.stringify({ ...roles, ...MODEL_ROLES });
-if (JSON.stringify(roles) !== wantRoles) {
-  mustRun(["omp", "config", "set", "modelRoles", wantRoles]);
-}
-console.log(`modelRoles = ${wantRoles}`);
 
 // Both plugins read `defaultMode` at session start, in subagents too.
 const configHome = process.env["XDG_CONFIG_HOME"] ?? join(homedir(), ".config");
