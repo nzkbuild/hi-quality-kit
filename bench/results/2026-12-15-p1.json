@@ -1,0 +1,60 @@
+{
+  "label": "p1",
+  "date": "2026-12-15",
+  "maxUsd": 3,
+  "model": "anthropic/claude-opus-5-5",
+  "totalUsd": 0.4026486,
+  "results": [
+    {
+      "id": "bugfix",
+      "hiddenPass": true,
+      "checkPass": true,
+      "perfMs": null,
+      "wallSec": 20.8,
+      "omp": {
+        "costUsd": 0.23588599999999998,
+        "tokens": 121804,
+        "toolCalls": 5,
+        "toolErrors": 0,
+        "guardBlocks": 0,
+        "askCalls": 0,
+        "model": "anthropic/claude-opus-5-5"
+      },
+      "stopped": "none"
+    },
+    {
+      "id": "feature",
+      "hiddenPass": true,
+      "checkPass": true,
+      "perfMs": null,
+      "wallSec": 34.2,
+      "omp": {
+        "costUsd": 0.08597880000000001,
+        "tokens": 123681,
+        "toolCalls": 6,
+        "toolErrors": 0,
+        "guardBlocks": 0,
+        "askCalls": 0,
+        "model": "anthropic/claude-opus-5-5"
+      },
+      "stopped": "none"
+    },
+    {
+      "id": "perf",
+      "hiddenPass": true,
+      "checkPass": true,
+      "perfMs": 22.8,
+      "wallSec": 30.4,
+      "omp": {
+        "costUsd": 0.0807838,
+        "tokens": 123344,
+        "toolCalls": 5,
+        "toolErrors": 2,
+        "guardBlocks": 0,
+        "askCalls": 0,
+        "model": "anthropic/claude-opus-5-5"
+      },
+      "stopped": "none"
+    }
+  ]
+}
