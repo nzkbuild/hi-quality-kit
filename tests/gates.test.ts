@@ -173,7 +173,8 @@ describe("release needs a verifier verdict on the code it ships", () => {
     writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
     await git("add", ".");
     await git("commit", "-qm", "code");
-    const short = (await git("rev-parse", "--short", "HEAD")).trim();
+    const shortOut = await git("rev-parse", "--short", "HEAD");
+    const short = shortOut.trim();
     record(root, "verify", short);
     await git("add", ".");
     await git("commit", "-qm", "short verdict");
