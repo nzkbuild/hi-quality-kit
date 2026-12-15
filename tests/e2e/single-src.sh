@@ -110,9 +110,9 @@ sed -i 's/pedantic: "error"/pedantic: "off"/' oxlint.config.ts
 gate_commit
 expect_rule check-loosened-lint "oxlint.config.ts changed"
 git reset -q --hard HEAD~1
-printf '{\n  "frameworks": ["jest"],\n  "ignorePatterns": [],\n  "jsPlugins": [],\n  "rules": { "react/no-danger": ["error", { "x": 1 }] },\n  "overrides": []\n}\n' > oxlint.project.json
+printf '{\n  "frameworks": ["jest"],\n  "ignorePatterns": [],\n  "jsPlugins": [],\n  "rules": { "eslint/no-console": ["error", { "allow": ["log", "warn", "error"] }] },\n  "overrides": []\n}\n' > oxlint.project.json
 gate_commit
-expect_rule check-loosened-project-rule "oxlint.project.json: rule react/no-danger"
+expect_rule check-loosened-project-rule "oxlint.project.json: rule eslint/no-console"
 git reset -q --hard HEAD~1
 sed -i 's/"ultracite": "[0-9.]*"/"ultracite": "0.0.1"/' package.json
 gate_commit

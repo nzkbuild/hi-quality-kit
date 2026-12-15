@@ -161,7 +161,10 @@ const projectLoosened = (
       ),
     ...unlistedSet(base, now, category),
     ...grown(base["ignorePatterns"], now["ignorePatterns"], "ignorePatterns"),
-    ...grown(now["frameworks"], base["frameworks"], "framework dropped; was"),
+    // A preset can relax a rule for some files (Playwright's `no-empty-pattern`), so adding one counts too.
+    ...(changed(base["frameworks"], now["frameworks"])
+      ? ["frameworks changed (a preset can relax a rule for some files)"]
+      : []),
     ...(changed(base["jsPlugins"], now["jsPlugins"])
       ? ["jsPlugins changed (direction cannot be checked)"]
       : []),

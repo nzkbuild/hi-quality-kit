@@ -228,7 +228,7 @@ if (rulesBefore !== undefined && rulesAfter !== undefined) {
   console.log(
     looser.length === 0
       ? "rules: every rule that was on is still on, with the same options"
-      : `LOOSER ${looser.length} rules (the owner approves with \`bun .omp/scripts/approve.ts\`):\n${looser.map((line) => `  ${line}`).join("\n")}`
+      : `CHANGED ${looser.length} rules, each off, lower or with other options than before (the owner reviews them and approves with \`bun .omp/scripts/approve.ts\`):\n${looser.map((line) => `  ${line}`).join("\n")}`
   );
 }
 if (!existsSync(nodePath.join(target, JSCPD_BASELINE))) {

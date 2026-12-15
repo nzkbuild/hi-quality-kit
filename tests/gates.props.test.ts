@@ -297,7 +297,7 @@ describe("gate ratchet", () => {
   );
   const judgedOnCreation = /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u;
   const judged =
-    /(?:^|\/)(?:\.oxlintrc\.json|package\.json|bun\.lock|tsconfig[^/]*\.json|knip\.json|\.jscpd\.json|\.omp\/config\.yml)$/u;
+    /(?:^|\/)(?:\.oxlintrc\.json|oxlint\.project\.json|package\.json|bun\.lock|tsconfig[^/]*\.json|knip\.json|\.jscpd\.json|\.omp\/config\.yml)$/u;
   test("deleting any gate file is a finding; so is creating one not judged against `{}`, or changing one whose direction cannot be checked", () => {
     fc.assert(
       fc.property(

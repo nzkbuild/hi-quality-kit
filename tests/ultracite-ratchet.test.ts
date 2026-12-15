@@ -167,7 +167,12 @@ describe("a pull request cannot loosen the lint gate", () => {
     [
       "a framework preset dropped",
       { frameworks: [] },
-      'oxlint.project.json: framework dropped; was added "react"',
+      "oxlint.project.json: frameworks changed",
+    ],
+    [
+      "a framework preset added (Playwright's relaxes no-empty-pattern)",
+      { frameworks: ["react", "playwright"] },
+      "oxlint.project.json: frameworks changed",
     ],
     [
       "a jsPlugin",
@@ -180,10 +185,9 @@ describe("a pull request cannot loosen the lint gate", () => {
       `gate-ratchet: ${finding}`
     );
   });
-  test("oxlint.project.json: a stricter new rule and a new framework pass", () => {
+  test("oxlint.project.json: a stricter new rule passes", () => {
     const run = pullRequest({
       "oxlint.project.json": project({
-        frameworks: ["react", "vitest"],
         rules: { "react/jsx-no-target-blank": "error" },
       }),
     });
