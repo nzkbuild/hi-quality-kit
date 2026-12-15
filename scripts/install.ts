@@ -46,7 +46,7 @@ import {
 } from "./owner-settings";
 import { corePins } from "../extensions/kit-health";
 import { cleanLegacy } from "./legacy-cleanup";
-import { ensureMirror, pinnedSkillNames, withMirror } from "./pstack-mirror";
+import { buildMirrorSkills, ensureMirror, pinnedSkillNames, withMirror } from "./pstack-mirror";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
@@ -222,6 +222,7 @@ const mirrorRoot = join(agentDir(), "kit");
 for (const [name, pin] of Object.entries(versions.mirrors)) {
   const dir = ensureMirror(mirrorRoot, name, pin, `https://github.com/${pin.repo}.git`);
   console.log(`${dir}: ${pin.sha.slice(0, 7)}`);
+  buildMirrorSkills(mirrorRoot, name, pin.sha);
 }
 
 const agent = agentDir();

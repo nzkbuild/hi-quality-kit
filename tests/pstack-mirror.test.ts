@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  buildMirrorSkills,
   customDirsOf,
   ensureMirror,
   mirrorDir,
@@ -101,4 +102,18 @@ test("a skill in a pinned mirror counts as pinned, so a loose copy of it is a du
   mkdirSync(skill, { recursive: true });
   writeFileSync(join(skill, "SKILL.md"), "---\nname: verify-x\ndescription: d\n---\n");
   expect(pinnedSkillNames(root).has("verify-x")).toBe(true);
+});
+
+test("the mirror copy leaves out the kit-owned tdd and teach, keeps other skills", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-build-"));
+  const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
+  for (const name of ["tdd", "teach", "verify-x"]) {
+    const dir = join(mirrorDir(root, "pstack", sha), "skills", name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: d\n---\n`);
+  }
+  const built = buildMirrorSkills(root, "pstack", sha);
+  expect(existsSync(join(built, "verify-x", "SKILL.md"))).toBe(true);
+  expect(existsSync(join(built, "tdd"))).toBe(false);
+  expect(existsSync(join(built, "teach"))).toBe(false);
 });

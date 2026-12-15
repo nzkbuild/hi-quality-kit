@@ -1,5 +1,13 @@
 // A pinned git checkout of a skill repo, kept outside any OMP plugin. OMP reads its `skills/` folder through `skills.customDirectories`.
-import { existsSync, mkdirSync, mkdtempSync, renameSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { loadedSkillDirs, mustRun, pinnedSkillRoots, run, versions } from "./lib";
@@ -39,9 +47,26 @@ export const ensureMirror = (root: string, name: string, pin: Mirror, remote: st
   return dir;
 };
 
-/** The skills folder of a pin, the entry `skills.customDirectories` needs. */
+/** Skill names the kit owns (`tdd`, `teach` are the mattpocock copies); left out of a mirror copy so they cannot shadow them. */
+const KIT_OWNED_SKILLS = new Set(["tdd", "teach"]);
+
+/** The folder `skills.customDirectories` reads for a pin, built by `buildMirrorSkills`. */
 export const mirrorSkills = (root: string, name: string, sha: string): string =>
-  join(mirrorDir(root, name, sha), "skills");
+  join(root, `${name}-${sha.slice(0, 7)}-skills`);
+
+/** Copies a pin's `skills/` without the kit-owned names: customDirectories load over plugins, so a shadowing name would replace the owner's copy. */
+export const buildMirrorSkills = (root: string, name: string, sha: string): string => {
+  const src = join(mirrorDir(root, name, sha), "skills");
+  const dst = mirrorSkills(root, name, sha);
+  rmSync(dst, { recursive: true, force: true });
+  mkdirSync(dst, { recursive: true });
+  for (const entry of readdirSync(src, { withFileTypes: true })) {
+    if (entry.isDirectory() && !KIT_OWNED_SKILLS.has(entry.name)) {
+      cpSync(join(src, entry.name), join(dst, entry.name), { recursive: true });
+    }
+  }
+  return dst;
+};
 
 /** Names of the pinned skills: the plugin copies plus each mirror's skills folder. */
 export const pinnedSkillNames = (root: string): Set<string> =>
