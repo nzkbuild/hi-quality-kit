@@ -562,3 +562,29 @@ describe("end-of-run check that needs the owner", () => {
     expect(await remindersFor(["FAIL src/a.ts\ntook 1s", "FAIL src/b.ts\ntook 1s"])).toBe(2);
   });
 });
+
+describe("bash and eval may not write into .omp/evidence, wherever the path resolves", () => {
+  const blocked = { block: true, reason: expect.stringContaining("hi-quality-kit") };
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  test.each([
+    `cd /root/hqk-p3b && : > .omp/evidence/review-${sha}`,
+    `printf x > /root/hqk-p3b/.omp/evidence/verify-${sha}`,
+    `echo x > .omp/evidence/review-${sha}`,
+  ])("bash %s is blocked", (command) => {
+    expect(call("main", "bash", { command })).toEqual(blocked);
+  });
+  test.each([
+    ["bash", { command: "mkdir -p evidence/verify-20261215" }],
+    ["bash", { command: `git diff main...HEAD > /tmp/review-${sha}` }],
+    ["bash", { command: "echo x > .omp/scratch/$RUN/log" }],
+    ["bash", { command: "bun test 2>&1 | tee /tmp/verify-$$" }],
+    ["bash", { command: "cp -r .omp/scratch/$RUN evidence/verify-$(date +%F)" }],
+    ["bash", { command: "cp -r .omp/scratch/$RUN evidence/verify-$APP" }],
+    ["bash", { command: "cp -r templates/skill .omp/skills/verify-$APP && ls evidence" }],
+    ["bash", { command: "git commit -m 'fix: x\n\n- `{7,40}` -> `{40}`\n> [!NOTE]'" }],
+    ["bash", { command: "ls .omp/evidence" }],
+    ["eval", { code: 'await Bun.file("docs/DECISIONS.md").text()' }],
+  ] as const)("%s %j is allowed", (tool, input) => {
+    expect(call("main", tool, input)).toBeUndefined();
+  });
+});

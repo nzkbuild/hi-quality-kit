@@ -82,7 +82,7 @@ export const KIND_OF_AGENT: ReadonlyMap<string, Kind> = new Map(
   KINDS.map((kind) => [REVIEW_AGENT[kind], kind]),
 );
 const EVIDENCE_NAME = new RegExp(
-  String.raw`^${EVIDENCE_DIR}/(${KINDS.join("|")})-([0-9a-f]{7,40})$`,
+  String.raw`^${EVIDENCE_DIR}/(${KINDS.join("|")})-([0-9a-f]{40})$`,
   "u",
 );
 
@@ -114,13 +114,13 @@ const sensitive = (file: string): boolean =>
 
 // The kit's own hooks and gate scripts: a change there can disable the checks it is judged by.
 const KIT_CONTROL = /(?:^|\/)\.omp\/(?:hooks|scripts)\//u;
-const DOCS = /^(?:docs\/|[^/]+\.md$)/u;
+const DOCS = /^(?:docs\/.*\.(?:md|mdx|txt)|[^/]+\.md)$/u;
 
 /** A diff that touches a sensitive area or the kit's own guards: the security review applies. */
 export const risky = (files: string[]): boolean =>
   files.some((file) => shipped(file) && (sensitive(file) || KIT_CONTROL.test(file)));
 
-/** Every path is under the top-level docs/ folder or a *.md file at the repo root (DOCS); an empty list counts as docs-only. */
+/** Every path is a .md, .mdx or .txt file under docs/, or a *.md file at the repo root (DOCS); an empty list counts as docs-only. */
 export const docsOnly = (files: string[]): boolean => files.every((file) => DOCS.test(file));
 
 /** The reviews a diff needs, and the verdicts a later change voids: each review whose area it touches. */

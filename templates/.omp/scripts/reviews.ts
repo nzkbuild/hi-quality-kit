@@ -6,7 +6,7 @@ import type { Exec } from "./gates";
 
 export const TRACKED_AGENTS: ReadonlySet<string> = new Set(KIND_OF_AGENT.keys());
 const HOST_TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
-const REVIEWED = /^Reviewed: ([0-9a-f]{7,40})$/u;
+const REVIEWED = /^Reviewed: ([0-9a-f]{40})$/u;
 
 export const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>): string =>
   typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");

@@ -206,16 +206,20 @@ const segments = (command: string, cwd: string): Segment[] => {
   }));
 };
 
-const segmentPath = (token: string, dir: string, cwd: string): string | undefined =>
-  token === "" || token.includes("://") ? undefined : repoPath(resolve(dir, tilde(token)), cwd);
+const segmentPath = (token: string, dir: string): string | undefined =>
+  token === "" || token.includes("://") ? undefined : resolve(dir, tilde(token));
 
-/** Repo-relative paths a bash command names, each resolved against the directory its segment runs in. */
+/** Keeps the paths inside the repo as repo-relative paths. */
+const inRepo = (paths: string[], cwd: string): string[] =>
+  paths.flatMap((file) => repoPath(file, cwd) ?? []);
+
+/** Absolute paths a bash command names, each resolved against the directory its segment runs in. */
 export const bashPaths = (command: string, cwd: string): string[] =>
   segments(command, cwd).flatMap(({ text, dir }) =>
-    text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? []),
+    text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir) ?? []),
   );
 
-const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
+const redirectTargets = (text: string, dir: string): string[] =>
   [
     ...[
       ...text.matchAll(REDIRECT),
@@ -228,12 +232,12 @@ const redirectTargets = (text: string, dir: string, cwd: string): string[] =>
         .filter((word) => !word.startsWith("-"))
         .map((word) => word.replaceAll(/["']/gu, "")),
     ),
-  ].flatMap((token) => segmentPath(token, dir, cwd) ?? []);
+  ].flatMap((token) => segmentPath(token, dir) ?? []);
 
-const contentTargets = (text: string, dir: string, cwd: string): string[] =>
+const contentTargets = (text: string, dir: string): string[] =>
   IN_PLACE.test(text)
-    ? text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir, cwd) ?? [])
-    : redirectTargets(text, dir, cwd);
+    ? text.split(TOKEN_SPLIT).flatMap((token) => segmentPath(token, dir) ?? [])
+    : redirectTargets(text, dir);
 
 const argumentsOf = (text: string): string[] =>
   text
@@ -244,46 +248,54 @@ const argumentsOf = (text: string): string[] =>
     )
     .slice(1);
 
-const segmentWrites = ({ text, dir, reader }: Segment, cwd: string): string[] => {
+const segmentWrites = ({ text, dir, reader }: Segment): string[] => {
   if (reader !== undefined) {
-    return redirectTargets(reader, dir, cwd);
+    return redirectTargets(reader, dir);
   }
   if (PKG_EDIT.test(text)) {
-    return ["package.json"].flatMap((file) => segmentPath(file, dir, cwd) ?? []);
+    return ["package.json"].flatMap((file) => segmentPath(file, dir) ?? []);
   }
   if (TREE_WRITE.test(text)) {
-    return [segmentPath(".", dir, cwd) ?? []].flat();
+    return [segmentPath(".", dir) ?? []].flat();
   }
   return WRITES.some((pattern) => pattern.test(text))
-    ? argumentsOf(text).flatMap((word) => segmentPath(word, dir, cwd) ?? [])
-    : contentTargets(text, dir, cwd);
+    ? argumentsOf(text).flatMap((word) => segmentPath(word, dir) ?? [])
+    : contentTargets(text, dir);
 };
 
+/** Absolute paths a command writes, before the repo filter. */
+export const absoluteWrites = (command: string, cwd: string): string[] =>
+  segments(command, cwd).flatMap((segment) => segmentWrites(segment));
+
 export const writtenPaths = (command: string, cwd: string): string[] =>
-  segments(command, cwd).flatMap((segment) => segmentWrites(segment, cwd));
+  inRepo(absoluteWrites(command, cwd), cwd);
 
 /** Paths written by commands that restore a whole tree (`git checkout <ref> -- docs`, `cp -r`, `rsync`). */
 export const treeWrites = (command: string, cwd: string): string[] =>
-  segments(command, cwd)
-    .filter(({ text }) => TREE_RESTORE.test(text) || TREE_WRITE.test(text))
-    .flatMap((segment) => segmentWrites(segment, cwd));
+  inRepo(
+    segments(command, cwd)
+      .filter(({ text }) => TREE_RESTORE.test(text) || TREE_WRITE.test(text))
+      .flatMap((segment) => segmentWrites(segment)),
+    cwd,
+  );
 
 /** The text of a tool call that is not an edit (a bash command or an eval cell) and the repo paths it writes. */
-export type ToolWrite = { text: string; written: string[] };
+export type ToolWrite = { text: string; written: string[]; absolute: string[] };
 
 export const writtenBy = (toolName: string, input: ToolInput, cwd: string): ToolWrite => {
   if (EDIT_TOOLS.has(toolName)) {
-    return { text: "", written: touchedPaths(input, cwd) };
+    return { text: "", written: touchedPaths(input, cwd), absolute: [] };
   }
   if (toolName !== "eval" && toolName !== "bash") {
-    return { text: "", written: [] };
+    return { text: "", written: [], absolute: [] };
   }
   const [text = ""] = strings(input, [toolName === "eval" ? "code" : "command"]);
   // A file API in eval or a command-line interpreter may write any path the text names, also across statements.
   const runsCode = toolName === "eval" || INTERPRETER.test(text);
   const named =
     runsCode && EVAL_WRITE.test(text) ? bashPaths(text.replaceAll(String.raw`\n`, "\n"), cwd) : [];
-  return { text, written: [...new Set([...named, ...writtenPaths(text, cwd)])] };
+  const absolute = [...named, ...absoluteWrites(text, cwd)];
+  return { text, written: [...new Set(inRepo(absolute, cwd))], absolute };
 };
 
 type Section = { op: string; arg: string; body: string };

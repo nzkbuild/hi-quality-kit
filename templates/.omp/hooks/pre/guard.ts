@@ -38,6 +38,7 @@ const SUPPRESSION =
 // ~/hi-quality-kit/LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
+const EVIDENCE_PATH = /\/\.omp\/evidence(?:\/|$)/u;
 const KIT_MANAGED = /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)/u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
@@ -322,8 +323,13 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
 
   pi.on("tool_call", (event, ctx): Block | undefined => {
     const input = toolInput(event.input);
-    const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
+    const { text, written, absolute } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
+    if (absolute.some((file) => EVIDENCE_PATH.test(file))) {
+      return block(
+        "hi-quality-kit: bash and eval may not write into .omp/evidence, wherever the path resolves. Verdict files come from the reviewers and the verifier through their own runs.",
+      );
+    }
     if (event.toolName === "bash") {
       return bashGate(text, written, ctx.cwd);
     }
