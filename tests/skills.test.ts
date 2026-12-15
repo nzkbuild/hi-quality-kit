@@ -43,6 +43,13 @@ describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
     expect(skillBody("tdd", root)).toBe("red green\n");
     expect(skillBody("ponytail", root)).toBe("remove slop\n");
   });
+
+  test("a name two plugins ship resolves to the owning plugin", () => {
+    const pstackTdd = join(root, "kit___pstack___0.15.51", "skills", "tdd");
+    mkdirSync(pstackTdd, { recursive: true });
+    writeFileSync(join(pstackTdd, "SKILL.md"), "pstack copy\n");
+    expect(skillBody("tdd", root)).toBe("red green\n");
+  });
   test("missing skill or cache", () => {
     expect(skillBody("ux-ui", root)).toBeUndefined();
     expect(skillBody("tdd", join(root, "absent"))).toBeUndefined();

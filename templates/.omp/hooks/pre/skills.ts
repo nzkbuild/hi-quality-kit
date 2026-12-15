@@ -32,6 +32,8 @@ export const HOOK_SKILLS = {
 
 // OMP's plugin cache: every pinned plugin, one version each.
 const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
+// pstack ships a `tdd` too; the kit's copy is the mattpocock one.
+const SKILL_OWNER = new Map([["tdd", "*___mattpocock___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
 const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
 
@@ -150,8 +152,8 @@ export const skillBody = (name: string, root = PLUGIN_CACHE): string | undefined
   if (!existsSync(root)) {
     return undefined;
   }
-  // shortcut: first match wins when two plugins ship the same skill name; pick by plugin once names collide.
-  const first = new Bun.Glob(`*/skills/**/${name}/SKILL.md`).scanSync(root).next();
+  const plugin = SKILL_OWNER.get(name) ?? "*";
+  const first = new Bun.Glob(`${plugin}/skills/**/${name}/SKILL.md`).scanSync(root).next();
   return first.done === true ? undefined : readFileSync(join(root, first.value), "utf8");
 };
 

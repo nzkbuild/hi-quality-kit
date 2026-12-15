@@ -2,7 +2,6 @@
 
 // Usage: bun scripts/freshness.ts [issue]   (needs network, `npm` and an authenticated `gh`;
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
-import { z } from "zod";
 import { mustRun, versions } from "./lib";
 
 export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown" | "failed";
@@ -47,21 +46,7 @@ const ghLatestLike = (repo: string, ref: string): string => {
     .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
   return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
 };
-/** The version in a file at a repo's default branch: pstack's upstream manifest in cursor/plugins. */
-const ghFileVersion = (repo: string, path: string): string =>
-  z
-    .object({ version: z.string() })
-    .parse(
-      JSON.parse(
-        mustRun([
-          "gh",
-          "api",
-          "-H",
-          "Accept: application/vnd.github.raw",
-          `repos/${repo}/contents/${path}`,
-        ]),
-      ),
-    ).version;
+
 const ghHead = (repo: string, path?: string): string =>
   mustRun([
     "gh",
@@ -102,21 +87,12 @@ const collect = (): Row[] => [
   ...Object.entries(versions.devDependencies).map(([name, version]) =>
     pinRow(name, version, () => npmLatest(name)),
   ),
-  ...Object.entries(versions.plugins).flatMap(([name, pin]) => {
+  ...Object.entries(versions.plugins).map(([name, pin]) => {
     // A plugin without releases is pinned to a commit: compare with the head of its default branch.
     const stable = STABLE.test(pin.version);
-    const row = pinRow(`plugin ${name}`, stable ? pin.version : pin.sha.slice(0, 7), () =>
+    return pinRow(`plugin ${name}`, stable ? pin.version : pin.sha.slice(0, 7), () =>
       stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
-    // The pstack mirror lags its upstream manifest; the gap shows as a row, not a failure of the pin.
-    return name === "pstack"
-      ? [
-          row,
-          pinRow("plugin pstack upstream (cursor/plugins)", pin.version, () =>
-            ghFileVersion("cursor/plugins", "pstack/plugin.json"),
-          ),
-        ]
-      : [row];
   }),
   ...Object.entries(versions.binaries).map(([name, pin]) => {
     const repo = repoOf(pin.url);
