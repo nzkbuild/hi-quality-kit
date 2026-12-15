@@ -51,4 +51,4 @@ One owner per topic: `tdd` is the mattpocock skill from the kit's pinned plugins
 4. One review: `thermo-nuclear-code-quality-review`, plus `security-auditor` or `interface-reviewer` when the diff needs it.
 5. PR CI is green.
 
-Verification: use pstack's `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill` and `maintain-formal-verification-skill`, then read `skills/kit-mode/verification-addendum.md` for the kit's paths, proof standards, TLA+ recipe and worker rules.
+Verification: use pstack's `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill` and `maintain-formal-verification-skill`, then read `skill://kit-mode/verification-addendum.md` for the kit's paths, proof standards, TLA+ recipe and worker rules.
