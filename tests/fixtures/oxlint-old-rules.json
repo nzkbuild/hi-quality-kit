@@ -3,10 +3,7 @@
   "rules": {
     "accessor-pairs": "deny",
     "array-callback-return": "deny",
-    "arrow-body-style": [
-      "deny",
-      "as-needed"
-    ],
+    "arrow-body-style": ["deny", "as-needed"],
     "block-scoped-var": "deny",
     "complexity": [
       "deny",
@@ -15,26 +12,17 @@
       }
     ],
     "constructor-super": "deny",
-    "curly": [
-      "deny",
-      "all"
-    ],
+    "curly": ["deny", "all"],
     "default-case-last": "deny",
     "default-param-last": "deny",
-    "eqeqeq": [
-      "deny",
-      "always"
-    ],
+    "eqeqeq": ["deny", "always"],
     "for-direction": "deny",
     "getter-return": "deny",
     "grouped-accessor-pairs": "deny",
     "guard-for-in": "deny",
     "logical-assignment-operators": "deny",
     "max-classes-per-file": "deny",
-    "max-depth": [
-      "deny",
-      4
-    ],
+    "max-depth": ["deny", 4],
     "max-lines": [
       "deny",
       {
@@ -51,10 +39,7 @@
         "skipComments": true
       }
     ],
-    "max-nested-callbacks": [
-      "deny",
-      3
-    ],
+    "max-nested-callbacks": ["deny", 3],
     "max-params": [
       "deny",
       {
@@ -75,10 +60,7 @@
     "no-console": [
       "deny",
       {
-        "allow": [
-          "warn",
-          "error"
-        ]
+        "allow": ["warn", "error"]
       }
     ],
     "no-const-assign": "deny",
@@ -241,10 +223,7 @@
     "use-isnan": "deny",
     "valid-typeof": "deny",
     "yoda": "deny",
-    "import/consistent-type-specifier-style": [
-      "deny",
-      "prefer-top-level"
-    ],
+    "import/consistent-type-specifier-style": ["deny", "prefer-top-level"],
     "import/default": "deny",
     "import/first": "deny",
     "import/max-dependencies": [
@@ -423,10 +402,7 @@
     "typescript/ban-types": "deny",
     "typescript/class-literal-property-style": "deny",
     "typescript/consistent-generic-constructors": "deny",
-    "typescript/consistent-indexed-object-style": [
-      "deny",
-      "record"
-    ],
+    "typescript/consistent-indexed-object-style": ["deny", "record"],
     "typescript/consistent-return": "deny",
     "typescript/consistent-type-assertions": [
       "deny",
@@ -435,16 +411,10 @@
         "objectLiteralTypeAssertions": "never"
       }
     ],
-    "typescript/consistent-type-definitions": [
-      "deny",
-      "type"
-    ],
+    "typescript/consistent-type-definitions": ["deny", "type"],
     "typescript/consistent-type-exports": "deny",
     "typescript/consistent-type-imports": "deny",
-    "typescript/method-signature-style": [
-      "deny",
-      "property"
-    ],
+    "typescript/method-signature-style": ["deny", "property"],
     "typescript/no-array-delete": "deny",
     "typescript/no-base-to-string": "deny",
     "typescript/no-confusing-non-null-assertion": "deny",

@@ -20,7 +20,9 @@ describe("project hooks", () => {
   test.each(readdirSync(HOOKS))(
     "%s default-exports a hook factory",
     async (file) => {
-      const hook: { default?: unknown } = await import(nodePath.join(HOOKS, file));
+      const hook: { default?: unknown } = await import(
+        nodePath.join(HOOKS, file)
+      );
       expect(typeof hook.default).toBe("function");
     }
   );
@@ -38,7 +40,10 @@ describe("scaffold types", () => {
         nodePath.join(TEMPLATES, "tsconfig.base.json"),
         nodePath.join(dir, "tsconfig.base.json")
       );
-      symlinkSync(nodePath.join(KIT, "node_modules"), nodePath.join(dir, "node_modules"));
+      symlinkSync(
+        nodePath.join(KIT, "node_modules"),
+        nodePath.join(dir, "node_modules")
+      );
       mkdirSync(nodePath.join(dir, "src"));
       writeFileSync(
         nodePath.join(dir, "src", "a.test.ts"),

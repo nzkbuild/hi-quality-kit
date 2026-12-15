@@ -232,10 +232,17 @@ describe("checkProject", () => {
 
   test("passes the fresh templates", () => {
     const root = tree();
-    cpSync(nodePath.join(KIT_ROOT, "templates", "docs"), nodePath.join(root, "docs"), {
-      recursive: true,
-    });
-    cpSync(nodePath.join(KIT_ROOT, "templates", "CLAUDE.md"), nodePath.join(root, "CLAUDE.md"));
+    cpSync(
+      nodePath.join(KIT_ROOT, "templates", "docs"),
+      nodePath.join(root, "docs"),
+      {
+        recursive: true,
+      }
+    );
+    cpSync(
+      nodePath.join(KIT_ROOT, "templates", "CLAUDE.md"),
+      nodePath.join(root, "CLAUDE.md")
+    );
     expect(checkProject(root)).toEqual([]);
   });
 

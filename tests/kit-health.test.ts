@@ -15,13 +15,24 @@ import { gitIn, gitRepo, tree } from "./helpers";
 
 /** Copies the extension and what it imports into `copy`, as the installed kit has them (no node_modules). */
 const installedCopy = (copy: string): void => {
-  cpSync(nodePath.join(KIT_ROOT, "extensions"), nodePath.join(copy, "extensions"), {
-    recursive: true,
-  });
-  cpSync(nodePath.join(KIT_ROOT, "versions.json"), nodePath.join(copy, "versions.json"));
-  cpSync(nodePath.join(KIT_ROOT, ".omp-plugin"), nodePath.join(copy, ".omp-plugin"), {
-    recursive: true,
-  });
+  cpSync(
+    nodePath.join(KIT_ROOT, "extensions"),
+    nodePath.join(copy, "extensions"),
+    {
+      recursive: true,
+    }
+  );
+  cpSync(
+    nodePath.join(KIT_ROOT, "versions.json"),
+    nodePath.join(copy, "versions.json")
+  );
+  cpSync(
+    nodePath.join(KIT_ROOT, ".omp-plugin"),
+    nodePath.join(copy, ".omp-plugin"),
+    {
+      recursive: true,
+    }
+  );
 };
 
 test("the extension loads from an installed copy that has no node_modules", () => {
@@ -42,7 +53,13 @@ test("the extension loads from an installed copy that has no node_modules", () =
 
 test("on drift the owner gets a status and a notice; the agent is never messaged", () => {
   // No installed_plugins.json next to this copy: every pinned plugin is missing, so the kit counts as drifted.
-  const copy = nodePath.join(tree(), "plugins", "cache", "hi-quality-kit", "kit");
+  const copy = nodePath.join(
+    tree(),
+    "plugins",
+    "cache",
+    "hi-quality-kit",
+    "kit"
+  );
   installedCopy(copy);
   const script = `
     const calls = [];

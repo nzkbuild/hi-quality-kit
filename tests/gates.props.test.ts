@@ -449,8 +449,13 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
             )
           )
         );
-        fs.mkdirSync(nodePath.join(root, ".agents", "rules"), { recursive: true });
-        fs.symlinkSync(outside, nodePath.join(root, ".agents", "rules", "link"));
+        fs.mkdirSync(nodePath.join(root, ".agents", "rules"), {
+          recursive: true,
+        });
+        fs.symlinkSync(
+          outside,
+          nodePath.join(root, ".agents", "rules", "link")
+        );
         fs.writeFileSync(
           nodePath.join(root, ".omp", "kit-lock.json"),
           json({ files: Object.fromEntries(lock.map((key) => [key, "0"])) })
@@ -463,7 +468,9 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
           gone.map((key) => `gone ${key} (no longer in the kit)`)
         );
         expect(
-          inTree.filter((file) => !fs.existsSync(nodePath.join(root, file))).toSorted()
+          inTree
+            .filter((file) => !fs.existsSync(nodePath.join(root, file)))
+            .toSorted()
         ).toEqual(gone.toSorted());
         expect(fs.readdirSync(outside)).toEqual(["victim"]);
         for (const dir of [root, kit]) {

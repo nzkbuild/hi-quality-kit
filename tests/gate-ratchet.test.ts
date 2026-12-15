@@ -500,9 +500,15 @@ test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinne
   writeFileSync(nodePath.join(root, "n.txt"), `++ AKIA ${allow}\n`);
   mkdirSync(nodePath.join(root, ".omp", "scripts"), { recursive: true });
   writeFileSync(nodePath.join(root, ".gitattributes"), "* -diff\n");
-  writeFileSync(nodePath.join(root, "a.ts"), `base\nconst key = "x"; // ${allow}\n`);
+  writeFileSync(
+    nodePath.join(root, "a.ts"),
+    `base\nconst key = "x"; // ${allow}\n`
+  );
   writeFileSync(nodePath.join(root, ".omp", "notes.md"), `token # ${allow}\n`);
-  writeFileSync(nodePath.join(root, ".omp", "scripts", "kit.ts"), `// ${allow}\n`);
+  writeFileSync(
+    nodePath.join(root, ".omp", "scripts", "kit.ts"),
+    `// ${allow}\n`
+  );
   git(["add", "."]);
   git(["commit", "-qm", "allow"]);
   expect(allowsAdded(git, "HEAD^", [".omp/scripts/kit.ts"])).toEqual([
@@ -547,7 +553,10 @@ test("a gate file committed as a symlink fails", () => {
 
 test("oxlint --rules never loads the PR's config or its jsPlugins", () => {
   const pr = tree();
-  writeFileSync(nodePath.join(pr, ".oxlintrc.json"), json({ jsPlugins: ["./p.mjs"] }));
+  writeFileSync(
+    nodePath.join(pr, ".oxlintrc.json"),
+    json({ jsPlugins: ["./p.mjs"] })
+  );
   writeFileSync(
     nodePath.join(pr, "p.mjs"),
     'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("./marker", import.meta.url), "x");\nexport default { meta: { name: "p" }, rules: {} };\n'

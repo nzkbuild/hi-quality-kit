@@ -83,9 +83,13 @@ export const buildMirrorSkills = (
   mkdirSync(staging, { recursive: true });
   for (const entry of readdirSync(src, { withFileTypes: true })) {
     if (entry.isDirectory() && !KIT_OWNED_SKILLS.has(entry.name)) {
-      cpSync(nodePath.join(src, entry.name), nodePath.join(staging, entry.name), {
-        recursive: true,
-      });
+      cpSync(
+        nodePath.join(src, entry.name),
+        nodePath.join(staging, entry.name),
+        {
+          recursive: true,
+        }
+      );
     }
   }
   renameSync(staging, dst);
@@ -144,7 +148,11 @@ export const withMirror = (
 ): string => {
   const kitBuilt = new RegExp(`^${name}-[0-9a-f]{7}-skills$`, "u");
   const owner = customDirsOf(current).filter(
-    (entry) => !(nodePath.dirname(entry) === root && kitBuilt.test(nodePath.basename(entry)))
+    (entry) =>
+      !(
+        nodePath.dirname(entry) === root &&
+        kitBuilt.test(nodePath.basename(entry))
+      )
   );
   return JSON.stringify([
     ...new Set([...owner, mirrorSkills(root, name, sha)]),

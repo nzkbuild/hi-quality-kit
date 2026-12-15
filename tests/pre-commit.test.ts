@@ -47,7 +47,9 @@ const hookRun = (withGitleaks: boolean) => {
   // git, bun and sh come from the dirs that hold them; gitleaks only from the stub dir (never the machine's).
   const system = [
     ...new Set(
-      ["git", "bun", "node", "sh"].map((name) => nodePath.dirname(Bun.which(name) ?? ""))
+      ["git", "bun", "node", "sh"].map((name) =>
+        nodePath.dirname(Bun.which(name) ?? "")
+      )
     ),
   ];
   const env = { ...Bun.env, PATH: [stubs, BIN, ...system].join(":") };

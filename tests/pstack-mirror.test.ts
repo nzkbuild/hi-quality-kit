@@ -79,7 +79,9 @@ test("clones the pinned commit and keeps the checkout on a re-run without the re
     remote
   );
   expect(mirrorHead(dir)).toBe(first);
-  expect(existsSync(nodePath.join(dir, "skills", "alpha", "SKILL.md"))).toBe(true);
+  expect(existsSync(nodePath.join(dir, "skills", "alpha", "SKILL.md"))).toBe(
+    true
+  );
   expect(existsSync(nodePath.join(dir, "skills", "beta"))).toBe(false);
 
   // Moving the remote away proves the second run makes no network call.
@@ -202,7 +204,12 @@ test("a failed clone leaves no staging folder behind", () => {
   const root = mkdtempSync(nodePath.join(tmpdir(), "hqk-mirror-fail-"));
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
   expect(() =>
-    ensureMirror(root, "pstack", { repo: "x", sha }, nodePath.join(root, "no-such-repo"))
+    ensureMirror(
+      root,
+      "pstack",
+      { repo: "x", sha },
+      nodePath.join(root, "no-such-repo")
+    )
   ).toThrow();
   expect(
     readdirSync(root).filter((entry) => entry.includes("pstack-clone-"))

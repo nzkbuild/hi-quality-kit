@@ -62,13 +62,24 @@ test("appendRules keeps the existing system prompt and adds the installed rules"
 
 test("the extension loads from an installed copy that has no node_modules", () => {
   const copy = tree();
-  cpSync(nodePath.join(KIT_ROOT, "extensions"), nodePath.join(copy, "extensions"), {
-    recursive: true,
-  });
-  cpSync(nodePath.join(KIT_ROOT, "versions.json"), nodePath.join(copy, "versions.json"));
-  cpSync(nodePath.join(KIT_ROOT, ".omp-plugin"), nodePath.join(copy, ".omp-plugin"), {
-    recursive: true,
-  });
+  cpSync(
+    nodePath.join(KIT_ROOT, "extensions"),
+    nodePath.join(copy, "extensions"),
+    {
+      recursive: true,
+    }
+  );
+  cpSync(
+    nodePath.join(KIT_ROOT, "versions.json"),
+    nodePath.join(copy, "versions.json")
+  );
+  cpSync(
+    nodePath.join(KIT_ROOT, ".omp-plugin"),
+    nodePath.join(copy, ".omp-plugin"),
+    {
+      recursive: true,
+    }
+  );
   const loaded = Bun.spawnSync(
     [
       "bun",

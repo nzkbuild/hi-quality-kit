@@ -315,7 +315,8 @@ for (const [key, value] of Object.entries(wanted)) {
 }
 
 // Both plugins read `defaultMode` at session start, in subagents too.
-const configHome = process.env["XDG_CONFIG_HOME"] ?? nodePath.join(homedir(), ".config");
+const configHome =
+  process.env["XDG_CONFIG_HOME"] ?? nodePath.join(homedir(), ".config");
 for (const [name, defaultMode] of Object.entries(DEFAULT_MODES)) {
   const file = nodePath.join(configHome, name, "config.json");
   mkdirSync(nodePath.dirname(file), { recursive: true });

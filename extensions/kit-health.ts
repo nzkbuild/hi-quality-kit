@@ -147,7 +147,9 @@ export default function kitHealth(pi: ExtensionAPI): void {
     if (ctx.agent.kind === "sub") {
       return;
     }
-    const { source, issues, behind } = problems(nodePath.join(import.meta.dir, ".."));
+    const { source, issues, behind } = problems(
+      nodePath.join(import.meta.dir, "..")
+    );
     const { theme } = ctx.ui;
     const label = theme.fg("muted", "hi-quality-kit");
     if (issues.length === 0) {

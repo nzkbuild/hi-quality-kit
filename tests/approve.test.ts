@@ -230,7 +230,10 @@ describe("approve", () => {
     const root = gitRepo({ ".omp/scripts/gate-ratchet.ts": stub("base") });
     const git = gitSync(root);
     const base = git(["rev-parse", "HEAD"])?.trim() ?? "";
-    writeFileSync(nodePath.join(root, ".omp/scripts/gate-ratchet.ts"), stub("head"));
+    writeFileSync(
+      nodePath.join(root, ".omp/scripts/gate-ratchet.ts"),
+      stub("head")
+    );
     git(["commit", "-qam", "head"]);
     const result = baseRatchet(root, base);
     expect(result.code).toBe(1);

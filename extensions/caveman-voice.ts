@@ -23,7 +23,9 @@ export const ultracaveRules = (
     installedPlugins(pluginsDir)?.plugins["caveman@hi-quality-kit"]?.[0]
       ?.installPath;
   const file =
-    dir === undefined ? "" : nodePath.join(dir, "skills", "ultracave", "SKILL.md");
+    dir === undefined
+      ? ""
+      : nodePath.join(dir, "skills", "ultracave", "SKILL.md");
   if (!existsSync(file)) {
     return FALLBACK;
   }

@@ -102,7 +102,9 @@ export const cleanLegacy = (
     : [manifest.files, manifest.links];
   // A manifest entry outside the kit's bin and hqk folders is never the kit's to delete.
   const inKit = (path: string): boolean =>
-    [bin, hqk].some((dir) => nodePath.resolve(path).startsWith(dir + nodePath.sep));
+    [bin, hqk].some((dir) =>
+      nodePath.resolve(path).startsWith(dir + nodePath.sep)
+    );
   const log = [...uvUninstall(bin, hqk), ...removeLinks(bin, hqk, links)];
   const delta = nodePath.join(hqk, "delta.gitconfig");
   if (existsSync(delta)) {

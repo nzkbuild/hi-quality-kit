@@ -131,7 +131,7 @@ const placeOption = (
 
 /** Directory and git-dir places, last one wins for the git dir and work tree. */
 const placeFields = (places: Array<{ kind: "dir" | "gitDir" | "workTree"; path: string }>) => ({
-  dirs: places.filter((place) => place.kind === "dir").map((place) => place.path),
+  dirs: places.flatMap((place) => (place.kind === "dir" ? [place.path] : [])),
   gitDir: places.findLast((place) => place.kind === "gitDir")?.path,
   workTree: places.findLast((place) => place.kind === "workTree")?.path,
 });

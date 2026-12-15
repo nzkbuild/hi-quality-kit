@@ -56,7 +56,12 @@ describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
   });
 
   test("a name two plugins ship resolves to the owning plugin", () => {
-    const pstackTdd = nodePath.join(root, "kit___pstack___0.15.51", "skills", "tdd");
+    const pstackTdd = nodePath.join(
+      root,
+      "kit___pstack___0.15.51",
+      "skills",
+      "tdd"
+    );
     mkdirSync(pstackTdd, { recursive: true });
     writeFileSync(nodePath.join(pstackTdd, "SKILL.md"), "pstack copy\n");
     expect(skillBody("tdd", root)).toBe("red green\n");

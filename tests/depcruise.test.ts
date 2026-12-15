@@ -5,7 +5,13 @@ import nodePath from "node:path";
 import { KIT_ROOT } from "../scripts/lib";
 import { tree } from "./helpers";
 
-const SCRIPT = nodePath.join(KIT_ROOT, "templates", ".omp", "scripts", "depcruise.ts");
+const SCRIPT = nodePath.join(
+  KIT_ROOT,
+  "templates",
+  ".omp",
+  "scripts",
+  "depcruise.ts"
+);
 
 const fixture = (): string => {
   const root = tree({

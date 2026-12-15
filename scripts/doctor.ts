@@ -67,7 +67,10 @@ const kitPlugin = z
   .object({ version: z.string() })
   .parse(
     JSON.parse(
-      readFileSync(nodePath.join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
+      readFileSync(
+        nodePath.join(KIT_ROOT, ".omp-plugin", "plugin.json"),
+        "utf-8"
+      )
     )
   );
 

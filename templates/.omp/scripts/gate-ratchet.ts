@@ -407,7 +407,9 @@ const main = (): void => {
   const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
   const decisionsNow = committed("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base, "HEAD");
-  const category = ruleCategory(nodePath.resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"));
+  const category = ruleCategory(
+    nodePath.resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"),
+  );
   const { packages: plugins, files: pluginFiles } = jsPlugins(
     git(["show", `${base}:.oxlintrc.json`]),
   );
