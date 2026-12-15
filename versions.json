@@ -197,7 +197,8 @@
     "@nkzw/oxlint-config": "4.1.1",
     "@nkzw/eslint-plugin": "3.0.0",
     "eslint-plugin-no-only-tests": "3.4.0",
-    "chrome-devtools-mcp": "1.16.0"
+    "chrome-devtools-mcp": "1.16.0",
+    "axe-core": "4.14.1"
   },
   "actions": {
     "actions/checkout": {

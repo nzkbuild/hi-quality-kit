@@ -58,7 +58,7 @@ A fresh agent is a `task` subagent given only what the gate names. Record each r
 |---|---|
 | Design gate (before `ready_for_dev`) | A fresh agent with the PRD goal and the frames in order names its next step at each frame without getting stuck |
 | Usability | For each PRD persona, the `browser` agent completes every main flow in headless Chromium at 390 and 1440 and reports console errors |
-| Accessibility | `better-interface` reports no blocker; the `browser` agent's Lighthouse accessibility score is 100; every main flow works keyboard-only |
+| Accessibility | `better-interface` reports no blocker; an axe scan finds zero serious or critical issues; the `browser` agent's Lighthouse accessibility score is 100; every main flow works keyboard-only |
 | Performance | The `browser` agent's trace (CPU 4x, Slow 4G, mobile) meets the TRD targets for LCP, CLS and INP |
 | Phase exit | `ponytail-audit` is clean; `burn-down` shrank `.omp/baseline.json`; `maintain-verification-skill` ends clean or changed; `maintain-formal-verification-skill` ends every formal check in sync, updated or with its bugs reported; IPD progress is recorded |
 
