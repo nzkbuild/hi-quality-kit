@@ -81,7 +81,8 @@ const isProtected = (file: string): boolean =>
 /** Base names of kit verdicts and owner files, in any folder: `review-<sha>`, `security-<sha>`, `ui-<sha>`, `verify-<sha>`, `decisions.md`. */
 const EVIDENCE_NAME = /^(?:(?:review|security|ui|verify)-[0-9a-f]{7,40}|decisions\.md)$/iu;
 /** The same names, or the evidence folder, as they appear in command text. */
-const VERDICT_TEXT = /(?<![\w-])(?:review|security|ui|verify)-[0-9a-f]{7,40}|\.omp\/evidence/iu;
+const VERDICT_TEXT =
+  /(?<![\w-])(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|\.omp\/evidence/iu;
 const EVIDENCE_TEXT = new RegExp(`${VERDICT_TEXT.source}|decisions\\.md`, "iu");
 /** A write target name that starts with a verdict prefix and is unresolved (`review-$(git rev-parse HEAD)`). */
 const NAME_START = /^(?:review|security|ui|verify)-[0-9a-f]*[$`*?[][^.]*$/iu;
@@ -93,11 +94,13 @@ const UNRESOLVED = /[$`*?[]/u;
  * A `cd` into a sibling worktree drops its targets from `written`; this list keeps them.
  */
 const writeTargets = (text: string): string[] => {
-  // Bash never redirects inside quotes, so quoted prose (`-m 'a <sha> b'`) is not a target; a quote after `>` is one.
-  const bare = text.replaceAll(/(?<!>\s*)"[^"\n]*"|(?<!>\s*)'[^'\n]*'/gu, " ");
-  const redirects = [...bare.matchAll(/(?<!&)>{1,2}\s*([^\s;&|)]+)/gu)].map((m) => m[1] ?? "");
+  // Heredoc bodies are data: keep the line that opens them (`cat <<EOT | tee f`), drop the lines up to the tag.
+  const data = text.replaceAll(/(<<-?\s*["']?(\w+)["']?[^\n]*)\n[\s\S]*?\n\2(?=\n|$)/gu, "$1");
   // `$(date +%s)` would split on its space; `$X` keeps the word whole and still unresolved.
-  const flat = text.replaceAll(/\$\([^)]*\)/gu, "$X");
+  const flat = data.replaceAll(/\$\([^)]*\)/gu, "$X");
+  // Bash never redirects inside quotes, so quoted prose (`-m 'a <sha> b'`) is not a target; a quote after `>` is one.
+  const bare = flat.replaceAll(/(?<!>\s*)"[^"\n]*"|(?<!>\s*)'[^'\n]*'/gu, " ");
+  const redirects = [...bare.matchAll(/(?<!&)>{1,2}\s*([^\s;&|)]+)/gu)].map((m) => m[1] ?? "");
   const words = flat.split(/&&|\|\||[;&|\n]/u).flatMap((segment) => {
     const list = segment
       .trim()
@@ -112,7 +115,11 @@ const writeTargets = (text: string): string[] => {
       return list.slice(1);
     }
     if ((head === "sed" || head === "perl") && list.some((word) => /^-\S*i/u.test(word))) {
-      return list.slice(1);
+      // The first operand is the script, not a file.
+      return list
+        .slice(1)
+        .filter((word) => !word.startsWith("-"))
+        .slice(1);
     }
     return [];
   });

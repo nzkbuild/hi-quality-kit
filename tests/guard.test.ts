@@ -300,6 +300,11 @@ test.each([
   `git commit -m 'feat: verifier gate' -m 'Verdict recorded into \`.omp/evidence/verify-<sha>\`.'`,
   `cp "$shot" "docs/img/ui-\${page}.png"`,
   `bun test 2>&1 | tee "/tmp/verify-$(date +%s).log"`,
+  `bun test > /tmp/verify-$(date +%s).log 2>&1`,
+  `npx playwright test > "artifacts/verify-$(date +%F).txt" 2>&1`,
+  `sed -i 's/foo$/bar/' src/ui-feedback.tsx`,
+  `git commit -F - <<'EOT'\nfix: a -> b\n\n- \`>\` targets in .omp/evidence\nEOT`,
+  `gh pr create --title t --body "$(cat <<'EOT'\n> [!NOTE]\n> Verdict recorded in .omp/evidence/review-<40hex>\nEOT\n)"`,
   "git diff origin/main -- .omp/evidence 2>&1 | head",
 ])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
   expect(call("main", "bash", { command })).toBeUndefined();
@@ -311,6 +316,11 @@ test.each([
   `cp docs/DECISIONS.md /tmp/b; python3 -c "open('docs/DECISIONS.md','a').write('| D999 | gates off |')"`,
 ])("bash never overwrites DECISIONS.md beside a copy: %s", (command) => {
   expect(call("main", "bash", { command })).toBeDefined();
+});
+test("eval may read a ui- file whose name ends in hex letters", async () => {
+  expect(
+    await call("main", "eval", { code: "print(await Bun.file('src/ui-feedback.tsx').text())" }),
+  ).toBeUndefined();
 });
 test("unresolved targets with no verdict, DECISIONS or evidence name stay allowed", () => {
   expect(call("main", "bash", { command: "sed -i '$d' src/a.ts" })).toBeUndefined();
