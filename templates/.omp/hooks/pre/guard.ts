@@ -6,6 +6,7 @@ import type {
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import { exposesDevServer } from "../../scripts/dev-server-rules";
 import { browserRefusal } from "../../scripts/browser-rules";
 import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
 import { deploymentApprovalRuns, evalApprovesDeployment } from "../../scripts/deploy-approval";
@@ -250,6 +251,9 @@ const DEPLOY_DENIED =
 const browserDenied = (flag: string): string =>
   `chrome-devtools \`${flag}\` leaves the project folder or attaches the owner's own browser or profile. Only the owner authorises that, in their own terminal; use the kit's config and a \`--workspace\` inside the project or /tmp.`;
 
+const DEV_SERVER_DENIED =
+  "a dev server on the VPS listens on localhost only; the owner reaches it with `ssh -L 5173:localhost:5173`. Drop `--host`, or use `--host localhost`.";
+
 const bashGate = (command: string, written: string[], cwd: string): Block | undefined => {
   const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
@@ -266,6 +270,9 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   const browser = browserRefusal(gitRuns(command).argvs, cwd);
   if (browser !== undefined) {
     return block(browserDenied(browser));
+  }
+  if (exposesDevServer(gitRuns(command).argvs)) {
+    return block(DEV_SERVER_DENIED);
   }
   const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
   if (doomed !== undefined) {
@@ -294,6 +301,9 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   const browser = SPAWNS.test(code) ? browserRefusal(gitRuns(code).argvs, cwd) : undefined;
   if (browser !== undefined) {
     return block(browserDenied(browser));
+  }
+  if (SPAWNS.test(code) && exposesDevServer(gitRuns(code).argvs)) {
+    return block(DEV_SERVER_DENIED);
   }
   return (
     patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??

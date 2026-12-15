@@ -753,3 +753,49 @@ describe("chrome-devtools keeps its filesystem scope and the owner's own browser
     expect(await call("main", "bash", { command })).toBeUndefined();
   });
 });
+
+describe("a dev server stays on localhost: the VPS has a public address", () => {
+  test.each([
+    "vite --host",
+    "vite --host 0.0.0.0",
+    "vite --host=0.0.0.0",
+    "vite --host ::",
+    "vite dev --host 192.168.1.5",
+    "vite --port 5174 --host",
+    "bunx vite --host",
+    "bunx --bun vite --host 0.0.0.0",
+    "npx vite --host",
+    "bun x vite --host",
+    "bun run dev -- --host",
+    "bun run dev --host 0.0.0.0",
+    "npm run dev -- --host=0.0.0.0",
+    "pnpm dev --host",
+    "yarn dev --host 0.0.0.0",
+    "bun run preview -- --host",
+    "cd app && NODE_ENV=development vite --host",
+    "sh -c 'vite --host'",
+  ])("%s is blocked", async (command) => {
+    expect(await call("main", "bash", { command })).toMatchObject({
+      block: true,
+      reason: expect.stringContaining("localhost"),
+    });
+  });
+  test.each([
+    "vite",
+    "bun run dev",
+    "vite --port 5174",
+    "bunx vite --port 5174",
+    "vite --host localhost",
+    "vite --host 127.0.0.1",
+    "vite --host=127.0.0.1",
+    "vite --host ::1",
+    "bun run dev -- --port 5174",
+    "bun run dev -- --host localhost",
+    "bun run build",
+    "psql --host db.internal -c 'select 1'",
+    "curl --host-only x",
+    "grep -n -- '--host' README.md",
+  ])("%s passes", async (command) => {
+    expect(await call("main", "bash", { command })).toBeUndefined();
+  });
+});

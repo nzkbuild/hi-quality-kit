@@ -200,6 +200,11 @@
     "chrome-devtools-mcp": "1.16.0",
     "axe-core": "4.14.1"
   },
+  "stackDevDependencies": {
+    "react+vite": {
+      "react-grab": "0.2.0"
+    }
+  },
   "actions": {
     "actions/checkout": {
       "ref": "v7.0.1",
