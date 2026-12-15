@@ -241,10 +241,7 @@ const gateEvidence = (path: string): boolean =>
 const recorded = (file: string): boolean =>
   file.startsWith(`${EVIDENCE_DIR}/`) || gateEvidence(file);
 
-// The verified code is what the release ships: only recorded evidence is ignored, locked kit files count.
-const VERIFIED_PATHS = [".", `:!${EVIDENCE_DIR}`, `:!${GATE_EVIDENCE_DIR}`];
-
-/** A verify evidence file whose commit is an ancestor of `head` with no code change since. */
+/** A verify evidence file whose commit is an ancestor of `head`, with no code change since (recorded evidence and docs aside). */
 const verifiedCode = async (exec: Exec, head: string, files: Set<string>): Promise<boolean> => {
   const shas = [...files].flatMap((file) => {
     const [, kind, sha] = EVIDENCE_NAME.exec(file) ?? [];
@@ -253,8 +250,11 @@ const verifiedCode = async (exec: Exec, head: string, files: Set<string>): Promi
   const clean = await Promise.all(
     shas.map(async (sha) => {
       const ancestor = await exec("git", ["merge-base", "--is-ancestor", sha, head]);
-      const since = await git(exec, ["diff", "--name-only", sha, head, "--", ...VERIFIED_PATHS]);
-      return ancestor.code === 0 && since === "";
+      if (ancestor.code !== 0) {
+        return false;
+      }
+      const since = await exec("git", ["diff", "--name-only", sha, head]);
+      return since.code === 0 && docsOnly(lines(since.stdout).filter((file) => !recorded(file)));
     }),
   );
   return clean.some(Boolean);
@@ -290,16 +290,20 @@ export const releaseProblems = async (exec: Exec, head: string): Promise<string[
     "refs/tags/v*",
   ]);
   const [tag = "", since = ""] = newest.trim().split(" ");
-  const [verification, decisions, prd, counted] = await Promise.all([
+  const [verification, decisions, prd, counted, touched] = await Promise.all([
     showAt(exec, head, VERIFICATION),
     showAt(exec, head, DECISIONS),
     showAt(exec, head, PRD),
     tag === ""
       ? git(exec, ["ls-tree", "-r", "--name-only", head])
       : git(exec, ["diff", "--name-only", "--diff-filter=d", tag, head]),
+    tag === ""
+      ? git(exec, ["ls-tree", "-r", "--name-only", head])
+      : git(exec, ["diff", "--name-only", tag, head]),
   ]);
   const files = new Set(lines(counted));
-  const changed = [...files].filter((file) => !recorded(file));
+  // Deleted files count as change: a deletion-only release ships different code.
+  const changed = lines(touched).filter((file) => !recorded(file));
   const verify = await verifyProblems(exec, head, files, changed);
   const sources: GateSources = {
     evidence: (path) => gateEvidence(path) && files.has(path),

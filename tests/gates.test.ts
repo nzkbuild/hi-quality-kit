@@ -131,6 +131,11 @@ describe("release needs a verifier verdict on the code it ships", () => {
     head: "HEAD",
   } as const;
 
+  const verifyLines = async (root: string) => {
+    const lines = await prProblems(exec(root), release);
+    return lines.filter((line) => line.startsWith("verify:"));
+  };
+
   test("code goes stale after a verdict; a verdict on the same code clears it", async () => {
     const { root, git } = repo();
     const verifyProblems = async () => {
@@ -152,6 +157,56 @@ describe("release needs a verifier verdict on the code it ships", () => {
 
     writeFileSync(join(root, "src", "app.ts"), "export const a = 2;\n");
     await git("commit", "-qam", "change after verdict");
+    expect(await verifyProblems()).toHaveLength(1);
+  });
+
+  test("docs committed after a verdict keep it", async () => {
+    const { root, git } = repo();
+    const verifyProblems = () => verifyLines(root);
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    const head = await git("rev-parse", "HEAD");
+    const reviewed = head.trim();
+    record(root, "verify", reviewed);
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    mkdirSync(join(root, "docs"), { recursive: true });
+    writeFileSync(join(root, "docs", "notes.md"), "later notes\n");
+    await git("add", ".");
+    await git("commit", "-qm", "docs after verdict");
+    expect(await verifyProblems()).toEqual([]);
+  });
+
+  test("a deletion-only release needs a verdict", async () => {
+    const { root, git } = repo();
+    const verifyProblems = () => verifyLines(root);
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    const head = await git("rev-parse", "HEAD");
+    const reviewed = head.trim();
+    record(root, "verify", reviewed);
+    await git("add", ".");
+    await git("commit", "-qm", "verdict");
+    expect(await verifyProblems()).toEqual([]);
+    await git("rm", "-q", join("src", "app.ts"));
+    await git("commit", "-qm", "drop app");
+    expect(await verifyProblems()).toHaveLength(1);
+  });
+
+  test("a verdict for an unknown commit is ignored, not a crash", async () => {
+    const { root, git } = repo();
+    const verifyProblems = () => verifyLines(root);
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    record(root, "verify", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
+    await git("add", ".");
+    await git("commit", "-qm", "stale verdict");
     expect(await verifyProblems()).toHaveLength(1);
   });
 });
