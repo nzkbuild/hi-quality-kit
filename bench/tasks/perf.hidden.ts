@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { dedupe } from "./src/index";
 
 const THRESHOLD_MS = 200;

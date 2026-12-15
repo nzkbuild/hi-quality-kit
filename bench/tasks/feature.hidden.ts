@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { formatDuration } from "./src/index";
 
 test("formats days, hours, minutes, seconds", () => {

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { slugify } from "./src/text";
 
 test("collapses runs of separators", () => {
