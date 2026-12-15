@@ -1,0 +1,9 @@
+{
+  "name": "bench-sample",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit && bun test",
+    "test": "bun test"
+  }
+}
