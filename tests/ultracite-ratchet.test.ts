@@ -274,7 +274,33 @@ describe("a pull request cannot loosen the lint gate", () => {
     "a nested lint config a PR pins in the kit lock itself still needs the owner: %s",
     (file) => {
       const nested = '{ "rules": { "eslint/no-var": "off" } }\n';
-      test.each([
+      const lock = JSON.parse(lockText({}));
+      lock.files = JSON.parse(baseFiles()[".omp/kit-lock.json"] ?? "{}").files;
+      lock.added = { [file]: sha(nested) };
+      loosens(
+        {
+          [file]: nested,
+          ".omp/kit-lock.json": json(lock),
+          "docs/DECISIONS.md": `${HEAD}| D1 | 2026-01-01 | start | - | - | agent |\n| D2 | 2026-01-02 | kit-lock.json: kit upgrade | - | - | agent |\n`,
+        },
+        `gate-ratchet: ${file}: ${file} created`
+      );
+    }
+  );
+});
+
+const AGENT = `${HEAD}| D1 | 2026-01-01 | start | - | - | agent |\n| D2 | 2026-01-02 | kit-lock.json: pin | - | - | agent |\n`;
+const pinned = (file: string, text: string): string => {
+  const lock = JSON.parse(lockText({}));
+  lock.files = JSON.parse(baseFiles()[".omp/kit-lock.json"] ?? "{}").files;
+  lock.files[file] = sha(text);
+  lock.added = { [file]: sha(text) };
+  return json(lock);
+};
+
+// A new gate file is judged by nothing but the owner: the kit lock and an agent row never bless it.
+describe("a new gate file needs an owner row", () => {
+  test.each([
     "bunfig.toml",
     ".eslintignore",
     ".prettierignore",
