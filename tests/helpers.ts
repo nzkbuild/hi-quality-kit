@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import type { Exec } from "../templates/.omp/scripts/gates";
 
 const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@t"];
@@ -19,7 +20,11 @@ export const tree = (files: Record<string, string> = {}): string => {
 export const execIn =
   (cwd: string): Exec =>
   async (cmd, args) => {
-    const proc = Bun.spawn([cmd, ...args], { cwd, stdout: "pipe", stderr: "ignore" });
+    const proc = Bun.spawn([cmd, ...args], {
+      cwd,
+      stdout: "pipe",
+      stderr: "ignore",
+    });
     const stdout = await new Response(proc.stdout).text();
     return { code: await proc.exited, stdout };
   };
@@ -39,12 +44,19 @@ export const gitIn =
 export const gitSync =
   (cwd: string, env = Bun.env) =>
   (args: string[]): string | undefined => {
-    const proc = Bun.spawnSync(["git", ...IDENTITY, ...args], { cwd, env, stdout: "pipe" });
+    const proc = Bun.spawnSync(["git", ...IDENTITY, ...args], {
+      cwd,
+      env,
+      stdout: "pipe",
+    });
     return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
   };
 
 /** A temp repo on `branch` with `files` committed as "base". */
-export const gitRepo = (files: Record<string, string>, branch = "main"): string => {
+export const gitRepo = (
+  files: Record<string, string>,
+  branch = "main"
+): string => {
   const root = tree(files);
   const git = gitSync(root);
   for (const args of [

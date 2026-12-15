@@ -10,13 +10,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve, sep } from "node:path";
+
 import { z } from "zod";
 
 const Manifest = z.union([
   z.array(z.string()),
-  z.object({ files: z.array(z.string()), links: z.record(z.string(), z.string()) }),
+  z.object({
+    files: z.array(z.string()),
+    links: z.record(z.string(), z.string()),
+  }),
 ]);
-const RC_BLOCK = /(?:^|\n)# >>> hi-quality-kit >>>[\s\S]*?# <<< hi-quality-kit <<</u;
+const RC_BLOCK =
+  /(?:^|\n)# >>> hi-quality-kit >>>[\s\S]*?# <<< hi-quality-kit <<</u;
 
 const uvUninstall = (bin: string, hqk: string): string[] => {
   const uv = Bun.which("uv", { PATH: `${bin}:${process.env["PATH"] ?? ""}` });
@@ -32,19 +37,26 @@ const uvUninstall = (bin: string, hqk: string): string[] => {
       env: { ...process.env, UV_TOOL_BIN_DIR: dir },
     }).exitCode === 0
       ? [`uv tool uninstall ${pkg}`]
-      : [],
+      : []
   );
 };
 
 /** A link goes only while it points where the kit put it. */
-const removeLinks = (bin: string, hqk: string, links: Record<string, string>): string[] =>
+const removeLinks = (
+  bin: string,
+  hqk: string,
+  links: Record<string, string>
+): string[] =>
   [...new Set(["ast-grep", "yq", ...Object.keys(links)])].flatMap((name) => {
     const link = join(bin, name);
     const target =
       lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() === true
         ? readlinkSync(link)
         : undefined;
-    if (target === undefined || (target !== links[name] && !target.startsWith(hqk + sep))) {
+    if (
+      target === undefined ||
+      (target !== links[name] && !target.startsWith(hqk + sep))
+    ) {
       return [];
     }
     unlinkSync(link);
@@ -69,7 +81,11 @@ const removeRcBlocks = (home: string): string[] =>
   });
 
 /** `oldMcp`: the agent's mcp.json still named a server an older kit registered (read before install rewrites it). */
-export const cleanLegacy = (home: string, agent: string, oldMcp = false): string[] => {
+export const cleanLegacy = (
+  home: string,
+  agent: string,
+  oldMcp = false
+): string[] => {
   const bin = join(home, ".local", "bin");
   const hqk = join(home, ".local", "share", "hqk");
   // Without a kit footprint the tools below are the owner's own; only the kit's own rc block goes.
@@ -109,9 +125,11 @@ export const cleanLegacy = (home: string, agent: string, oldMcp = false): string
     join(home, ".local", "lib", "node_modules", "@colbymchenry"),
     join(home, ".cache", "codebase-memory-mcp"),
     join(agent, "skills", "codebase-memory"),
-    ...["codebase-memory", "codebase-memory-scout", "codebase-memory-auditor"].map((name) =>
-      join(agent, "agents", `${name}.md`),
-    ),
+    ...[
+      "codebase-memory",
+      "codebase-memory-scout",
+      "codebase-memory-auditor",
+    ].map((name) => join(agent, "agents", `${name}.md`)),
   ]) {
     if (existsSync(path)) {
       rmSync(path, { recursive: true, force: true });

@@ -1,16 +1,22 @@
 import { describe, expect, test } from "bun:test";
+
 import type {
   ExtensionAPI,
   ExtensionHandler,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+
 import guard, {
   addedText,
   forgesOwnerRow,
   kitManaged,
   suppressionViolation,
 } from "../templates/.omp/hooks/pre/guard";
-import { toolInput, touchedPaths, writtenPaths } from "../templates/.omp/scripts/writes";
 import { gitViolation } from "../templates/.omp/scripts/git-rules";
+import {
+  toolInput,
+  touchedPaths,
+  writtenPaths,
+} from "../templates/.omp/scripts/writes";
 import { tree } from "./helpers";
 
 type GuardPi = Pick<ExtensionAPI, "on" | "exec" | "sendMessage">;
@@ -19,7 +25,9 @@ declare class BivariantHandler {
 }
 type Handler = BivariantHandler["call"];
 
-const fakePi = (exec: GuardPi["exec"]): { handlers: Map<string, Handler>; pi: GuardPi } => {
+const fakePi = (
+  exec: GuardPi["exec"]
+): { handlers: Map<string, Handler>; pi: GuardPi } => {
   const handlers = new Map<string, Handler>();
   return {
     handlers,
@@ -33,16 +41,19 @@ const fakePi = (exec: GuardPi["exec"]): { handlers: Map<string, Handler>; pi: Gu
   };
 };
 
-const writesSrc = async (handlers: Map<string, Handler>, ctx: unknown): Promise<void> => {
+const writesSrc = async (
+  handlers: Map<string, Handler>,
+  ctx: unknown
+): Promise<void> => {
   await handlers.get("tool_call")?.(
     { toolName: "write", input: { path: "src/a.ts", content: "x" } },
-    ctx,
+    ctx
   );
 };
 
 const run = async (
   checkResult?: Record<string, unknown>,
-  kind: "main" | "sub" = "main",
+  kind: "main" | "sub" = "main"
 ): Promise<number> => {
   const cwd = tree({ "package.json": '{ "scripts": { "check": "true" } }\n' });
   let checks = 0;
@@ -55,8 +66,12 @@ const run = async (
   await writesSrc(handlers, ctx);
   if (checkResult !== undefined) {
     await handlers.get("tool_result")?.(
-      { toolName: "bash", input: { command: "bun run check && bun test" }, ...checkResult },
-      ctx,
+      {
+        toolName: "bash",
+        input: { command: "bun run check && bun test" },
+        ...checkResult,
+      },
+      ctx
     );
   }
   await handlers.get("agent_end")?.({}, ctx);
@@ -74,16 +89,24 @@ describe("end-of-run check (agent_end)", () => {
     expect(await run({ isError: false, details: { wallTimeMs: 5 } })).toBe(0);
   });
   test("a failed check gets one fix turn with no re-check; then only a changed tree runs it", async () => {
-    const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "false" } }\n',
+    });
     let checks = 0;
     let hash = "aaa\n";
     const answers = (args: string[]): string =>
-      ({ "ls-files": "src/new.ts\n", "hash-object": hash })[args[0] ?? ""] ?? "";
+      ({ "ls-files": "src/new.ts\n", "hash-object": hash })[args[0] ?? ""] ??
+      "";
     const { handlers, pi } = fakePi((cmd, args) => {
       const check = cmd === "bun";
       checks += check ? 1 : 0;
       const stdout = answers(args);
-      return Promise.resolve({ code: check ? 1 : 0, stdout, stderr: "", killed: false });
+      return Promise.resolve({
+        code: check ? 1 : 0,
+        stdout,
+        stderr: "",
+        killed: false,
+      });
     });
     guard(pi);
     const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
@@ -99,21 +122,33 @@ describe("end-of-run check (agent_end)", () => {
   test("a failed, timed-out or backgrounded check does not count", async () => {
     expect(await run({ isError: true, details: { exitCode: 1 } })).toBe(1);
     expect(await run({ isError: false, details: { timedOut: true } })).toBe(1);
-    expect(await run({ isError: false, details: { async: { state: "running" } } })).toBe(1);
+    expect(
+      await run({ isError: false, details: { async: { state: "running" } } })
+    ).toBe(1);
   });
 });
 
-const call = (kind: "main" | "sub", toolName: string, input: Record<string, unknown>): unknown => {
+const call = (
+  kind: "main" | "sub",
+  toolName: string,
+  input: Record<string, unknown>
+): unknown => {
   const cwd = tree();
   const { handlers, pi } = fakePi(() =>
-    Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false }),
+    Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false })
   );
   guard(pi);
-  return handlers.get("tool_call")?.({ toolName, input }, { cwd, agent: { kind } });
+  return handlers.get("tool_call")?.(
+    { toolName, input },
+    { cwd, agent: { kind } }
+  );
 };
 
 describe("main and sub sessions may edit; the guard keeps only safety", () => {
-  const blocked = { block: true, reason: expect.stringContaining("hi-quality-kit") };
+  const blocked = {
+    block: true,
+    reason: expect.stringContaining("hi-quality-kit"),
+  };
   test.each([
     ["main", "write", { path: "src/a.ts", content: "x" }],
     ["sub", "write", { path: "src/a.ts", content: "x" }],
@@ -173,9 +208,12 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "find -L ~ -name x -delete",
     "find -H ~ -name x -exec rm -rf {} +",
     "find -P -D tree ~ -name x -delete",
-  ])("%s is blocked as a destructive delete (unresolved operand)", async (command) => {
-    expect(await call("main", "bash", { command })).toMatchObject(blocked);
-  });
+  ])(
+    "%s is blocked as a destructive delete (unresolved operand)",
+    async (command) => {
+      expect(await call("main", "bash", { command })).toMatchObject(blocked);
+    }
+  );
   test.each([
     "git apply /tmp/fix.patch",
     "git am /tmp/0001.patch",
@@ -201,7 +239,7 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     "%s is blocked: it writes DECISIONS.md or a kit file, or a patch the guard cannot read",
     async (command) => {
       expect(await call("main", "bash", { command })).toMatchObject(blocked);
-    },
+    }
   );
   test.each([
     "// fix the patch here",
@@ -225,20 +263,23 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
   });
   test("eval cannot apply a patch with git -C either", async () => {
     expect(
-      await call("main", "eval", { code: "await sh('git -C . apply x.patch')" }),
+      await call("main", "eval", { code: "await sh('git -C . apply x.patch')" })
     ).toMatchObject(blocked);
   });
   test("eval cannot apply a patch either", async () => {
-    expect(await call("main", "eval", { code: "await $`git apply /tmp/fix.patch`" })).toMatchObject(
-      blocked,
-    );
+    expect(
+      await call("main", "eval", { code: "await $`git apply /tmp/fix.patch`" })
+    ).toMatchObject(blocked);
   });
   test("a subagent hits the same safety blocks as main", async () => {
-    expect(await call("sub", "bash", { command: "git push --force origin feat/x" })).toMatchObject(
-      blocked,
-    );
     expect(
-      await call("sub", "write", { path: ".omp/hooks/pre/guard.ts", content: "x" }),
+      await call("sub", "bash", { command: "git push --force origin feat/x" })
+    ).toMatchObject(blocked);
+    expect(
+      await call("sub", "write", {
+        path: ".omp/hooks/pre/guard.ts",
+        content: "x",
+      })
     ).toMatchObject(blocked);
   });
 });
@@ -247,10 +288,12 @@ describe("kit evidence and agents", () => {
   test("review evidence and project agents are kit-managed: an agent cannot forge a verdict", () => {
     expect(kitManaged(".omp/evidence/review-3dfcc0c.json")).toBe(true);
     expect(kitManaged(".omp/agents/interface-reviewer.md")).toBe(true);
-    expect(writtenPaths("touch .omp/evidence/review-3dfcc0c", "/repo")).toContain(
-      ".omp/evidence/review-3dfcc0c",
+    expect(
+      writtenPaths("touch .omp/evidence/review-3dfcc0c", "/repo")
+    ).toContain(".omp/evidence/review-3dfcc0c");
+    expect(writtenPaths("mkdir -p .omp/evidence", "/repo")).toContain(
+      ".omp/evidence"
     );
-    expect(writtenPaths("mkdir -p .omp/evidence", "/repo")).toContain(".omp/evidence");
   });
 });
 
@@ -268,19 +311,27 @@ test.each([
 describe("touchedPaths", () => {
   test("reads write paths and hashline headers", () => {
     expect(touchedPaths({ path: "src/a.ts" }, "/repo")).toEqual(["src/a.ts"]);
-    expect(touchedPaths({ input: "[.oxlintrc.json#1A2B]\nPUT 3:\n+x" }, "/repo")).toEqual([
+    expect(
+      touchedPaths({ input: "[.oxlintrc.json#1A2B]\nPUT 3:\n+x" }, "/repo")
+    ).toEqual([".oxlintrc.json"]);
+  });
+  test("absolute paths in the repo become repo-relative, so root-anchored gates still hold", () => {
+    const paths = touchedPaths(
+      { path: "/repo/.omp/hooks/pre/guard.ts" },
+      "/repo"
+    );
+    expect(paths).toEqual([".omp/hooks/pre/guard.ts"]);
+    expect(paths.every((file) => kitManaged(file))).toBe(true);
+    expect(writtenPaths("cat <<'X' > /repo/.oxlintrc.json", "/repo")).toEqual([
       ".oxlintrc.json",
     ]);
   });
-  test("absolute paths in the repo become repo-relative, so root-anchored gates still hold", () => {
-    const paths = touchedPaths({ path: "/repo/.omp/hooks/pre/guard.ts" }, "/repo");
-    expect(paths).toEqual([".omp/hooks/pre/guard.ts"]);
-    expect(paths.every((file) => kitManaged(file))).toBe(true);
-    expect(writtenPaths("cat <<'X' > /repo/.oxlintrc.json", "/repo")).toEqual([".oxlintrc.json"]);
-  });
   test("internal URLs and paths outside the repo are not this repo's files", () => {
     expect(
-      touchedPaths({ paths: ["local://plan.md", "/elsewhere/package.json"] }, "/repo"),
+      touchedPaths(
+        { paths: ["local://plan.md", "/elsewhere/package.json"] },
+        "/repo"
+      )
     ).toEqual([]);
   });
 });
@@ -290,7 +341,9 @@ describe("toolInput sees every edit mode", () => {
   test("patch mode: edits[].diff and renames", () => {
     const input = toolInput({
       path: "src/a.ts",
-      edits: [{ op: "update", rename: "src/b.ts", diff: "-old\n+// @ts-ignore\n+x" }],
+      edits: [
+        { op: "update", rename: "src/b.ts", diff: "-old\n+// @ts-ignore\n+x" },
+      ],
     });
     expect(touchedPaths(input, "/repo")).toEqual(["src/a.ts", "src/b.ts"]);
     expect(suppressionViolation(addedText(input))).toBe("+// @ts-ignore");
@@ -323,7 +376,9 @@ describe("toolInput sees every edit mode", () => {
 
 describe("addedText", () => {
   test("keeps added rows, drops removed ones", () => {
-    const text = addedText({ input: "PUT 1:\n+// oxlint-disable-next-line no-console\n-old" });
+    const text = addedText({
+      input: "PUT 1:\n+// oxlint-disable-next-line no-console\n-old",
+    });
     expect(text).toContain("oxlint-disable");
     expect(text).not.toContain("old");
   });
@@ -407,10 +462,12 @@ describe("read-only commands and paths outside the repo (field false blocks)", (
     expect(writtenPaths(command, "/repo")).toContain(path);
   });
   test("an edit of ~/.omp/agent/mcp.json is outside the repo; $HOME in an edit path is a literal folder", () => {
-    expect(touchedPaths(toolInput({ path: "~/.omp/agent/mcp.json" }), "/repo")).toEqual([]);
-    expect(touchedPaths(toolInput({ path: "$HOME/NOTES.md" }), "/repo")).toEqual([
-      "$HOME/NOTES.md",
-    ]);
+    expect(
+      touchedPaths(toolInput({ path: "~/.omp/agent/mcp.json" }), "/repo")
+    ).toEqual([]);
+    expect(
+      touchedPaths(toolInput({ path: "$HOME/NOTES.md" }), "/repo")
+    ).toEqual(["$HOME/NOTES.md"]);
   });
 });
 
@@ -429,9 +486,12 @@ describe("kitManaged (never edited by the agent)", () => {
     "src/omp/hooks.ts",
     "templates/.omp/hooks/pre/guard.ts",
     "templates/.omp/scripts/baseline.ts",
-  ])("not managed %s (only the repo root's .omp is the installed copy)", (file) => {
-    expect(kitManaged(file)).toBe(false);
-  });
+  ])(
+    "not managed %s (only the repo root's .omp is the installed copy)",
+    (file) => {
+      expect(kitManaged(file)).toBe(false);
+    }
+  );
 });
 
 describe("forgesOwnerRow (agents never sign as owner)", () => {
@@ -439,17 +499,23 @@ describe("forgesOwnerRow (agents never sign as owner)", () => {
     expect(
       forgesOwnerRow(
         ["docs/DECISIONS.md"],
-        "PUT >8:\n+| D4 | 2026-12-06 | turn off no-console | - | x | owner |",
-      ),
+        "PUT >8:\n+| D4 | 2026-12-06 | turn off no-console | - | x | owner |"
+      )
     ).toBe(true);
-    expect(forgesOwnerRow(["docs/DECISIONS.md"], "| D4 | 2026-12-06 | x | - | x | Owner |")).toBe(
-      true,
-    );
+    expect(
+      forgesOwnerRow(
+        ["docs/DECISIONS.md"],
+        "| D4 | 2026-12-06 | x | - | x | Owner |"
+      )
+    ).toBe(true);
   });
   test("agent rows and other files pass", () => {
-    expect(forgesOwnerRow(["docs/DECISIONS.md"], "| D4 | 2026-12-06 | x | - | x | agent |")).toBe(
-      false,
-    );
+    expect(
+      forgesOwnerRow(
+        ["docs/DECISIONS.md"],
+        "| D4 | 2026-12-06 | x | - | x | agent |"
+      )
+    ).toBe(false);
     expect(forgesOwnerRow(["docs/PRD.md"], "| Q1 | x | owner |")).toBe(false);
   });
 });
@@ -461,7 +527,12 @@ const remindersFor = async (stderrs: string[]): Promise<number> => {
   let current = "";
   const { handlers, pi } = fakePi((cmd) => {
     const stderr = cmd === "bun" ? current : "";
-    return Promise.resolve({ code: cmd === "bun" ? 1 : 0, stdout: "", stderr, killed: false });
+    return Promise.resolve({
+      code: cmd === "bun" ? 1 : 0,
+      stdout: "",
+      stderr,
+      killed: false,
+    });
   });
   pi.sendMessage = () => {
     sent += 1;
@@ -482,7 +553,9 @@ const leak = (clock: string, took: string): string =>
 
 describe("end-of-run check that needs the owner", () => {
   test("the same failure after more writes is reminded once and then said to need the owner", async () => {
-    const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "false" } }\n',
+    });
     let sent = 0;
     const notes: string[] = [];
     const { handlers, pi } = fakePi((cmd) =>
@@ -491,7 +564,7 @@ describe("end-of-run check that needs the owner", () => {
         stdout: "",
         stderr: "owner row missing",
         killed: false,
-      }),
+      })
     );
     pi.sendMessage = () => {
       sent += 1;
@@ -516,7 +589,7 @@ describe("end-of-run check that needs the owner", () => {
         "owner row missing\ntime: 51.760ms\nFinished in 24ms\nDone in 8.14s\n[took 1.2s]",
         "owner row missing\ntime: 3.1ms\nFinished in 9ms\nDone in 12.5s\n[took 15ms]",
         "owner row missing\ntime: 1.0ms\nFinished in 31ms\nDone in 1.02s\n[took 2m3s]",
-      ]),
+      ])
     ).toBe(1);
   });
   test("gitleaks runs differing only in clock time and duration count as the same failure", async () => {
@@ -525,17 +598,23 @@ describe("end-of-run check that needs the owner", () => {
         leak("2:04PM", "469ms"),
         leak("2:09PM", "1.2s"),
         leak("11:30AM", "88ms"),
-      ]),
+      ])
     ).toBe(1);
   });
   test("outputs over 6000 characters differing only in timings count as the same failure", async () => {
     const body = "FAIL line of the failing check\n".repeat(400);
     expect(
-      await remindersFor([`${body}Done in 1s`, `${body}Done in 12.55s`, `${body}Done in 30ms`]),
+      await remindersFor([
+        `${body}Done in 1s`,
+        `${body}Done in 12.55s`,
+        `${body}Done in 30ms`,
+      ])
     ).toBe(1);
   });
   test("the fix turn carries the raw failure, timings and clock times intact", async () => {
-    const cwd = tree({ "package.json": '{ "scripts": { "check": "false" } }\n' });
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "false" } }\n',
+    });
     const sent: string[] = [];
     const { handlers, pi } = fakePi((cmd) =>
       Promise.resolve({
@@ -543,7 +622,7 @@ describe("end-of-run check that needs the owner", () => {
         stdout: "",
         stderr: cmd === "bun" ? 'Expected: "2:05PM"\nretry in 5s' : "",
         killed: false,
-      }),
+      })
     );
     pi.sendMessage = (m) => {
       if (typeof m !== "string" && typeof m.content === "string") {
@@ -559,12 +638,17 @@ describe("end-of-run check that needs the owner", () => {
     expect(sent[0]).toContain("retry in 5s");
   });
   test("a different failing file is a new failure", async () => {
-    expect(await remindersFor(["FAIL src/a.ts\ntook 1s", "FAIL src/b.ts\ntook 1s"])).toBe(2);
+    expect(
+      await remindersFor(["FAIL src/a.ts\ntook 1s", "FAIL src/b.ts\ntook 1s"])
+    ).toBe(2);
   });
 });
 
 describe("bash and eval may not write into .omp/evidence, wherever the path resolves", () => {
-  const blocked = { block: true, reason: expect.stringContaining("hi-quality-kit") };
+  const blocked = {
+    block: true,
+    reason: expect.stringContaining("hi-quality-kit"),
+  };
   const sha = "0123456789abcdef0123456789abcdef01234567";
   test.each([
     `cd /root/hqk-p3b && : > .omp/evidence/review-${sha}`,
@@ -578,10 +662,21 @@ describe("bash and eval may not write into .omp/evidence, wherever the path reso
     ["bash", { command: `git diff main...HEAD > /tmp/review-${sha}` }],
     ["bash", { command: "echo x > .omp/scratch/$RUN/log" }],
     ["bash", { command: "bun test 2>&1 | tee /tmp/verify-$$" }],
-    ["bash", { command: "cp -r .omp/scratch/$RUN evidence/verify-$(date +%F)" }],
+    [
+      "bash",
+      { command: "cp -r .omp/scratch/$RUN evidence/verify-$(date +%F)" },
+    ],
     ["bash", { command: "cp -r .omp/scratch/$RUN evidence/verify-$APP" }],
-    ["bash", { command: "cp -r templates/skill .omp/skills/verify-$APP && ls evidence" }],
-    ["bash", { command: "git commit -m 'fix: x\n\n- `{7,40}` -> `{40}`\n> [!NOTE]'" }],
+    [
+      "bash",
+      {
+        command: "cp -r templates/skill .omp/skills/verify-$APP && ls evidence",
+      },
+    ],
+    [
+      "bash",
+      { command: "git commit -m 'fix: x\n\n- `{7,40}` -> `{40}`\n> [!NOTE]'" },
+    ],
     ["bash", { command: "ls .omp/evidence" }],
     ["eval", { code: 'await Bun.file("docs/DECISIONS.md").text()' }],
   ] as const)("%s %j is allowed", (tool, input) => {

@@ -57,7 +57,8 @@ export const BUDGETS = {
 
 export type Budget = keyof typeof BUDGETS;
 
-export const isBudget = (name: string): name is Budget => Object.hasOwn(BUDGETS, name);
+export const isBudget = (name: string): name is Budget =>
+  Object.hasOwn(BUDGETS, name);
 
 export type Change = {
   key: string;
@@ -83,7 +84,7 @@ const flatValues = (values: Map<string, string>): Map<string, string> => {
 /** Keys whose value in `wanted` differs from `current`; the diff `install` prints before it writes. */
 export const changesFor = (
   wanted: Record<string, string>,
-  current: Map<string, string>,
+  current: Map<string, string>
 ): Change[] => {
   const now = flatValues(current);
   const want = flatValues(new Map(Object.entries(wanted)));
@@ -96,7 +97,7 @@ export const changesFor = (
 export const ownerValues = (
   budget: Budget,
   warnCost: number,
-  current: Map<string, string>,
+  current: Map<string, string>
 ): Record<string, string> => ({
   modelRoles: JSON.stringify({
     ...modelRoles(current.get("modelRoles") ?? "{}"),
@@ -116,7 +117,7 @@ export type ProbeRow = {
 /** One call per configured role, in parallel; `call` returns an error text or undefined on success. */
 export const probeRoles = async (
   roles: Record<string, string>,
-  call: (model: string) => Promise<string | undefined>,
+  call: (model: string) => Promise<string | undefined>
 ): Promise<ProbeRow[]> =>
   Promise.all(
     Object.entries(roles).map(async ([role, model]) => {
@@ -129,19 +130,29 @@ export const probeRoles = async (
         ms: Math.round(performance.now() - start),
         detail: error ?? "ok",
       };
-    }),
+    })
   );
 
 /** Real probe: a one-word `omp -p` call on the cheapest thinking level. Costs money; doctor runs it only on `--probe`. */
 export const ompProbe = async (model: string): Promise<string | undefined> => {
   const proc = Bun.spawn(
-    ["omp", "-p", "--model", model, "--thinking", "off", "Reply with the word ok."],
-    { stdout: "pipe", stderr: "pipe" },
+    [
+      "omp",
+      "-p",
+      "--model",
+      model,
+      "--thinking",
+      "off",
+      "Reply with the word ok.",
+    ],
+    { stdout: "pipe", stderr: "pipe" }
   );
   const [out, err, code] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  return code === 0 ? undefined : (err || out).trim().slice(0, 200) || `exit ${code}`;
+  return code === 0
+    ? undefined
+    : (err || out).trim().slice(0, 200) || `exit ${code}`;
 };

@@ -1,16 +1,18 @@
 import { describe, expect, test } from "bun:test";
+
 import { deploymentApprovalRuns } from "../templates/.omp/scripts/deploy-approval";
 import { gitRuns } from "../templates/.omp/scripts/git-rules";
 
-const blocked = (command: string): boolean => deploymentApprovalRuns(gitRuns(command).argvs);
+const blocked = (command: string): boolean =>
+  deploymentApprovalRuns(gitRuns(command).argvs);
 
 describe("agents never approve, reject or reconfigure the production gate", () => {
   // Allowed on main today: no rule covers the GitHub deployment API. This is the repro.
   test("a gh api approval of a pending deployment is blocked", () => {
     expect(
       blocked(
-        "gh api -X POST repos/o/r/actions/runs/1/pending_deployments -f state=approved -f comment=ok",
-      ),
+        "gh api -X POST repos/o/r/actions/runs/1/pending_deployments -f state=approved -f comment=ok"
+      )
     ).toBe(true);
   });
 

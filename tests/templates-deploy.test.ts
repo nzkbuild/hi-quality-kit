@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { z } from "zod";
 
 const Workflow = z.object({
@@ -18,13 +19,17 @@ const Workflow = z.object({
           run: z.string().optional(),
           if: z.string().optional(),
           env: z.record(z.string(), z.string()).optional(),
-        }),
+        })
       ),
-    }),
+    })
   ),
 });
 
-const file = join(import.meta.dir, "..", "templates/.github/workflows/check.yml");
+const file = join(
+  import.meta.dir,
+  "..",
+  "templates/.github/workflows/check.yml"
+);
 const workflow = Workflow.parse(Bun.YAML.parse(readFileSync(file, "utf8")));
 
 test("the deploy job runs after release, only on a push to main", () => {
@@ -34,29 +39,36 @@ test("the deploy job runs after release, only on a push to main", () => {
 });
 
 test("the rollback step runs only at L3 after a failed step", () => {
-  const rollback = workflow.jobs["deploy"]?.steps.find((step) => step.run === "bun run rollback");
+  const rollback = workflow.jobs["deploy"]?.steps.find(
+    (step) => step.run === "bun run rollback"
+  );
   expect(rollback?.if).toBe(
-    "failure() && steps.live.outcome == 'failure' && vars.AUTONOMY_LEVEL == 'L3'",
+    "failure() && steps.live.outcome == 'failure' && vars.AUTONOMY_LEVEL == 'L3'"
   );
 });
 
 test("the deploy job waits on the production environment and runs the TRD §5e deploy", () => {
   const deploy = workflow.jobs["deploy"];
   expect(deploy?.environment).toBe("production");
-  expect(deploy?.steps.some((step) => step.run === "bun run deploy")).toBe(true);
+  expect(deploy?.steps.some((step) => step.run === "bun run deploy")).toBe(
+    true
+  );
 });
 
 test("the deploy job reads Actions so the approval gate can see the production reviewers", () => {
-  expect(workflow.jobs["deploy"]?.permissions).toEqual({ contents: "read", actions: "read" });
+  expect(workflow.jobs["deploy"]?.permissions).toEqual({
+    contents: "read",
+    actions: "read",
+  });
 });
 
 // Runs the workflow's own preflight script in a directory holding the given package.json.
 const runPreflight = (
   packageJson: object | undefined,
-  token: string,
+  token: string
 ): { exitCode: number; output: string } => {
   const preflight = workflow.jobs["deploy"]?.steps.find((step) =>
-    (step.name ?? "").startsWith("preflight"),
+    (step.name ?? "").startsWith("preflight")
   );
   const dir = mkdtempSync(join(tmpdir(), "preflight-"));
   if (packageJson !== undefined) {
@@ -73,20 +85,28 @@ const runPreflight = (
   }
 };
 
-const complete = { scripts: { deploy: "x", "verify:live": "x", rollback: "x" } };
+const complete = {
+  scripts: { deploy: "x", "verify:live": "x", rollback: "x" },
+};
 
 test("the preflight passes with both scripts and a DEPLOY_TOKEN", () => {
   expect(runPreflight(complete, "token").exitCode).toBe(0);
 });
 
 test("the preflight refuses to deploy without a rollback script, before any deploy", () => {
-  const result = runPreflight({ scripts: { deploy: "x", "verify:live": "x" } }, "token");
+  const result = runPreflight(
+    { scripts: { deploy: "x", "verify:live": "x" } },
+    "token"
+  );
   expect(result.exitCode).not.toBe(0);
   expect(result.output).toContain("TRD §5e");
 });
 
 test("the preflight refuses to deploy without verify:live", () => {
-  const result = runPreflight({ scripts: { deploy: "x", rollback: "x" } }, "token");
+  const result = runPreflight(
+    { scripts: { deploy: "x", rollback: "x" } },
+    "token"
+  );
   expect(result.exitCode).not.toBe(0);
 });
 

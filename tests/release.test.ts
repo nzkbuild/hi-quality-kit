@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import type { Level } from "../templates/.omp/scripts/release";
 import {
   bumpLevel,
@@ -66,13 +67,17 @@ describe("versionError (the version a change must ship with)", () => {
     expect(versionError("1.13.0", "1.13.0", ["feat: x"])).toContain("1.14.0");
   });
   test("a bump the subjects do not call for is refused", () => {
-    expect(versionError("1.13.0", "1.13.1", ["docs: x"])).toContain("keep 1.13.0");
+    expect(versionError("1.13.0", "1.13.1", ["docs: x"])).toContain(
+      "keep 1.13.0"
+    );
   });
   test("a wrong level names the version to set", () => {
     expect(versionError("1.13.0", "1.13.1", ["feat: x"])).toContain("1.14.0");
   });
   test("a non-conventional subject fails before any version math", () => {
-    expect(versionError("1.13.0", "1.14.0", ["added stuff"])).toContain("type(scope)!: subject");
+    expect(versionError("1.13.0", "1.14.0", ["added stuff"])).toContain(
+      "type(scope)!: subject"
+    );
   });
 });
 

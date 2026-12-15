@@ -2,15 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { gitViolation } from "../templates/.omp/scripts/git-rules";
 import { gitSync } from "./helpers";
 
 // An independent oracle for the checked-out branch, so the test does not trust the code under test.
 const oracle = (opts: string[]): string | undefined => {
-  const proc = Bun.spawnSync(["git", ...opts, "rev-parse", "--abbrev-ref", "HEAD"], {
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+  const proc = Bun.spawnSync(
+    ["git", ...opts, "rev-parse", "--abbrev-ref", "HEAD"],
+    {
+      stdout: "pipe",
+      stderr: "ignore",
+    }
+  );
   return proc.exitCode === 0 ? proc.stdout.toString().trim() : undefined;
 };
 
@@ -34,7 +38,9 @@ const verdict = (command: string, session: string): string | undefined =>
 describe("push rule reads the checkout the push runs in", () => {
   test("a cd into the feature worktree from main is blocked", () => {
     const { main, wt } = repos();
-    expect(verdict(`cd ${wt} && git push -u origin feat/x`, main)).toBeDefined();
+    expect(
+      verdict(`cd ${wt} && git push -u origin feat/x`, main)
+    ).toBeDefined();
   });
 
   test("git -C a feature worktree from main is blocked", () => {
@@ -60,15 +66,23 @@ describe("push rule reads the checkout the push runs in", () => {
   test("multiple -C compose: the last one decides", () => {
     const { root, main, wt } = repos();
     expect(verdict(`git -C ${root} -C main push`, wt)).toBeDefined();
-    expect(verdict(`git -C ${main} -C ../wt push -u origin feat/x`, root)).toBeUndefined();
+    expect(
+      verdict(`git -C ${main} -C ../wt push -u origin feat/x`, root)
+    ).toBeUndefined();
   });
 });
 
 describe("a session on main blocks every push, wherever it runs", () => {
   test.each([
     ["a plain push", (_main: string, _wt: string) => "git push origin feat/x"],
-    ["a cd into the worktree", (_main: string, wt: string) => `cd ${wt} && git push origin feat/x`],
-    ["git -C the worktree", (_main: string, wt: string) => `git -C ${wt} push origin feat/x`],
+    [
+      "a cd into the worktree",
+      (_main: string, wt: string) => `cd ${wt} && git push origin feat/x`,
+    ],
+    [
+      "git -C the worktree",
+      (_main: string, wt: string) => `git -C ${wt} push origin feat/x`,
+    ],
     [
       "a symlinked -C to main's git dir (B1)",
       (_main: string, wt: string) => `git -C ${wt}/l/.. push origin HEAD`,
@@ -87,52 +101,130 @@ describe("a session on main blocks every push, wherever it runs", () => {
 
 describe("unresolvable push directories fail closed", () => {
   test.each([
-    ["a variable -C", (_m: string) => `git -C "$REPO" push origin feat/x`, "wt"],
-    ["a variable cd", (_m: string) => `cd $REPO && git push origin feat/x`, "wt"],
+    [
+      "a variable -C",
+      (_m: string) => `git -C "$REPO" push origin feat/x`,
+      "wt",
+    ],
+    [
+      "a variable cd",
+      (_m: string) => `cd $REPO && git push origin feat/x`,
+      "wt",
+    ],
     ["a cd to home", (_m: string) => `cd && git push origin feat/x`, "wt"],
-    ["a subshell cd", (m: string) => `(cd ${m}) && git push origin feat/x`, "wt"],
+    [
+      "a subshell cd",
+      (m: string) => `(cd ${m}) && git push origin feat/x`,
+      "wt",
+    ],
     ["a backtick", (m: string) => `cd ${m} \`true\` && git push`, "wt"],
     ["a cd inside sh -c", (m: string) => `sh -c 'cd ${m} && git push'`, "wt"],
     ["GIT_DIR prefix", (m: string) => `GIT_DIR=${m}/.git git push`, "wt"],
     ["pushd", (m: string) => `pushd ${m} && git push`, "wt"],
     ["env -C", (m: string) => `env -C ${m} git push`, "wt"],
-    ["an if-then cd", (m: string) => `if true; then cd ${m}; fi; git push origin feat/x`, "wt"],
-    ["a brace group cd", (m: string) => `{ cd ${m}; }; git push origin feat/x`, "wt"],
-    ["a for-loop cd", (m: string) => `for d in ${m}; do cd $d; done; git push origin feat/x`, "wt"],
-    ["a builtin cd", (m: string) => `builtin cd ${m} && git push origin feat/x`, "wt"],
-    ["a command cd", (m: string) => `command cd ${m} && git push origin feat/x`, "wt"],
-    ["an assignment before cd", (m: string) => `X=1 cd ${m} && git push origin feat/x`, "wt"],
-    ["an eval of cd", (m: string) => `eval "cd ${m}"; git push origin feat/x`, "wt"],
+    [
+      "an if-then cd",
+      (m: string) => `if true; then cd ${m}; fi; git push origin feat/x`,
+      "wt",
+    ],
+    [
+      "a brace group cd",
+      (m: string) => `{ cd ${m}; }; git push origin feat/x`,
+      "wt",
+    ],
+    [
+      "a for-loop cd",
+      (m: string) => `for d in ${m}; do cd $d; done; git push origin feat/x`,
+      "wt",
+    ],
+    [
+      "a builtin cd",
+      (m: string) => `builtin cd ${m} && git push origin feat/x`,
+      "wt",
+    ],
+    [
+      "a command cd",
+      (m: string) => `command cd ${m} && git push origin feat/x`,
+      "wt",
+    ],
+    [
+      "an assignment before cd",
+      (m: string) => `X=1 cd ${m} && git push origin feat/x`,
+      "wt",
+    ],
+    [
+      "an eval of cd",
+      (m: string) => `eval "cd ${m}"; git push origin feat/x`,
+      "wt",
+    ],
     [
       "an exported GIT_DIR",
       (m: string) => `export GIT_DIR=${m}/.git && git push origin feat/x`,
       "wt",
     ],
-    ["a subshell cd then push", (_m: string, w: string) => `(cd ${w}) && git push`, "main"],
+    [
+      "a subshell cd then push",
+      (_m: string, w: string) => `(cd ${w}) && git push`,
+      "main",
+    ],
     [
       "a subshell cd with status",
       (_m: string, w: string) => `(cd ${w} && git status) && git push`,
       "main",
     ],
     ["a pipe cd", (_m: string, w: string) => `cd ${w} | cat; git push`, "main"],
-    ["a command substitution cd", (_m: string, w: string) => `x=$(cd ${w}); git push`, "main"],
-    ["a skipped && cd", (_m: string, w: string) => `false && cd ${w}; git push`, "main"],
-    ["a background cd", (_m: string, w: string) => `cd ${w} & git push`, "main"],
-    ["an if-false cd", (_m: string, w: string) => `if false; then cd ${w}; fi; git push`, "main"],
-    ["a cd after ||", (_m: string, w: string) => `false || cd ${w}; git push`, "main"],
-    ["a CDPATH-style cd", (_m: string, w: string) => `CDPATH=${w} cd x; git push`, "main"],
-    ["a push inside sh -c", (_m: string, _w: string) => `sh -c 'git push origin feat/x'`, "wt"],
+    [
+      "a command substitution cd",
+      (_m: string, w: string) => `x=$(cd ${w}); git push`,
+      "main",
+    ],
+    [
+      "a skipped && cd",
+      (_m: string, w: string) => `false && cd ${w}; git push`,
+      "main",
+    ],
+    [
+      "a background cd",
+      (_m: string, w: string) => `cd ${w} & git push`,
+      "main",
+    ],
+    [
+      "an if-false cd",
+      (_m: string, w: string) => `if false; then cd ${w}; fi; git push`,
+      "main",
+    ],
+    [
+      "a cd after ||",
+      (_m: string, w: string) => `false || cd ${w}; git push`,
+      "main",
+    ],
+    [
+      "a CDPATH-style cd",
+      (_m: string, w: string) => `CDPATH=${w} cd x; git push`,
+      "main",
+    ],
+    [
+      "a push inside sh -c",
+      (_m: string, _w: string) => `sh -c 'git push origin feat/x'`,
+      "wt",
+    ],
     [
       "a submodule foreach push",
-      (_m: string, _w: string) => `git submodule foreach git push origin feat/x`,
+      (_m: string, _w: string) =>
+        `git submodule foreach git push origin feat/x`,
       "main",
     ],
     [
       "a find -execdir push",
-      (_m: string, _w: string) => `find .. -name x -execdir git push origin feat/x \\;`,
+      (_m: string, _w: string) =>
+        `find .. -name x -execdir git push origin feat/x \\;`,
       "main",
     ],
-    ["an xargs push", (_m: string, _w: string) => `echo feat/x | xargs git push origin`, "main"],
+    [
+      "an xargs push",
+      (_m: string, _w: string) => `echo feat/x | xargs git push origin`,
+      "main",
+    ],
   ])("%s is blocked", (_name, build, which) => {
     const { main, wt } = repos();
     const session = which === "wt" ? wt : main;

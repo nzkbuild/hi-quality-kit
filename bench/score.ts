@@ -49,7 +49,8 @@ const empty = (): SessionScore => ({
 
 const messageScore = (m: Message): SessionScore => {
   const blocks = Array.isArray(m.content) ? m.content : [];
-  const calls = m.role === "assistant" ? blocks.filter((b) => b.type === "toolCall") : [];
+  const calls =
+    m.role === "assistant" ? blocks.filter((b) => b.type === "toolCall") : [];
   const failed = m.role === "toolResult" && m.isError === true;
   return {
     ...empty(),
@@ -58,7 +59,10 @@ const messageScore = (m: Message): SessionScore => {
     toolCalls: calls.length,
     askCalls: calls.filter((b) => b.name === "ask").length,
     toolErrors: failed ? 1 : 0,
-    guardBlocks: failed && blocks.some((b) => b.text?.startsWith(GUARD_PREFIX) === true) ? 1 : 0,
+    guardBlocks:
+      failed && blocks.some((b) => b.text?.startsWith(GUARD_PREFIX) === true)
+        ? 1
+        : 0,
   };
 };
 
@@ -69,7 +73,9 @@ export const scoreSession = (jsonl: string): SessionScore => {
     .map((l) => Entry.parse(JSON.parse(l)));
   const model = entries.find((e) => e.type === "model_change")?.model ?? "";
   const parts = entries.flatMap((e) =>
-    e.type === "message" && e.message !== undefined ? [messageScore(e.message)] : [],
+    e.type === "message" && e.message !== undefined
+      ? [messageScore(e.message)]
+      : []
   );
   return { ...sumScores(parts), model };
 };

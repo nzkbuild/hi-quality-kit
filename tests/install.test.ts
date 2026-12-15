@@ -11,48 +11,63 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+
 import { z } from "zod";
-import { REVIEW_AGENT } from "../templates/.omp/scripts/gates";
+
+import { cleanLegacy } from "../scripts/legacy-cleanup";
 import {
   KIT_ROOT,
   MANUAL_SKILLS,
   differsFromDefault,
   kitSettings,
   modelRoles,
-  duplicateMoves,
   roleModel,
-  loadedSkillDirs,
   run,
-  skillDirs,
   versions,
 } from "../scripts/lib";
-import { BUDGETS, argValue, changesFor, ownerValues, probeRoles } from "../scripts/owner-settings";
+import {
+  duplicateMoves,
+  loadedSkillDirs,
+  skillDirs,
+} from "../scripts/lib-skills";
+import {
+  BUDGETS,
+  argValue,
+  changesFor,
+  ownerValues,
+  probeRoles,
+} from "../scripts/owner-settings";
+import {
+  freshCloneBuilds,
+  installStackPlugins,
+} from "../scripts/project-plugins";
 import {
   cloneFiles,
   formatWritten,
-  freshCloneBuilds,
-  installStackPlugins,
   kitLockText,
   moveProjectRules,
   removeRetired,
   showStackSkills,
   unignoreAndBuildRouteTrees,
 } from "../scripts/project-setup";
-import { cleanLegacy } from "../scripts/legacy-cleanup";
+import { REVIEW_AGENT } from "../templates/.omp/scripts/gates";
 import { gitRepo, gitSync, tree } from "./helpers";
 
 test("every kit agent picks its model by role, never by provider", () => {
   const agents = join(KIT_ROOT, "agents");
   for (const file of readdirSync(agents)) {
     expect(readFileSync(join(agents, file), "utf8")).toMatch(
-      /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu,
+      /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu
     );
   }
 });
 
 test("every review agent is read-only: a tools list without edit, write or ast_edit", () => {
   for (const agent of Object.values(REVIEW_AGENT)) {
-    const head = readFileSync(join(KIT_ROOT, "agents", `${agent}.md`), "utf8").split("\n---\n")[0];
+    const head = readFileSync(
+      join(KIT_ROOT, "agents", `${agent}.md`),
+      "utf8"
+    ).split("\n---\n")[0];
     const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head ?? "")?.[1];
     expect(tools).toBeDefined();
     expect(tools).not.toMatch(/\b(?:edit|write|ast_edit)\b/u);
@@ -61,33 +76,51 @@ test("every review agent is read-only: a tools list without edit, write or ast_e
 
 test("without --yes, install stops at its question instead of waiting for an answer", () => {
   const bin = tree();
-  const listed = JSON.stringify({ marketplace: [{ id: "ponytail@ponytail", entries: [] }] });
+  const listed = JSON.stringify({
+    marketplace: [{ id: "ponytail@ponytail", entries: [] }],
+  });
   writeFileSync(
     join(bin, "omp"),
     `#!/bin/sh\ncase "$*" in\n  --version) echo omp/19.4.3 ;;\n  "plugin list --json") echo '${listed}' ;;\nesac\n`,
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
-  const proc = Bun.spawnSync([process.execPath, join(KIT_ROOT, "scripts", "install.ts")], {
-    env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 20_000,
-  });
+  const proc = Bun.spawnSync(
+    [process.execPath, join(KIT_ROOT, "scripts", "install.ts")],
+    {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+    }
+  );
   expect(proc.exitCode).not.toBe(0);
-  expect(proc.stderr.toString()).toContain("stopped: nothing changed. Ask the owner");
+  expect(proc.stderr.toString()).toContain(
+    "stopped: nothing changed. Ask the owner"
+  );
 });
 
 test("a role differs from the default only when set to another model", () => {
   expect(differsFromDefault({ task: "a/x" }, "task")).toBe(false);
   expect(differsFromDefault({ default: "a/x:high" }, "task")).toBe(false);
-  expect(differsFromDefault({ default: "a/x:high", task: "a/x:low" }, "task")).toBe(false);
-  expect(differsFromDefault({ default: "a/x:high", task: "b/y" }, "task")).toBe(true);
-  expect(differsFromDefault({ default: "or/m:exacto", task: "or/m:free" }, "task")).toBe(true);
-  expect(differsFromDefault({ default: "or/m:exacto:high", task: "or/m:exacto" }, "task")).toBe(
-    false,
+  expect(
+    differsFromDefault({ default: "a/x:high", task: "a/x:low" }, "task")
+  ).toBe(false);
+  expect(differsFromDefault({ default: "a/x:high", task: "b/y" }, "task")).toBe(
+    true
   );
-  expect(differsFromDefault({ default: "a/x", task: "a/x:auto" }, "task")).toBe(false);
+  expect(
+    differsFromDefault({ default: "or/m:exacto", task: "or/m:free" }, "task")
+  ).toBe(true);
+  expect(
+    differsFromDefault(
+      { default: "or/m:exacto:high", task: "or/m:exacto" },
+      "task"
+    )
+  ).toBe(false);
+  expect(differsFromDefault({ default: "a/x", task: "a/x:auto" }, "task")).toBe(
+    false
+  );
 });
 
 test("init lists the skills of the stacks a project uses and keeps its other settings", () => {
@@ -137,7 +170,7 @@ test("init finds stacks that only need a plugin, and installs each plugin in the
   writeFileSync(
     join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "plugin list --json") echo '${listed}' ;;\nesac\n`,
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
   const path = Bun.env["PATH"];
   Bun.env["PATH"] = `${bin}:${path ?? ""}`;
@@ -176,7 +209,7 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
     JSON.stringify({
       files: [join(home, ".local/bin/eza")],
       links: { fd: "/usr/bin/fdfind", bat: "/usr/bin/batcat" },
-    }),
+    })
   );
   symlinkSync("/usr/bin/fdfind", join(home, ".local/bin/fd"));
   symlinkSync("/usr/bin/other", join(home, ".local/bin/bat"));
@@ -225,7 +258,11 @@ test("an old kit entry in mcp.json is a footprint", () => {
 });
 
 test("a manifest entry outside the kit's bin and hqk folders is kept", () => {
-  const home = tree({ ".local/bin/eza": "x", "work/notes.txt": "x", "etc/passwd-copy": "x" });
+  const home = tree({
+    ".local/bin/eza": "x",
+    "work/notes.txt": "x",
+    "etc/passwd-copy": "x",
+  });
   mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
   writeFileSync(
     join(home, ".local/share/hqk/installed.json"),
@@ -233,7 +270,7 @@ test("a manifest entry outside the kit's bin and hqk folders is kept", () => {
       join(home, ".local/bin/eza"),
       join(home, "work/notes.txt"),
       join(home, ".local/bin/../../etc/passwd-copy"),
-    ]),
+    ])
   );
   cleanLegacy(home, join(home, "agent"));
   expect(existsSync(join(home, ".local/bin/eza"))).toBe(false);
@@ -245,13 +282,18 @@ test("a link into a folder that only shares the hqk prefix is kept", () => {
   const home = tree();
   mkdirSync(join(home, ".local/bin"), { recursive: true });
   mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
-  symlinkSync(join(home, ".local/share/hqk-mine/yq"), join(home, ".local/bin/yq"));
+  symlinkSync(
+    join(home, ".local/share/hqk-mine/yq"),
+    join(home, ".local/bin/yq")
+  );
   cleanLegacy(home, join(home, "agent"));
   expect(lstatSync(join(home, ".local/bin/yq")).isSymbolicLink()).toBe(true);
 });
 
 test("a role saved as an empty string reads as unset", () => {
-  expect(modelRoles('{"default":"a/x","task":"","slow":""}')).toEqual({ default: "a/x" });
+  expect(modelRoles('{"default":"a/x","task":"","slow":""}')).toEqual({
+    default: "a/x",
+  });
 });
 
 test("an unset role names the model OMP falls back to", () => {
@@ -259,7 +301,7 @@ test("an unset role names the model OMP falls back to", () => {
   expect(roleModel(roles, "task")).toBe("unset, uses default a/x");
   expect(roleModel(roles, "advisor")).toBe("unset, uses slow b/y");
   expect(roleModel({ default: "a/x" }, "advisor")).toBe(
-    "unset, uses OMP's built-in strong-model list",
+    "unset, uses OMP's built-in strong-model list"
   );
   expect(roleModel({ ...roles, task: "c/z" }, "task")).toBe("c/z");
 });
@@ -282,12 +324,15 @@ test("only loose copies of pinned skills move, each under its path from home", (
       ],
       new Set(["tdd", "design-taste-frontend"]),
       home,
-      dest,
-    ),
+      dest
+    )
   ).toEqual([
     [join(home, ".claude/skills/tdd"), join(dest, ".claude/skills/tdd")],
     [join(home, ".agents/skills/tdd"), join(dest, ".agents/skills/tdd")],
-    [join(home, ".omp/agent/skills/vendor/taste"), join(dest, ".omp/agent/skills/vendor/taste")],
+    [
+      join(home, ".omp/agent/skills/vendor/taste"),
+      join(dest, ".omp/agent/skills/vendor/taste"),
+    ],
   ]);
 });
 
@@ -302,14 +347,16 @@ test("a symlinked loose root lists the same folder twice but moves it once", () 
       [...skillDirs(join(home, "a")), ...skillDirs(join(home, "b"))],
       new Set(["tdd"]),
       home,
-      dest,
-    ),
+      dest
+    )
   ).toEqual([[join(home, "a", "tdd"), join(dest, "a", "tdd")]]);
 });
 
 test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL.md", () => {
   const home = tree({
-    "plugin/.claude-plugin/plugin.json": JSON.stringify({ skills: ["./skills/kept", "./single"] }),
+    "plugin/.claude-plugin/plugin.json": JSON.stringify({
+      skills: ["./skills/kept", "./single"],
+    }),
     "plugin/skills/kept/SKILL.md": skill("kept"),
     "plugin/single/SKILL.md": skill("single"),
     "plugin/skills/in-progress/draft/SKILL.md": skill("draft"),
@@ -330,10 +377,10 @@ test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL
 
 test("install.ts hands off to the README step after Kit install", () => {
   const next = /README\.md "Install" step (\d+)/u.exec(
-    readFileSync(join(KIT_ROOT, "scripts", "install.ts"), "utf8"),
+    readFileSync(join(KIT_ROOT, "scripts", "install.ts"), "utf8")
   )?.[1];
   const kitInstall = /^(\d+)\. \*\*Kit install\.\*\*/mu.exec(
-    readFileSync(join(KIT_ROOT, "README.md"), "utf8"),
+    readFileSync(join(KIT_ROOT, "README.md"), "utf8")
   )?.[1];
   expect(Number(next)).toBe(Number(kitInstall) + 1);
 });
@@ -349,7 +396,11 @@ test("a fresh clone gets every tracked and new file, never an ignored env or gen
   writeFileSync(join(root, ".env"), "SECRET=1\n");
   mkdirSync(join(root, "node_modules"), { recursive: true });
   writeFileSync(join(root, "node_modules/pkg.ts"), "x\n");
-  expect(cloneFiles(root).toSorted()).toEqual([".gitignore", "added.ts", "tracked.ts"]);
+  expect(cloneFiles(root).toSorted()).toEqual([
+    ".gitignore",
+    "added.ts",
+    "tracked.ts",
+  ]);
 });
 
 const envRepo = (scripts: Record<string, string>): string => {
@@ -364,64 +415,79 @@ const envRepo = (scripts: Record<string, string>): string => {
 };
 
 test("a fresh clone that needs the ignored local .env fails setup with the build output", () => {
-  expect(() => freshCloneBuilds(envRepo({ build: "test -f .env" }))).toThrow(/does not build/u);
-});
-
-test("a fresh clone that builds without local-only files passes setup, run inside a git repo", () => {
-  expect(freshCloneBuilds(envRepo({ prepare: "git rev-parse --git-dir", build: "true" }))).toBe(
-    "a fresh clone installs and builds",
+  expect(() => freshCloneBuilds(envRepo({ build: "test -f .env" }))).toThrow(
+    /does not build/u
   );
 });
 
+test("a fresh clone that builds without local-only files passes setup, run inside a git repo", () => {
+  expect(
+    freshCloneBuilds(
+      envRepo({ prepare: "git rev-parse --git-dir", build: "true" })
+    )
+  ).toBe("a fresh clone installs and builds");
+});
+
 test("a project with no build script is reported as install-only, never as built", () => {
-  expect(freshCloneBuilds(envRepo({}))).toBe("a fresh clone installs; no build script to run");
+  expect(freshCloneBuilds(envRepo({}))).toBe(
+    "a fresh clone installs; no build script to run"
+  );
 });
 
 // Each row: the files before init, then each path's text after (undefined: absent).
 const BUILD = `${JSON.stringify({ scripts: { build: "echo tree > src/routeTree.gen.ts" } })}\n`;
-test.each<[string, Record<string, string>, Record<string, string | undefined>]>([
+test.each<[string, Record<string, string>, Record<string, string | undefined>]>(
   [
-    "workspaces: every ignore line goes, other ignores stay; a tree builds where routes have none",
-    {
-      ".gitignore":
-        "# Generated files\napps/web/src/routeTree.gen.ts\n**/routeTree.gen.ts\n!apps/web/src/routeTree.gen.ts\n.env\n",
-      "apps/.gitignore": "*/src/routeTree.gen.ts\n",
-      "apps/web/.gitignore": "src/routeTree.gen.ts\n",
-      "apps/web/package.json": BUILD,
-      "apps/web/src/routes/__root.tsx": "x\n",
-      "apps/admin/package.json": BUILD,
-      "apps/admin/src/routes/__root.tsx": "x\n",
-      "apps/admin/src/routeTree.gen.ts": "kept\n",
-      "packages/ui/package.json": BUILD,
-    },
-    {
-      ".gitignore": "# Generated files\n.env\n",
-      "apps/.gitignore": "",
-      "apps/web/.gitignore": "",
-      "apps/web/src/routeTree.gen.ts": "tree\n",
-      "apps/admin/src/routeTree.gen.ts": "kept\n",
-      "packages/ui/src/routeTree.gen.ts": undefined,
-    },
-  ],
-  [
-    "a single app with routes at the repo root",
-    { "package.json": BUILD, "src/routes/__root.tsx": "x\n" },
-    { "src/routeTree.gen.ts": "tree\n" },
-  ],
-])("init un-ignores and builds route trees: %s", (_name, files, after) => {
+    [
+      "workspaces: every ignore line goes, other ignores stay; a tree builds where routes have none",
+      {
+        ".gitignore":
+          "# Generated files\napps/web/src/routeTree.gen.ts\n**/routeTree.gen.ts\n!apps/web/src/routeTree.gen.ts\n.env\n",
+        "apps/.gitignore": "*/src/routeTree.gen.ts\n",
+        "apps/web/.gitignore": "src/routeTree.gen.ts\n",
+        "apps/web/package.json": BUILD,
+        "apps/web/src/routes/__root.tsx": "x\n",
+        "apps/admin/package.json": BUILD,
+        "apps/admin/src/routes/__root.tsx": "x\n",
+        "apps/admin/src/routeTree.gen.ts": "kept\n",
+        "packages/ui/package.json": BUILD,
+      },
+      {
+        ".gitignore": "# Generated files\n.env\n",
+        "apps/.gitignore": "",
+        "apps/web/.gitignore": "",
+        "apps/web/src/routeTree.gen.ts": "tree\n",
+        "apps/admin/src/routeTree.gen.ts": "kept\n",
+        "packages/ui/src/routeTree.gen.ts": undefined,
+      },
+    ],
+    [
+      "a single app with routes at the repo root",
+      { "package.json": BUILD, "src/routes/__root.tsx": "x\n" },
+      { "src/routeTree.gen.ts": "tree\n" },
+    ],
+  ]
+)("init un-ignores and builds route trees: %s", (_name, files, after) => {
   const root = tree(files);
   unignoreAndBuildRouteTrees(root);
   const text = (path: string): string | undefined =>
-    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined;
-  expect(Object.fromEntries(Object.keys(after).map((path) => [path, text(path)]))).toStrictEqual(
-    after,
-  );
+    existsSync(join(root, path))
+      ? readFileSync(join(root, path), "utf8")
+      : undefined;
+  expect(
+    Object.fromEntries(Object.keys(after).map((path) => [path, text(path)]))
+  ).toStrictEqual(after);
 });
 
 test("a workspace whose build leaves no route tree fails init with the build output", () => {
   const build = `${JSON.stringify({ scripts: { build: "echo no tree here" } })}\n`;
-  const root = tree({ "apps/web/package.json": build, "apps/web/src/routes/__root.tsx": "x\n" });
-  expect(() => unignoreAndBuildRouteTrees(root)).toThrow(/still missing[\s\S]*no tree here/u);
+  const root = tree({
+    "apps/web/package.json": build,
+    "apps/web/src/routes/__root.tsx": "x\n",
+  });
+  expect(() => unignoreAndBuildRouteTrees(root)).toThrow(
+    /still missing[\s\S]*no tree here/u
+  );
 });
 
 const upgradeProject = (): string =>
@@ -448,8 +514,15 @@ test("an upgrade removes retired kit scripts and unedited retired docs; edited d
   ];
 
   const locked = upgradeProject();
-  const files = { ".omp/scripts/baseline.ts": "a", ".omp/scripts/pre-push.ts": "b", "../x": "c" };
-  writeFileSync(join(locked, ".omp", "kit-lock.json"), JSON.stringify({ kit: "k", files }));
+  const files = {
+    ".omp/scripts/baseline.ts": "a",
+    ".omp/scripts/pre-push.ts": "b",
+    "../x": "c",
+  };
+  writeFileSync(
+    join(locked, ".omp", "kit-lock.json"),
+    JSON.stringify({ kit: "k", files })
+  );
   expect(removeRetired(locked, kit)).toEqual([
     "gone .omp/scripts/pre-push.ts (no longer in the kit)",
     ...docs,
@@ -491,14 +564,17 @@ test("an upgrade moves the project's own cruiser rules into its project file, me
   const text = readFileSync(project ?? "", "utf8");
   expect(text.indexOf('"old"')).toBeLessThan(text.indexOf('"ui-not-to-db"'));
   expect(text).toContain("export default rules");
-  expect(await moveProjectRules(old ?? "", kit ?? "", project ?? "")).toEqual([]);
+  expect(await moveProjectRules(old ?? "", kit ?? "", project ?? "")).toEqual(
+    []
+  );
 });
 
 test("the kit's cruiser template takes project rules from a project-owned file; configs ignore the generated route tree", () => {
   const templates = join(KIT_ROOT, "templates");
-  const read = (name: string): string => readFileSync(join(templates, name), "utf8");
+  const read = (name: string): string =>
+    readFileSync(join(templates, name), "utf8");
   expect(read(".dependency-cruiser.mjs")).toContain(
-    'import projectRules from "./.dependency-cruiser.project.mjs"',
+    'import projectRules from "./.dependency-cruiser.project.mjs"'
   );
   expect(read(".dependency-cruiser.project.mjs")).toContain("const rules = []");
   for (const name of [".oxlintrc.json", ".oxfmtrc.json"]) {
@@ -524,7 +600,11 @@ test("an upgrade removes untracked retired comments evidence, never tracked or v
     [join(evidence, "verify-kept", "a.txt")]: "x\n",
     [join(evidence, "review-abc", "a.txt")]: "x\n",
   });
-  for (const path of ["verify-old.json", "comments-123", join("verify-nbdy-hub", "a.txt")]) {
+  for (const path of [
+    "verify-old.json",
+    "comments-123",
+    join("verify-nbdy-hub", "a.txt"),
+  ]) {
     mkdirSync(join(root, evidence, path, ".."), { recursive: true });
     writeFileSync(join(root, evidence, path), "x\n");
   }
@@ -549,7 +629,9 @@ test("an upgrade keeps verify-<sha> evidence, untracked or for an unknown sha", 
     writeFileSync(join(root, evidence, name), "");
   }
   expect(removeRetired(root, tree())).toEqual([]);
-  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(names.toSorted());
+  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(
+    names.toSorted()
+  );
 });
 
 test("an upgrade keeps retired comments evidence for HEAD or its ancestors, removes other shas'", () => {
@@ -579,14 +661,19 @@ test("the kit lock records the files init created, by hash, apart from the kit-m
       files: z.record(z.string(), z.string()),
       added: z.record(z.string(), z.string()),
     })
-    .parse(JSON.parse(kitLockText("abc", { "a.ts": "h" }, { ".jscpd.json": "s" })));
+    .parse(
+      JSON.parse(kitLockText("abc", { "a.ts": "h" }, { ".jscpd.json": "s" }))
+    );
   expect(lock.files).toEqual({ "a.ts": "h" });
   expect(lock.added).toEqual({ ".jscpd.json": "s" });
 });
 
 test("the kit lock carries the kit's dev tool pins for the ratchet", () => {
   const lock = z
-    .looseObject({ kit: z.string(), devDependencies: z.record(z.string(), z.string()) })
+    .looseObject({
+      kit: z.string(),
+      devDependencies: z.record(z.string(), z.string()),
+    })
     .parse(JSON.parse(kitLockText("abc", { "a.ts": "h" }, {})));
   expect(lock.kit).toBe("abc");
   expect(lock.devDependencies).toEqual(versions.devDependencies);
@@ -595,7 +682,9 @@ test("the kit lock carries the kit's dev tool pins for the ratchet", () => {
 test("plain install writes no owner-only key: models, cost warn, claudeResets, tier, retry", () => {
   const keys = Object.keys(kitSettings(4));
   for (const key of keys) {
-    expect(key).not.toMatch(/^(modelRoles|session\.|claudeResets|tier\.|retry\.)/u);
+    expect(key).not.toMatch(
+      /^(modelRoles|session\.|claudeResets|tier\.|retry\.)/u
+    );
   }
   expect(kitSettings(4)["update.auto"]).toBe("false");
   expect(kitSettings(4)["task.isolation.enabled"]).toBe("true");
@@ -633,14 +722,20 @@ test("a budget changes its roles, keeps the other roles, and names each role tha
     ],
   ]);
   const wanted = ownerValues("small", 8, current);
-  const roles = z.record(z.string(), z.string()).parse(JSON.parse(wanted["modelRoles"] ?? "{}"));
+  const roles = z
+    .record(z.string(), z.string())
+    .parse(JSON.parse(wanted["modelRoles"] ?? "{}"));
   expect(roles).toMatchObject({
     advisor: "a/x",
     judge: "typesafe/jev-1",
     default: BUDGETS.small.default,
   });
   const keys = changesFor(wanted, current).map((change) => change.key);
-  for (const key of ["modelRoles.default", "modelRoles.task", "session.warnCost"]) {
+  for (const key of [
+    "modelRoles.default",
+    "modelRoles.task",
+    "session.warnCost",
+  ]) {
     expect(keys).toContain(key);
   }
 });
@@ -651,17 +746,22 @@ test("install --budget reports a leftover session.maxCost as unset, and writes n
   writeFileSync(
     join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
-    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium"],
+    [
+      process.execPath,
+      join(KIT_ROOT, "scripts", "install.ts"),
+      "--budget",
+      "medium",
+    ],
     {
       env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       timeout: 20_000,
-    },
+    }
   );
   expect(proc.exitCode).toBe(0);
   expect(proc.stdout.toString()).toContain("session.maxCost: 25 -> (unset)");
@@ -675,17 +775,23 @@ test("install --apply unsets a leftover session.maxCost", () => {
   writeFileSync(
     join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
-    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium", "--apply"],
+    [
+      process.execPath,
+      join(KIT_ROOT, "scripts", "install.ts"),
+      "--budget",
+      "medium",
+      "--apply",
+    ],
     {
       env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       timeout: 60_000,
-    },
+    }
   );
   expect(proc.exitCode).toBe(0);
   expect(readFileSync(log, "utf8")).toContain("config reset session.maxCost");
@@ -696,26 +802,34 @@ test("doctor fails and names session.maxCost when a cap is set", () => {
   writeFileSync(
     join(bin, "omp"),
     `#!/bin/sh\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
-  const proc = Bun.spawnSync([process.execPath, join(KIT_ROOT, "scripts", "doctor.ts")], {
-    env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 60_000,
-  });
+  const proc = Bun.spawnSync(
+    [process.execPath, join(KIT_ROOT, "scripts", "doctor.ts")],
+    {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    }
+  );
   expect(proc.exitCode).toBe(1);
-  expect(proc.stdout.toString()).toContain("FAIL session.maxCost: 25 (must be unset)");
+  expect(proc.stdout.toString()).toContain(
+    "FAIL session.maxCost: 25 (must be unset)"
+  );
 });
 
 test("probe makes one call per role, keeps role order, and reports ok and failures", async () => {
   const calls: string[] = [];
-  const rows = await probeRoles({ default: "a/x:high", judge: "typesafe/jev-1" }, async (model) => {
-    calls.push(model);
-    await Promise.resolve();
-    return model.startsWith("typesafe") ? "unreachable" : undefined;
-  });
+  const rows = await probeRoles(
+    { default: "a/x:high", judge: "typesafe/jev-1" },
+    async (model) => {
+      calls.push(model);
+      await Promise.resolve();
+      return model.startsWith("typesafe") ? "unreachable" : undefined;
+    }
+  );
   expect(calls.toSorted()).toEqual(["a/x:high", "typesafe/jev-1"]);
   expect(rows.map((row) => [row.role, row.ok, row.detail])).toEqual([
     ["default", true, "ok"],
@@ -729,17 +843,22 @@ test("install --budget without --apply prints the diff and writes nothing", () =
   writeFileSync(
     join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"modelRoles":{"value":"{\\"advisor\\":\\"a/x\\"}"},"session.warnCost":{"value":3}}' ;;\nesac\n`,
-    { mode: 0o755 },
+    { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
-    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium"],
+    [
+      process.execPath,
+      join(KIT_ROOT, "scripts", "install.ts"),
+      "--budget",
+      "medium",
+    ],
     {
       env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       timeout: 20_000,
-    },
+    }
   );
   expect(proc.exitCode).toBe(0);
   expect(proc.stdout.toString()).toContain("session.warnCost: 3 -> 8");

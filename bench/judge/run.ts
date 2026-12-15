@@ -8,7 +8,7 @@ const OMP_STANDALONE =
 type StandaloneModule = {
   openStandaloneJudge: (
     cwd: string,
-    purpose: string,
+    purpose: string
   ) => Promise<{ judge: Judge; close: () => void }>;
 };
 const isStandaloneModule = (value: unknown): value is StandaloneModule =>
@@ -53,7 +53,8 @@ export const QUESTIONS = {
   },
   docs_only: {
     type: "noul" as const,
-    instructions: "Is the change docs-only, touching only documentation and no code or config?",
+    instructions:
+      "Is the change docs-only, touching only documentation and no code or config?",
   },
   playbook: {
     type: "choice" as const,
@@ -62,7 +63,9 @@ export const QUESTIONS = {
   },
 };
 
-export type Answer = { type: "noul"; noul: number } | { type: "choice"; choice: string };
+export type Answer =
+  | { type: "noul"; noul: number }
+  | { type: "choice"; choice: string };
 export type JudgeResult = {
   answers: { risky: Answer; docs_only: Answer; playbook: Answer };
   usage?: { cost?: { total?: number } };
@@ -70,7 +73,7 @@ export type JudgeResult = {
 export type Judge = {
   judge: (
     request: { state: string; questions: typeof QUESTIONS },
-    options: object,
+    options: object
   ) => Promise<JudgeResult>;
 };
 
@@ -103,7 +106,9 @@ const choiceOf = (answer: Answer): string => {
   return answer.choice;
 };
 
-export function predict(result: JudgeResult): Row["pred"] & { noul: Row["noul"] } {
+export function predict(
+  result: JudgeResult
+): Row["pred"] & { noul: Row["noul"] } {
   const risky = noulOf(result.answers.risky);
   const docs = noulOf(result.answers.docs_only);
   return {
@@ -117,7 +122,10 @@ export function predict(result: JudgeResult): Row["pred"] & { noul: Row["noul"] 
 export type Summary = {
   n: number;
   accuracy: Record<"risky" | "docs_only" | "playbook", number>;
-  binary: Record<"risky" | "docs_only", { tp: number; fp: number; fn: number; tn: number }>;
+  binary: Record<
+    "risky" | "docs_only",
+    { tp: number; fp: number; fn: number; tn: number }
+  >;
   playbookConfusion: Record<string, Record<string, number>>;
   costUsd: number;
   latencyMsMean: number;
@@ -126,7 +134,8 @@ export type Summary = {
 
 export function score(rows: Row[], stoppedAt: string | null): Summary {
   const acc = (q: "risky" | "docs_only" | "playbook") =>
-    rows.filter((r) => r.pred[q] === r.truth[q]).length / Math.max(rows.length, 1);
+    rows.filter((r) => r.pred[q] === r.truth[q]).length /
+    Math.max(rows.length, 1);
   const bin = (q: "risky" | "docs_only") => {
     const m = { tp: 0, fp: 0, fn: 0, tn: 0 };
     for (const r of rows) {
@@ -152,11 +161,16 @@ export function score(rows: Row[], stoppedAt: string | null): Summary {
   }
   return {
     n: rows.length,
-    accuracy: { risky: acc("risky"), docs_only: acc("docs_only"), playbook: acc("playbook") },
+    accuracy: {
+      risky: acc("risky"),
+      docs_only: acc("docs_only"),
+      playbook: acc("playbook"),
+    },
     binary: { risky: bin("risky"), docs_only: bin("docs_only") },
     playbookConfusion,
     costUsd: rows.reduce((s, r) => s + r.costUsd, 0),
-    latencyMsMean: rows.reduce((s, r) => s + r.latencyMs, 0) / Math.max(rows.length, 1),
+    latencyMsMean:
+      rows.reduce((s, r) => s + r.latencyMs, 0) / Math.max(rows.length, 1),
     stoppedAt,
   };
 }
@@ -166,7 +180,7 @@ export async function runCases(
   cases: Case[],
   judge: Judge,
   maxUsd: number,
-  now = () => performance.now(),
+  now = () => performance.now()
 ) {
   const rows: Row[] = [];
   let spent = 0;
@@ -178,7 +192,10 @@ export async function runCases(
     }
     const t0 = now();
     // oxlint-disable-next-line no-await-in-loop -- one call at a time: the spend cap is checked before each
-    const result = await judge.judge({ state: c.text, questions: QUESTIONS }, {});
+    const result = await judge.judge(
+      { state: c.text, questions: QUESTIONS },
+      {}
+    );
     const latencyMs = now() - t0;
     const costUsd = result.usage?.cost?.total ?? 0;
     spent += costUsd;
@@ -198,7 +215,11 @@ export async function runCases(
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
-export function renderMarkdown(label: string, date: string, s: Summary): string {
+export function renderMarkdown(
+  label: string,
+  date: string,
+  s: Summary
+): string {
   const b = (q: "risky" | "docs_only") => {
     const m = s.binary[q];
     return `| ${q} | ${pct(s.accuracy[q])} | ${m.tp} | ${m.fp} | ${m.fn} | ${m.tn} |`;
@@ -207,9 +228,12 @@ export function renderMarkdown(label: string, date: string, s: Summary): string 
     ([t, cols]) =>
       `| ${t} | ${Object.entries(cols)
         .map(([p, n]) => `${p}:${n}`)
-        .join(", ")} |`,
+        .join(", ")} |`
   );
-  const stopped = s.stoppedAt === null ? "" : ` Stopped before ${s.stoppedAt} at the spend cap.`;
+  const stopped =
+    s.stoppedAt === null
+      ? ""
+      : ` Stopped before ${s.stoppedAt} at the spend cap.`;
   return [
     `# Judge eval ${label} (${date})`,
     "",
@@ -270,7 +294,7 @@ async function main() {
     mkdirSync(dir, { recursive: true });
     writeFileSync(
       join(dir, `${date}-judge-${label}.json`),
-      `${JSON.stringify({ label, date, maxUsd, summary, rows }, null, 2)}\n`,
+      `${JSON.stringify({ label, date, maxUsd, summary, rows }, null, 2)}\n`
     );
     const md = renderMarkdown(label, date, summary);
     writeFileSync(join(dir, `${date}-judge-${label}.md`), md);

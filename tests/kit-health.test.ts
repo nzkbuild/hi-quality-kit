@@ -1,16 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { KIT_ROOT } from "../scripts/lib";
+
 import type { InstalledPluginsRegistry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
-import { commitsBehind, driftedFiles, corePins, pluginGaps } from "../extensions/kit-health";
+
+import {
+  commitsBehind,
+  driftedFiles,
+  corePins,
+  pluginGaps,
+} from "../extensions/kit-health";
+import { KIT_ROOT } from "../scripts/lib";
 import { gitIn, gitRepo, tree } from "./helpers";
 
 /** Copies the extension and what it imports into `copy`, as the installed kit has them (no node_modules). */
 const installedCopy = (copy: string): void => {
-  cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), { recursive: true });
+  cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), {
+    recursive: true,
+  });
   cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
-  cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), { recursive: true });
+  cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), {
+    recursive: true,
+  });
 };
 
 test("the extension loads from an installed copy that has no node_modules", () => {
@@ -23,7 +34,7 @@ test("the extension loads from an installed copy that has no node_modules", () =
       "-e",
       `await import(${JSON.stringify(join(copy, "extensions", "kit-health.ts"))})`,
     ],
-    { cwd: copy },
+    { cwd: copy }
   );
   expect(loaded.stderr.toString()).toBe("");
   expect(loaded.exitCode).toBe(0);
@@ -43,7 +54,9 @@ test("on drift the owner gets a status and a notice; the agent is never messaged
     handlers.start({}, { agent: { kind: "main" }, ui: { theme, setStatus: record("setStatus"), notify: record("notify") } });
     console.log(JSON.stringify(calls));
   `;
-  const run = Bun.spawnSync(["bun", "--no-install", "-e", script], { cwd: copy });
+  const run = Bun.spawnSync(["bun", "--no-install", "-e", script], {
+    cwd: copy,
+  });
   expect(run.stderr.toString()).toBe("");
   expect(JSON.parse(run.stdout.toString())).toEqual(["setStatus", "notify"]);
 });
@@ -68,26 +81,44 @@ describe("driftedFiles (installed kit copy against its source checkout)", () => 
   test("a changed or missing installed file is drift", () => {
     const installed = tree({ ...files, "rules/a.md": "old rule a\n" });
     rmSync(join(installed, "AGENTS.md"));
-    expect(driftedFiles(gitRepo(files), installed)).toEqual(["AGENTS.md", "rules/a.md"]);
+    expect(driftedFiles(gitRepo(files), installed)).toEqual([
+      "AGENTS.md",
+      "rules/a.md",
+    ]);
   });
 
   test("a source that is not a git checkout is reported, not compared", () => {
-    expect(driftedFiles(tree(files), tree(files))).toEqual(["(source is not a git checkout)"]);
+    expect(driftedFiles(tree(files), tree(files))).toEqual([
+      "(source is not a git checkout)",
+    ]);
   });
 });
 
-const registry = (installed: Record<string, string>): InstalledPluginsRegistry => ({
+const registry = (
+  installed: Record<string, string>
+): InstalledPluginsRegistry => ({
   version: 2,
   plugins: Object.fromEntries(
     Object.entries(installed).map(([id, version]) => [
       id,
-      [{ scope: "user", installPath: "", version, installedAt: "", lastUpdated: "" }],
-    ]),
+      [
+        {
+          scope: "user",
+          installPath: "",
+          version,
+          installedAt: "",
+          lastUpdated: "",
+        },
+      ],
+    ])
   ),
 });
 
 describe("pluginGaps (pinned plugins against installed_plugins.json)", () => {
-  const pins = { ponytail: { version: "5.3.3" }, emil: { version: "main.f2a50de" } };
+  const pins = {
+    ponytail: { version: "5.3.3" },
+    emil: { version: "main.f2a50de" },
+  };
 
   test("every pin installed at its version: no gaps", () => {
     const installed = registry({
@@ -98,7 +129,9 @@ describe("pluginGaps (pinned plugins against installed_plugins.json)", () => {
   });
 
   test("a missing plugin or another version is a gap", () => {
-    expect(pluginGaps(pins, registry({ "ponytail@hi-quality-kit": "5.3.2" }))).toEqual([
+    expect(
+      pluginGaps(pins, registry({ "ponytail@hi-quality-kit": "5.3.2" }))
+    ).toEqual([
       "ponytail: installed 5.3.2, pinned 5.3.3",
       "emil: missing, pinned main.f2a50de",
     ]);

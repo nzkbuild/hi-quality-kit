@@ -4,7 +4,9 @@ const cell = (v: string | number): string => String(v).replaceAll("|", "\\|");
 const row = (cells: Array<string | number>): string =>
   `| ${cells.map((c) => cell(c)).join(" | ")} |`;
 const table = (head: string[], rows: Array<Array<string | number>>): string =>
-  [row(head), row(head.map(() => "---")), ...rows.map((r) => row(r))].join("\n");
+  [row(head), row(head.map(() => "---")), ...rows.map((r) => row(r))].join(
+    "\n"
+  );
 const usd = (n: number): string => `$${n.toFixed(2)}`;
 
 type Column = [string, Key];
@@ -36,7 +38,7 @@ const cellsFor = (b: Bucket, cols: Column[]): Array<string | number> =>
 const quantileRow = (
   label: string,
   qs: Quantiles,
-  fmt: (n: number) => string,
+  fmt: (n: number) => string
 ): Array<string | number> => [
   label,
   qs.count,
@@ -45,7 +47,10 @@ const quantileRow = (
   qs.max === null ? "n/a" : fmt(qs.max),
 ];
 
-const namedRows = (rec: Record<string, Bucket>, cols: Column[]): Array<Array<string | number>> => {
+const namedRows = (
+  rec: Record<string, Bucket>,
+  cols: Column[]
+): Array<Array<string | number>> => {
   const rows: Array<Array<string | number>> = [];
   for (const [name, b] of Object.entries(rec)) {
     rows.push([name, ...cellsFor(b, cols)]);
@@ -78,7 +83,7 @@ export function renderMarkdown(s: Summary): string {
     "## Per day (all sessions, subagents included)",
     table(
       ["Day", ...COLUMNS.map(([h]) => h)],
-      [...days, ["Total", ...cellsFor(s.totals, COLUMNS)]],
+      [...days, ["Total", ...cellsFor(s.totals, COLUMNS)]]
     ),
     "",
     "## Per model id (sessions, turns and compactions are not model-attributed)",
@@ -95,13 +100,18 @@ export function renderMarkdown(s: Summary): string {
       ["Metric", "Count", "Median", "P90", "Max"],
       [
         quantileRow("Top-level wall time", s.wallSec, (n) => n.toFixed(0)),
-        quantileRow("Subagent wall time", s.subagentWallSec, (n) => n.toFixed(0)),
+        quantileRow("Subagent wall time", s.subagentWallSec, (n) =>
+          n.toFixed(0)
+        ),
         quantileRow("Session cost (USD)", s.costUsd, usd),
-      ],
+      ]
     ),
     "",
     "## Five most expensive sessions",
-    table(["#", "Session", "Project", "Cost", "Turns", "Spawns", "First prompt"], top),
+    table(
+      ["#", "Session", "Project", "Cost", "Turns", "Spawns", "First prompt"],
+      top
+    ),
     "",
   ].join("\n");
 }

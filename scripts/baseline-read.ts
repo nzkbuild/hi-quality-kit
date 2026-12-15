@@ -4,12 +4,24 @@ import { join } from "node:path";
 
 export type Rec = Record<string, unknown>;
 /** One transcript file, loaded in full. */
-export type Trace = { file: string; subagent: boolean; records: Rec[]; badLines: number };
+export type Trace = {
+  file: string;
+  subagent: boolean;
+  records: Rec[];
+  badLines: number;
+};
 /** A top-level session and its subagent transcripts. Paths only; `loadTraces` reads them. */
-export type Session = { id: string; project: string; main: string; subagents: string[] };
+export type Session = {
+  id: string;
+  project: string;
+  main: string;
+  subagents: string[];
+};
 
-const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const isRec = (v: unknown): v is Rec =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 export const asRec = (v: unknown): Rec => (isRec(v) ? v : {});
+export const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function jsonlFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -39,7 +51,10 @@ export function readSessions(root: string): Session[] {
         .map((name) => {
           const id = name.slice(0, -".jsonl".length);
           const sub = join(dir, id);
-          const subagents = existsSync(sub) && statSync(sub).isDirectory() ? jsonlFiles(sub) : [];
+          const subagents =
+            existsSync(sub) && statSync(sub).isDirectory()
+              ? jsonlFiles(sub)
+              : [];
           return { id, project, main: join(dir, name), subagents };
         });
     });
@@ -77,5 +92,8 @@ export function freshRecords(records: Rec[], seen: Set<string>): Rec[] {
 }
 
 export function loadTraces(s: Session): Trace[] {
-  return [readTrace(s.main, false), ...s.subagents.map((f) => readTrace(f, true))];
+  return [
+    readTrace(s.main, false),
+    ...s.subagents.map((f) => readTrace(f, true)),
+  ];
 }
