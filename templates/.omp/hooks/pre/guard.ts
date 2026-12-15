@@ -208,8 +208,10 @@ const protectedWrite = (text: string, written: string[], cwd: string): Block | u
   const code = stripHeredocs(text);
   const targets = writeTargets(text);
   const unresolved = targets.find((target) => UNRESOLVED.test(target));
+  const evidenceText = /evidence/iu.test(code);
   const named = targets.some(
-    (target) => EVIDENCE_NAME.test(basename(target)) || NAME_START.test(basename(target)),
+    (target) =>
+      EVIDENCE_NAME.test(basename(target)) || (evidenceText && NAME_START.test(basename(target))),
   );
   const unresolvedNamed =
     unresolved !== undefined &&

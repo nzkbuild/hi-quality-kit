@@ -314,6 +314,9 @@ test.each([
   `run=$(date +%s); npx playwright test > .omp/scratch/$run/log.txt 2>&1`,
   `f=evidence/a11y-$(date +%F).json; npx pa11y-ci --json > "$f"`,
   `LOG=/tmp/review-run.log; bun test > "$LOG" 2>&1`,
+  `bun test 2>&1 | tee /tmp/verify-$$`,
+  `git diff origin/main...HEAD > /tmp/review-$BRANCH`,
+  `cp -r templates/skill ".omp/skills/verify-$APP"`,
 ])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
   expect(call("main", "bash", { command })).toBeUndefined();
 });
