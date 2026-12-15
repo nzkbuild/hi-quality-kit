@@ -4,9 +4,10 @@
 // <project>/<id>.jsonl; its subagent transcripts sit in <project>/<id>/**.jsonl.
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { renderMarkdown } from "./baseline-report";
+
 import { asRec, freshRecords, loadTraces, readSessions } from "./baseline-read";
 import type { Rec, Session, Trace } from "./baseline-read";
+import { renderMarkdown } from "./baseline-report";
 
 export type Bucket = {
   sessions: number;
@@ -85,7 +86,8 @@ const emptyBucket = (): Bucket => ({
   compactions: 0,
 });
 
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const num = (v: unknown): number =>
+  typeof v === "number" && Number.isFinite(v) ? v : 0;
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const tsOf = (rec: Rec): number => Date.parse(text(rec["timestamp"]));
@@ -97,7 +99,12 @@ export function quantiles(values: number[]): Quantiles {
   const sorted = values.toSorted((a, b) => a - b);
   const at = (q: number): number =>
     sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)] ?? 0;
-  return { count: sorted.length, median: at(0.5), p90: at(0.9), max: sorted.at(-1) ?? 0 };
+  return {
+    count: sorted.length,
+    median: at(0.5),
+    p90: at(0.9),
+    max: sorted.at(-1) ?? 0,
+  };
 }
 
 const isUserTurn = (rec: Rec): boolean =>
@@ -110,7 +117,9 @@ const isSpawn = (rec: Rec): boolean => {
   const content = asRec(rec["message"])["content"];
   return (
     Array.isArray(content) &&
-    content.some((c) => asRec(c)["type"] === "toolCall" && asRec(c)["name"] === "task")
+    content.some(
+      (c) => asRec(c)["type"] === "toolCall" && asRec(c)["name"] === "task"
+    )
   );
 };
 
@@ -136,7 +145,10 @@ function firstPrompt(records: Rec[]): string {
   for (const rec of records) {
     const m = asRec(rec["message"]);
     if (rec["type"] === "message" && m["role"] === "user") {
-      return promptText(m["content"]).replaceAll(/\s+/g, " ").trim().slice(0, 120);
+      return promptText(m["content"])
+        .replaceAll(/\s+/g, " ")
+        .trim()
+        .slice(0, 120);
     }
   }
   return "";
@@ -178,7 +190,12 @@ function bucketIn(map: Map<string, Bucket>, key: string): Bucket {
   return b;
 }
 
-function targetsFor(acc: Acc, day: string, model?: string, purpose?: string): Bucket[] {
+function targetsFor(
+  acc: Acc,
+  day: string,
+  model?: string,
+  purpose?: string
+): Bucket[] {
   const out = [acc.totals, bucketIn(acc.byDay, day)];
   if (model !== undefined) {
     out.push(bucketIn(acc.byModel, model));
@@ -247,7 +264,9 @@ function visitToolResult(acc: Acc, m: Rec, day: string): void {
   bump(t, "toolErrors");
   toolStat(acc.tools, text(m["toolName"])).errors += 1;
   const content = m["content"];
-  const body = Array.isArray(content) ? content.map((c) => text(asRec(c)["text"])).join("") : "";
+  const body = Array.isArray(content)
+    ? content.map((c) => text(asRec(c)["text"])).join("")
+    : "";
   if (body.startsWith(GUARD_PREFIX)) {
     bump(t, "guardBlocks");
   }
@@ -300,7 +319,13 @@ const sortedRecord = <T>(m: Map<string, T>): Record<string, T> =>
 
 /** Folds one session tree (main file plus subagents) into the accumulators; returns its cost. */
 function visitTree(acc: Acc, traces: Trace[]): TreeTally {
-  const tally: TreeTally = { cost: 0, badLines: 0, subagents: 0, wall: [], subWall: [] };
+  const tally: TreeTally = {
+    cost: 0,
+    badLines: 0,
+    subagents: 0,
+    wall: [],
+    subWall: [],
+  };
   for (const trace of traces) {
     tally.badLines += trace.badLines;
     if (trace.subagent) {
@@ -394,7 +419,9 @@ export function summarize(sessions: Session[], opts: Options): Summary {
     byDay: sortedRecord(acc.byDay),
     byModel: sortedRecord(acc.byModel),
     byPurpose: sortedRecord(acc.byPurpose),
-    tools: Object.fromEntries([...acc.tools].toSorted((a, b) => b[1].calls - a[1].calls)),
+    tools: Object.fromEntries(
+      [...acc.tools].toSorted((a, b) => b[1].calls - a[1].calls)
+    ),
     wallSec: quantiles(wall),
     subagentWallSec: quantiles(subWall),
     costUsd: quantiles(costs),
@@ -402,8 +429,16 @@ export function summarize(sessions: Session[], opts: Options): Summary {
   };
 }
 
-function parseArgs(argv: string[]): { days: number; json: boolean; root: string } {
-  const out = { days: 14, json: false, root: join(homedir(), ".omp", "agent", "sessions") };
+function parseArgs(argv: string[]): {
+  days: number;
+  json: boolean;
+  root: string;
+} {
+  const out = {
+    days: 14,
+    json: false,
+    root: join(homedir(), ".omp", "agent", "sessions"),
+  };
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i];
     const value = (): string => {
@@ -431,8 +466,13 @@ function parseArgs(argv: string[]): { days: number; json: boolean; root: string 
 
 if (import.meta.main) {
   const opts = parseArgs(Bun.argv.slice(2));
-  const summary = summarize(readSessions(opts.root), { days: opts.days, now: Date.now() });
+  const summary = summarize(readSessions(opts.root), {
+    days: opts.days,
+    now: Date.now(),
+  });
   process.stdout.write(
-    opts.json ? `${JSON.stringify(summary, null, 2)}\n` : `${renderMarkdown(summary)}\n`,
+    opts.json
+      ? `${JSON.stringify(summary, null, 2)}\n`
+      : `${renderMarkdown(summary)}\n`
   );
 }

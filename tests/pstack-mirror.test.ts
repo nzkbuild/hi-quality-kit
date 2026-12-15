@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import {
   buildMirrorSkills,
   customDirsOf,
@@ -31,7 +32,10 @@ const identity = [
 ];
 
 const git = (args: string[], cwd?: string): string => {
-  const proc = Bun.spawnSync(["git", ...identity, ...args], cwd === undefined ? {} : { cwd });
+  const proc = Bun.spawnSync(
+    ["git", ...identity, ...args],
+    cwd === undefined ? {} : { cwd }
+  );
   if (proc.exitCode !== 0) {
     throw new Error(proc.stderr.toString());
   }
@@ -44,7 +48,10 @@ const fixture = (): { remote: string; first: string; second: string } => {
   git(["init", "-q", work]);
   const skill = (name: string): void => {
     mkdirSync(join(work, "skills", name), { recursive: true });
-    writeFileSync(join(work, "skills", name, "SKILL.md"), `---\nname: ${name}\n---\n`);
+    writeFileSync(
+      join(work, "skills", name, "SKILL.md"),
+      `---\nname: ${name}\n---\n`
+    );
   };
   skill("alpha");
   git(["add", "-A"], work);
@@ -54,7 +61,10 @@ const fixture = (): { remote: string; first: string; second: string } => {
   git(["add", "-A"], work);
   git(["commit", "-q", "-m", "two"], work);
   const second = git(["rev-parse", "HEAD"], work);
-  const remote = join(mkdtempSync(join(tmpdir(), "mirror-remote-")), "pstack.git");
+  const remote = join(
+    mkdtempSync(join(tmpdir(), "mirror-remote-")),
+    "pstack.git"
+  );
   git(["clone", "-q", "--bare", work, remote]);
   return { remote, first, second };
 };
@@ -62,21 +72,38 @@ const fixture = (): { remote: string; first: string; second: string } => {
 test("clones the pinned commit and keeps the checkout on a re-run without the remote", () => {
   const { remote, first } = fixture();
   const root = mkdtempSync(join(tmpdir(), "mirror-root-"));
-  const dir = ensureMirror(root, "pstack", { repo: "x/pstack", sha: first }, remote);
+  const dir = ensureMirror(
+    root,
+    "pstack",
+    { repo: "x/pstack", sha: first },
+    remote
+  );
   expect(mirrorHead(dir)).toBe(first);
   expect(existsSync(join(dir, "skills", "alpha", "SKILL.md"))).toBe(true);
   expect(existsSync(join(dir, "skills", "beta"))).toBe(false);
 
   // Moving the remote away proves the second run makes no network call.
   renameSync(remote, `${remote}.gone`);
-  expect(ensureMirror(root, "pstack", { repo: "x/pstack", sha: first }, remote)).toBe(dir);
+  expect(
+    ensureMirror(root, "pstack", { repo: "x/pstack", sha: first }, remote)
+  ).toBe(dir);
 });
 
 test("a new pin gets its own folder and the old folder stays on disk", () => {
   const { remote, first, second } = fixture();
   const root = mkdtempSync(join(tmpdir(), "mirror-root-"));
-  const oldDir = ensureMirror(root, "pstack", { repo: "x/pstack", sha: first }, remote);
-  const newDir = ensureMirror(root, "pstack", { repo: "x/pstack", sha: second }, remote);
+  const oldDir = ensureMirror(
+    root,
+    "pstack",
+    { repo: "x/pstack", sha: first },
+    remote
+  );
+  const newDir = ensureMirror(
+    root,
+    "pstack",
+    { repo: "x/pstack", sha: second },
+    remote
+  );
   expect(newDir).not.toBe(oldDir);
   expect(mirrorHead(newDir)).toBe(second);
   expect(mirrorHead(oldDir)).toBe(first);
@@ -88,7 +115,12 @@ test("a folder at the wrong commit is renamed aside, not deleted", () => {
   const dir = mirrorDir(root, "pstack", second);
   git(["clone", "-q", remote, dir]);
   git(["checkout", "-q", first], dir);
-  const dir2 = ensureMirror(root, "pstack", { repo: "x/pstack", sha: second }, remote);
+  const dir2 = ensureMirror(
+    root,
+    "pstack",
+    { repo: "x/pstack", sha: second },
+    remote
+  );
   expect(mirrorHead(dir2)).toBe(second);
   const aside = Bun.spawnSync(["ls", root]).stdout.toString();
   expect(aside).toContain(".replaced-");
@@ -108,7 +140,10 @@ test("a skill in a pinned mirror counts as pinned, so a loose copy of it is a du
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
   const skill = join(mirrorSkills(root, "pstack", sha), "verify-x");
   mkdirSync(skill, { recursive: true });
-  writeFileSync(join(skill, "SKILL.md"), "---\nname: verify-x\ndescription: d\n---\n");
+  writeFileSync(
+    join(skill, "SKILL.md"),
+    "---\nname: verify-x\ndescription: d\n---\n"
+  );
   expect(pinnedSkillNames(root).has("verify-x")).toBe(true);
 });
 
@@ -118,7 +153,10 @@ test("the mirror copy leaves out the kit-owned tdd and teach, keeps other skills
   for (const name of ["tdd", "teach", "verify-x"]) {
     const dir = join(mirrorDir(root, "pstack", sha), "skills", name);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: d\n---\n`);
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      `---\nname: ${name}\ndescription: d\n---\n`
+    );
   }
   const built = buildMirrorSkills(root, "pstack", sha);
   expect(existsSync(join(built, "verify-x", "SKILL.md"))).toBe(true);
@@ -127,11 +165,17 @@ test("the mirror copy leaves out the kit-owned tdd and teach, keeps other skills
 });
 
 test("the mirror check names the missing built folder, and says what passes", () => {
-  const base = { path: "/m/p", head: "abc", sha: "abc", skills: "/m/p-skills", listed: true };
+  const base = {
+    path: "/m/p",
+    head: "abc",
+    sha: "abc",
+    skills: "/m/p-skills",
+    listed: true,
+  };
   expect(mirrorDetail({ ...base, built: false })).toBe("/m/p-skills missing");
   expect(mirrorDetail({ ...base, built: true })).toBe("/m/p at abc, listed");
   expect(mirrorDetail({ ...base, built: true, listed: false })).toBe(
-    "skills.customDirectories does not list /m/p-skills",
+    "skills.customDirectories does not list /m/p-skills"
   );
 });
 
@@ -140,10 +184,16 @@ test("a built mirror copy is not rebuilt, so a later source change does not leak
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
   const src = join(mirrorDir(root, "pstack", sha), "skills");
   mkdirSync(join(src, "verify-x"), { recursive: true });
-  writeFileSync(join(src, "verify-x", "SKILL.md"), "---\nname: verify-x\ndescription: d\n---\n");
+  writeFileSync(
+    join(src, "verify-x", "SKILL.md"),
+    "---\nname: verify-x\ndescription: d\n---\n"
+  );
   buildMirrorSkills(root, "pstack", sha);
   mkdirSync(join(src, "late"), { recursive: true });
-  writeFileSync(join(src, "late", "SKILL.md"), "---\nname: late\ndescription: d\n---\n");
+  writeFileSync(
+    join(src, "late", "SKILL.md"),
+    "---\nname: late\ndescription: d\n---\n"
+  );
   const built = buildMirrorSkills(root, "pstack", sha);
   expect(existsSync(join(built, "late"))).toBe(false);
 });
@@ -152,17 +202,22 @@ test("a failed clone leaves no staging folder behind", () => {
   const root = mkdtempSync(join(tmpdir(), "hqk-mirror-fail-"));
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
   expect(() =>
-    ensureMirror(root, "pstack", { repo: "x", sha }, join(root, "no-such-repo")),
+    ensureMirror(root, "pstack", { repo: "x", sha }, join(root, "no-such-repo"))
   ).toThrow();
-  expect(readdirSync(root).filter((entry) => entry.includes("pstack-clone-"))).toEqual([]);
+  expect(
+    readdirSync(root).filter((entry) => entry.includes("pstack-clone-"))
+  ).toEqual([]);
 });
 
 test("withMirror removes only kit-built folders, not owner entries that share the prefix", () => {
   const root = "/home/u/.omp/agent/kit";
-  const kept = ["/home/u/.omp/agent/kit/pstack-myfork", "/elsewhere/pstack-1111111-skills"];
+  const kept = [
+    "/home/u/.omp/agent/kit/pstack-myfork",
+    "/elsewhere/pstack-1111111-skills",
+  ];
   const older = mirrorSkills(root, "pstack", "1111111aaaa");
   const next = customDirsOf(
-    withMirror(JSON.stringify([...kept, older]), root, "pstack", "2222222bbbb"),
+    withMirror(JSON.stringify([...kept, older]), root, "pstack", "2222222bbbb")
   );
   expect(next).toEqual([...kept, mirrorSkills(root, "pstack", "2222222bbbb")]);
 });

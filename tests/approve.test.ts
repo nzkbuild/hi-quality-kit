@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import {
   approve,
   baseRatchet,
@@ -15,7 +16,8 @@ import { ownerApproved } from "../templates/.omp/scripts/gate-ratchet";
 import { gitRepo, gitSync } from "./helpers";
 
 const DECISIONS = "docs/DECISIONS.md";
-const HEAD = "| # | Date | Decision | Options | Why | Who |\n|---|---|---|---|---|---|\n";
+const HEAD =
+  "| # | Date | Decision | Options | Why | Who |\n|---|---|---|---|---|---|\n";
 const ALLOW = ["gitleaks", "allow"].join(":");
 const SUMMARY =
   "gate-ratchet: gate config may only get stricter. Undo the loosening, or ask the owner and record a DECISIONS row naming the file with Who = owner.";
@@ -24,9 +26,10 @@ const output = (...text: string[]): string =>
 const FINDINGS = output(
   ".jscpd.json: .jscpd.json created (direction cannot be checked)",
   "knip.json: knip ignore added",
-  ".omp/kit-lock.json changed: kit upgrades need a DECISIONS row",
+  ".omp/kit-lock.json changed: kit upgrades need a DECISIONS row"
 );
-const MISMATCH = "kit-managed .omp/scripts/x.ts differs from .omp/kit-lock.json";
+const MISMATCH =
+  "kit-managed .omp/scripts/x.ts differs from .omp/kit-lock.json";
 const red = (text: string): Ratchet => ({ code: 1, output: text });
 const green: Ratchet = { code: 0, output: "" };
 
@@ -35,7 +38,9 @@ const stub = (word: string): string =>
 
 // The first ratchet run fails with FINDINGS; every later one passes, as after a row that clears them.
 const setup = (over: Partial<Deps> = {}, answer = "y") => {
-  const root = gitRepo({ [DECISIONS]: `${HEAD}| D7 | 2026-01-01 | a | b | c | agent |\n` });
+  const root = gitRepo({
+    [DECISIONS]: `${HEAD}| D7 | 2026-01-01 | a | b | c | agent |\n`,
+  });
   const git = gitSync(root);
   const runs = [red(FINDINGS)];
   const shown: string[] = [];
@@ -57,16 +62,25 @@ const setup = (over: Partial<Deps> = {}, answer = "y") => {
     },
     ...over,
   };
-  return { root, deps, runs, shown, decisions: () => readFileSync(join(root, DECISIONS), "utf8") };
+  return {
+    root,
+    deps,
+    runs,
+    shown,
+    decisions: () => readFileSync(join(root, DECISIONS), "utf8"),
+  };
 };
 
 describe("refusal", () => {
-  test.each(["OMP_BASH_SESSION", "PI_SESSION_ID", "CLAUDECODE", "CODEX_SANDBOX", "OMPCODE"])(
-    "agent env %s refuses even with a TTY",
-    (key) => {
-      expect(refusal({ [key]: "1" }, true)).toContain(key);
-    },
-  );
+  test.each([
+    "OMP_BASH_SESSION",
+    "PI_SESSION_ID",
+    "CLAUDECODE",
+    "CODEX_SANDBOX",
+    "OMPCODE",
+  ])("agent env %s refuses even with a TTY", (key) => {
+    expect(refusal({ [key]: "1" }, true)).toContain(key);
+  });
   test("no TTY refuses; a clean env with a TTY runs", () => {
     expect(refusal({}, false)).toContain("terminal");
     expect(refusal({ CLAUDECODE: "" }, true)).toBeUndefined();
@@ -80,7 +94,7 @@ describe("findings", () => {
       "knip.json: knip ignore added",
       "knip.json: another",
       ".omp/kit-lock.json changed: kit upgrades need a row",
-      `a.ts: ${ALLOW} added: key // ${ALLOW}`,
+      `a.ts: ${ALLOW} added: key // ${ALLOW}`
     );
     expect(findings(text)).toEqual({
       keys: [".jscpd.json", "knip.json", ".omp/kit-lock.json", ALLOW],
@@ -92,7 +106,7 @@ describe("findings", () => {
       MISMATCH,
       ".omp/kit-lock.json deleted: kit-managed files are no longer pinned",
       "bunfig.toml: a symlink; gate files must be regular files",
-      "knip.json: knip ignore added",
+      "knip.json: knip ignore added"
     );
     expect(findings(text)).toEqual({
       keys: ["knip.json"],
@@ -107,7 +121,9 @@ describe("findings", () => {
 
 describe("approve", () => {
   test("nextId counts up from the highest id", () => {
-    expect(nextId(`${HEAD}| D7 | x | | | | agent |\n| D3 | x | | | | agent |`)).toBe("D8");
+    expect(
+      nextId(`${HEAD}| D7 | x | | | | agent |\n| D3 | x | | | | agent |`)
+    ).toBe("D8");
     expect(nextId("")).toBe("D1");
   });
   test("the row it builds satisfies the ratchet's owner check for each key", () => {
@@ -132,14 +148,16 @@ describe("approve", () => {
     expect(approve(deps)).toBe(0);
     expect(decisions()).toContain("| D8 | 2026-12-14 |");
     expect(git(["show", "--name-only", "--format=%s", "HEAD"])?.trim()).toBe(
-      `docs: record owner approval of gate changes\n\n${DECISIONS}`,
+      `docs: record owner approval of gate changes\n\n${DECISIONS}`
     );
   });
   test("a gitleaks allow finding is cleared through the allow key", () => {
     const { deps, runs, decisions } = setup();
     runs[0] = red(output(`a.ts: ${ALLOW} added: k // ${ALLOW}`));
     expect(approve(deps)).toBe(0);
-    expect(decisions()).toContain(`Owner approves the gate changes in ${ALLOW},`);
+    expect(decisions()).toContain(
+      `Owner approves the gate changes in ${ALLOW},`
+    );
     expect(ownerApproved(HEAD, decisions(), ALLOW)).toBe(true);
   });
   test("a lock mismatch refuses, lists it and names the fix; nothing is asked or written", () => {
@@ -159,14 +177,20 @@ describe("approve", () => {
   });
   test.each([
     ["a crash", "error: boom\n    at main (gate-ratchet.ts:1)"],
-    ["an unresolved base", "gate-ratchet: cannot resolve base origin/x; fetch it and run again."],
-  ])("%s (non-zero, no finding) fails with the ratchet's output", (_name, text) => {
-    const { deps, runs, shown, decisions } = setup();
-    runs[0] = red(text);
-    expect(approve(deps)).toBe(1);
-    expect(shown.join("\n")).toContain(text);
-    expect(decisions()).not.toContain("D8");
-  });
+    [
+      "an unresolved base",
+      "gate-ratchet: cannot resolve base origin/x; fetch it and run again.",
+    ],
+  ])(
+    "%s (non-zero, no finding) fails with the ratchet's output",
+    (_name, text) => {
+      const { deps, runs, shown, decisions } = setup();
+      runs[0] = red(text);
+      expect(approve(deps)).toBe(1);
+      expect(shown.join("\n")).toContain(text);
+      expect(decisions()).not.toContain("D8");
+    }
+  );
   test("a green ratchet needs no row", () => {
     const { deps, runs, shown } = setup();
     runs[0] = green;
@@ -234,8 +258,16 @@ describe("approve", () => {
   test("run as a script without a TTY it exits 1 and says so", () => {
     const { root } = setup();
     const proc = Bun.spawnSync(
-      [process.execPath, join(import.meta.dir, "../templates/.omp/scripts/approve.ts")],
-      { cwd: root, stdout: "pipe", stdin: "ignore", env: { PATH: Bun.env["PATH"] ?? "" } },
+      [
+        process.execPath,
+        join(import.meta.dir, "../templates/.omp/scripts/approve.ts"),
+      ],
+      {
+        cwd: root,
+        stdout: "pipe",
+        stdin: "ignore",
+        env: { PATH: Bun.env["PATH"] ?? "" },
+      }
     );
     expect(proc.exitCode).toBe(1);
     expect(proc.stdout.toString()).toContain("terminal");

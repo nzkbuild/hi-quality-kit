@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
 import { scoreSession, sumScores } from "../bench/score";
 
-const fixture = readFileSync(`${import.meta.dir}/../bench/fixtures/session.jsonl`, "utf8");
+const fixture = readFileSync(
+  `${import.meta.dir}/../bench/fixtures/session.jsonl`,
+  "utf8"
+);
 
 test("scores cost, tokens, tool calls, errors, guard blocks and asks", () => {
   expect(scoreSession(fixture)).toEqual({

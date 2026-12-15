@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { installedPlugins } from "./kit-health";
+
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+
+import { installedPlugins } from "./kit-health";
 
 /** Used when the caveman plugin is not installed, so the voice never silently turns off. */
 export const FALLBACK = [
@@ -14,9 +16,14 @@ export const FALLBACK = [
 ].join("\n");
 
 /** The installed caveman plugin's ultracave skill body (frontmatter stripped), else FALLBACK. */
-export const ultracaveRules = (pluginsDir = join(homedir(), ".omp", "plugins")): string => {
-  const dir = installedPlugins(pluginsDir)?.plugins["caveman@hi-quality-kit"]?.[0]?.installPath;
-  const file = dir === undefined ? "" : join(dir, "skills", "ultracave", "SKILL.md");
+export const ultracaveRules = (
+  pluginsDir = join(homedir(), ".omp", "plugins")
+): string => {
+  const dir =
+    installedPlugins(pluginsDir)?.plugins["caveman@hi-quality-kit"]?.[0]
+      ?.installPath;
+  const file =
+    dir === undefined ? "" : join(dir, "skills", "ultracave", "SKILL.md");
   if (!existsSync(file)) {
     return FALLBACK;
   }

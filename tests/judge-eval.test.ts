@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import type { Case, Judge, JudgeResult } from "../bench/judge/run";
 import { PLAYBOOKS, predict, runCases, score, yesNo } from "../bench/judge/run";
 
@@ -48,7 +49,9 @@ describe("judge scorer", () => {
   });
 
   test("a missed risky task is a false negative, not a true negative", async () => {
-    const judge: Judge = { judge: () => Promise.resolve(answer(0.1, 0.1, "feature")) };
+    const judge: Judge = {
+      judge: () => Promise.resolve(answer(0.1, 0.1, "feature")),
+    };
     const { rows, summary } = await runCases([c1], judge, 1);
     expect(rows[0]?.pred.risky).toBe("no");
     expect(summary.binary.risky).toEqual({ tp: 0, fp: 0, fn: 1, tn: 0 });
@@ -62,7 +65,9 @@ describe("judge scorer", () => {
       answer(0.2, 0.2, "bug-fix"),
     ];
     let i = 0;
-    const judge: Judge = { judge: () => Promise.resolve(answers[i++] ?? answer(0, 0, "feature")) };
+    const judge: Judge = {
+      judge: () => Promise.resolve(answers[i++] ?? answer(0, 0, "feature")),
+    };
     const { summary } = await runCases(cases, judge, 1);
     expect(summary.binary.risky).toEqual({ tp: 1, fp: 1, fn: 0, tn: 1 });
     expect(summary.binary.docs_only).toEqual({ tp: 1, fp: 0, fn: 0, tn: 2 });

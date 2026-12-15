@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+
 import {
   count,
   overBaseline,
@@ -54,16 +55,18 @@ describe("baseline", () => {
       "src/b.ts typescript(TS2322)",
     ]);
     expect(overBaseline(now, now).size).toBe(0);
-    expect([...overBaseline(now, { "src/a.ts": { "eslint(no-var)": 1 } })]).toContain(
-      "src/a.ts eslint(no-var)",
-    );
+    expect([
+      ...overBaseline(now, { "src/a.ts": { "eslint(no-var)": 1 } }),
+    ]).toContain("src/a.ts eslint(no-var)");
   });
 
   test("a violation moved to another file is new there", () => {
-    const moved = count([{ file: "src/c.ts", rule: "eslint(no-var)", line: 1, message: "" }]);
-    expect([...overBaseline(moved, { "src/a.ts": { "eslint(no-var)": 1 } })]).toEqual([
-      "src/c.ts eslint(no-var)",
+    const moved = count([
+      { file: "src/c.ts", rule: "eslint(no-var)", line: 1, message: "" },
     ]);
+    expect([
+      ...overBaseline(moved, { "src/a.ts": { "eslint(no-var)": 1 } }),
+    ]).toEqual(["src/c.ts eslint(no-var)"]);
   });
 
   test("shrink lowers to the current count and drops cleared entries", () => {
@@ -71,11 +74,18 @@ describe("baseline", () => {
       "src/a.ts": { "eslint(no-var)": 5 },
       "src/gone.ts": { "eslint(no-debugger)": 1 },
     };
-    expect(shrink(now, allowed)).toEqual({ "src/a.ts": { "eslint(no-var)": 2 } });
+    expect(shrink(now, allowed)).toEqual({
+      "src/a.ts": { "eslint(no-var)": 2 },
+    });
   });
 
   test("a hand-edited baseline keeps only numeric counts", () => {
-    expect(toCounts({ "src/a.ts": { "eslint(no-var)": "9", "eslint(eqeqeq)": 1 }, x: 3 })).toEqual({
+    expect(
+      toCounts({
+        "src/a.ts": { "eslint(no-var)": "9", "eslint(eqeqeq)": 1 },
+        x: 3,
+      })
+    ).toEqual({
       "src/a.ts": { "eslint(eqeqeq)": 1 },
       x: {},
     });
@@ -87,27 +97,39 @@ describe("gate-ratchet on .omp/baseline.json", () => {
 
   test("raised or added entries fail", () => {
     expect(
-      loosenings({ file, base, now: json({ "src/a.ts": { "eslint(no-var)": 3 } }) }),
+      loosenings({
+        file,
+        base,
+        now: json({ "src/a.ts": { "eslint(no-var)": 3 } }),
+      })
     ).toHaveLength(1);
     expect(
       loosenings({
         file,
         base,
         now: json({ "src/a.ts": { "eslint(no-var)": 2, "eslint(eqeqeq)": 1 } }),
-      }),
+      })
     ).toHaveLength(1);
   });
 
   test("a baseline added after the kit was installed fails", () => {
     expect(
-      loosenings({ file, base: undefined, now: json({ "src/a.ts": { "eslint(no-var)": 1 } }) }),
+      loosenings({
+        file,
+        base: undefined,
+        now: json({ "src/a.ts": { "eslint(no-var)": 1 } }),
+      })
     ).toHaveLength(1);
   });
 
   test("shrinking or deleting it passes", () => {
-    expect(loosenings({ file, base, now: json({ "src/a.ts": { "eslint(no-var)": 1 } }) })).toEqual(
-      [],
-    );
+    expect(
+      loosenings({
+        file,
+        base,
+        now: json({ "src/a.ts": { "eslint(no-var)": 1 } }),
+      })
+    ).toEqual([]);
     expect(loosenings({ file, base, now: undefined })).toEqual([]);
   });
 });
@@ -128,7 +150,7 @@ describe("gate-ratchet on .omp/depcruise-known.json", () => {
         file: known,
         base,
         now: json([edge("src/modules/b/index.ts"), edge("src/app/main.ts")]),
-      }),
+      })
     ).toEqual([
       `known dependency violation added: ${JSON.stringify(["src/app/main.ts", "src/modules/a/internal.ts", "module-front-door"])}`,
     ]);

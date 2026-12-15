@@ -1,26 +1,40 @@
 import { expect, test } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
+
 import { KIT_ROOT } from "../scripts/lib";
 import { gitSync, tree } from "./helpers";
 
 const exitOf = (
   cmd: string[],
   cwd: string,
-  env: Record<string, string | undefined> = Bun.env,
-): number => Bun.spawnSync(cmd, { cwd, env, stdout: "ignore", stderr: "ignore" }).exitCode;
+  env: Record<string, string | undefined> = Bun.env
+): number =>
+  Bun.spawnSync(cmd, { cwd, env, stdout: "ignore", stderr: "ignore" }).exitCode;
 
 const BIN = join(KIT_ROOT, "node_modules", ".bin");
 
 /** A staged docs-only commit in a temp repo with the hook installed; `path` is the hook's PATH. */
 const hookRun = (withGitleaks: boolean) => {
   const root = tree({
-    ".oxfmtrc.json": readFileSync(join(KIT_ROOT, "templates", ".oxfmtrc.json"), "utf8"),
+    ".oxfmtrc.json": readFileSync(
+      join(KIT_ROOT, "templates", ".oxfmtrc.json"),
+      "utf8"
+    ),
     "docs/PRD.md": "# PRD\n",
   });
   const hooks = join(root, ".githooks");
   mkdirSync(hooks);
-  copyFileSync(join(KIT_ROOT, "templates", ".githooks", "pre-commit"), join(hooks, "pre-commit"));
+  copyFileSync(
+    join(KIT_ROOT, "templates", ".githooks", "pre-commit"),
+    join(hooks, "pre-commit")
+  );
   const git = gitSync(root);
   git(["init", "-q"]);
   git(["add", "docs/PRD.md"]);
@@ -32,7 +46,9 @@ const hookRun = (withGitleaks: boolean) => {
   }
   // git, bun and sh come from the dirs that hold them; gitleaks only from the stub dir (never the machine's).
   const system = [
-    ...new Set(["git", "bun", "node", "sh"].map((name) => dirname(Bun.which(name) ?? ""))),
+    ...new Set(
+      ["git", "bun", "node", "sh"].map((name) => dirname(Bun.which(name) ?? ""))
+    ),
   ];
   const env = { ...Bun.env, PATH: [stubs, BIN, ...system].join(":") };
   return Bun.spawnSync(["bun", ".githooks/pre-commit"], {
@@ -50,10 +66,14 @@ test("the pre-commit hook passes a docs-only commit that oxfmt ignores", () => {
 test("the pre-commit hook fails a commit when gitleaks is missing", () => {
   const result = hookRun(false);
   expect(result.exitCode).not.toBe(0);
-  expect(result.stderr.toString()).toContain("gitleaks not found: run bun scripts/install.ts");
+  expect(result.stderr.toString()).toContain(
+    "gitleaks not found: run bun scripts/install.ts"
+  );
 });
 
 test("bun test with --pass-with-no-tests and coverage exits 0 in a project without tests", () => {
   const root = tree({ "package.json": "{}" });
-  expect(exitOf(["bun", "test", "--pass-with-no-tests", "--coverage"], root)).toBe(0);
+  expect(
+    exitOf(["bun", "test", "--pass-with-no-tests", "--coverage"], root)
+  ).toBe(0);
 });

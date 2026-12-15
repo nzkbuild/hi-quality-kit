@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { KIT_ROOT } from "../scripts/lib";
 import {
   checkDocsSize,
   checkDecisionRefs,
@@ -15,13 +17,13 @@ import {
   exactSpec,
   untestedSpecRows,
 } from "../templates/.omp/scripts/docs-check";
-import { KIT_ROOT } from "../scripts/lib";
 import { gitRepo, tree } from "./helpers";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 // Where and which rule; the message wording is free to change.
-const at = (found: Array<{ file: string; line: number; rule: string }>): string[] =>
-  found.map(({ file, line, rule }) => `${file}:${line} ${rule}`);
+const at = (
+  found: Array<{ file: string; line: number; rule: string }>
+): string[] => found.map(({ file, line, rule }) => `${file}:${line} ${rule}`);
 
 describe("exactSpec", () => {
   test.each([
@@ -61,7 +63,9 @@ describe("exactSpec", () => {
 describe("checkVersions", () => {
   test("reports a range with its line and skips peerDependencies", () => {
     const text = `{\n  "dependencies": { "a": "1.0.0" },\n  "devDependencies": {\n    "b": "^2.0.0"\n  },\n  "peerDependencies": { "c": "^3.0.0" }\n}\n`;
-    expect(at(checkVersions("package.json", text))).toEqual(["package.json:4 exact-version"]);
+    expect(at(checkVersions("package.json", text))).toEqual([
+      "package.json:4 exact-version",
+    ]);
   });
 
   test("checks catalogs and optionalDependencies", () => {
@@ -76,7 +80,9 @@ describe("checkVersions", () => {
   });
 
   test("passes exact pins", () => {
-    const text = JSON.stringify({ dependencies: { a: "1.0.0", b: "workspace:*" } });
+    const text = JSON.stringify({
+      dependencies: { a: "1.0.0", b: "workspace:*" },
+    });
     expect(checkVersions("package.json", text)).toEqual([]);
   });
 });
@@ -95,26 +101,37 @@ const D2 = "| D2 | 2026-01-02 | Use Postgres | SQLite | Scale | owner |";
 
 describe("checkDecisionsAppendOnly", () => {
   test("allows appended rows", () => {
-    expect(checkDecisionsAppendOnly(decisions(D1), decisions(D1, D2))).toEqual([]);
+    expect(checkDecisionsAppendOnly(decisions(D1), decisions(D1, D2))).toEqual(
+      []
+    );
   });
 
   test("refuses an edited row", () => {
     const edited = D1.replace("Use Bun", "Use Deno");
-    expect(at(checkDecisionsAppendOnly(decisions(D1, D2), decisions(edited, D2)))).toEqual([
-      "docs/DECISIONS.md:5 decisions-append-only",
-    ]);
+    expect(
+      at(checkDecisionsAppendOnly(decisions(D1, D2), decisions(edited, D2)))
+    ).toEqual(["docs/DECISIONS.md:5 decisions-append-only"]);
   });
 
   test("refuses reordered and removed rows", () => {
-    expect(checkDecisionsAppendOnly(decisions(D1, D2), decisions(D2, D1))).toHaveLength(1);
-    expect(checkDecisionsAppendOnly(decisions(D1, D2), decisions(D1))).toHaveLength(1);
+    expect(
+      checkDecisionsAppendOnly(decisions(D1, D2), decisions(D2, D1))
+    ).toHaveLength(1);
+    expect(
+      checkDecisionsAppendOnly(decisions(D1, D2), decisions(D1))
+    ).toHaveLength(1);
   });
 
   test("compares the working tree with the last commit", () => {
     const root = gitRepo({ "docs/DECISIONS.md": decisions(D1) });
     expect(checkProject(root)).toEqual([]);
-    writeFileSync(join(root, "docs/DECISIONS.md"), decisions(D1.replace("Fast", "Faster")));
-    expect(checkProject(root).map((v) => v.rule)).toEqual(["decisions-append-only"]);
+    writeFileSync(
+      join(root, "docs/DECISIONS.md"),
+      decisions(D1.replace("Fast", "Faster"))
+    );
+    expect(checkProject(root).map((v) => v.rule)).toEqual([
+      "decisions-append-only",
+    ]);
   });
 });
 
@@ -122,13 +139,15 @@ describe("checkDecisionRefs", () => {
   const ids = decisionIds(decisions(D1, D2));
 
   test("passes citations that have a row", () => {
-    expect(checkDecisionRefs(ids, "docs/TRD.md", "Bun (D1), Postgres (D2).")).toEqual([]);
+    expect(
+      checkDecisionRefs(ids, "docs/TRD.md", "Bun (D1), Postgres (D2).")
+    ).toEqual([]);
   });
 
   test("reports a citation with no row", () => {
-    expect(at(checkDecisionRefs(ids, "docs/TRD.md", "ok\nRedis (D3)."))).toEqual([
-      "docs/TRD.md:2 decision-ref",
-    ]);
+    expect(
+      at(checkDecisionRefs(ids, "docs/TRD.md", "ok\nRedis (D3)."))
+    ).toEqual(["docs/TRD.md:2 decision-ref"]);
   });
 });
 
@@ -137,7 +156,9 @@ const prd = (row: string): string =>
 
 describe("checkPrd", () => {
   test("passes a question with a default and an answer-by", () => {
-    expect(checkPrd(prd("| Q1 | Card or invoice? | Card | 2026-02-01 | owner |"))).toEqual([]);
+    expect(
+      checkPrd(prd("| Q1 | Card or invoice? | Card | 2026-02-01 | owner |"))
+    ).toEqual([]);
   });
 
   test.each([
@@ -154,7 +175,9 @@ const ipd = (row: string): string =>
 
 describe("checkIpd", () => {
   test("passes a task with a Done when", () => {
-    expect(checkIpd(ipd("| 1.1 | Login | 0.2 | login test green | [ ] |"))).toEqual([]);
+    expect(
+      checkIpd(ipd("| 1.1 | Login | 0.2 | login test green | [ ] |"))
+    ).toEqual([]);
   });
 
   test("reports a task without a Done when", () => {
@@ -189,14 +212,16 @@ describe("checkPrdTests (rules and edge cases name the test that proves them)", 
   });
   test("a release still waits for every placeholder or empty Test cell", () => {
     const text = cases(
-      "| E1 | Empty cart | Pay is disabled | `<test file>` |\n| E2 | Expired card | Retry asked |  |\n| E3 | Two tabs | One order | `tests/roles.test.ts` |\n| E4 | Offline | Queue the order | — |",
+      "| E1 | Empty cart | Pay is disabled | `<test file>` |\n| E2 | Expired card | Retry asked |  |\n| E3 | Two tabs | One order | `tests/roles.test.ts` |\n| E4 | Offline | Queue the order | — |"
     );
     expect(untestedSpecRows(text)).toEqual([
       "E1 has no test file",
       "E2 has no test file",
       "E4 has no test file",
     ]);
-    expect(untestedSpecRows("## 6b. Edge cases\nAn empty cart disables Pay.\n")).toEqual([]);
+    expect(
+      untestedSpecRows("## 6b. Edge cases\nAn empty cart disables Pay.\n")
+    ).toEqual([]);
   });
 });
 
@@ -207,7 +232,9 @@ describe("checkProject", () => {
 
   test("passes the fresh templates", () => {
     const root = tree();
-    cpSync(join(KIT_ROOT, "templates", "docs"), join(root, "docs"), { recursive: true });
+    cpSync(join(KIT_ROOT, "templates", "docs"), join(root, "docs"), {
+      recursive: true,
+    });
     cpSync(join(KIT_ROOT, "templates", "CLAUDE.md"), join(root, "CLAUDE.md"));
     expect(checkProject(root)).toEqual([]);
   });
@@ -215,10 +242,13 @@ describe("checkProject", () => {
   test("reads workspace package.json files", () => {
     const root = tree();
     mkdirSync(join(root, "apps", "web"), { recursive: true });
-    writeFileSync(join(root, "package.json"), JSON.stringify({ dependencies: { a: "1.0.0" } }));
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ dependencies: { a: "1.0.0" } })
+    );
     writeFileSync(
       join(root, "apps/web/package.json"),
-      JSON.stringify({ dependencies: { b: "^1.0.0" } }),
+      JSON.stringify({ dependencies: { b: "^1.0.0" } })
     );
     expect(checkProject(root).map((v) => `${v.file}: ${v.message}`)).toEqual([
       'apps/web/package.json: b "^1.0.0" is not an exact version',
@@ -233,7 +263,9 @@ describe("checkLessons (a capped list)", () => {
     expect(checkLessons(entries(20))).toEqual([]);
     const [found] = checkLessons(entries(21));
     expect(found?.rule).toBe("lessons-cap");
-    expect(found?.message).toContain("Merge entries, or promote one to a test or lint rule");
+    expect(found?.message).toContain(
+      "Merge entries, or promote one to a test or lint rule"
+    );
   });
   test("checkProject reads docs/LESSONS.md and leaves DECISIONS and LESSONS out of the word budget", () => {
     const root = tree({
@@ -248,9 +280,14 @@ describe("checkLessons (a capped list)", () => {
 describe("checkDocsSize", () => {
   test("a small project over 4000 words fails", () => {
     expect(
-      checkDocsSize("Size: small", { "docs/PRD.md": 3000, "docs/TRD.md": 1500 })[0]?.rule,
+      checkDocsSize("Size: small", {
+        "docs/PRD.md": 3000,
+        "docs/TRD.md": 1500,
+      })[0]?.rule
     ).toBe("docs-size");
-    expect(checkDocsSize("Size: small", { "docs/PRD.md": 3000, "docs/TRD.md": 1000 })).toEqual([]);
+    expect(
+      checkDocsSize("Size: small", { "docs/PRD.md": 3000, "docs/TRD.md": 1000 })
+    ).toEqual([]);
   });
   test("large has no budget; a missing size fails", () => {
     expect(checkDocsSize("Size: large", { "docs/PRD.md": 50_000 })).toEqual([]);
