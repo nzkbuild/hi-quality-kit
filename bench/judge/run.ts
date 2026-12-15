@@ -88,9 +88,8 @@ export type Row = {
 };
 
 /** Yes when the judge's probability is at least 0.5. */
-export const yesNo = (noul: number): "yes" | "no" => {
-  return noul >= 0.5 ? "yes" : "no";
-};
+export const yesNo = (noul: number): "yes" | "no" =>
+  noul >= 0.5 ? "yes" : "no";
 
 const noulOf = (answer: Answer): number => {
   if (answer.type !== "noul") {

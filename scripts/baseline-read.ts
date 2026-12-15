@@ -23,15 +23,14 @@ const isRec = (v: unknown): v is Rec =>
 export const asRec = (v: unknown): Rec => (isRec(v) ? v : {});
 export const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
-const jsonlFiles = (dir: string): string[] => {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+const jsonlFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = nodePath.join(dir, e.name);
     if (e.isDirectory()) {
       return jsonlFiles(p);
     }
     return e.name.endsWith(".jsonl") ? [p] : [];
   });
-};
 
 /** Lists sessions under every project directory of `root`. Reads no transcript. */
 export const readSessions = (root: string): Session[] => {
@@ -91,9 +90,7 @@ export const freshRecords = (records: Rec[], seen: Set<string>): Rec[] => {
   return fresh;
 };
 
-export const loadTraces = (s: Session): Trace[] => {
-  return [
-    readTrace(s.main, false),
-    ...s.subagents.map((f) => readTrace(f, true)),
-  ];
-};
+export const loadTraces = (s: Session): Trace[] => [
+  readTrace(s.main, false),
+  ...s.subagents.map((f) => readTrace(f, true)),
+];
