@@ -1,11 +1,13 @@
 import { homedir } from "node:os";
 import nodePath from "node:path";
 
-export function parseArgs(argv: string[]): {
+export const parseArgs = (
+  argv: string[]
+): {
   days: number;
   json: boolean;
   root: string;
-} {
+} => {
   const out = {
     days: 14,
     json: false,
@@ -35,4 +37,4 @@ export function parseArgs(argv: string[]): {
     throw new Error("--days must be a positive number");
   }
   return out;
-}
+};

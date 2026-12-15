@@ -66,6 +66,20 @@ const messageScore = (m: Message): SessionScore => {
   };
 };
 
+export const sumScores = (list: SessionScore[]): SessionScore => {
+  const total = empty();
+  for (const s of list) {
+    total.costUsd += s.costUsd;
+    total.tokens += s.tokens;
+    total.toolCalls += s.toolCalls;
+    total.toolErrors += s.toolErrors;
+    total.guardBlocks += s.guardBlocks;
+    total.askCalls += s.askCalls;
+    total.model = total.model === "" ? s.model : total.model;
+  }
+  return total;
+};
+
 export const scoreSession = (jsonl: string): SessionScore => {
   const entries = jsonl
     .split("\n")
@@ -79,17 +93,3 @@ export const scoreSession = (jsonl: string): SessionScore => {
   );
   return { ...sumScores(parts), model };
 };
-
-export function sumScores(list: SessionScore[]): SessionScore {
-  const total = empty();
-  for (const s of list) {
-    total.costUsd += s.costUsd;
-    total.tokens += s.tokens;
-    total.toolCalls += s.toolCalls;
-    total.toolErrors += s.toolErrors;
-    total.guardBlocks += s.guardBlocks;
-    total.askCalls += s.askCalls;
-    total.model = total.model === "" ? s.model : total.model;
-  }
-  return total;
-}
