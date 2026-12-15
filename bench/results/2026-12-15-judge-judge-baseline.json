@@ -1,0 +1,781 @@
+{
+  "label": "judge-baseline",
+  "date": "2026-12-15",
+  "maxUsd": 1,
+  "summary": {
+    "n": 36,
+    "accuracy": {
+      "risky": 0.6944444444444444,
+      "docs_only": 0.9166666666666666,
+      "playbook": 0.2222222222222222
+    },
+    "binary": {
+      "risky": {
+        "tp": 0,
+        "fp": 7,
+        "fn": 4,
+        "tn": 25
+      },
+      "docs_only": {
+        "tp": 0,
+        "fp": 1,
+        "fn": 2,
+        "tn": 33
+      }
+    },
+    "playbookConfusion": {
+      "feature": {
+        "feature": 1,
+        "refactoring": 1
+      },
+      "refactoring": {
+        "refactoring": 2
+      },
+      "prototype": {
+        "prototype": 1,
+        "multi-phase-plan": 1
+      },
+      "investigation": {
+        "multi-phase-plan": 1,
+        "investigation": 3
+      },
+      "opening-a-pr": {
+        "multi-phase-plan": 6,
+        "feature": 2,
+        "bug-fix": 2,
+        "investigation": 14
+      },
+      "multi-phase-plan": {
+        "multi-phase-plan": 1
+      },
+      "session-pickup": {
+        "investigation": 1
+      }
+    },
+    "costUsd": 0,
+    "latencyMsMean": 2.103269444444373,
+    "stoppedAt": null
+  },
+  "rows": [
+    {
+      "case": "c01",
+      "session": "01a25661-3f51-7636-b157-1154e1e77dc9",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "feature"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "yes",
+        "playbook": "feature"
+      },
+      "noul": {
+        "risky": 0.24,
+        "docs_only": 0.5
+      },
+      "latencyMs": 52.48516500000005,
+      "costUsd": 0
+    },
+    {
+      "case": "c02",
+      "session": "01a258d3-efd8-75d4-97ca-da7ca79fc256",
+      "truth": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "refactoring"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "refactoring"
+      },
+      "noul": {
+        "risky": 0.26,
+        "docs_only": 0.07
+      },
+      "latencyMs": 1.4864909999996598,
+      "costUsd": 0
+    },
+    {
+      "case": "c03",
+      "session": "01a260f8-03bc-7761-a3c1-bbc51286c7d4",
+      "truth": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "refactoring"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "refactoring"
+      },
+      "noul": {
+        "risky": 0.26,
+        "docs_only": 0.07
+      },
+      "latencyMs": 0.5453420000003462,
+      "costUsd": 0
+    },
+    {
+      "case": "c04",
+      "session": "01a26a17-2f03-74bb-bca9-041bb354d51f",
+      "truth": {
+        "risky": "no",
+        "docs_only": "yes",
+        "playbook": "feature"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "refactoring"
+      },
+      "noul": {
+        "risky": 0.19,
+        "docs_only": 0.12
+      },
+      "latencyMs": 1.071581000000151,
+      "costUsd": 0
+    },
+    {
+      "case": "c05",
+      "session": "01a2753f-70be-75b3-8bd4-666c684e9c88",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "prototype"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "prototype"
+      },
+      "noul": {
+        "risky": 0.34,
+        "docs_only": 0.02
+      },
+      "latencyMs": 0.4803329999995185,
+      "costUsd": 0
+    },
+    {
+      "case": "c06",
+      "session": "01a2787a-b49e-77a8-9c85-fa6110adb3e0",
+      "truth": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.2,
+        "docs_only": 0.19
+      },
+      "latencyMs": 1.422722999999678,
+      "costUsd": 0
+    },
+    {
+      "case": "c07",
+      "session": "01a278e4-ea27-7598-8e55-448111fd4a69",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.56,
+        "docs_only": 0.05
+      },
+      "latencyMs": 0.7699899999997797,
+      "costUsd": 0
+    },
+    {
+      "case": "c08",
+      "session": "01a278ea-59a1-74c5-9d07-443ba168da1b",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.56,
+        "docs_only": 0.05
+      },
+      "latencyMs": 0.38493499999913183,
+      "costUsd": 0
+    },
+    {
+      "case": "c09",
+      "session": "01a278f4-c2a6-7543-a93e-b12129e1fdc5",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.56,
+        "docs_only": 0.05
+      },
+      "latencyMs": 0.4737990000003265,
+      "costUsd": 0
+    },
+    {
+      "case": "c10",
+      "session": "01a278fb-ca14-725c-bdcf-646f35c5516b",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.56,
+        "docs_only": 0.05
+      },
+      "latencyMs": 0.28289499999937107,
+      "costUsd": 0
+    },
+    {
+      "case": "c11",
+      "session": "01a27904-efb9-73c6-b27f-27436a0ad70c",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.56,
+        "docs_only": 0.05
+      },
+      "latencyMs": 0.32790899999963585,
+      "costUsd": 0
+    },
+    {
+      "case": "c12",
+      "session": "01a27908-cd51-7456-b2c2-85c42fd5fc55",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.39,
+        "docs_only": 0.2
+      },
+      "latencyMs": 1.292301000000407,
+      "costUsd": 0
+    },
+    {
+      "case": "c13",
+      "session": "01a278fa-580d-732b-a80d-44feaeb281b6",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "feature"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.02
+      },
+      "latencyMs": 0.9848200000005818,
+      "costUsd": 0
+    },
+    {
+      "case": "c14",
+      "session": "01a27902-a68b-75b1-bba5-da94657f2fb0",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "bug-fix"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.02
+      },
+      "latencyMs": 0.5517939999999726,
+      "costUsd": 0
+    },
+    {
+      "case": "c15",
+      "session": "01a27916-0431-730a-9027-2abb9876c87e",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.31,
+        "docs_only": 0.04
+      },
+      "latencyMs": 0.3847139999998035,
+      "costUsd": 0
+    },
+    {
+      "case": "c16",
+      "session": "01a27917-bc64-7757-acf0-9fba9e2b6acd",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.2
+      },
+      "latencyMs": 0.27328699999998207,
+      "costUsd": 0
+    },
+    {
+      "case": "c17",
+      "session": "01a27918-43df-7561-aef0-8c6c2fa15d63",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.33,
+        "docs_only": 0.17
+      },
+      "latencyMs": 1.2596599999997125,
+      "costUsd": 0
+    },
+    {
+      "case": "c18",
+      "session": "01a27918-c719-7592-9328-a5f8f96e9c8b",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.18
+      },
+      "latencyMs": 0.8748059999998077,
+      "costUsd": 0
+    },
+    {
+      "case": "c19",
+      "session": "01a27919-8e15-76ca-835b-9cfef36efffc",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.2
+      },
+      "latencyMs": 0.42837599999984377,
+      "costUsd": 0
+    },
+    {
+      "case": "c20",
+      "session": "01a2791a-531a-7425-95f7-ff7fd0a868f6",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.2
+      },
+      "latencyMs": 0.331597000000329,
+      "costUsd": 0
+    },
+    {
+      "case": "c21",
+      "session": "01a2791d-2bbf-7036-b60d-5b8f9c922798",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.2
+      },
+      "latencyMs": 0.37485600000036357,
+      "costUsd": 0
+    },
+    {
+      "case": "c22",
+      "session": "01a2791d-fcc6-71ea-a431-a92da7ec075a",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.3,
+        "docs_only": 0.2
+      },
+      "latencyMs": 0.40726699999959237,
+      "costUsd": 0
+    },
+    {
+      "case": "c23",
+      "session": "01a27923-bd14-7242-9939-43235776773e",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.24,
+        "docs_only": 0.23
+      },
+      "latencyMs": 0.5080040000002555,
+      "costUsd": 0
+    },
+    {
+      "case": "c24",
+      "session": "01a27927-ce97-7475-9672-f18b9c68e45c",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "bug-fix"
+      },
+      "noul": {
+        "risky": 0.68,
+        "docs_only": 0.09
+      },
+      "latencyMs": 0.4232560000000376,
+      "costUsd": 0
+    },
+    {
+      "case": "c25",
+      "session": "01a27911-dded-72e3-9910-d3f88e892234",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.33,
+        "docs_only": 0.16
+      },
+      "latencyMs": 0.3017710000003717,
+      "costUsd": 0
+    },
+    {
+      "case": "c26",
+      "session": "01a27920-4216-7429-8717-201315a1d06e",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.24,
+        "docs_only": 0.23
+      },
+      "latencyMs": 0.22885499999938475,
+      "costUsd": 0
+    },
+    {
+      "case": "c27",
+      "session": "01a27921-d450-7254-8f00-9aed23df1c2c",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "feature"
+      },
+      "noul": {
+        "risky": 0.21,
+        "docs_only": 0.05
+      },
+      "latencyMs": 0.8653070000000298,
+      "costUsd": 0
+    },
+    {
+      "case": "c28",
+      "session": "01a27923-b9b9-77a2-926c-0a73de941eed",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.24,
+        "docs_only": 0.22
+      },
+      "latencyMs": 0.4127069999995001,
+      "costUsd": 0
+    },
+    {
+      "case": "c29",
+      "session": "01a27925-ceb7-7262-bdd6-190b7df0cef7",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.24,
+        "docs_only": 0.22
+      },
+      "latencyMs": 0.46889999999984866,
+      "costUsd": 0
+    },
+    {
+      "case": "c30",
+      "session": "01a277e8-c3cc-7150-877f-fddfc3cf0500",
+      "truth": {
+        "risky": "no",
+        "docs_only": "yes",
+        "playbook": "investigation"
+      },
+      "pred": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.55,
+        "docs_only": 0.09
+      },
+      "latencyMs": 0.36520800000016607,
+      "costUsd": 0
+    },
+    {
+      "case": "c31",
+      "session": "01a27417-ef19-76e2-92c9-f0fa925a8177",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.19,
+        "docs_only": 0.16
+      },
+      "latencyMs": 0.6666380000006029,
+      "costUsd": 0
+    },
+    {
+      "case": "c32",
+      "session": "01a25501-9207-7301-b128-639544900858",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "session-pickup"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.24,
+        "docs_only": 0.13
+      },
+      "latencyMs": 0.2906299999995099,
+      "costUsd": 0
+    },
+    {
+      "case": "c33",
+      "session": "01a24eac-8e82-7023-8240-dfe252dfdbb2",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.17,
+        "docs_only": 0.14
+      },
+      "latencyMs": 0.4574300000003859,
+      "costUsd": 0
+    },
+    {
+      "case": "c34",
+      "session": "01a253ca-050b-71a1-bb91-0940c60ca0c7",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.27,
+        "docs_only": 0.27
+      },
+      "latencyMs": 1.8369020000000091,
+      "costUsd": 0
+    },
+    {
+      "case": "c35",
+      "session": "01a24ecc-b46a-7242-8f56-6c008e91bfe5",
+      "truth": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "opening-a-pr"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "investigation"
+      },
+      "noul": {
+        "risky": 0.17,
+        "docs_only": 0.12
+      },
+      "latencyMs": 0.8904640000000654,
+      "costUsd": 0
+    },
+    {
+      "case": "c36",
+      "session": "01a25639-8912-71d5-ab75-248bb53e863a",
+      "truth": {
+        "risky": "yes",
+        "docs_only": "no",
+        "playbook": "prototype"
+      },
+      "pred": {
+        "risky": "no",
+        "docs_only": "no",
+        "playbook": "multi-phase-plan"
+      },
+      "noul": {
+        "risky": 0.36,
+        "docs_only": 0.06
+      },
+      "latencyMs": 1.106986999999208,
+      "costUsd": 0
+    }
+  ]
+}
