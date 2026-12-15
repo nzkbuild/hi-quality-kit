@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -126,4 +133,36 @@ test("the mirror check names the missing built folder, and says what passes", ()
   expect(mirrorDetail({ ...base, built: true, listed: false })).toBe(
     "skills.customDirectories does not list /m/p-skills",
   );
+});
+
+test("a built mirror copy is not rebuilt, so a later source change does not leak in", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-skip-"));
+  const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
+  const src = join(mirrorDir(root, "pstack", sha), "skills");
+  mkdirSync(join(src, "verify-x"), { recursive: true });
+  writeFileSync(join(src, "verify-x", "SKILL.md"), "---\nname: verify-x\ndescription: d\n---\n");
+  buildMirrorSkills(root, "pstack", sha);
+  mkdirSync(join(src, "late"), { recursive: true });
+  writeFileSync(join(src, "late", "SKILL.md"), "---\nname: late\ndescription: d\n---\n");
+  const built = buildMirrorSkills(root, "pstack", sha);
+  expect(existsSync(join(built, "late"))).toBe(false);
+});
+
+test("a failed clone leaves no staging folder behind", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-fail-"));
+  const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
+  expect(() =>
+    ensureMirror(root, "pstack", { repo: "x", sha }, join(root, "no-such-repo")),
+  ).toThrow();
+  expect(readdirSync(root).filter((entry) => entry.includes("pstack-clone-"))).toEqual([]);
+});
+
+test("withMirror removes only kit-built folders, not owner entries that share the prefix", () => {
+  const root = "/home/u/.omp/agent/kit";
+  const kept = ["/home/u/.omp/agent/kit/pstack-myfork", "/elsewhere/pstack-1111111-skills"];
+  const older = mirrorSkills(root, "pstack", "1111111aaaa");
+  const next = customDirsOf(
+    withMirror(JSON.stringify([...kept, older]), root, "pstack", "2222222bbbb"),
+  );
+  expect(next).toEqual([...kept, mirrorSkills(root, "pstack", "2222222bbbb")]);
 });

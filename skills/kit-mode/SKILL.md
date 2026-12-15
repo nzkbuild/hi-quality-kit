@@ -27,7 +27,7 @@ Read each as `skill://poteto-mode/playbooks/<name>.md`.
 | Stop cleanly mid-task | `pause-safely` | |
 | Multi-phase plan | `multi-phase-plan` | |
 | Land a green stack | shipping: the kit's release step | P3 verifier |
-| Run unattended | `autonomous-run` | OMP goal mode or loop, with the cost caps |
+| Run unattended | `autonomous-run` | OMP goal mode or loop |
 
 Not used by the kit: `autopilot-*`, `eval`, `authoring-a-skill`, `worktree-cleanup`.
 
