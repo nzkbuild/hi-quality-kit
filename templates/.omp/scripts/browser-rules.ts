@@ -1,4 +1,5 @@
 import { homedir, tmpdir } from "node:os";
+import { commandIndex } from "./approve-run";
 import { isAbsolute, relative, resolve } from "node:path";
 
 // chrome-devtools starts a daemon that reads and writes files and drives a browser. The owner's own profile and
@@ -16,7 +17,15 @@ const outside = (path: string, cwd: string): boolean => {
   const swapped = path.replace(/^~(?=\/|$)/u, homedir());
   const inside = relative(cwd, resolve(cwd, swapped));
   const within = !inside.startsWith("..") && !isAbsolute(inside);
-  return /[$`]/u.test(swapped) || !(within || resolve(cwd, swapped).startsWith(`${tmpdir()}/`));
+  return (
+    /[$`]/u.test(swapped) ||
+    !(
+      within ||
+      [tmpdir(), `${tmpdir()}/`].some((t) =>
+        `${resolve(cwd, swapped)}/`.startsWith(`${t.replace(/\/$/u, "")}/`),
+      )
+    )
+  );
 };
 
 // True when one flag word, with its value, breaks the scope.
@@ -40,10 +49,27 @@ const refusal = (rest: string[], cwd: string): string | undefined =>
     return word.startsWith("-") && breaks(word, value, cwd);
   });
 
+const base = (word: string | undefined): string => (word ?? "").split("/").at(-1) ?? "";
+
+/** Index of `chrome-devtools` when the argv runs it: as the command, or right after bunx, npx, `bun x`, `pnpm dlx`, `npm exec`. */
+const toolAt = (argv: string[]): number => {
+  const at = commandIndex(argv);
+  const head = base(argv[at]);
+  if (head === "chrome-devtools") {
+    return at;
+  }
+  if (head === "bunx" || head === "npx") {
+    return base(argv[at + 1]) === "chrome-devtools" ? at + 1 : -1;
+  }
+  const viaRunner =
+    ["bun", "pnpm", "npm"].includes(head) && ["x", "dlx", "exec"].includes(argv[at + 1] ?? "");
+  return viaRunner && base(argv[at + 2]) === "chrome-devtools" ? at + 2 : -1;
+};
+
 /** The flag that makes a `chrome-devtools` command in the argvs leave the project folder or reach the owner's own browser, if any. */
 export const browserRefusal = (argvs: string[][], cwd: string): string | undefined => {
   for (const argv of argvs) {
-    const at = argv.findIndex((word) => word.split("/").at(-1) === "chrome-devtools");
+    const at = toolAt(argv);
     const flag = at === -1 ? undefined : refusal(argv.slice(at + 1), resolve(cwd));
     if (flag !== undefined) {
       return flag;
