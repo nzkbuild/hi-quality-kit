@@ -815,6 +815,10 @@ describe("a dev server stays on localhost: the VPS has a public address", () => 
     "grep -n 'bun run dev -- --host' README.md",
     "echo 'vite --host 0.0.0.0'",
     "git log --grep 'vite --host'",
+    "git commit -m 'document vite --host 0.0.0.0'",
+    "gh pr create --title t --base main --body 'vite --host 0.0.0.0 is blocked'",
+    "python3 -c 'print(1)' --note 'vite --host'",
+    "curl -d 'cmd=vite --host' http://localhost:3000",
   ])("%s passes", async (command) => {
     expect(await call("main", "bash", { command })).toBeUndefined();
   });
