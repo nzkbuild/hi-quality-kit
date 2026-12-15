@@ -57,23 +57,34 @@ describe("frameworksOf", () => {
 describe("looserRules", () => {
   test("a rule that is off, lower or has other options now is reported; a new or stricter one is not", () => {
     const before = {
-      a: "deny",
-      b: ["deny", { max: 3 }],
-      c: "deny",
-      d: "allow",
-      e: ["deny", "always"],
+      overrides: [],
+      rules: {
+        a: "deny",
+        b: ["deny", { max: 3 }],
+        c: "deny",
+        d: "allow",
+        e: ["deny", "always"],
+        g: "deny",
+      },
     };
     const after = {
-      a: "allow",
-      b: ["deny", { max: 9 }],
-      d: "deny",
-      e: ["deny", "always"],
-      f: "deny",
+      overrides: [
+        { files: ["**/*.spec.ts"], rules: { g: "allow", d: "deny" } },
+      ],
+      rules: {
+        a: "allow",
+        b: ["deny", { max: 9 }],
+        d: "deny",
+        e: ["deny", "always"],
+        f: "deny",
+        g: "deny",
+      },
     };
     expect(looserRules(before, after)).toEqual([
       'a: "deny" -> "allow"',
       'b: ["deny",{"max":3}] -> ["deny",{"max":9}]',
       'c: "deny" -> "unset"',
+      'g in **/*.spec.ts: "deny" -> "allow" (override)',
     ]);
   });
 });

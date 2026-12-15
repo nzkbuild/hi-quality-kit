@@ -38,7 +38,7 @@ import {
   allowTsImports,
   frameworksOf,
   looserRules,
-  printedRules,
+  printedConfig,
 } from "./ultracite-setup";
 
 const arg = process.argv.at(2);
@@ -89,7 +89,7 @@ if (
 }
 
 // What the project's lint resolved before init, to compare with the Ultracite config after the install.
-const rulesBefore = printedRules(target);
+const rulesBefore = printedConfig(target);
 // The JSON configs are retired: oxlint and oxfmt would read them beside the TS ones. The old copy stays as .bak.
 for (const old of [".oxlintrc.json", ".oxfmtrc.json"]) {
   const file = nodePath.join(target, old);
@@ -222,7 +222,7 @@ mustRun(["bun", "install"], target);
 // oxfmt sorts package.json keys; formatting what init wrote with the pinned oxfmt keeps `check` green.
 formatWritten(target);
 unignoreAndBuildRouteTrees(target);
-const rulesAfter = printedRules(target);
+const rulesAfter = printedConfig(target);
 if (rulesBefore !== undefined && rulesAfter !== undefined) {
   const looser = looserRules(rulesBefore, rulesAfter);
   console.log(

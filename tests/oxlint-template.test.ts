@@ -176,11 +176,17 @@ const lint = (dir: string, config: string): Set<string> => {
   const report = z
     .object({
       diagnostics: z.array(
-        z.object({ filename: z.string(), code: z.string() })
+        z.object({
+          filename: z.string(),
+          code: z.string().optional(),
+          message: z.string(),
+        })
       ),
     })
     .parse(JSON.parse(proc.stdout.toString()));
-  return new Set(report.diagnostics.map((d) => `${d.filename} ${d.code}`));
+  return new Set(
+    report.diagnostics.map((d) => `${d.filename} ${d.code ?? d.message}`)
+  );
 };
 
 // Behaviour, not config: each path below holds lines the old template flagged. Whatever the old config flagged,
@@ -192,6 +198,10 @@ describe("the template flags in every path what the old template flagged", () =>
     "export var v = 1;",
     "console.log(1);",
     "export const n = parseInt('1');",
+    "export const t = () => { if (Date.now() > 1) { expect(1).toBe(1); } };",
+    "export const d = () => __dirname;",
+    "let ref: number | undefined; export const read = () => ref;",
+    "export const e = function () {};",
   ].join("\n");
   const PATHS = [
     "src/a.ts",
@@ -213,6 +223,10 @@ describe("the template flags in every path what the old template flagged", () =>
     "e2e/a.ts",
     "scripts/a.ts",
     "src/routes/a.tsx",
+    "src/routes/My_Route.tsx",
+    "src/b.astro",
+    "src/c.spec.tsx",
+    "src/c.jsx",
     "src/schema.d.ts",
     "src/graphql-types.ts",
   ];
@@ -246,5 +260,87 @@ describe("the template flags in every path what the old template flagged", () =>
     const after = lint(dir, "oxlint.config.ts");
     expect(before.size).toBeGreaterThan(PATHS.length);
     expect([...before].filter((finding) => !after.has(finding))).toEqual([]);
+  });
+});
+
+const Preset = z.object({
+  default: z.object({
+    overrides: z
+      .array(
+        z.object({
+          files: z.array(z.string()),
+          rules: z.record(z.string(), z.unknown()).optional(),
+        })
+      )
+      .optional(),
+  }),
+});
+const level = (value: unknown): number => {
+  const head = Array.isArray(value) ? value[0] : value;
+  if (head === "off" || head === "allow" || head === 0) {
+    return 0;
+  }
+  return head === "warn" || head === 1 ? 1 : 2;
+};
+const asError = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map((item, i) => (i === 0 ? asError(item) : item));
+  }
+  return value === "deny" ? "error" : value;
+};
+const scoped = (rule: string): string => {
+  const name = rule.replaceAll("_", "-");
+  return name.includes("/") ? name : `eslint/${name}`;
+};
+
+describe("Ultracite's own overrides never relax a rule the old template ran", () => {
+  test("each relaxation in core or a framework preset is restored by a kit override", async () => {
+    const { kitOverrides } = z
+      .object({
+        kitOverrides: z.array(
+          z.object({
+            files: z.array(z.string()),
+            rules: z.record(z.string(), z.unknown()).optional(),
+          })
+        ),
+      })
+      .parse(await import("../templates/oxlint.kit.ts"));
+    const restored = new Set(
+      kitOverrides.flatMap((item) =>
+        Object.entries(item.rules ?? {}).map(([rule, value]) =>
+          JSON.stringify([item.files, scoped(rule), asError(value)])
+        )
+      )
+    );
+    const oldRules = new Map(
+      Object.entries(old.rules).map(([rule, value]) => [scoped(rule), value])
+    );
+    const names = ["core", ...ALL.map((match) => match.groups?.["name"] ?? "")];
+    const missing: string[] = [];
+    for (const name of names) {
+      const preset = Preset.parse(await import(`ultracite/oxlint/${name}`));
+      for (const item of preset.default.overrides ?? []) {
+        for (const [rule, value] of Object.entries(item.rules ?? {})) {
+          const was = oldRules.get(scoped(rule));
+          const relaxed =
+            was !== undefined &&
+            level(was) > 0 &&
+            (level(value) < 2 ||
+              JSON.stringify(asError(value)) !== JSON.stringify(asError(was)));
+          const stricter =
+            JSON.stringify(asError(value)) === '["error",{"forms":true}]';
+          if (
+            relaxed &&
+            !stricter &&
+            !restored.has(
+              JSON.stringify([item.files, scoped(rule), asError(was)])
+            )
+          ) {
+            missing.push(`${name}: ${rule} in ${item.files.join(", ")}`);
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

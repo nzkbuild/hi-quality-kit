@@ -208,9 +208,10 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
-// The root files, `.github/`, `.githooks/` and `.omp/` are where init-project.ts writes.
+// The root files, `.github/`, `.githooks/` and `.omp/` are where init-project.ts writes; it writes no nested lint config.
 const kitWrites = (file: string): boolean =>
-  !file.includes("/") || /^\.(?:github|githooks|omp)\//u.test(file);
+  !file.includes("/") ||
+  (/^\.(?:github|githooks|omp)\//u.test(file) && !TREE_GATE.test(file));
 
 // A created package.json or tsconfig is judged against an empty one; any other created gate file counts.
 const fileLoosenings = ({

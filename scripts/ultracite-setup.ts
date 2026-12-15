@@ -59,42 +59,74 @@ export const frameworksOf = (pkg: unknown): string[] => {
   return [...found].toSorted();
 };
 
-const Printed = z.object({ rules: z.record(z.string(), z.unknown()) });
+const Printed = z.object({
+  rules: z.record(z.string(), z.unknown()),
+  overrides: z
+    .array(
+      z.object({
+        files: z.array(z.string()),
+        rules: z.record(z.string(), z.unknown()).default({}),
+      })
+    )
+    .default([]),
+});
+export type Config = z.infer<typeof Printed>;
 
-/** The effective rules oxlint resolves in `cwd` (its own config discovery), or undefined without a working oxlint. */
-export const printedRules = (
-  cwd: string
-): Record<string, unknown> | undefined => {
+/** The effective rules and overrides oxlint resolves in `cwd` (its own config discovery), or undefined without a working oxlint. */
+export const printedConfig = (cwd: string): Config | undefined => {
   const bin = nodePath.join(cwd, "node_modules", ".bin", "oxlint");
   if (!existsSync(bin)) {
     return undefined;
   }
   const out = run([bin, "--print-config"], cwd);
-  return out.code === 0
-    ? Printed.parse(JSON.parse(out.stdout)).rules
-    : undefined;
+  return out.code === 0 ? Printed.parse(JSON.parse(out.stdout)) : undefined;
 };
 
 const severity = (value: unknown): string =>
   JSON.stringify(Array.isArray(value) ? value[0] : value);
 const ON = new Set(['"deny"', '"error"', '"warn"', "2", "1"]);
 
-/** Rules that were on before and are off, lower or changed in their options after; what an owner must approve. */
-export const looserRules = (
-  before: Record<string, unknown>,
-  after: Record<string, unknown>
-): string[] =>
-  Object.entries(before)
+/**
+ * Rules that were on before and are off, lower or changed in their options after, and overrides that now relax a
+ * rule that was on: what an owner must approve.
+ */
+export const looserRules = (before: Config, after: Config): string[] => {
+  const known = new Set(
+    before.overrides.flatMap((item) =>
+      Object.entries(item.rules).map(([rule, value]) =>
+        JSON.stringify([item.files, rule, value])
+      )
+    )
+  );
+  const rules = Object.entries(before.rules)
     .filter(([, value]) => ON.has(severity(value)))
     .filter(
       ([rule, value]) =>
-        !ON.has(severity(after[rule])) ||
-        JSON.stringify(after[rule]) !== JSON.stringify(value)
+        !ON.has(severity(after.rules[rule])) ||
+        JSON.stringify(after.rules[rule]) !== JSON.stringify(value)
     )
     .map(
       ([rule, value]) =>
-        `${rule}: ${JSON.stringify(value)} -> ${JSON.stringify(after[rule] ?? "unset")}`
+        `${rule}: ${JSON.stringify(value)} -> ${JSON.stringify(after.rules[rule] ?? "unset")}`
     );
+  const overrides = after.overrides.flatMap((item) =>
+    Object.entries(item.rules)
+      .filter(([rule, value]) => {
+        const was = before.rules[rule];
+        return (
+          ON.has(severity(was)) &&
+          !known.has(JSON.stringify([item.files, rule, value])) &&
+          (!ON.has(severity(value)) ||
+            JSON.stringify(value) !== JSON.stringify(was))
+        );
+      })
+      .map(
+        ([rule, value]) =>
+          `${rule} in ${item.files.join(", ")}: ${JSON.stringify(before.rules[rule])} -> ${JSON.stringify(value)} (override)`
+      )
+  );
+  return [...rules, ...overrides];
+};
 
 /**
  * The TS configs import each other with a `.ts` extension, which TypeScript allows only with these two options.

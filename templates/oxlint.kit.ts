@@ -291,14 +291,71 @@ export const kitRules: DummyRuleMap = {
 };
 
 export const kitOverrides: OxlintOverride[] = [
-  // Core turns this rule off in spec and __tests__ files; the old template ran it there. The `*.test.ts` override
-  // below comes later and still wins for those files, as before.
+  // Ultracite's presets switch these rules off or narrow them for some files; the old template ran them there.
+  // The overrides after these (tests, routes) still win for their own files, as before.
   {
     files: [
       "**/*.{test,spec,test-d,spec-d}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
       "**/__tests__/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
     ],
-    rules: { "eslint/no-empty-function": "error" },
+    rules: { "no-empty-function": "error" },
+  },
+  {
+    files: ["**/*.astro"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        "event",
+        "name",
+        "length",
+        "status",
+        "closed",
+        "parent",
+        "top",
+        "opener",
+      ],
+      "unicorn/prefer-module": "error",
+    },
+  },
+  {
+    files: [
+      "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+      "**/__tests__/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+    ],
+    rules: {
+      "jest/consistent-test-it": [
+        "error",
+        { fn: "test", withinDescribe: "test" },
+      ],
+      "jest/max-nested-describe": ["error", { max: 3 }],
+      "jest/no-large-snapshots": ["error", { maxSize: 50 }],
+      "jest/no-conditional-in-test": "error",
+      "no-empty-function": "error",
+    },
+  },
+  {
+    files: ["**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"],
+    rules: { "no-empty-pattern": "error" },
+  },
+  {
+    files: ["**/routeTree.gen.ts"],
+    rules: {
+      "unicorn/filename-case": [
+        "error",
+        { cases: { kebabCase: true, pascalCase: true } },
+      ],
+      "unicorn/no-abusive-eslint-disable": "error",
+    },
+  },
+  { files: ["**/*.jsx", "**/*.tsx"], rules: { "no-unassigned-vars": "error" } },
+  {
+    files: ["**/routes/**/*.{js,jsx,svelte,ts,tsx}"],
+    rules: {
+      "unicorn/filename-case": [
+        "error",
+        { cases: { kebabCase: true, pascalCase: true } },
+      ],
+    },
   },
   { files: ["**/*.{js,jsx,mjs,cjs}"], rules: { "eslint/no-undef": "error" } },
   {
