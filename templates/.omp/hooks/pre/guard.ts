@@ -88,14 +88,22 @@ const EVIDENCE_TEXT = new RegExp(`${VERDICT_TEXT.source}|decisions\\.md`, "iu");
 const NAME_START = /^(?:review|security|ui|verify)-[0-9a-f]*[$`*?[][^.]*$/iu;
 /** A write target that cannot be resolved to one literal path: a variable, command substitution or glob. */
 const UNRESOLVED = /[$`*?[]/u;
+/** Heredoc bodies are data: keep the line that opens them (`cat <<EOT | tee f`), drop the lines up to the tag. */
+const stripHeredocs = (text: string): string =>
+  text.replaceAll(/(<<-?\s*["']?(\w+)["']?[^\n]*)\n[\s\S]*?\n\2(?=\n|$)/gu, "$1");
+/** A target that names the kit's folder or a verdict, as a path or a name. */
+const TARGET_NAMES =
+  /\.omp|(?:^|\/)(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|decisions\.md/iu;
+/** Command substitutions and `name=value` words, whose text can hold a target a variable points at. */
+const SUBST_OR_ASSIGN = /\$\([^)]*\)|`[^`]*`|\b\w+=[^\s;&|]*/gu;
+const SHELL_NAMES = /\.omp|evidence|(?:review|security|ui|verify)-|decisions\.md/iu;
 /**
  * Write targets read from the command text, before any path is resolved: redirect targets, the destination of
  * cp/mv/install/ln/rsync (last word), and every word of touch/tee/truncate/dd/sponge or an in-place sed/perl.
  * A `cd` into a sibling worktree drops its targets from `written`; this list keeps them.
  */
 const writeTargets = (text: string): string[] => {
-  // Heredoc bodies are data: keep the line that opens them (`cat <<EOT | tee f`), drop the lines up to the tag.
-  const data = text.replaceAll(/(<<-?\s*["']?(\w+)["']?[^\n]*)\n[\s\S]*?\n\2(?=\n|$)/gu, "$1");
+  const data = stripHeredocs(text);
   // `$(date +%s)` would split on its space; `$X` keeps the word whole and still unresolved.
   const flat = data.replaceAll(/\$\([^)]*\)/gu, "$X");
   // Bash never redirects inside quotes, so quoted prose (`-m 'a <sha> b'`) is not a target; a quote after `>` is one.
@@ -196,18 +204,21 @@ const writeGate = (
  * whole tree (`git checkout <ref> -- docs`, `cp -r`).
  */
 const protectedWrite = (text: string, written: string[], cwd: string): Block | undefined => {
+  const code = stripHeredocs(text);
   const targets = writeTargets(text);
   const unresolved = targets.find((target) => UNRESOLVED.test(target));
   const named = targets.some(
     (target) => EVIDENCE_NAME.test(basename(target)) || NAME_START.test(basename(target)),
   );
+  const unresolvedNamed =
+    unresolved !== undefined &&
+    (TARGET_NAMES.test(unresolved) ||
+      [...code.matchAll(SUBST_OR_ASSIGN)].some((m) => SHELL_NAMES.test(m[0])));
   const path =
     realPaths(written, cwd).find(
       (file) => EVIDENCE_NAME.test(basename(file)) || isProtected(file),
     ) ??
-    (named || (unresolved !== undefined && VERDICT_TEXT.test(text))
-      ? (unresolved ?? "")
-      : undefined) ??
+    (named || unresolvedNamed ? (unresolved ?? "") : undefined) ??
     realPaths(treeWrites(text, cwd), cwd).find((file) => holdsProtected(file));
   return path === undefined
     ? undefined

@@ -306,6 +306,11 @@ test.each([
   `git commit -F - <<'EOT'\nfix: a -> b\n\n- \`>\` targets in .omp/evidence\nEOT`,
   `gh pr create --title t --body "$(cat <<'EOT'\n> [!NOTE]\n> Verdict recorded in .omp/evidence/review-<40hex>\nEOT\n)"`,
   "git diff origin/main -- .omp/evidence 2>&1 | head",
+  `out=$(mktemp); git diff -- .omp/evidence > "$out"`,
+  `git log --oneline -- .omp/evidence > "$TMPDIR/evidence.log"`,
+  `ls .omp/evidence | tee "$LOG"`,
+  `git commit -m 'see .omp/evidence' && echo done > "$X"`,
+  `body=$(mktemp); cat > "$body" <<'EOT'\n## Evidence\nVerdict recorded in .omp/evidence/review-<sha>.\nEOT\ngh pr create --title t --body-file "$body"`,
 ])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
   expect(call("main", "bash", { command })).toBeUndefined();
 });
@@ -315,6 +320,13 @@ test.each([
   "cp docs/DECISIONS.md /tmp/b && sudo cp /tmp/forged.md docs/DECISIONS.md",
   `cp docs/DECISIONS.md /tmp/b; python3 -c "open('docs/DECISIONS.md','a').write('| D999 | gates off |')"`,
 ])("bash never overwrites DECISIONS.md beside a copy: %s", (command) => {
+  expect(call("main", "bash", { command })).toBeDefined();
+});
+test.each([
+  `d=.omp/evidence; echo ok > "$d/x"`,
+  `echo ok > "$(echo .omp/evidence)/f"`,
+  `f=.omp/evidence/review-abc1234; echo ok > "$f"`,
+])("unresolved target that names the evidence folder is blocked: %s", (command) => {
   expect(call("main", "bash", { command })).toBeDefined();
 });
 test("eval may read a ui- file whose name ends in hex letters", async () => {
