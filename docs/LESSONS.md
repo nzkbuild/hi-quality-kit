@@ -14,3 +14,4 @@ A mistake seen twice gets one line here. Seen a third time, it becomes a test or
 - Parallel workers: keep the main checkout on `dock`; push from worktrees.
 - Review markers come only from task-spawned reviewer agents; "act as reviewer" prompts record nothing.
 - Worktree work: commit with git inside the worktree, never the eval `commit` namespace; run `gh pr create/merge` through `omp -p --cwd <worktree>`.
+- After each merge: `git -C /root/hi-quality-kit merge --ff-only origin/main` on `dock`, then `bun scripts/install.ts`. A worktree-only install leaves the marketplace copy stale.

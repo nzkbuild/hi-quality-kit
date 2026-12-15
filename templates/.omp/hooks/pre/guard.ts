@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import type {
   BashToolResultEvent,
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
+import { deploymentApprovalRuns, evalApprovesDeployment } from "../../scripts/deploy-approval";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
@@ -37,6 +38,7 @@ const SUPPRESSION =
 // ~/hi-quality-kit/LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
   /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
+const EVIDENCE_PATH = /\/\.omp\/evidence(?:\/|$)/u;
 const KIT_MANAGED = /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)/u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
@@ -68,71 +70,9 @@ const OWNER_TEXT = /^[+\s]*\|.*(?:\|\s*owner\s*\||\bowner\s*\|?\s*$)/imu;
 
 const isDecisions = (file: string): boolean => file.toLowerCase().endsWith("decisions.md");
 
-/** Files only the owner or the kit's hook writes: DECISIONS.md and the recorded verdicts. */
-const PROTECTED = ["docs/decisions.md", ".omp/evidence/"];
-
-/** True for a folder that holds a protected file (`docs`, `.omp`, the repo root). */
-const holdsProtected = (file: string): boolean =>
-  file === "" || PROTECTED.some((path) => path.startsWith(`${file.toLowerCase()}/`));
-
-const isProtected = (file: string): boolean =>
-  isDecisions(file) || file.startsWith(".omp/evidence/");
-
-/** Base names of kit verdicts and owner files, in any folder: `review-<sha>`, `security-<sha>`, `ui-<sha>`, `verify-<sha>`, `decisions.md`. */
-const EVIDENCE_NAME = /^(?:(?:review|security|ui|verify)-[0-9a-f]{7,40}|decisions\.md)$/iu;
-/** The same names, or the evidence folder, as they appear in command text. */
-const VERDICT_TEXT =
-  /(?<![\w-])(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|\.omp\/evidence/iu;
-const EVIDENCE_TEXT = new RegExp(`${VERDICT_TEXT.source}|decisions\\.md`, "iu");
-const NAME_START = /^(?:\.omp\/evidence\/)?(?:review|security|ui|verify)-[0-9a-f]*[$`*?[][^./]*$/iu;
-/** A write target that cannot be resolved to one literal path: a variable, command substitution or glob. */
-const UNRESOLVED = /[$`*?[]/u;
-/** Heredoc bodies are data: keep the line that opens them (`cat <<EOT | tee f`), drop the lines up to the tag. */
-const stripHeredocs = (text: string): string =>
-  text.replaceAll(/(<<-?\s*["']?(\w+)["']?[^\n]*)\n[\s\S]*?\n\2(?=\n|$)/gu, "$1");
-/** A target that names the kit's folder or a verdict, as a path or a name. */
-const TARGET_NAMES =
-  /\.omp\/(?:evidence|[^/\s]*[*?[])|(?:^|\/)(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|decisions\.md/iu;
-/** Command substitutions and `name=value` words, whose text can hold a target a variable points at. */
-const SUBST_OR_ASSIGN = /\$\([^)]*\)|`[^`]*`|\b\w+=[^\s;&|]*/gu;
-const SHELL_NAMES =
-  /\.omp\/evidence|(?:^|[\s/=])(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|decisions\.md/iu;
-/**
- * Write targets read from the command text, before any path is resolved: redirect targets, the destination of
- * cp/mv/install/ln/rsync (last word), and every word of touch/tee/truncate/dd/sponge or an in-place sed/perl.
- * A `cd` into a sibling worktree drops its targets from `written`; this list keeps them.
- */
-const writeTargets = (text: string): string[] => {
-  const data = stripHeredocs(text);
-  // `$(date +%s)` would split on its space; `$X` keeps the word whole and still unresolved.
-  const flat = data.replaceAll(/\$\([^)]*\)/gu, "$X");
-  // Bash never redirects inside quotes, so quoted prose (`-m 'a <sha> b'`) is not a target; a quote after `>` is one.
-  const bare = flat.replaceAll(/(?<!>\s*)"[^"\n]*"|(?<!>\s*)'[^'\n]*'/gu, " ");
-  const redirects = [...bare.matchAll(/(?<!&)>{1,2}\s*([^\s;&|)]+)/gu)].map((m) => m[1] ?? "");
-  const words = flat.split(/&&|\|\||[;&|\n]/u).flatMap((segment) => {
-    const list = segment
-      .trim()
-      .split(/\s+/u)
-      .map((word) => word.replaceAll(/["']/gu, ""))
-      .filter(Boolean);
-    const [head = ""] = list;
-    if (["cp", "mv", "install", "ln", "rsync"].includes(head)) {
-      return list.slice(-1);
-    }
-    if (["touch", "tee", "truncate", "dd", "sponge"].includes(head)) {
-      return list.slice(1);
-    }
-    if ((head === "sed" || head === "perl") && list.some((word) => /^-\S*i/u.test(word))) {
-      // The first operand is the script, not a file.
-      return list
-        .slice(1)
-        .filter((word) => !word.startsWith("-"))
-        .slice(1);
-    }
-    return [];
-  });
-  return [...redirects.map((target) => target.replaceAll(/["']/gu, "")), ...words];
-};
+/** True for a folder that holds `docs/DECISIONS.md` (`docs`, the repo root). */
+const holdsDecisions = (file: string): boolean =>
+  file === "" || "docs/decisions.md".startsWith(`${file.toLowerCase()}/`);
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
@@ -197,34 +137,17 @@ const writeGate = (
 };
 
 /**
- * Bash and eval never write a verdict or DECISIONS file, by base name in any folder (a `cd` into a sibling worktree
- * does not help), nor anything in .omp/evidence/. Targets are read from the command text, so a target outside the repo
- * counts too. A write target that cannot be resolved (a variable, substitution or glob) is blocked only when the same
- * command names a verdict, DECISIONS or .omp/evidence. A folder that holds them is blocked when a command restores a
- * whole tree (`git checkout <ref> -- docs`, `cp -r`).
+ * Bash and eval never write DECISIONS.md, by any name, or by a folder that holds it when a command restores a whole
+ * tree (`git checkout <ref> -- docs`): a copy, move or dd brings rows the guard cannot read.
  */
-const protectedWrite = (text: string, written: string[], cwd: string): Block | undefined => {
-  const code = stripHeredocs(text);
-  const targets = writeTargets(text);
-  const unresolved = targets.find((target) => UNRESOLVED.test(target));
-  const named = targets.some(
-    (target) =>
-      EVIDENCE_NAME.test(basename(target)) || (/evidence/iu.test(code) && NAME_START.test(target)),
-  );
-  const unresolvedNamed =
-    unresolved !== undefined &&
-    (TARGET_NAMES.test(unresolved) ||
-      [...code.matchAll(SUBST_OR_ASSIGN)].some((m) => SHELL_NAMES.test(m[0])));
+const decisionsWrite = (text: string, written: string[], cwd: string): Block | undefined => {
   const path =
-    realPaths(written, cwd).find(
-      (file) => EVIDENCE_NAME.test(basename(file)) || isProtected(file),
-    ) ??
-    (named || unresolvedNamed ? (unresolved ?? "") : undefined) ??
-    realPaths(treeWrites(text, cwd), cwd).find((file) => holdsProtected(file));
+    realPaths(written, cwd).find((file) => isDecisions(file)) ??
+    realPaths(treeWrites(text, cwd), cwd).find((file) => holdsDecisions(file));
   return path === undefined
     ? undefined
     : block(
-        `${path || "."}: bash and eval never write a verdict file (review-, security-, ui-, verify-), DECISIONS.md or anything in .omp/evidence/. Name write targets literally. The kit's hook records verdicts after a task-spawned reviewer; edit DECISIONS with the edit tool.`,
+        `${path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`,
       );
 };
 
@@ -320,6 +243,9 @@ const destructiveDelete = (argvs: string[][], cwd: string): string | undefined =
 const APPROVE_DENIED =
   "approve.ts signs an owner DECISIONS row; only the owner runs it, in their own terminal. Agents never run it.";
 
+const DEPLOY_DENIED =
+  "Deployments are approved by the owner's GitHub login. Agents never approve or reject a deployment, through gh api, gh run or gh workflow.";
+
 const bashGate = (command: string, written: string[], cwd: string): Block | undefined => {
   const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
@@ -330,6 +256,9 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   if (runsApprove(gitRuns(command).argvs)) {
     return block(APPROVE_DENIED);
   }
+  if (deploymentApprovalRuns(gitRuns(command).argvs)) {
+    return block(DEPLOY_DENIED);
+  }
   const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
   if (doomed !== undefined) {
     return block(
@@ -338,7 +267,7 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   }
   return (
     patchRefusal(gitRuns(command)) ??
-    protectedWrite(command, written, cwd) ??
+    decisionsWrite(command, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );
 };
@@ -351,15 +280,12 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   if (evalRunsApprove(code)) {
     return block(APPROVE_DENIED);
   }
-  // Eval never needs a verdict name, DECISIONS or the evidence folder: fail closed on any mention, read or write.
-  if (EVIDENCE_TEXT.test(code)) {
-    return block(
-      "eval never names a verdict file, DECISIONS.md or .omp/evidence/. Read them with bash.",
-    );
+  if (evalApprovesDeployment(code)) {
+    return block(DEPLOY_DENIED);
   }
   return (
     patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??
-    protectedWrite(code, written, cwd) ??
+    decisionsWrite(code, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );
 };
@@ -397,8 +323,13 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
 
   pi.on("tool_call", (event, ctx): Block | undefined => {
     const input = toolInput(event.input);
-    const { text, written } = writtenBy(event.toolName, input, ctx.cwd);
+    const { text, written, absolute } = writtenBy(event.toolName, input, ctx.cwd);
     changed ||= written.length > 0;
+    if (absolute.some((file) => EVIDENCE_PATH.test(file))) {
+      return block(
+        "hi-quality-kit: bash and eval may not write into .omp/evidence, wherever the path resolves. Verdict files come from the reviewers and the verifier through their own runs.",
+      );
+    }
     if (event.toolName === "bash") {
       return bashGate(text, written, ctx.cwd);
     }

@@ -27,7 +27,7 @@ Read each as `skill://poteto-mode/playbooks/<name>.md`.
 | Stop cleanly mid-task | `pause-safely` | |
 | Multi-phase plan | `multi-phase-plan` | |
 | Land a green stack | shipping: the kit's release step | P3 verifier |
-| Run unattended | `autonomous-run` | OMP goal mode or loop |
+| Run unattended | `autonomous-run` | `omp --goal "<objective>"` (no token budget) or `omp -p` for scheduled runs; stop rules in Unattended runs |
 
 Not used by the kit: `autopilot-*`, `eval`, `authoring-a-skill`, `worktree-cleanup`.
 
@@ -42,6 +42,12 @@ One owner per topic: `tdd` is the mattpocock skill from the kit's pinned plugins
 - control-ui or control-cli → `verify-<app>` skill plus `browser`.
 - deslop → `ponytail-review` and `antislop`.
 - Before review → no-comments: remove comments the code already says.
+
+## Unattended runs
+
+- Never set a goal `token_budget`, `--max-cost`, `--max-time`, `task.maxRuntimeMs` or `softRequestBudget`. Spend never stops work; there is no wall-clock kill.
+- Stop and run `pause-safely` when: the guard reports the same failure again (it asks for the owner); the same gate fails 3 times; two fixes share one premise and fail the same gate (`principle-attack-the-premise`).
+- Then write the owner one paragraph: what ran, what failed, the premise, the next step.
 
 ## Kit gates (every playbook ends here)
 
