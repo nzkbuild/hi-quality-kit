@@ -106,9 +106,14 @@ export const git = (
     })
     .map((order) => {
       let next = 0;
-      return args.map((arg) =>
-        arg.startsWith("-") ? arg : (order[next++] ?? arg)
-      );
+      return args.map((arg) => {
+        if (arg.startsWith("-")) {
+          return arg;
+        }
+        const pick = order[next] ?? arg;
+        next += 1;
+        return pick;
+      });
     });
   return fc
     .tuple(

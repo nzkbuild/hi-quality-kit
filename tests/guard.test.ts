@@ -575,7 +575,7 @@ describe("end-of-run check that needs the owner", () => {
       ui: { notify: (note: string) => notes.push(note) },
       agent: { kind: "main" },
     };
-    for (let turn = 0; turn < 3; turn++) {
+    for (let turn = 0; turn < 3; turn += 1) {
       await writesSrc(handlers, ctx);
       await handlers.get("agent_end")?.({}, ctx);
       await handlers.get("agent_end")?.({}, ctx);

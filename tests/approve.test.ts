@@ -211,7 +211,9 @@ describe("approve", () => {
     const { root, deps, shown, decisions } = setup();
     let runs = 0;
     deps.ratchet = () => {
-      if (runs++ === 0) {
+      const first = runs === 0;
+      runs += 1;
+      if (first) {
         return red(FINDINGS);
       }
       writeFileSync(join(root, "other.txt"), "x");

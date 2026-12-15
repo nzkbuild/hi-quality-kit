@@ -142,13 +142,13 @@ export function score(rows: Row[], stoppedAt: string | null): Summary {
       const t = r.truth[q] === "yes";
       const p = r.pred[q] === "yes";
       if (t && p) {
-        m.tp++;
+        m.tp += 1;
       } else if (!t && p) {
-        m.fp++;
+        m.fp += 1;
       } else if (t && !p) {
-        m.fn++;
+        m.fn += 1;
       } else {
-        m.tn++;
+        m.tn += 1;
       }
     }
     return m;

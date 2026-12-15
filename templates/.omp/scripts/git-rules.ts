@@ -134,10 +134,14 @@ const gitOptions = (argv: string[], from: number): GitOptions => {
   const config: string[] = [];
   const places: Array<{ kind: "dir" | "gitDir" | "workTree"; path: string }> = [];
   let at = from;
-  for (; argv[at]?.startsWith("-") === true; at++) {
+  for (; argv[at]?.startsWith("-") === true; at += 1) {
     const option = argv[at] ?? "";
     const attached = /^(?:-c|--config-env=)(.+)$/u.exec(option)?.[1];
-    const value = attached ?? (GIT_VALUE_OPTION.test(option) ? (argv[++at] ?? "") : "");
+    const takesValue = attached === undefined && GIT_VALUE_OPTION.test(option);
+    if (takesValue) {
+      at += 1;
+    }
+    const value = attached ?? (takesValue ? (argv[at] ?? "") : "");
     if (attached !== undefined || option === "-c" || option === "--config-env") {
       config.push((value.split("=")[0] ?? "").toLowerCase());
     }
@@ -164,7 +168,7 @@ const gitFlags = (sub: string, words: string[]): string[] => {
       return [arg];
     }
     const flags: string[] = [];
-    for (let index = 1; index < arg.length; index++) {
+    for (let index = 1; index < arg.length; index += 1) {
       const flag = arg.charAt(index);
       flags.push(`-${flag}`);
       if (SHORT_VALUE.get(sub)?.includes(flag) === true) {

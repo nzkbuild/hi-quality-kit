@@ -11,10 +11,11 @@ export function parseArgs(argv: string[]): {
     json: false,
     root: join(homedir(), ".omp", "agent", "sessions"),
   };
-  for (let i = 0; i < argv.length; i++) {
+  for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     const value = (): string => {
-      const v = argv[++i];
+      i += 1;
+      const v = argv[i];
       if (v === undefined) {
         throw new Error(`${flag} needs a value`);
       }
