@@ -518,7 +518,7 @@ test("everything init writes is in the pinned oxfmt's form", () => {
   expect(run([...oxfmt, "--check", ".omp/config.yml"], root).code).toBe(0);
 });
 
-test("an upgrade removes untracked retired evidence kinds, never tracked ones", () => {
+test("an upgrade removes untracked retired comments evidence, never tracked or verify evidence", () => {
   const evidence = join(".omp", "evidence");
   const root = gitRepo({
     [join(evidence, "verify-kept", "a.txt")]: "x\n",
@@ -530,26 +530,46 @@ test("an upgrade removes untracked retired evidence kinds, never tracked ones", 
   }
   expect(removeRetired(root, tree()).toSorted()).toEqual([
     "gone .omp/evidence/comments-123 (retired evidence, untracked)",
-    "gone .omp/evidence/verify-nbdy-hub (retired evidence, untracked)",
-    "gone .omp/evidence/verify-old.json (retired evidence, untracked)",
   ]);
-  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(["review-abc", "verify-kept"]);
+  expect(readdirSync(join(root, evidence)).toSorted()).toEqual([
+    "review-abc",
+    "verify-kept",
+    "verify-nbdy-hub",
+    "verify-old.json",
+  ]);
 });
 
-test("an upgrade keeps retired-kind evidence for HEAD or its ancestors, removes other shas'", () => {
+test("an upgrade keeps verify-<sha> evidence, untracked or for an unknown sha", () => {
   const evidence = join(".omp", "evidence");
   const root = gitRepo({ "a.txt": "x\n" });
   const head = run(["git", "rev-parse", "HEAD"], root).stdout.trim();
   mkdirSync(join(root, evidence), { recursive: true });
-  for (const name of [`verify-${head}`, `comments-${head}`, `verify-${"0".repeat(40)}`]) {
+  const names = [`verify-${head}`, `verify-${"0".repeat(40)}`];
+  for (const name of names) {
+    writeFileSync(join(root, evidence, name), "");
+  }
+  expect(removeRetired(root, tree())).toEqual([]);
+  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(names.toSorted());
+});
+
+test("an upgrade keeps retired comments evidence for HEAD or its ancestors, removes other shas'", () => {
+  const evidence = join(".omp", "evidence");
+  const root = gitRepo({ "a.txt": "x\n" });
+  const head = run(["git", "rev-parse", "HEAD"], root).stdout.trim();
+  mkdirSync(join(root, evidence), { recursive: true });
+  for (const name of [
+    `comments-${head}`,
+    `comments-${"0".repeat(40)}`,
+    `verify-${"0".repeat(40)}`,
+  ]) {
     writeFileSync(join(root, evidence, name), "");
   }
   expect(removeRetired(root, tree())).toEqual([
-    `gone .omp/evidence/verify-${"0".repeat(40)} (retired evidence, untracked)`,
+    `gone .omp/evidence/comments-${"0".repeat(40)} (retired evidence, untracked)`,
   ]);
   expect(readdirSync(join(root, evidence)).toSorted()).toEqual([
     `comments-${head}`,
-    `verify-${head}`,
+    `verify-${"0".repeat(40)}`,
   ]);
 });
 
@@ -572,7 +592,7 @@ test("the kit lock carries the kit's dev tool pins for the ratchet", () => {
   expect(lock.devDependencies).toEqual(versions.devDependencies);
 });
 
-test("plain install writes no owner-only key: models, cost caps, claudeResets, tier, retry", () => {
+test("plain install writes no owner-only key: models, cost warn, claudeResets, tier, retry", () => {
   const keys = Object.keys(kitSettings(4));
   for (const key of keys) {
     expect(key).not.toMatch(/^(modelRoles|session\.|claudeResets|tier\.|retry\.)/u);
@@ -612,7 +632,7 @@ test("a budget changes its roles, keeps the other roles, and names each role tha
       }),
     ],
   ]);
-  const wanted = ownerValues("small", { warnCost: 8, maxCost: 25 }, current);
+  const wanted = ownerValues("small", 8, current);
   const roles = z.record(z.string(), z.string()).parse(JSON.parse(wanted["modelRoles"] ?? "{}"));
   expect(roles).toMatchObject({
     advisor: "a/x",
@@ -620,14 +640,73 @@ test("a budget changes its roles, keeps the other roles, and names each role tha
     default: BUDGETS.small.default,
   });
   const keys = changesFor(wanted, current).map((change) => change.key);
-  for (const key of [
-    "modelRoles.default",
-    "modelRoles.task",
-    "session.warnCost",
-    "session.maxCost",
-  ]) {
+  for (const key of ["modelRoles.default", "modelRoles.task", "session.warnCost"]) {
     expect(keys).toContain(key);
   }
+});
+
+test("install --budget reports a leftover session.maxCost as unset, and writes nothing without --apply", () => {
+  const bin = tree();
+  const log = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync(
+    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium"],
+    {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+    },
+  );
+  expect(proc.exitCode).toBe(0);
+  expect(proc.stdout.toString()).toContain("session.maxCost: 25 -> (unset)");
+  expect(proc.stdout.toString()).toContain("dry run: nothing written");
+  expect(readFileSync(log, "utf8")).not.toContain("config reset");
+});
+
+test("install --apply unsets a leftover session.maxCost", () => {
+  const bin = tree();
+  const log = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync(
+    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium", "--apply"],
+    {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+  );
+  expect(proc.exitCode).toBe(0);
+  expect(readFileSync(log, "utf8")).toContain("config reset session.maxCost");
+});
+
+test("doctor fails and names session.maxCost when a cap is set", () => {
+  const bin = tree();
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync([process.execPath, join(KIT_ROOT, "scripts", "doctor.ts")], {
+    env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 60_000,
+  });
+  expect(proc.exitCode).toBe(1);
+  expect(proc.stdout.toString()).toContain("FAIL session.maxCost: 25 (must be unset)");
 });
 
 test("probe makes one call per role, keeps role order, and reports ok and failures", async () => {

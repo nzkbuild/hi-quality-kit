@@ -38,7 +38,7 @@ import {
 } from "./lib";
 import {
   BUDGETS,
-  DEFAULT_CAPS,
+  DEFAULT_WARN_COST,
   argValue,
   changesFor,
   isBudget,
@@ -52,24 +52,26 @@ import { ensureMirror, withMirror } from "./pstack-mirror";
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
 
-// Owner-only settings (`kit-setup` asks for them): a budget's models and cost caps. Writes nothing without --apply.
+// Owner-only settings (`kit-setup` asks for them): a budget's models and the warn cost. Writes nothing without --apply.
 const ownerSettings = (budget: string): void => {
   if (!isBudget(budget)) {
     throw new Error(`--budget must be one of ${Object.keys(BUDGETS).join(", ")}`);
   }
-  const caps = {
-    warnCost: numberArg("--warn-cost", DEFAULT_CAPS.warnCost),
-    maxCost: numberArg("--max-cost", DEFAULT_CAPS.maxCost),
-  };
+  const warnCost = numberArg("--warn-cost", DEFAULT_WARN_COST);
   const current = ompConfig();
-  const wanted = ownerValues(budget, caps, current);
+  const wanted = ownerValues(budget, warnCost, current);
   const diff = changesFor(wanted, current);
   for (const change of diff) {
     console.log(`${change.key}: ${change.from} -> ${change.to}`);
   }
+  // No cost cap: a leftover session.maxCost is cleared, since it stops work.
+  const cap = current.get("session.maxCost");
+  if (cap !== undefined) {
+    console.log(`session.maxCost: ${cap} -> (unset)`);
+  }
   if (!process.argv.includes("--apply")) {
     console.log(
-      diff.length === 0
+      diff.length === 0 && cap === undefined
         ? "owner settings already match"
         : "dry run: nothing written. Re-run with --apply",
     );
@@ -79,6 +81,9 @@ const ownerSettings = (budget: string): void => {
     if (diff.some((change) => change.key === key || change.key.startsWith(`${key}.`))) {
       mustRun(["omp", "config", "set", key, value]);
     }
+  }
+  if (cap !== undefined) {
+    mustRun(["omp", "config", "reset", "session.maxCost"]);
   }
   console.log(`owner settings written: budget ${budget}`);
 };

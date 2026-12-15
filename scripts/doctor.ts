@@ -1,5 +1,5 @@
 // Checks this machine matches versions.json. Exit code 1 when a kit-owned setting or anything else is off.
-// Usage: bun scripts/doctor.ts [--budget small|medium|large [--warn-cost n] [--max-cost n]] [--probe]
+// Usage: bun scripts/doctor.ts [--budget small|medium|large [--warn-cost n]] [--probe]
 //   --budget  compares owner-set values with that budget (owner values only warn)
 //   --probe   one paid call per configured role; off by default (OMP_PROFILE respected)
 import { Database } from "bun:sqlite";
@@ -30,7 +30,7 @@ import {
 } from "./lib";
 import type { FallbackRole } from "./lib";
 import {
-  DEFAULT_CAPS,
+  DEFAULT_WARN_COST,
   argValue,
   changesFor,
   isBudget,
@@ -200,22 +200,30 @@ if (budgetName === undefined) {
   check(
     "owner settings",
     true,
-    "not compared: pass --budget to check the models and caps kit-setup wrote",
+    "not compared: pass --budget to check the models and warn cost kit-setup wrote",
     {
       warn: true,
     },
   );
 } else if (isBudget(budgetName)) {
-  const caps = {
-    warnCost: numberArg("--warn-cost", DEFAULT_CAPS.warnCost),
-    maxCost: numberArg("--max-cost", DEFAULT_CAPS.maxCost),
-  };
-  for (const change of changesFor(ownerValues(budgetName, caps, config), config)) {
+  const warnCost = numberArg("--warn-cost", DEFAULT_WARN_COST);
+  for (const change of changesFor(ownerValues(budgetName, warnCost, config), config)) {
     check(change.key, false, `${change.from} (want ${change.to})`, { warn: true });
   }
 } else {
   check("owner settings", false, `--budget ${budgetName} is not small, medium or large`);
 }
+
+// No cost cap exists: a session.maxCost stops work, so it must be unset.
+const cap = config.get("session.maxCost");
+check("session.maxCost", cap === undefined, `${cap} (must be unset)`, {
+  fix: "omp config reset session.maxCost",
+});
+check(
+  "weekly cost report",
+  true,
+  "run: bun scripts/baseline.ts --days 7 (cost by project and model)",
+);
 
 const roles = modelRoles(config.get("modelRoles") ?? "{}");
 if (process.argv.includes("--probe")) {

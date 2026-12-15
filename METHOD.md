@@ -8,7 +8,7 @@ The owner states goals and steers. The agent does the rest and proves quality wi
 3. **Design** (screens only). Use Doop (§4). No screen code before the design gate passes.
 4. **Scaffold.** Run `bun <kit>/scripts/init-project.ts .`. Do IPD tasks 0.x until `bun run check` passes and a `verify-<app>` skill exists (`create-verification-skill`).
 5. **Build.** Run the task loop (§2) for each IPD task, and the phase-end gates (§5) at the end of each phase.
-6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale. Merging tags `vX.Y.Z`; then deploy production with the TRD §5e deploy command. Then drive the live app with `verify-<app>` and save the evidence. A failed drive runs the TRD §5e rollback command first, then the fix goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
+6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale, and while the verifier has no clean verdict on the release's code. Merging tags `vX.Y.Z`; then deploy production with the TRD §5e deploy command. Then drive the live app with `verify-<app>` and save the evidence. A failed drive runs the TRD §5e rollback command first, then the fix goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
 7. **Operate.** Alerts and service levels come from TRD §5c. A bug in production: roll back when users are hurt, find the cause (`diagnosing-bugs`), then fix it through the task loop with a failing test first. Once per phase, `bun outdated`; updates are a `fix` task like any other, pins stay exact.
 
 ## 2. Task loop
@@ -74,4 +74,11 @@ gh api -X POST "repos/{owner}/{repo}/rulesets" --input .github/ruleset.json
 The ruleset protects `main` and `staging`: no force push, no deletion, PRs only, and the `check` and `gates` jobs must be green. `gates` runs the base branch's gate ratchet against the PR, so a PR cannot loosen its own gates. Known limit: an admin token can edit rulesets, so agents never work with one.
  
 ## 7. Owner-set settings
-The kit writes the settings it owns on every install. The owner chooses the models per role and the cost caps: `kit-setup` shows the diff, and nothing is written until the owner says yes (`install.ts --budget <small|medium|large> --apply`). `doctor.ts --budget <name>` compares the live values with that budget and warns on any difference, and `doctor.ts --probe` sends one call to each role's model.
+The kit writes the settings it owns on every install. The owner chooses the models per role and the cost warning: `kit-setup` shows the diff, and nothing is written until the owner says yes (`install.ts --budget <small|medium|large> --apply`). `doctor.ts --budget <name>` compares the live values with that budget and warns on any difference, and `doctor.ts --probe` sends one call to each role's model.
+
+Spend never stops work. There is no `session.maxCost`; doctor fails if one is set. Cost is controlled three ways instead:
+- **Routing:** cheap roles for `task`, `smol` and `commit`; the judge for yes/no questions. The bench's cost per task is measured each release. A bench cost regression blocks a kit release, never a session.
+- **Runaway protection:** the guard's stop on repeated identical failures, not a spend limit.
+- **Visibility:** `bun scripts/baseline.ts --days 7` gives the weekly cost by project and model. Doctor prints this command.
+
+The session warning (`session.warnCost`, 8 USD) only sends a notice once per session; OMP never pauses on it (`src/session/cost-gate.ts`).
