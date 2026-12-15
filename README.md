@@ -61,6 +61,16 @@ The agent interviews you, writes short docs, designs the screens, sets up the co
 
 For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. Add the kit to this project."
 
+## Point at a component from your laptop
+
+A React + Vite app's dev server runs on the VPS and listens on localhost only. To see it and point at things:
+1. On your laptop run `ssh -L 5173:localhost:5173 <user>@<vps>` and leave it open.
+2. Open http://localhost:5173 in your browser.
+3. Hover the element and press Ctrl+C (Cmd+C on a Mac). The clipboard now holds the element and its source line, for example `[<button>Pay now</button> in CheckoutForm (at src/checkout/checkout-form.tsx:46:19)]`.
+4. Paste it into OMP and say what to change. The agent opens that file and line first.
+
+React Grab loads in development only and is not in the production build.
+
 ## Layout
 
 | Path | What |

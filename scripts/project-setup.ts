@@ -89,6 +89,18 @@ const projectStacks = (root: string): Stack[] => {
   ].map(([stack]) => stack);
 };
 
+/** The dev tools the project's stacks call for: a `stackDevDependencies` key applies when the project has every stack it names. */
+export const stackDevDependencies = (
+  stacks: readonly string[]
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(versions.stackDevDependencies)
+      .filter(([key]) =>
+        key.split("+").every((stack) => stacks.includes(stack))
+      )
+      .flatMap(([, deps]) => Object.entries(deps))
+  );
+
 /**
  * Lists the skills of the project's stacks: its `.omp/config.yml` `skills.manualSkills` replaces the global
  * list. With no stack the key goes, so the global list applies. Returns the stacks found.

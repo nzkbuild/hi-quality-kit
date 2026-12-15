@@ -42,6 +42,7 @@ One owner per topic: `tdd` is the mattpocock skill from the kit's pinned plugins
 - control-ui or control-cli → `verify-<app>` skill plus the `browser` agent.
 - deslop → `ponytail-review` and `antislop`.
 - Before review → no-comments: remove comments the code already says.
+- The owner pastes `[<button …>Pay now</button> in CheckoutForm (at <path>:<line>:<col>)]` (React Grab) → that is their pointer: open that file at that line first, then work from it.
 
 ## Unattended runs
 
