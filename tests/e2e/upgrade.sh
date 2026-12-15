@@ -59,12 +59,13 @@ git add -A && commit -m "chore: upgrade the kit" --no-verify
 # The old kit's lock is the base: the upgrade drops and adds gate files, so the ratchet wants the owner.
 expect upgrade-needs-owner nonzero bun run check
 has "the old JSON config's removal is a finding" "$P.upgrade-needs-owner.log" ".oxlintrc.json deleted"
+# The owner approves every gate file the ratchet names, one row each; a new gate file is never blessed by an agent row.
 id=90
-for file in .oxlintrc.json .oxfmtrc.json knip.json; do
-  printf '| D%s | 2026-01-01 | kit upgrade %s | - | - | owner |\n' "$id" "$file" >> docs/DECISIONS.md
+for file in $(sed -nE 's/^gate-ratchet: ([^ :]+):.*/\1/p' "$P.upgrade-needs-owner.log" | sort -u); do
+  printf '| D%s | 2026-01-01 | kit upgrade %s | - | - | owner |\n' "$id" "$(basename "$file")" >> docs/DECISIONS.md
   id=$((id + 1))
 done
-printf '| D93 | 2026-01-01 | kit 3.13.0 kit-lock.json | recorded upgrade | - | agent |\n' >> docs/DECISIONS.md
+printf '| D%s | 2026-01-01 | kit 3.13.0 kit-lock.json | recorded upgrade | - | agent |\n' "$id" >> docs/DECISIONS.md
 git add -A && commit -m "docs: record the upgrade" --no-verify
 expect upgrade-with-owner-rows 0 bun run check
 exit $fail

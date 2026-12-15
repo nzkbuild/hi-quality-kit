@@ -209,14 +209,10 @@ const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
 const TREE_GATE =
-  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.jsonc?|\.oxfmtrc\.jsonc?|oxlint\.(?:config|kit|presets|project)\.m?ts|oxlint\.project\.json|oxfmt\.config\.m?ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
+  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.eslintignore|\.prettierignore|bunfig\.toml|knip\.(?:jsonc?|ts|js)|\.knip\.jsonc?|\.jscpd\.json|\.dependency-cruiser\.(?:c?js|json|mjs)|\.oxlintrc\.jsonc?|\.oxfmtrc\.jsonc?|oxlint\.(?:config|kit|presets|project)\.m?ts|oxlint\.project\.json|oxfmt\.config\.m?ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
 
-// The root files, `.github/`, `.githooks/` and `.omp/` are where init-project.ts writes; it writes no nested lint config.
-const kitWrites = (file: string): boolean =>
-  !file.includes("/") ||
-  (/^\.(?:github|githooks|omp)\//u.test(file) && !TREE_GATE.test(file));
-
-// A created package.json or tsconfig is judged against an empty one; any other created gate file counts.
+// A created package.json or tsconfig is judged against an empty one; any other created gate file counts, even one a
+// kit lock pins: a PR edits the lock, so only an owner row blesses a new gate file.
 const fileLoosenings = ({
   file,
   base,
@@ -231,13 +227,6 @@ const fileLoosenings = ({
   const options = { category, plugins, pinned: kit?.devDependencies ?? {} };
   if (base !== undefined) {
     return configLoosenings(file, base, now, options);
-  }
-  // Only a path init writes counts: a PR could pin any file, nested lint configs included, in the lock it edits.
-  if (
-    kitWrites(file) &&
-    (kit?.files.includes(file) === true || kit?.added[file] === sha256(now))
-  ) {
-    return [];
   }
   return /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u.test(file)
     ? configLoosenings(file, "{}", now, options)

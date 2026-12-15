@@ -62,8 +62,15 @@ const baseFiles = (): Record<string, string> => ({
 });
 
 // Commits `change` on top of the base and runs the base's ratchet against it.
-const pullRequest = (change: Record<string, string>) => {
-  const root = gitRepo(baseFiles());
+const pullRequest = (
+  change: Record<string, string>,
+  without: string[] = []
+) => {
+  const root = gitRepo(
+    Object.fromEntries(
+      Object.entries(baseFiles()).filter(([file]) => !without.includes(file))
+    )
+  );
   const git = gitSync(root);
   const base = git(["rev-parse", "HEAD"])?.trim() ?? "";
   for (const [file, text] of Object.entries(change)) {
@@ -267,19 +274,57 @@ describe("a pull request cannot loosen the lint gate", () => {
     "a nested lint config a PR pins in the kit lock itself still needs the owner: %s",
     (file) => {
       const nested = '{ "rules": { "eslint/no-var": "off" } }\n';
-      const pinned = JSON.parse(lockText({}));
-      pinned.files = JSON.parse(
-        baseFiles()[".omp/kit-lock.json"] ?? "{}"
-      ).files;
-      pinned.added = { [file]: sha(nested) };
-      loosens(
-        {
-          [file]: nested,
-          ".omp/kit-lock.json": json(pinned),
-          "docs/DECISIONS.md": `${HEAD}| D1 | 2026-01-01 | start | - | - | agent |\n| D2 | 2026-01-02 | kit-lock.json: kit upgrade | - | - | agent |\n`,
-        },
-        `gate-ratchet: ${file}: ${file} created`
-      );
+      test.each([
+    "bunfig.toml",
+    ".eslintignore",
+    ".prettierignore",
+    "knip.jsonc",
+    ".knip.json",
+    ".dependency-cruiser.cjs",
+    "src/.eslintignore",
+    "apps/web/.prettierignore",
+  ])("%s pinned in the lock with an agent row still fails", (file) => {
+    const text = '[test]\nroot = "x"\n';
+    loosens(
+      {
+        [file]: text,
+        ".omp/kit-lock.json": pinned(file, text),
+        "docs/DECISIONS.md": AGENT,
+      },
+      `gate-ratchet: ${file}: ${file} created (direction cannot be checked)`
+    );
+  });
+  test("oxlint.project.json created by a PR, pinned in the lock, with an agent row, still fails", () => {
+    const text = project({ ignorePatterns: ["src/**"] });
+    const run = pullRequest(
+      {
+        "oxlint.project.json": text,
+        ".omp/kit-lock.json": pinned("oxlint.project.json", text),
+        "docs/DECISIONS.md": AGENT,
+      },
+      ["oxlint.project.json"]
+    );
+    expect(run.stderr).toContain(
+      "gate-ratchet: oxlint.project.json: oxlint.project.json created"
+    );
+    expect(run.code).toBe(1);
+  });
+  test.each(["bunfig.toml", ".eslintignore", "src/.prettierignore"])(
+    "%s passes with an owner row naming it",
+    (file) => {
+      const run = pullRequest({
+        [file]: "[test]\n",
+        "docs/DECISIONS.md": `${HEAD}| D1 | 2026-01-01 | start | - | - | agent |\n| D2 | 2026-01-02 | ${file.split("/").at(-1)}: new | - | - | owner |\n`,
+      });
+      expect(run).toEqual({ code: 0, stderr: "" });
     }
   );
+  test("a normal source change and a new test file pass", () => {
+    expect(
+      pullRequest({
+        "src/a.ts": "export const a = 1;\n",
+        "src/a.test.ts": "x\n",
+      })
+    ).toEqual({ code: 0, stderr: "" });
+  });
 });
