@@ -65,8 +65,15 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: preflight (TRD §5e scripts and DEPLOY_TOKEN, before any deploy)
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          jq -e '.scripts["verify:live"] and .scripts["rollback"]' package.json >/dev/null || { echo "TRD §5e needs package.json scripts verify:live and rollback before deploy; see METHOD §1 step 6"; exit 1; }
+          test -n "$DEPLOY_TOKEN" || { echo "DEPLOY_TOKEN secret is empty; set it on the production environment (METHOD §6), TRD §5e"; exit 1; }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
