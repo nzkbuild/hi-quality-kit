@@ -232,8 +232,8 @@ export const roleModel = (roles: Record<string, string>, role: FallbackRole): st
 };
 
 /**
- * Kit-owned OMP settings: install writes them, doctor fails when one drifts. Owner-only keys (modelRoles, session
- * caps, claudeResets.*, tier.*, retry.fallbackChains) are never listed here; `kit-setup` writes those.
+ * Kit-owned OMP settings: install writes them, doctor fails when one drifts. Owner-only keys (modelRoles, session.warnCost,
+ * claudeResets.*, tier.*, retry.fallbackChains) are never listed here; `kit-setup` writes those.
  */
 export const kitSettings = (cores: number): Record<string, string> => ({
   // The kit pins OMP; auto-update would move it off the pin.

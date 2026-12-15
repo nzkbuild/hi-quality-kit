@@ -49,7 +49,7 @@ Do every step in order. A step is done only when its check passes. Steps marked 
 
 `bun scripts/install.ts` sets only kit-owned OMP settings: updates off (the kit pins OMP), auto-learn and advisor off, secrets redacted, task isolation on, and subagents at half the cores. `bun scripts/doctor.ts` fails when one of those drifts.
 
-You set models and cost caps, which the install never writes. Ask the kit's `kit-setup` skill, or run `bun scripts/install.ts --budget small|medium|large --warn-cost <n> --max-cost <n>`: without `--apply` it prints the diff and writes nothing. `bun scripts/doctor.ts --probe` makes one paid call per configured model; it is off by default.
+You set models and the cost warning, which the install never writes. Ask the kit's `kit-setup` skill, or run `bun scripts/install.ts --budget small|medium|large --warn-cost <n>`: without `--apply` it prints the diff and writes nothing. No spend cap exists: spend never stops work. `bun scripts/doctor.ts --probe` makes one paid call per configured model; it is off by default.
 
 ## Start a project
 

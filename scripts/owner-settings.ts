@@ -1,4 +1,4 @@
-// Owner-only settings: a budget's models and the cost caps. Kit install never writes them; `install --budget --apply` (kit-setup) does.
+// Owner-only settings: a budget's models and the session cost warning. Kit install never writes them; `install --budget --apply` (kit-setup) does.
 import type { KIT_ROLES } from "./lib";
 import { modelRoles } from "./lib";
 
@@ -27,8 +27,8 @@ export const numberArg = (flag: string, fallback: number): number => {
   return value;
 };
 
-/** Cost caps before the first owner choice, from P0a's measured P90 and three times it (provisional). */
-export const DEFAULT_CAPS = { warnCost: 8, maxCost: 25 } as const;
+/** Session cost notice before the first owner choice (P0a's measured P90). Notice only: OMP's cost gate warns once and never stops a session (src/session/cost-gate.ts). */
+export const DEFAULT_WARN_COST = 8;
 
 /** Owner-chosen models per budget (`kit-setup` asks for it). Only the roles listed change. */
 export const BUDGETS = {
@@ -92,18 +92,17 @@ export const changesFor = (
     .map(([key, to]) => ({ key, from: now.get(key) ?? "(not set)", to }));
 };
 
-/** The owner-only values for a budget: roles merged over the current ones, then the cost caps. */
+/** The owner-only values for a budget: roles merged over the current ones, then the warn cost. */
 export const ownerValues = (
   budget: Budget,
-  caps: { warnCost: number; maxCost: number },
+  warnCost: number,
   current: Map<string, string>,
 ): Record<string, string> => ({
   modelRoles: JSON.stringify({
     ...modelRoles(current.get("modelRoles") ?? "{}"),
     ...BUDGETS[budget],
   }),
-  "session.warnCost": String(caps.warnCost),
-  "session.maxCost": String(caps.maxCost),
+  "session.warnCost": String(warnCost),
 });
 
 export type ProbeRow = {
