@@ -23,6 +23,7 @@ import {
   parseModelCatalog,
   pluginsDir,
   readJsonFile,
+  run,
   skillDirs,
   versions,
   KIT_ROOT,
@@ -42,6 +43,7 @@ import { formatCheck, mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib
 import type { Check } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
+import { CHROMIUM_ADVICE, cd4aConfigFile, findChromium } from "./browser-setup";
 import { corePins, driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
 import {
   customDirsOf,
@@ -313,6 +315,48 @@ for (const root of looseSkillRoots(dir)) {
       : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts`,
   );
 }
+
+// Measurement (chrome-devtools) runs headless on this machine's own Chromium; the CLI itself is a project devDependency.
+const browserFile = cd4aConfigFile();
+const browserSet = z
+  .looseObject({
+    headless: z.boolean().optional(),
+    isolated: z.boolean().optional(),
+    allowUnrestrictedPaths: z.boolean().optional(),
+    executablePath: z.string().optional(),
+  })
+  .parse(existsSync(browserFile) ? JSON.parse(readFileSync(browserFile, "utf8")) : {});
+const chromium = findChromium();
+check(
+  "chromium",
+  chromium !== undefined,
+  chromium ?? `none found; ask the owner to run: ${CHROMIUM_ADVICE}`,
+  { warn: true, fix: CHROMIUM_ADVICE },
+);
+const browserScoped =
+  browserSet.headless === true &&
+  browserSet.isolated === true &&
+  browserSet.allowUnrestrictedPaths === false &&
+  (browserSet.executablePath === undefined || existsSync(browserSet.executablePath));
+check(
+  "chrome-devtools config",
+  browserScoped,
+  browserScoped
+    ? `${browserFile.replace(homedir(), "~")}: headless, isolated, temp folder only`
+    : `${browserFile} is missing or not headless, isolated and restricted`,
+  { fix: "bun scripts/install.ts" },
+);
+const devtools = run([
+  "bunx",
+  `chrome-devtools-mcp@${versions.devDependencies["chrome-devtools-mcp"]}`,
+  "--version",
+]);
+check(
+  "chrome-devtools-mcp",
+  devtools.code === 0 &&
+    devtools.stdout.includes(versions.devDependencies["chrome-devtools-mcp"] ?? ""),
+  `${devtools.stdout.trim() || "not available"} (want ${versions.devDependencies["chrome-devtools-mcp"]})`,
+);
 
 for (const item of checks) {
   console.log(formatCheck(item));

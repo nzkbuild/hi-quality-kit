@@ -119,6 +119,13 @@
       "sha": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
       "version": "main.afa8da9"
     },
+    "chrome-devtools-cli": {
+      "repo": "ChromeDevTools/chrome-devtools-mcp",
+      "path": "skills/chrome-devtools-cli",
+      "ref": "chrome-devtools-mcp-v1.16.0",
+      "sha": "8c6159ed34145b0010343e89996c508dbfbdabec",
+      "version": "1.16.0"
+    },
     "modern-python": {
       "repo": "trailofbits/skills",
       "path": "plugins/modern-python/skills/modern-python",
@@ -189,7 +196,8 @@
     "@swc/core": "1.16.30",
     "@nkzw/oxlint-config": "4.1.1",
     "@nkzw/eslint-plugin": "3.0.0",
-    "eslint-plugin-no-only-tests": "3.4.0"
+    "eslint-plugin-no-only-tests": "3.4.0",
+    "chrome-devtools-mcp": "1.16.0"
   },
   "actions": {
     "actions/checkout": {

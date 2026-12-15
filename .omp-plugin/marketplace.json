@@ -181,6 +181,18 @@
       }
     },
     {
+      "name": "chrome-devtools-cli",
+      "version": "1.16.0",
+      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "source": {
+        "source": "git-subdir",
+        "url": "ChromeDevTools/chrome-devtools-mcp",
+        "path": "skills/chrome-devtools-cli",
+        "ref": "chrome-devtools-mcp-v1.16.0",
+        "sha": "8c6159ed34145b0010343e89996c508dbfbdabec"
+      }
+    },
+    {
       "name": "supabase-postgres",
       "version": "main.c9be0e9",
       "homepage": "https://github.com/supabase/agent-skills",

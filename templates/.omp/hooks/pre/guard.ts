@@ -6,6 +6,7 @@ import type {
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+import { browserRefusal } from "../../scripts/browser-rules";
 import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
 import { deploymentApprovalRuns, evalApprovesDeployment } from "../../scripts/deploy-approval";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
@@ -246,6 +247,9 @@ const APPROVE_DENIED =
 const DEPLOY_DENIED =
   "Deployments are approved by the owner's GitHub login. Agents never approve or reject a deployment, through gh api, gh run or gh workflow.";
 
+const browserDenied = (flag: string): string =>
+  `chrome-devtools \`${flag}\` leaves the project folder or attaches the owner's own browser or profile. Only the owner authorises that, in their own terminal; use the kit's config and a \`--workspace\` inside the project or /tmp.`;
+
 const bashGate = (command: string, written: string[], cwd: string): Block | undefined => {
   const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
@@ -258,6 +262,10 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   }
   if (deploymentApprovalRuns(gitRuns(command).argvs)) {
     return block(DEPLOY_DENIED);
+  }
+  const browser = browserRefusal(gitRuns(command).argvs, cwd);
+  if (browser !== undefined) {
+    return block(browserDenied(browser));
   }
   const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
   if (doomed !== undefined) {
@@ -282,6 +290,10 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   }
   if (evalApprovesDeployment(code)) {
     return block(DEPLOY_DENIED);
+  }
+  const browser = SPAWNS.test(code) ? browserRefusal(gitRuns(code).argvs, cwd) : undefined;
+  if (browser !== undefined) {
+    return block(browserDenied(browser));
   }
   return (
     patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??

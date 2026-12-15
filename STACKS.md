@@ -21,6 +21,7 @@ Pick by the question the check must answer. Each tool is pinned like any other (
 | Question | Tool |
 |---|---|
 | Does the app work as a user drives it? | The project's `verify-<app>` skill (`create-verification-skill`) |
+| What do Lighthouse, a throttled trace, the console and the network say about the running app? | The `browser` agent: `chrome-devtools` CLI, headless on the machine's Chromium |
 | Does a function hold for every input? | Property tests with fast-check in `bun test` |
 | Can events happen in a bad order (retries, concurrency, sync across devices, payment or sign-in state machines)? | TLA+ checked by TLC (needs a Java runtime), through `create-formal-verification-skill` |
 | Must it hold at every size, where a bound is not enough? | A Lean 4 proof; rare, with a DECISIONS row |
