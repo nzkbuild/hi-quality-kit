@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+
 import { dedupe } from "./list";
 
 test("dedupe keeps first occurrences in order", () => {

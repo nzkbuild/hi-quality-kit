@@ -66,7 +66,11 @@ describe("judge scorer", () => {
     ];
     let i = 0;
     const judge: Judge = {
-      judge: () => Promise.resolve(answers[i++] ?? answer(0, 0, "feature")),
+      judge: () => {
+        const picked = answers[i] ?? answer(0, 0, "feature");
+        i += 1;
+        return Promise.resolve(picked);
+      },
     };
     const { summary } = await runCases(cases, judge, 1);
     expect(summary.binary.risky).toEqual({ tp: 1, fp: 1, fn: 0, tn: 1 });
@@ -79,7 +83,7 @@ describe("judge scorer", () => {
     let calls = 0;
     const judge: Judge = {
       judge: () => {
-        calls++;
+        calls += 1;
         return Promise.resolve(answer(0, 0, "feature"));
       },
     };

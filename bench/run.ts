@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 // Runs the fixed bench tasks headless against the current OMP + kit and writes a scorecard.
 // Usage: bun bench/run.ts --label <name> --max-usd <total USD> [--max-time 10m]
@@ -34,7 +34,7 @@ type Result = {
 };
 
 const HERE = import.meta.dir;
-const KIT_ROOT = join(HERE, "..");
+const KIT_ROOT = nodePath.join(HERE, "..");
 
 const flag = (name: string): string | undefined => {
   const i = process.argv.indexOf(`--${name}`);
@@ -55,7 +55,11 @@ const maxTime = flag("max-time") ?? "10m";
 
 const tasks = z
   .array(TaskSchema)
-  .parse(JSON.parse(readFileSync(join(HERE, "tasks", "tasks.json"), "utf8")));
+  .parse(
+    JSON.parse(
+      readFileSync(nodePath.join(HERE, "tasks", "tasks.json"), "utf-8")
+    )
+  );
 const perTask = maxUsd / tasks.length;
 
 const sh = async (
@@ -79,11 +83,14 @@ const stopReason = (code: number): Result["stopped"] => {
 };
 
 const runTask = async (task: Task): Promise<Result> => {
-  const dir = mkdtempSync(join(tmpdir(), `bench-${task.id}-`));
-  const work = join(dir, "project");
-  const sessions = join(dir, "sessions");
-  cpSync(join(HERE, "sample"), work, { recursive: true });
-  symlinkSync(join(KIT_ROOT, "node_modules"), join(work, "node_modules"));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), `bench-${task.id}-`));
+  const work = nodePath.join(dir, "project");
+  const sessions = nodePath.join(dir, "sessions");
+  cpSync(nodePath.join(HERE, "sample"), work, { recursive: true });
+  symlinkSync(
+    nodePath.join(KIT_ROOT, "node_modules"),
+    nodePath.join(work, "node_modules")
+  );
   mkdirSync(sessions);
   await sh(["git", "init", "-q"], work);
 
@@ -110,24 +117,26 @@ const runTask = async (task: Task): Promise<Result> => {
 
   const files = [...new Glob("**/*.jsonl").scanSync(sessions)];
   const omp = sumScores(
-    files.map((f) => scoreSession(readFileSync(join(sessions, f), "utf8")))
+    files.map((f) =>
+      scoreSession(readFileSync(nodePath.join(sessions, f), "utf-8"))
+    )
   );
 
   cpSync(
-    join(HERE, "tasks", task.hidden),
-    join(work, task.hidden.replace(/\.ts$/u, ".test.ts"))
+    nodePath.join(HERE, "tasks", task.hidden),
+    nodePath.join(work, task.hidden.replace(/\.ts$/u, ".test.ts"))
   );
   const hidden = await sh(
     ["bun", "test", task.hidden.replace(/\.ts$/u, ".test.ts")],
     work
   );
   const check = await sh(["bun", "run", "check"], work);
-  const perf = /dedupe_ms=([\d.]+)/u.exec(hidden.out);
+  const perf = /dedupe_ms=(?<dedupeMs>[\d.]+)/u.exec(hidden.out);
   return {
     id: task.id,
     hiddenPass: hidden.ok,
     checkPass: check.ok,
-    perfMs: perf === null ? null : Number(perf[1]),
+    perfMs: perf === null ? null : Number(perf.groups?.["dedupeMs"]),
     wallSec,
     omp,
     stopped: stopReason(code),
@@ -141,7 +150,7 @@ const results = await runAll(tasks);
 
 const total = sumScores(results.map((r) => r.omp));
 const date = new Date().toISOString().slice(0, 10);
-const base = join(HERE, "results", `${date}-${label}`);
+const base = nodePath.join(HERE, "results", `${date}-${label}`);
 const report = {
   label,
   date,
@@ -167,4 +176,4 @@ writeFileSync(
     "",
   ].join("\n")
 );
-process.stdout.write(readFileSync(`${base}.md`, "utf8"));
+process.stdout.write(readFileSync(`${base}.md`, "utf-8"));

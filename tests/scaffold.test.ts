@@ -9,18 +9,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
-const KIT = join(import.meta.dir, "..");
-const TEMPLATES = join(KIT, "templates");
-const HOOKS = join(TEMPLATES, ".omp", "hooks", "pre");
+const KIT = nodePath.join(import.meta.dir, "..");
+const TEMPLATES = nodePath.join(KIT, "templates");
+const HOOKS = nodePath.join(TEMPLATES, ".omp", "hooks", "pre");
 
 describe("project hooks", () => {
   // OMP loads every file in .omp/hooks/pre as a hook; a helper module there fails to load.
   test.each(readdirSync(HOOKS))(
     "%s default-exports a hook factory",
     async (file) => {
-      const hook: { default?: unknown } = await import(join(HOOKS, file));
+      const hook: { default?: unknown } = await import(
+        nodePath.join(HOOKS, file)
+      );
       expect(typeof hook.default).toBe("function");
     }
   );
@@ -28,20 +30,23 @@ describe("project hooks", () => {
 
 describe("scaffold types", () => {
   test("a project without its own tsconfig type-checks a bun:test file", () => {
-    const dir = mkdtempSync(join(tmpdir(), "hqk-scaffold-"));
+    const dir = mkdtempSync(nodePath.join(tmpdir(), "hqk-scaffold-"));
     try {
       copyFileSync(
-        join(TEMPLATES, "tsconfig.json"),
-        join(dir, "tsconfig.json")
+        nodePath.join(TEMPLATES, "tsconfig.json"),
+        nodePath.join(dir, "tsconfig.json")
       );
       copyFileSync(
-        join(TEMPLATES, "tsconfig.base.json"),
-        join(dir, "tsconfig.base.json")
+        nodePath.join(TEMPLATES, "tsconfig.base.json"),
+        nodePath.join(dir, "tsconfig.base.json")
       );
-      symlinkSync(join(KIT, "node_modules"), join(dir, "node_modules"));
-      mkdirSync(join(dir, "src"));
+      symlinkSync(
+        nodePath.join(KIT, "node_modules"),
+        nodePath.join(dir, "node_modules")
+      );
+      mkdirSync(nodePath.join(dir, "src"));
       writeFileSync(
-        join(dir, "src", "a.test.ts"),
+        nodePath.join(dir, "src", "a.test.ts"),
         'import { expect, test } from "bun:test";\ntest("a", () => expect(process.argv.length).toBeGreaterThan(0));\n'
       );
       const tsc = Bun.spawnSync(

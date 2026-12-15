@@ -173,7 +173,7 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     ["rm -rf ./*", "./*"],
     ['rm -rf "$PWD"', "$PWD"],
     ["rm -rf $(pwd)", "rm -r $"],
-    [`rm -rf $\{HOME}`, `$\{HOME}`],
+    [`rm -rf \${HOME}`, `\${HOME}`],
     ["rm -rf src/../*", "src/../*"],
     ["cd /tmp && sh -c 'rm -fr /var/lib'", "/var/lib"],
   ])("%s is blocked as a destructive delete", async (command, target) => {
@@ -575,7 +575,7 @@ describe("end-of-run check that needs the owner", () => {
       ui: { notify: (note: string) => notes.push(note) },
       agent: { kind: "main" },
     };
-    for (let turn = 0; turn < 3; turn++) {
+    for (let turn = 0; turn < 3; turn += 1) {
       await writesSrc(handlers, ctx);
       await handlers.get("agent_end")?.({}, ctx);
       await handlers.get("agent_end")?.({}, ctx);

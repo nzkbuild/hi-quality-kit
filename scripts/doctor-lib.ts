@@ -26,11 +26,11 @@ export const runAsync = async (cmd: string[]): Promise<RunResult> => {
     ]);
     return { code, stdout, stderr };
   } finally {
-    const next = waiting.shift();
-    if (next === undefined) {
+    const wake = waiting.shift();
+    if (wake === undefined) {
       slots += 1;
     } else {
-      next(null);
+      wake(null);
     }
   }
 };

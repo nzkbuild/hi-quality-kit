@@ -2,11 +2,17 @@
 // PRD open questions with a default and an answer-by, IPD tasks with a Done when, a LESSONS file of at most 20 entries.
 // Run from the project root: bun .omp/scripts/docs-check.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
 import { isObj } from "./json";
 import type { Obj } from "./json";
 
-export type Violation = { file: string; line: number; rule: string; message: string };
+export type Violation = {
+  file: string;
+  line: number;
+  rule: string;
+  message: string;
+};
 type Row = { cells: string[]; line: number };
 type Table = { header: string[]; rows: Row[] };
 
@@ -17,10 +23,10 @@ export const MAX_LESSONS = 20;
 export const OWNER_ROW = /\|\s*owner\s*\|\s*$/iu;
 const EXACT = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu;
 const LOCAL = /^(?:workspace|file|link|catalog):/u;
-const NPM_ALIAS = /^npm:(?:@[^/@]+\/)?[^@]+@(.+)$/u;
+const NPM_ALIAS = /^npm:(?:@[^/@]+\/)?[^@]+@(?<spec>.+)$/u;
 const GIT_SHA =
   /^(?:git\+[a-z]+:|git:|github:|gitlab:|bitbucket:|https?:|ssh:)?[^#\s]+#[\da-f]{7,40}$/iu;
-const D_ROW = /^\|\s*(D\d+)\s*\|/u;
+const D_ROW = /^\|\s*(?<id>D\d+)\s*\|/u;
 const BLANK = /^(?:[-–—]?|`?<[^>]*>`?)$/u;
 
 const lines = (text: string): string[] => text.split(/\r?\n/u);
@@ -31,7 +37,7 @@ const record = (value: unknown): Obj => (isObj(value) ? value : {});
 export const exactSpec = (spec: string): boolean => {
   const alias = NPM_ALIAS.exec(spec);
   if (alias !== null) {
-    return EXACT.test(alias[1] ?? "");
+    return EXACT.test(alias.groups?.["spec"] ?? "");
   }
   return EXACT.test(spec) || LOCAL.test(spec) || GIT_SHA.test(spec);
 };
@@ -99,7 +105,7 @@ export const checkDecisionsAppendOnly = (base: string, now: string): Violation[]
   if (changed === -1) {
     return [];
   }
-  const id = D_ROW.exec(baseRows[changed] ?? "")?.[1] ?? "a row";
+  const id = D_ROW.exec(baseRows[changed] ?? "")?.groups?.["id"] ?? "a row";
   return [
     {
       file: DECISIONS,
@@ -113,7 +119,7 @@ export const checkDecisionsAppendOnly = (base: string, now: string): Violation[]
 export const decisionIds = (text: string): Set<string> =>
   new Set(
     lines(text)
-      .map((line) => D_ROW.exec(line)?.[1])
+      .map((line) => D_ROW.exec(line)?.groups?.["id"])
       .filter((id): id is string => id !== undefined),
   );
 
@@ -173,7 +179,7 @@ const testRow = (row: Row, cell: string, exists: (path: string) => boolean): str
   if (PLACEHOLDER.test(cell)) {
     return [];
   }
-  const refs = [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1] ?? "");
+  const refs = [...cell.matchAll(/`(?<ref>[^`]+)`/gu)].map((match) => match.groups?.["ref"] ?? "");
   const paths = (refs.length === 0 ? [cell] : refs)
     .map((ref) => /[\w@./-]+\.[a-z]\w*/iu.exec(ref)?.[0])
     .filter((path): path is string => path !== undefined);
@@ -195,7 +201,12 @@ const testColumnViolations =
   (file: string, rule: string) =>
   (text: string, exists: (path: string) => boolean): Violation[] =>
     testCells(text).flatMap(({ row, cell }) =>
-      testRow(row, cell, exists).map((message) => ({ file, line: row.line, rule, message })),
+      testRow(row, cell, exists).map((message) => ({
+        file,
+        line: row.line,
+        rule,
+        message,
+      })),
     );
 
 export const checkPrdTests = testColumnViolations("docs/PRD.md", "prd-test");
@@ -207,7 +218,11 @@ export const untestedSpecRows = (prd: string): string[] =>
 
 const git = (root: string, args: string[]): string | undefined => {
   try {
-    const proc = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawnSync(["git", ...args], {
+      cwd: root,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
   } catch {
     return undefined; // git is not installed
@@ -225,7 +240,7 @@ const decisionsAtBase = (root: string): string | undefined => {
 };
 
 const listDir = (root: string, dir: string): string[] =>
-  existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : [];
+  existsSync(nodePath.join(root, dir)) ? readdirSync(nodePath.join(root, dir)) : [];
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
 // docs/*.md, DECISIONS.md and LESSONS.md aside (an append-only log and a capped list). A placeholder size is a
@@ -236,7 +251,7 @@ const BUDGET = new Map([
 ]);
 
 export const checkDocsSize = (prd: string, words: Record<string, number>): Violation[] => {
-  const size = /^Size:\s*(\w+)/mu.exec(prd)?.[1]?.toLowerCase();
+  const size = /^Size:\s*(?<size>\w+)/mu.exec(prd)?.groups?.["size"]?.toLowerCase();
   if (size === undefined) {
     return [
       {
@@ -278,7 +293,9 @@ export const checkLessons = (text: string): Violation[] => {
 
 export const checkProject = (root: string): Violation[] => {
   const read = (path: string): string | undefined =>
-    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined;
+    existsSync(nodePath.join(root, path))
+      ? readFileSync(nodePath.join(root, path), "utf-8")
+      : undefined;
   const on = (path: string, check: (text: string) => Violation[]): Violation[] => {
     const text = read(path);
     return text === undefined ? [] : check(text);
@@ -319,7 +336,9 @@ export const checkProject = (root: string): Violation[] => {
     ),
     ...on("docs/IPD.md", checkIpd),
     ...on(LESSONS, checkLessons),
-    ...on("docs/PRD.md", (text) => checkPrdTests(text, (path) => existsSync(join(root, path)))),
+    ...on("docs/PRD.md", (text) =>
+      checkPrdTests(text, (path) => existsSync(nodePath.join(root, path))),
+    ),
   ];
 };
 

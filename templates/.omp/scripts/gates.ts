@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
+
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
@@ -108,7 +109,7 @@ const productCode = (file: string): boolean =>
   shipped(file) && PRODUCT_ROOT.test(file) && !DESIGN_DRAFT.test(file);
 
 const sensitive = (file: string): boolean =>
-  [file, file.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")]
+  [file, file.replaceAll(/(?<lower>[a-z0-9])(?<upper>[A-Z])/gu, "$<lower> $<upper>")]
     .flatMap((text) => text.toLowerCase().split(/[^a-z0-9]+/u))
     .some((word) => SENSITIVE_WORDS.has(word) || /^(?:authenticat|authoriz)/u.test(word));
 
@@ -157,8 +158,8 @@ export const evidenceFile = (kind: Kind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}`;
 
 export const writeEvidence = (root: string, kind: Kind, reviewed: string): void => {
-  mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
-  writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
+  mkdirSync(nodePath.join(root, EVIDENCE_DIR), { recursive: true });
+  writeFileSync(nodePath.join(root, evidenceFile(kind, reviewed)), "");
 };
 
 /** Each kind the diff needs without a clean-verdict evidence file added on this branch (any commit of it). */

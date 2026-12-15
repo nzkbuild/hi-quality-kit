@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import type {
@@ -14,7 +14,7 @@ const MARKETPLACE = "hi-quality-kit";
 
 const readJson = (path: string): unknown =>
   existsSync(path)
-    ? (JSON.parse(readFileSync(path, "utf8")) as unknown)
+    ? (JSON.parse(readFileSync(path, "utf-8")) as unknown)
     : undefined;
 
 const isMarketplaces = (value: unknown): value is MarketplacesRegistry =>
@@ -36,7 +36,7 @@ const isInstalledPlugins = (
 export const installedPlugins = (
   pluginsDir: string
 ): InstalledPluginsRegistry | undefined => {
-  const plugins = readJson(join(pluginsDir, "installed_plugins.json"));
+  const plugins = readJson(nodePath.join(pluginsDir, "installed_plugins.json"));
   return isInstalledPlugins(plugins) ? plugins : undefined;
 };
 
@@ -48,12 +48,12 @@ export const driftedFiles = (source: string, installed: string): string[] => {
   return listed.stdout
     .toString()
     .split("\0")
-    .filter((path) => path !== "" && existsSync(join(source, path)))
+    .filter((path) => path !== "" && existsSync(nodePath.join(source, path)))
     .filter((path) => {
-      const copy = join(installed, path);
+      const copy = nodePath.join(installed, path);
       return (
         !existsSync(copy) ||
-        !readFileSync(copy).equals(readFileSync(join(source, path)))
+        !readFileSync(copy).equals(readFileSync(nodePath.join(source, path)))
       );
     });
 };
@@ -77,7 +77,7 @@ const fetchIfDue = (source: string): void => {
   if (path.exitCode !== 0) {
     return;
   }
-  const file = resolve(source, path.stdout.toString().trim());
+  const file = nodePath.resolve(source, path.stdout.toString().trim());
   if (!existsSync(file) || Date.now() - statSync(file).mtimeMs > DAY_MS) {
     Bun.spawnSync(["git", "fetch", "--quiet"], { cwd: source, timeout: 5000 });
   }
@@ -108,10 +108,10 @@ export const corePins = (): Record<string, { version: string }> => {
 const problems = (
   installed: string
 ): { source: string | undefined; issues: string[]; behind: number } => {
-  const cacheDir = join(installed, "..", "..");
-  const pluginsDir = join(cacheDir, "..");
-  const ompDir = join(pluginsDir, "..");
-  const markets = readJson(join(ompDir, "marketplaces.json"));
+  const cacheDir = nodePath.join(installed, "..", "..");
+  const pluginsDir = nodePath.join(cacheDir, "..");
+  const ompDir = nodePath.join(pluginsDir, "..");
+  const markets = readJson(nodePath.join(ompDir, "marketplaces.json"));
   const entry = isMarketplaces(markets)
     ? markets.marketplaces.find((market) => market.name === MARKETPLACE)
     : undefined;
@@ -147,7 +147,9 @@ export default function kitHealth(pi: ExtensionAPI): void {
     if (ctx.agent.kind === "sub") {
       return;
     }
-    const { source, issues, behind } = problems(join(import.meta.dir, ".."));
+    const { source, issues, behind } = problems(
+      nodePath.join(import.meta.dir, "..")
+    );
     const { theme } = ctx.ui;
     const label = theme.fg("muted", "hi-quality-kit");
     if (issues.length === 0) {

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, cpSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 
@@ -37,7 +37,7 @@ describe("leadSkill (lead skill per edited file)", () => {
 
 describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
   const root = tree();
-  const tdd = join(
+  const tdd = nodePath.join(
     root,
     "kit___mattpocock-skills___1.0",
     "skills",
@@ -45,10 +45,10 @@ describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
     "tdd"
   );
   mkdirSync(tdd, { recursive: true });
-  writeFileSync(join(tdd, "SKILL.md"), "red green\n");
-  const lazy = join(root, "kit___kit___1.9", "skills", "ponytail");
+  writeFileSync(nodePath.join(tdd, "SKILL.md"), "red green\n");
+  const lazy = nodePath.join(root, "kit___kit___1.9", "skills", "ponytail");
   mkdirSync(lazy, { recursive: true });
-  writeFileSync(join(lazy, "SKILL.md"), "remove slop\n");
+  writeFileSync(nodePath.join(lazy, "SKILL.md"), "remove slop\n");
 
   test("nested and flat skills", () => {
     expect(skillBody("tdd", root)).toBe("red green\n");
@@ -56,14 +56,19 @@ describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
   });
 
   test("a name two plugins ship resolves to the owning plugin", () => {
-    const pstackTdd = join(root, "kit___pstack___0.15.51", "skills", "tdd");
+    const pstackTdd = nodePath.join(
+      root,
+      "kit___pstack___0.15.51",
+      "skills",
+      "tdd"
+    );
     mkdirSync(pstackTdd, { recursive: true });
-    writeFileSync(join(pstackTdd, "SKILL.md"), "pstack copy\n");
+    writeFileSync(nodePath.join(pstackTdd, "SKILL.md"), "pstack copy\n");
     expect(skillBody("tdd", root)).toBe("red green\n");
   });
   test("missing skill or cache", () => {
     expect(skillBody("ux-ui", root)).toBeUndefined();
-    expect(skillBody("tdd", join(root, "absent"))).toBeUndefined();
+    expect(skillBody("tdd", nodePath.join(root, "absent"))).toBeUndefined();
   });
 });
 
@@ -177,9 +182,9 @@ describe("reviewState verdicts (gh pr create needs a clean thermo verdict on the
 
 test("a commit through another index leaves the real index stale but the work is committed", async () => {
   const root = gitRepo({ "a.ts": "base\n" });
-  writeFileSync(join(root, "a.ts"), "next\n");
-  const index = join(root, ".git", "other-index");
-  cpSync(join(root, ".git", "index"), index);
+  writeFileSync(nodePath.join(root, "a.ts"), "next\n");
+  const index = nodePath.join(root, ".git", "other-index");
+  cpSync(nodePath.join(root, ".git", "index"), index);
   const other = gitSync(root, { ...Bun.env, GIT_INDEX_FILE: index });
   expect(other(["add", "a.ts"])).toBe("");
   expect(other(["commit", "-qm", "next"])).toBe("");
@@ -249,7 +254,7 @@ describe("review agents (verdicts by host identity, evidence the PR gate reads)"
         reviewed: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       },
     ]);
-    expect(readdirSync(join(root, ".omp", "evidence"))).toEqual([
+    expect(readdirSync(nodePath.join(root, ".omp", "evidence"))).toEqual([
       "security-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     ]);
   });
@@ -334,7 +339,7 @@ describe("createGate (what gh pr create runs)", () => {
     const git = gitIn(clone);
     await git("clone", "-q", root, ".");
     await git("switch", "-qc", "feat/y");
-    writeFileSync(join(clone, "b.ts"), "export const y = 1;\n");
+    writeFileSync(nodePath.join(clone, "b.ts"), "export const y = 1;\n");
     await git("add", ".");
     await git("commit", "-qm", "y");
     expect(await createGate("gh pr create --fill", cloned)).toContain(
@@ -347,7 +352,7 @@ describe("createGate (what gh pr create runs)", () => {
   test("a release PR is held by the phase gates", async () => {
     const { root, run, git } = createRepo();
     await git("switch", "-q", "staging");
-    writeFileSync(join(root, "big.txt"), "x\n");
+    writeFileSync(nodePath.join(root, "big.txt"), "x\n");
     await git("add", ".");
     await git("commit", "-qm", "phase");
     const held = await createGate("gh pr create --base main --fill", run);

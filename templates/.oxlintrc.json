@@ -243,7 +243,7 @@
     "unicorn/numeric-separators-style": "error",
     "unicorn/prefer-array-index-of": "error",
     "unicorn/prefer-string-raw": "error",
-    "unicorn/text-encoding-identifier-case": "error",
+    "unicorn/text-encoding-identifier-case": ["error", { "withDash": true }],
     "eslint/arrow-body-style": ["error", "as-needed"],
     "eslint/default-case-last": "error",
     "eslint/grouped-accessor-pairs": "error",

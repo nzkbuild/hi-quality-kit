@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+
 import { isObj } from "./json";
 
 export type Level = "none" | "patch" | "minor" | "major";
@@ -18,7 +19,7 @@ const TYPES = new Map<string, Level>([
 ]);
 const ORDER: Level[] = ["none", "patch", "minor", "major"];
 const RELEASING = [...TYPES].flatMap(([type, level]) => (level === "none" ? [] : [type]));
-const HEADER = /^(\w+)(?:\([^()\s]+\))?(!)?: \S/u;
+const HEADER = /^(?<type>\w+)(?:\([^()\s]+\))?(?<breaking>!)?: \S/u;
 const MAX_HEADER = 100;
 
 export const headerError = (header: string): string | undefined => {
@@ -26,8 +27,8 @@ export const headerError = (header: string): string | undefined => {
   if (match === null) {
     return `"${header}" is not \`type(scope)!: subject\`.`;
   }
-  if (!TYPES.has(match[1] ?? "")) {
-    return `"${header}" has unknown type "${match[1]}"; use one of ${[...TYPES.keys()].join(", ")}.`;
+  if (!TYPES.has(match.groups?.["type"] ?? "")) {
+    return `"${header}" has unknown type "${match.groups?.["type"]}"; use one of ${[...TYPES.keys()].join(", ")}.`;
   }
   return header.length > MAX_HEADER
     ? `"${header}" is longer than ${MAX_HEADER} characters.`
@@ -39,18 +40,22 @@ const firstHeaderError = (headers: string[]): string | undefined =>
 
 const levelOf = (header: string): Level => {
   const match = HEADER.exec(header);
-  return match?.[2] === "!" ? "major" : (TYPES.get(match?.[1] ?? "") ?? "none");
+  return match?.groups?.["breaking"] === "!"
+    ? "major"
+    : (TYPES.get(match?.groups?.["type"] ?? "") ?? "none");
 };
 
 export const bumpLevel = (headers: string[]): Level =>
   ORDER[Math.max(0, ...headers.map((header) => ORDER.indexOf(levelOf(header))))] ?? "none";
 
 export const nextVersion = (base: string, level: Level): string => {
-  const parts = /^(\d+)\.(\d+)\.(\d+)$/u.exec(base)?.slice(1).map(Number);
+  const parts = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)$/u.exec(base)?.groups;
   if (parts === undefined) {
     throw new Error(`version "${base}" is not x.y.z`);
   }
-  const [major = 0, minor = 0, patch = 0] = parts;
+  const major = Number(parts["major"]);
+  const minor = Number(parts["minor"]);
+  const patch = Number(parts["patch"]);
   if (level === "major") {
     return `${major + 1}.0.0`;
   }
@@ -114,7 +119,7 @@ const headersFromStdin = async (): Promise<string[]> => {
 const check = async (baseRef: string): Promise<void> => {
   const base = versionIn(run(["git", "show", `${baseRef}:${VERSION_FILE}`]));
   const headers = await headersFromStdin();
-  const current = versionIn(readFileSync(VERSION_FILE, "utf8"));
+  const current = versionIn(readFileSync(VERSION_FILE, "utf-8"));
   const error = versionError(base, current, headers);
   if (error === undefined) {
     console.log(`release: ${current} matches ${headers.length} header(s)`);
@@ -131,7 +136,7 @@ const headers = async (): Promise<void> => {
 };
 
 const tag = (): void => {
-  const name = `v${versionIn(readFileSync(VERSION_FILE, "utf8"))}`;
+  const name = `v${versionIn(readFileSync(VERSION_FILE, "utf-8"))}`;
   const head = run(["git", "rev-parse", "HEAD"]);
   const taggedAt =
     run(["git", "ls-remote", "--tags", "origin", `refs/tags/${name}`]).split(/\s/u)[0] ?? "";

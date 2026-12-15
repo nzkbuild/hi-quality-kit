@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { KIT_ROOT } from "../scripts/lib";
 
@@ -8,24 +8,24 @@ import { KIT_ROOT } from "../scripts/lib";
 test.each(["AGENTS.md", "rules/hqk-core.md", "README.md", "METHOD.md"])(
   "paths named in %s resolve",
   (doc) => {
-    const text = readFileSync(join(KIT_ROOT, doc), "utf8");
+    const text = readFileSync(nodePath.join(KIT_ROOT, doc), "utf-8");
     const paths = [
       ...text.matchAll(
-        /`((?:scripts|templates|skills|tests)\/[\w./-]+|[A-Z-]+\.md|versions\.json)`/gu
+        /`(?<path>(?:scripts|templates|skills|tests)\/[\w./-]+|[A-Z-]+\.md|versions\.json)`/gu
       ),
     ]
-      .map((match) => match[1])
+      .map((match) => match.groups?.["path"])
       .filter(
         (path): path is string => path !== undefined && !path.includes("<")
       );
     expect(paths.length).toBeGreaterThan(0);
     const missing = paths.filter((path) => {
-      const inKit = existsSync(join(KIT_ROOT, path));
+      const inKit = existsSync(nodePath.join(KIT_ROOT, path));
       // Project docs (PRD.md, TRD.md …) live in templates/docs.
       return (
         !inKit &&
-        !existsSync(join(KIT_ROOT, "templates", "docs", path)) &&
-        !existsSync(join(KIT_ROOT, "templates", path))
+        !existsSync(nodePath.join(KIT_ROOT, "templates", "docs", path)) &&
+        !existsSync(nodePath.join(KIT_ROOT, "templates", path))
       );
     });
     expect(missing).toEqual([]);
@@ -38,11 +38,11 @@ test.each([
   ["extensions", ".ts"],
   ["scripts", ""],
 ])("README row `%s/` names every entry", (dir, strip) => {
-  const row = readFileSync(join(KIT_ROOT, "README.md"), "utf8")
+  const row = readFileSync(nodePath.join(KIT_ROOT, "README.md"), "utf-8")
     .split("\n")
     .find((line) => line.startsWith(`| \`${dir}/\``));
   expect(row).toBeDefined();
-  const missing = readdirSync(join(KIT_ROOT, dir))
+  const missing = readdirSync(nodePath.join(KIT_ROOT, dir))
     .map((name) => name.replace(strip, ""))
     .filter((name) => !(row ?? "").includes(`\`${name}\``));
   expect(missing).toEqual([]);

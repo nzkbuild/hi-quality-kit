@@ -103,7 +103,7 @@ const num = (v: unknown): number =>
 const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const tsOf = (rec: Rec): number => Date.parse(text(rec["timestamp"]));
 
-export function quantiles(values: number[]): Quantiles {
+export const quantiles = (values: number[]): Quantiles => {
   if (values.length === 0) {
     return { count: 0, median: null, p90: null, max: null };
   }
@@ -116,10 +116,10 @@ export function quantiles(values: number[]): Quantiles {
     p90: at(0.9),
     max: sorted.at(-1) ?? 0,
   };
-}
+};
 
 /** Adds one record's usage to every target; returns the USD cost it carried (0 when unknown). */
-function applyUsage(targets: Bucket[], rec: Rec): number {
+const applyUsage = (targets: Bucket[], rec: Rec): number => {
   const usage = asRec(rec["usage"]);
   const cost = asRec(usage["cost"])["total"];
   for (const t of targets) {
@@ -134,7 +134,7 @@ function applyUsage(targets: Bucket[], rec: Rec): number {
     }
   }
   return typeof cost === "number" ? cost : 0;
-}
+};
 
 type Acc = {
   totals: Bucket;
@@ -145,21 +145,21 @@ type Acc = {
   callModel: Map<string, string>;
 };
 
-function bucketIn(map: Map<string, Bucket>, key: string): Bucket {
+const bucketIn = (map: Map<string, Bucket>, key: string): Bucket => {
   let b = map.get(key);
   if (b === undefined) {
     b = emptyBucket();
     map.set(key, b);
   }
   return b;
-}
+};
 
-function targetsFor(
+const targetsFor = (
   acc: Acc,
   day: string,
   model?: string,
   purpose?: string
-): Bucket[] {
+): Bucket[] => {
   const out = [acc.totals, bucketIn(acc.byDay, day)];
   if (model !== undefined) {
     out.push(bucketIn(acc.byModel, model));
@@ -168,7 +168,7 @@ function targetsFor(
     out.push(bucketIn(acc.byPurpose, purpose));
   }
   return out;
-}
+};
 
 const bump = (targets: Bucket[], key: Key, n = 1): void => {
   for (const t of targets) {
@@ -176,16 +176,16 @@ const bump = (targets: Bucket[], key: Key, n = 1): void => {
   }
 };
 
-function toolStat(tools: Map<string, ToolStat>, name: string): ToolStat {
+const toolStat = (tools: Map<string, ToolStat>, name: string): ToolStat => {
   let stat = tools.get(name);
   if (stat === undefined) {
     stat = { calls: 0, errors: 0 };
     tools.set(name, stat);
   }
   return stat;
-}
+};
 
-function visitModelUsage(acc: Acc, rec: Rec, day: string): number {
+const visitModelUsage = (acc: Acc, rec: Rec, day: string): number => {
   const model = text(rec["model"]) || "unknown";
   const t = targetsFor(acc, day, model, text(rec["purpose"]) || "unknown");
   bump(t, "modelCalls");
@@ -193,9 +193,9 @@ function visitModelUsage(acc: Acc, rec: Rec, day: string): number {
     bump(t, "failedModelCalls");
   }
   return applyUsage(t, rec);
-}
+};
 
-function visitAssistant(acc: Acc, m: Rec, day: string): number {
+const visitAssistant = (acc: Acc, m: Rec, day: string): number => {
   const model = text(m["model"]) || "unknown";
   const t = targetsFor(acc, day, model);
   bump(t, "modelCalls");
@@ -220,24 +220,24 @@ function visitAssistant(acc: Acc, m: Rec, day: string): number {
     }
   }
   return applyUsage(t, m);
-}
+};
 
-function visitToolResult(acc: Acc, m: Rec, day: string): void {
+const visitToolResult = (acc: Acc, m: Rec, day: string): void => {
   const model = acc.callModel.get(text(m["toolCallId"])) ?? "unknown";
   const t = targetsFor(acc, day, model);
   bump(t, "toolErrors");
   toolStat(acc.tools, text(m["toolName"])).errors += 1;
-  const content = m["content"];
+  const { content } = m;
   const body = Array.isArray(content)
     ? content.map((c) => text(asRec(c)["text"])).join("")
     : "";
   if (body.startsWith(GUARD_PREFIX)) {
     bump(t, "guardBlocks");
   }
-}
+};
 
 /** Counts one record into `acc`; returns its cost. */
-function visit(acc: Acc, rec: Rec, ts: number): number {
+const visit = (acc: Acc, rec: Rec, ts: number): number => {
   const day = dayOf(ts);
   const type = text(rec["type"]);
   if (type === "compaction") {
@@ -263,7 +263,7 @@ function visit(acc: Acc, rec: Rec, ts: number): number {
     visitToolResult(acc, m, day);
   }
   return 0;
-}
+};
 
 const spanSec = (times: number[]): number => {
   if (times.length < 2) {
@@ -282,7 +282,7 @@ const sortedRecord = <T>(m: Map<string, T>): Record<string, T> =>
   Object.fromEntries([...m].toSorted(([a], [b]) => a.localeCompare(b)));
 
 /** Folds one session tree (main file plus subagents) into the accumulators; returns its cost. */
-function visitTree(acc: Acc, traces: Trace[]): TreeTally {
+const visitTree = (acc: Acc, traces: Trace[]): TreeTally => {
   const tally: TreeTally = {
     cost: 0,
     badLines: 0,
@@ -307,7 +307,7 @@ function visitTree(acc: Acc, traces: Trace[]): TreeTally {
     (trace.subagent ? tally.subWall : tally.wall).push(spanSec(times));
   }
   return tally;
-}
+};
 
 type TreeTally = {
   cost: number;
@@ -318,7 +318,7 @@ type TreeTally = {
 };
 
 /** Aggregates every top-level session that started inside the window. One session is in memory at a time. */
-export function summarize(sessions: Session[], opts: Options): Summary {
+export const summarize = (sessions: Session[], opts: Options): Summary => {
   const from = opts.now - opts.days * DAY_MS;
   const acc: Acc = {
     totals: emptyBucket(),
@@ -391,7 +391,7 @@ export function summarize(sessions: Session[], opts: Options): Summary {
     costUsd: quantiles(costs),
     topCost: ranked.slice(0, 5),
   };
-}
+};
 
 if (import.meta.main) {
   const opts = parseArgs(Bun.argv.slice(2));

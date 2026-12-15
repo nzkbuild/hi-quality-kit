@@ -1,6 +1,6 @@
 import { homedir, tmpdir } from "node:os";
 import { commandIndex } from "./approve-run";
-import { isAbsolute, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 // chrome-devtools starts a daemon that reads and writes files and drives a browser. The owner's own profile and
 // browser, and files outside the project, need the owner.
@@ -15,14 +15,14 @@ const flagName = (word: string): string =>
 
 const outside = (path: string, cwd: string): boolean => {
   const swapped = path.replace(/^~(?=\/|$)/u, homedir());
-  const inside = relative(cwd, resolve(cwd, swapped));
-  const within = !inside.startsWith("..") && !isAbsolute(inside);
+  const inside = nodePath.relative(cwd, nodePath.resolve(cwd, swapped));
+  const within = !inside.startsWith("..") && !nodePath.isAbsolute(inside);
   return (
     /[$`]/u.test(swapped) ||
     !(
       within ||
       [tmpdir(), `${tmpdir()}/`].some((t) =>
-        `${resolve(cwd, swapped)}/`.startsWith(`${t.replace(/\/$/u, "")}/`),
+        `${nodePath.resolve(cwd, swapped)}/`.startsWith(`${t.replace(/\/$/u, "")}/`),
       )
     )
   );
@@ -78,7 +78,7 @@ const toolAt = (argv: string[]): number => {
 export const browserRefusal = (argvs: string[][], cwd: string): string | undefined => {
   for (const argv of argvs) {
     const at = toolAt(argv);
-    const flag = at === -1 ? undefined : refusal(argv.slice(at + 1), resolve(cwd));
+    const flag = at === -1 ? undefined : refusal(argv.slice(at + 1), nodePath.resolve(cwd));
     if (flag !== undefined) {
       return flag;
     }

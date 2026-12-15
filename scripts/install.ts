@@ -10,7 +10,7 @@ import {
   rmSync,
 } from "node:fs";
 import { availableParallelism, homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -118,28 +118,28 @@ const installFromRelease = async (
   if (pin === undefined) {
     throw new Error(`no pin for ${name}`);
   }
-  const target = join(binDir, exe(binary));
+  const target = nodePath.join(binDir, exe(binary));
   // Skip when already at the pin: no 300 MB re-download, no overwriting a binary a running OMP holds open.
   if (existsSync(target) && installedVersion(target).includes(pin.version)) {
     console.log(`${target}: already ${pin.version}`);
     return target;
   }
   mkdirSync(binDir, { recursive: true });
-  const work = mkdtempSync(join(tmpdir(), `hqk-${name}-`));
+  const work = mkdtempSync(nodePath.join(tmpdir(), `hqk-${name}-`));
   try {
-    const asset = await fetchVerified(pin, join(work, "archive"));
+    const asset = await fetchVerified(pin, nodePath.join(work, "archive"));
     console.log(`${asset.file}: checksum ok`);
     // Windows' own bsdtar reads .zip; Git Bash's GNU tar (often first on PATH) cannot.
     const tar =
       process.platform === "win32"
-        ? join(
+        ? nodePath.join(
             process.env["SystemRoot"] ?? "C:\\Windows",
             "System32",
             "tar.exe"
           )
         : "tar";
-    mustRun([tar, "-xf", join(work, "archive"), "-C", work]);
-    copyFileSync(join(work, exe(binary)), target);
+    mustRun([tar, "-xf", nodePath.join(work, "archive"), "-C", work]);
+    copyFileSync(nodePath.join(work, exe(binary)), target);
     if (process.platform !== "win32") {
       chmodSync(target, 0o755);
     }
@@ -205,8 +205,8 @@ const installPlugin = (name: string): void => {
 };
 // OMP copies a local plugin source whole; the kit's dev node_modules (~480 MB) made that copy take minutes,
 // so it waits beside the repo during the copy. A run killed mid-copy leaves it there; the next run restores it.
-const modules = join(KIT_ROOT, "node_modules");
-const aside = join(KIT_ROOT, "..", ".hqk-node_modules-aside");
+const modules = nodePath.join(KIT_ROOT, "node_modules");
+const aside = nodePath.join(KIT_ROOT, "..", ".hqk-node_modules-aside");
 if (existsSync(aside) && !existsSync(modules)) {
   renameSync(aside, modules);
 }
@@ -226,7 +226,7 @@ for (const [name, { version }] of Object.entries(core)) {
   if (
     installedIds.includes(`${name}@${MARKETPLACE}`) &&
     existsSync(
-      join(
+      nodePath.join(
         pluginsDir,
         "cache",
         "plugins",
@@ -253,7 +253,7 @@ for (const id of userIds) {
 
 // Pinned skill repos (no plugin): a checkout per pin under the agent folder, read through `skills.customDirectories`.
 step("Skill mirrors");
-const mirrorRoot = join(agentDir(), "kit");
+const mirrorRoot = nodePath.join(agentDir(), "kit");
 for (const [name, pin] of Object.entries(versions.mirrors)) {
   const dir = ensureMirror(
     mirrorRoot,
@@ -271,7 +271,7 @@ step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
 console.log(await installFromRelease("gitleaks", "gitleaks"));
 
 step("MCP servers");
-const mcpFile = join(agent, "mcp.json");
+const mcpFile = nodePath.join(agent, "mcp.json");
 const mcp = readJsonFile(mcpFile, McpConfig);
 // Servers older kits registered are dropped; their tools are removed in the upgrade cleanup below.
 const legacyMcp = new Set(["codebase-memory-mcp", "codegraph"]);
@@ -321,10 +321,11 @@ for (const [key, value] of Object.entries(wanted)) {
 }
 
 // Both plugins read `defaultMode` at session start, in subagents too.
-const configHome = process.env["XDG_CONFIG_HOME"] ?? join(homedir(), ".config");
+const configHome =
+  process.env["XDG_CONFIG_HOME"] ?? nodePath.join(homedir(), ".config");
 for (const [name, defaultMode] of Object.entries(DEFAULT_MODES)) {
-  const file = join(configHome, name, "config.json");
-  mkdirSync(dirname(file), { recursive: true });
+  const file = nodePath.join(configHome, name, "config.json");
+  mkdirSync(nodePath.dirname(file), { recursive: true });
   writeJson(file, { ...readJsonFile(file, z.looseObject({})), defaultMode });
   console.log(`${file}: defaultMode = ${defaultMode}`);
 }
@@ -344,7 +345,7 @@ const moves = duplicateMoves(
   looseSkillRoots(agent).flatMap((root) => skillDirs(root)),
   pinnedSkillNames(mirrorRoot),
   homedir(),
-  join(
+  nodePath.join(
     agent,
     "skills-moved-by-hqk",
     new Date().toISOString().replaceAll(":", "-")
@@ -356,7 +357,7 @@ if (moves.length > 0 && !yes) {
   );
 }
 for (const [from, to] of moves) {
-  mkdirSync(dirname(to), { recursive: true });
+  mkdirSync(nodePath.dirname(to), { recursive: true });
   renameSync(from, to);
   console.log(`${from}: moved to ${to}`);
 }

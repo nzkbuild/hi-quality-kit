@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { summarize } from "../scripts/baseline";
 import { freshRecords, readSessions } from "../scripts/baseline-read";
 import { renderMarkdown } from "../scripts/baseline-report";
 
-const root = join(import.meta.dir, "fixtures", "baseline");
+const root = nodePath.join(import.meta.dir, "fixtures", "baseline");
 // Both fixture sessions start inside this window; now is fixed so the test is deterministic.
 const summary = summarize(readSessions(root), {
   days: 3650,

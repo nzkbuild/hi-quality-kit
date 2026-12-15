@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { fetchVerified, kitSettings, sha256 } from "../scripts/lib";
 
 const bytes = new TextEncoder().encode("pinned release bytes");
 const key = `${process.platform}-${process.arch}`;
-const dir = mkdtempSync(join(tmpdir(), "hqk-lib-"));
-const server = { port: 0, stop: (): void => undefined };
+const dir = mkdtempSync(nodePath.join(tmpdir(), "hqk-lib-"));
+const server = { port: 0, stop: (): Promise<void> => Promise.resolve() };
 
 beforeAll(() => {
   const real = Bun.serve({
@@ -17,10 +17,10 @@ beforeAll(() => {
     fetch: () => new Response(bytes),
   });
   server.port = real.port ?? 0;
-  server.stop = () => void real.stop(true);
+  server.stop = () => real.stop(true);
 });
-afterAll(() => {
-  server.stop();
+afterAll(async () => {
+  await server.stop();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -31,9 +31,9 @@ const binary = (digest: string) => ({
 });
 
 test("fetchVerified refuses bytes whose sha256 differs and writes nothing", async () => {
-  const dest = join(dir, "bad", "tool");
+  const dest = nodePath.join(dir, "bad", "tool");
   const error = await fetchVerified(binary("0".repeat(64)), dest).catch(
-    (caught: unknown) => caught
+    (error_: unknown) => error_
   );
   expect(String(error)).toContain("checksum mismatch");
   expect(existsSync(dest)).toBe(false);
@@ -45,7 +45,7 @@ test("kit settings run half the cores' subagents, at least one", () => {
 });
 
 test("fetchVerified writes the file when the sha256 matches", async () => {
-  const dest = join(dir, "good", "tool");
+  const dest = nodePath.join(dir, "good", "tool");
   await fetchVerified(binary(sha256(bytes)), dest);
   expect(readFileSync(dest)).toEqual(Buffer.from(bytes));
 });
