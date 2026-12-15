@@ -175,6 +175,8 @@ export const STACK_SKILLS: Partial<Record<Stack, readonly string[]>> = {
  * job leads with, and every stack's skills until init-project finds the stack in a project.
  */
 export const MANUAL_SKILLS: string[] = [
+  // the browser agent loads it by name
+  "chrome-devtools-cli",
   "ponytail-gain",
   "ponytail-help",
   "ponytail-debt",

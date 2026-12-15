@@ -683,3 +683,73 @@ describe("bash and eval may not write into .omp/evidence, wherever the path reso
     expect(call("main", tool, input)).toBeUndefined();
   });
 });
+
+describe("chrome-devtools keeps its filesystem scope and the owner's own browser", () => {
+  test.each([
+    "chrome-devtools start --allow-unrestricted-paths",
+    "chrome-devtools start --allowUnrestrictedPaths",
+    "chrome-devtools start --allowUnrestrictedPaths=true",
+    "bunx chrome-devtools start --allow-unrestricted-paths",
+    "bun x chrome-devtools new_page http://localhost:5173 --allow-unrestricted-paths",
+    "./node_modules/.bin/chrome-devtools start --allow-unrestricted-paths",
+    "chrome-devtools start --userDataDir ~/.config/google-chrome",
+    "chrome-devtools start --userDataDir=/root/.config/chromium",
+    "chrome-devtools start --user-data-dir=/root/.config/chromium",
+    "chrome-devtools start --browserUrl http://127.0.0.1:9222",
+    "chrome-devtools start --browser-url=http://127.0.0.1:9222",
+    "chrome-devtools start -u http://127.0.0.1:9222",
+    "chrome-devtools start --wsEndpoint=ws://127.0.0.1:9222/devtools/browser/x",
+    "chrome-devtools start --autoConnect",
+    "chrome-devtools start --auto-connect",
+    "chrome-devtools start --config=/tmp/open.json",
+    "chrome-devtools start --workspace=/",
+    "chrome-devtools start --workspace ~",
+    "chrome-devtools start --workspace=/etc --workspace=/tmp/out",
+    "chrome-devtools start --workspace=../..",
+    "cd /repo && NODE_DEBUG=* chrome-devtools start --headless --allow-unrestricted-paths",
+    "sh -c 'chrome-devtools start --browserUrl http://127.0.0.1:9222'",
+    "bun x chrome-devtools start --autoConnect",
+    "npx chrome-devtools start --autoConnect",
+    "npx -y chrome-devtools start --autoConnect",
+    "bunx --bun chrome-devtools start --browserUrl http://127.0.0.1:9222",
+    "npm exec -- chrome-devtools start --autoConnect",
+    "pnpm dlx chrome-devtools start --autoConnect",
+  ])("%s is blocked", async (command) => {
+    expect(await call("main", "bash", { command })).toMatchObject({
+      block: true,
+      reason: expect.stringContaining("chrome-devtools"),
+    });
+  });
+  test("an eval cell that spawns chrome-devtools is checked too", async () => {
+    expect(
+      await call("main", "eval", {
+        code: 'sh("chrome-devtools start --autoConnect")',
+      })
+    ).toMatchObject({ block: true });
+  });
+  test.each([
+    "chrome-devtools navigate_page 1 --url http://localhost:5173",
+    "chrome-devtools new_page http://localhost:5173",
+    "chrome-devtools lighthouse_audit 1 --mode snapshot --rpc-timeout=5m",
+    "chrome-devtools performance_start_trace 1 --reload true --autoStop true",
+    "chrome-devtools emulate 1 --cpuThrottlingRate 4 --networkConditions 'Slow 4G'",
+    "chrome-devtools take_screenshot 1 --filePath /tmp/shot-390.png",
+    "chrome-devtools list_console_messages 1 --types error",
+    "chrome-devtools start --headless --workspace=. --workspace=/tmp/evidence",
+    "chrome-devtools start --allowUnrestrictedPaths=false",
+    "chrome-devtools start --no-allow-unrestricted-paths",
+    "chrome-devtools stop",
+    "bunx chrome-devtools status",
+    "npx -y chrome-devtools status",
+    "npm run build -- --autoConnect",
+    "grep -n -- '--allow-unrestricted-paths' docs/STACKS.md",
+    "echo chrome-devtools",
+    "rg chrome-devtools -w agents",
+    "rg 'chrome-devtools' -u src",
+    "grep -rn chrome-devtools -w agents",
+    "rg -n chrome-devtools --config rg.toml",
+    "chrome-devtools start --workspace=/tmp",
+  ])("%s passes", async (command) => {
+    expect(await call("main", "bash", { command })).toBeUndefined();
+  });
+});

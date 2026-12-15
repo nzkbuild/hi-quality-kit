@@ -15,6 +15,12 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 
 import { corePins } from "../extensions/kit-health";
+import {
+  CHROMIUM_ADVICE,
+  cd4aConfigFile,
+  findChromium,
+  writeBrowserConfig,
+} from "./browser-setup";
 import { cleanLegacy } from "./legacy-cleanup";
 import {
   DEFAULT_MODES,
@@ -322,6 +328,16 @@ for (const [name, defaultMode] of Object.entries(DEFAULT_MODES)) {
   writeJson(file, { ...readJsonFile(file, z.looseObject({})), defaultMode });
   console.log(`${file}: defaultMode = ${defaultMode}`);
 }
+// Measurement runs headless on the machine's own Chromium; chrome-devtools reads only this global file.
+const chromium = findChromium();
+const cd4a = cd4aConfigFile();
+writeBrowserConfig(cd4a, chromium, process.getuid?.() === 0);
+console.log(`${cd4a}: headless, isolated, files under ${tmpdir()} only`);
+console.log(
+  chromium === undefined
+    ? `no Chromium found. Ask the owner to run: ${CHROMIUM_ADVICE}, then re-run install.ts`
+    : `executablePath = ${chromium}`
+);
 step("Loose copies of pinned skills");
 
 const moves = duplicateMoves(
