@@ -166,6 +166,7 @@ type Acc = {
   byModel: Map<string, Bucket>;
   byPurpose: Map<string, Bucket>;
   tools: Map<string, ToolStat>;
+  callModel: Map<string, string>;
 };
 
 function bucketIn(map: Map<string, Bucket>, key: string): Bucket {
@@ -214,7 +215,8 @@ function visitModelUsage(acc: Acc, rec: Rec, day: string): number {
 }
 
 function visitAssistant(acc: Acc, m: Rec, day: string): number {
-  const t = targetsFor(acc, day, text(m["model"]) || "unknown");
+  const model = text(m["model"]) || "unknown";
+  const t = targetsFor(acc, day, model);
   bump(t, "modelCalls");
   if (FAILED.has(text(m["stopReason"]))) {
     bump(t, "failedModelCalls");
@@ -226,6 +228,7 @@ function visitAssistant(acc: Acc, m: Rec, day: string): number {
       continue;
     }
     const name = text(block["name"]);
+    acc.callModel.set(text(block["id"]), model);
     bump(t, "toolCalls");
     toolStat(acc.tools, name).calls += 1;
     if (name === "ask") {
@@ -239,7 +242,8 @@ function visitAssistant(acc: Acc, m: Rec, day: string): number {
 }
 
 function visitToolResult(acc: Acc, m: Rec, day: string): void {
-  const t = targetsFor(acc, day);
+  const model = acc.callModel.get(text(m["toolCallId"])) ?? "unknown";
+  const t = targetsFor(acc, day, model);
   bump(t, "toolErrors");
   toolStat(acc.tools, text(m["toolName"])).errors += 1;
   const content = m["content"];
@@ -333,6 +337,7 @@ export function summarize(sessions: Session[], opts: Options): Summary {
     byModel: new Map(),
     byPurpose: new Map(),
     tools: new Map(),
+    callModel: new Map(),
   };
   const counts = { topSessions: 0, subagentSessions: 0, badLines: 0 };
   const wall: number[] = [];

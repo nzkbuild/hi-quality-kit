@@ -33,6 +33,11 @@ describe("baseline summary", () => {
     expect(summary.topCost[0]?.id).toBe("2026-12-10T10-00-00-000Z_s1");
   });
 
+  test("attributes failed tool results to the model that issued the call", () => {
+    expect(summary.byModel["m-main"]?.guardBlocks).toBe(1);
+    expect(summary.byModel["m-main"]?.toolErrors).toBe(1);
+  });
+
   test("drops records a session already replayed from its parent", () => {
     const seen = new Set<string>();
     const parent = [{ id: "a" }, { id: "b" }];
