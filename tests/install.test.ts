@@ -572,7 +572,7 @@ test("the kit lock carries the kit's dev tool pins for the ratchet", () => {
   expect(lock.devDependencies).toEqual(versions.devDependencies);
 });
 
-test("plain install writes no owner-only key: models, cost caps, claudeResets, tier, retry", () => {
+test("plain install writes no owner-only key: models, cost warn, claudeResets, tier, retry", () => {
   const keys = Object.keys(kitSettings(4));
   for (const key of keys) {
     expect(key).not.toMatch(/^(modelRoles|session\.|claudeResets|tier\.|retry\.)/u);
@@ -612,7 +612,7 @@ test("a budget changes its roles, keeps the other roles, and names each role tha
       }),
     ],
   ]);
-  const wanted = ownerValues("small", { warnCost: 8, maxCost: 25 }, current);
+  const wanted = ownerValues("small", 8, current);
   const roles = z.record(z.string(), z.string()).parse(JSON.parse(wanted["modelRoles"] ?? "{}"));
   expect(roles).toMatchObject({
     advisor: "a/x",
@@ -620,14 +620,33 @@ test("a budget changes its roles, keeps the other roles, and names each role tha
     default: BUDGETS.small.default,
   });
   const keys = changesFor(wanted, current).map((change) => change.key);
-  for (const key of [
-    "modelRoles.default",
-    "modelRoles.task",
-    "session.warnCost",
-    "session.maxCost",
-  ]) {
+  for (const key of ["modelRoles.default", "modelRoles.task", "session.warnCost"]) {
     expect(keys).toContain(key);
   }
+});
+
+test("install --budget reports a leftover session.maxCost as unset, and writes nothing without --apply", () => {
+  const bin = tree();
+  const log = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync(
+    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium"],
+    {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+    },
+  );
+  expect(proc.exitCode).toBe(0);
+  expect(proc.stdout.toString()).toContain("session.maxCost: 25 -> (unset)");
+  expect(proc.stdout.toString()).toContain("dry run: nothing written");
+  expect(readFileSync(log, "utf8")).not.toContain("config reset");
 });
 
 test("probe makes one call per role, keeps role order, and reports ok and failures", async () => {

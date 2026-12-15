@@ -73,4 +73,11 @@ gh api -X POST "repos/{owner}/{repo}/rulesets" --input .github/ruleset.json
 The ruleset protects `main` and `staging`: no force push, no deletion, PRs only, and the `check` and `gates` jobs must be green. `gates` runs the base branch's gate ratchet against the PR, so a PR cannot loosen its own gates. Known limit: an admin token can edit rulesets, so agents never work with one.
  
 ## 7. Owner-set settings
-The kit writes the settings it owns on every install. The owner chooses the models per role and the cost caps: `kit-setup` shows the diff, and nothing is written until the owner says yes (`install.ts --budget <small|medium|large> --apply`). `doctor.ts --budget <name>` compares the live values with that budget and warns on any difference, and `doctor.ts --probe` sends one call to each role's model.
+The kit writes the settings it owns on every install. The owner chooses the models per role and the cost warning: `kit-setup` shows the diff, and nothing is written until the owner says yes (`install.ts --budget <small|medium|large> --apply`). `doctor.ts --budget <name>` compares the live values with that budget and warns on any difference, and `doctor.ts --probe` sends one call to each role's model.
+
+Spend never stops work. There is no `session.maxCost`; doctor fails if one is set. Cost is controlled three ways instead:
+- **Routing:** cheap roles for `task`, `smol` and `commit`; the judge for yes/no questions. The bench's cost per task is measured each release. A bench cost regression blocks a kit release, never a session.
+- **Runaway protection:** the guard's stop on repeated identical failures, not a spend limit.
+- **Visibility:** `bun scripts/baseline.ts --days 7` gives the weekly cost by project and model. Doctor prints this command.
+
+The session warning (`session.warnCost`, 8 USD) only sends a notice once per session; OMP never pauses on it (`src/session/cost-gate.ts`).
