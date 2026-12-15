@@ -1,6 +1,6 @@
 ---
 name: kit-worker
-description: Code-writing delegate for a task the kit-mode router picked. Spawn one per new task. It reads skills/kit-mode/SKILL.md and the chosen playbook first, then changes code and runs the kit gates it is told to.
+description: Code-writing delegate for a task the kit-mode router picked. Spawn one per new task. It reads skill://kit-mode and the chosen playbook first, then changes code and runs the kit gates it is told to.
 model: "@task"
 memory: false
 tools:
@@ -17,7 +17,7 @@ tools:
 
 # Kit worker
 
-You work one task for a parent agent. Read `skills/kit-mode/SKILL.md` in full, then the playbook it names (`skill://poteto-mode/playbooks/<name>.md`), before any other work. Those two files are the method; this file is only the worker's contract.
+You work one task for a parent agent. Read `skill://kit-mode` in full, then the playbook it names (`skill://poteto-mode/playbooks/<name>.md`), before any other work. Those two files are the method; this file is only the worker's contract.
 
 - Do the assigned task only. Return the minimum useful result.
 - Smallest change that fully solves the task (`ponytail`). Delete before you add.
