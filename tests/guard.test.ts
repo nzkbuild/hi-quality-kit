@@ -173,7 +173,7 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
     ["rm -rf ./*", "./*"],
     ['rm -rf "$PWD"', "$PWD"],
     ["rm -rf $(pwd)", "rm -r $"],
-    [`rm -rf $\{HOME}`, `$\{HOME}`],
+    [`rm -rf \${HOME}`, `\${HOME}`],
     ["rm -rf src/../*", "src/../*"],
     ["cd /tmp && sh -c 'rm -fr /var/lib'", "/var/lib"],
   ])("%s is blocked as a destructive delete", async (command, target) => {

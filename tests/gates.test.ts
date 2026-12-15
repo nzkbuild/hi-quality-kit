@@ -169,7 +169,10 @@ describe("release needs a verifier verdict on the code it ships", () => {
       return lines.filter((line) => line.startsWith("verify:"));
     };
     mkdirSync(nodePath.join(root, "src"), { recursive: true });
-    writeFileSync(nodePath.join(root, "src", "app.ts"), "export const a = 1;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     expect(await verifyProblems()).toHaveLength(1);
@@ -181,7 +184,10 @@ describe("release needs a verifier verdict on the code it ships", () => {
     await git("commit", "-qm", "verdict");
     expect(await verifyProblems()).toEqual([]);
 
-    writeFileSync(nodePath.join(root, "src", "app.ts"), "export const a = 2;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 2;\n"
+    );
     await git("commit", "-qam", "change after verdict");
     expect(await verifyProblems()).toHaveLength(1);
   });
@@ -189,7 +195,10 @@ describe("release needs a verifier verdict on the code it ships", () => {
   test("a verdict on a short SHA does not clear the gate", async () => {
     const { root, git } = repo();
     mkdirSync(nodePath.join(root, "src"), { recursive: true });
-    writeFileSync(nodePath.join(root, "src", "app.ts"), "export const a = 1;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const shortOut = await git("rev-parse", "--short", "HEAD");
@@ -204,7 +213,10 @@ describe("release needs a verifier verdict on the code it ships", () => {
     const { root, git } = repo();
     const verifyProblems = () => verifyLines(root);
     mkdirSync(nodePath.join(root, "src"), { recursive: true });
-    writeFileSync(nodePath.join(root, "src", "app.ts"), "export const a = 1;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const head = await git("rev-parse", "HEAD");
@@ -223,7 +235,10 @@ describe("release needs a verifier verdict on the code it ships", () => {
     const { root, git } = repo();
     const verifyProblems = () => verifyLines(root);
     mkdirSync(nodePath.join(root, "src"), { recursive: true });
-    writeFileSync(nodePath.join(root, "src", "app.ts"), "export const a = 1;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const head = await git("rev-parse", "HEAD");
@@ -240,7 +255,10 @@ describe("release needs a verifier verdict on the code it ships", () => {
   test("moving code into docs/ still needs a verdict", async () => {
     const { root, git } = repo();
     mkdirSync(nodePath.join(root, "src"), { recursive: true });
-    writeFileSync(nodePath.join(root, "src", "app.ts"), "export const a = 1;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const head = await git("rev-parse", "HEAD");
@@ -249,7 +267,11 @@ describe("release needs a verifier verdict on the code it ships", () => {
     await git("commit", "-qm", "verdict");
     await git("tag", "v0.0.1");
     mkdirSync(nodePath.join(root, "docs"), { recursive: true });
-    await git("mv", nodePath.join("src", "app.ts"), nodePath.join("docs", "app.ts"));
+    await git(
+      "mv",
+      nodePath.join("src", "app.ts"),
+      nodePath.join("docs", "app.ts")
+    );
     await git("commit", "-qm", "move into docs");
     expect(await verifyLines(root)).toHaveLength(1);
   });
@@ -258,7 +280,10 @@ describe("release needs a verifier verdict on the code it ships", () => {
     const { root, git } = repo();
     const verifyProblems = () => verifyLines(root);
     mkdirSync(nodePath.join(root, "src"), { recursive: true });
-    writeFileSync(nodePath.join(root, "src", "app.ts"), "export const a = 1;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     record(root, "verify", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
@@ -407,7 +432,9 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     const failure = await prProblems(exec(root), {
       ...feature,
       base: "nope",
-    }).then(() => "", String);
+    })
+      .then(() => "")
+      .catch(String);
     expect(failure).toMatch(/git .*nope.* exited/u);
   });
 });

@@ -8,7 +8,7 @@ import { fetchVerified, kitSettings, sha256 } from "../scripts/lib";
 const bytes = new TextEncoder().encode("pinned release bytes");
 const key = `${process.platform}-${process.arch}`;
 const dir = mkdtempSync(nodePath.join(tmpdir(), "hqk-lib-"));
-const server = { port: 0, stop: (): void => undefined };
+const server = { port: 0, stop: (): Promise<void> => Promise.resolve() };
 
 beforeAll(() => {
   const real = Bun.serve({
@@ -17,10 +17,10 @@ beforeAll(() => {
     fetch: () => new Response(bytes),
   });
   server.port = real.port ?? 0;
-  server.stop = () => void real.stop(true);
+  server.stop = () => real.stop(true);
 });
-afterAll(() => {
-  server.stop();
+afterAll(async () => {
+  await server.stop();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -33,7 +33,7 @@ const binary = (digest: string) => ({
 test("fetchVerified refuses bytes whose sha256 differs and writes nothing", async () => {
   const dest = nodePath.join(dir, "bad", "tool");
   const error = await fetchVerified(binary("0".repeat(64)), dest).catch(
-    (caught: unknown) => caught
+    (error_: unknown) => error_
   );
   expect(String(error)).toContain("checksum mismatch");
   expect(existsSync(dest)).toBe(false);

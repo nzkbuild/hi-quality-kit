@@ -25,7 +25,10 @@ const Catalog = z.object({
 });
 const catalog = Catalog.parse(
   JSON.parse(
-    readFileSync(nodePath.join(KIT_ROOT, ".omp-plugin", "marketplace.json"), "utf-8")
+    readFileSync(
+      nodePath.join(KIT_ROOT, ".omp-plugin", "marketplace.json"),
+      "utf-8"
+    )
   )
 );
 
@@ -34,7 +37,10 @@ test("the kit version agrees in plugin.json and both marketplace.json places", (
     .object({ version: z.string() })
     .parse(
       JSON.parse(
-        readFileSync(nodePath.join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
+        readFileSync(
+          nodePath.join(KIT_ROOT, ".omp-plugin", "plugin.json"),
+          "utf-8"
+        )
       )
     );
   expect(catalog.metadata.version).toBe(version);
@@ -91,7 +97,7 @@ test.each([".github", "templates/.github"])(
     expect(read("workflows/check.yml")).not.toContain("from the base commit");
     const Check = z.object({
       context: z.string(),
-      integration_id: z.literal(15368),
+      integration_id: z.literal(15_368),
     });
     const { rules } = z
       .object({
@@ -157,7 +163,10 @@ test.each([".github", "templates/.github"])(
       })
       .parse(
         JSON.parse(
-          readFileSync(nodePath.join(KIT_ROOT, dir, "actions-policy.json"), "utf-8")
+          readFileSync(
+            nodePath.join(KIT_ROOT, dir, "actions-policy.json"),
+            "utf-8"
+          )
         )
       );
     expect(policy.conditions.workflow_path.include).toEqual(targeted);

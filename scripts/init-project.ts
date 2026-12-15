@@ -33,7 +33,7 @@ import {
   unignoreAndBuildRouteTrees,
 } from "./project-setup";
 
-const [, , arg] = process.argv;
+const arg = process.argv.at(2);
 if (arg === undefined || !existsSync(nodePath.join(arg, "package.json"))) {
   throw new Error(
     "usage: bun scripts/init-project.ts <project dir with package.json>"

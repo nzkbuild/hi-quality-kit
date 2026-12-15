@@ -129,6 +129,13 @@ const placeOption = (
   return undefined;
 };
 
+/** Directory and git-dir places, last one wins for the git dir and work tree. */
+const placeFields = (places: Array<{ kind: "dir" | "gitDir" | "workTree"; path: string }>) => ({
+  dirs: places.filter((place) => place.kind === "dir").map((place) => place.path),
+  gitDir: places.findLast((place) => place.kind === "gitDir")?.path,
+  workTree: places.findLast((place) => place.kind === "workTree")?.path,
+});
+
 /** The global options from `from` on; `at` is the index of the subcommand. */
 const gitOptions = (argv: string[], from: number): GitOptions => {
   const config: string[] = [];
@@ -142,18 +149,16 @@ const gitOptions = (argv: string[], from: number): GitOptions => {
       at += 1;
     }
     const value = attached ?? (takesValue ? (argv[at] ?? "") : "");
-    if (attached !== undefined || option === "-c" || option === "--config-env") {
-      config.push((value.split("=")[0] ?? "").toLowerCase());
+    if (attached !== undefined || ["-c", "--config-env"].includes(option)) {
+      const [key = ""] = value.split("=");
+      config.push(key.toLowerCase());
     }
     const place = placeOption(option, value);
     if (place !== undefined) {
       places.push(place);
     }
   }
-  const dirs = places.flatMap((place) => (place.kind === "dir" ? [place.path] : []));
-  const gitDir = places.findLast((place) => place.kind === "gitDir")?.path;
-  const workTree = places.findLast((place) => place.kind === "workTree")?.path;
-  return { config, dirs, gitDir, workTree, at };
+  return { config, ...placeFields(places), at };
 };
 
 /** The subcommand's flags, one per word; a value flag that ends its word takes the next word whole. */
