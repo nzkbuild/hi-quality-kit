@@ -66,9 +66,9 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | Path | What |
 |---|---|
 | `skills/` | `kit-mode`, `kit-setup`, `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review` |
-| `agents/` | `kit-worker`, `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor`, `verifier` |
+| `agents/` | `kit-worker`, `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor`, `verifier`, `browser` |
 | `extensions/` | `caveman-voice`: terse reply rules for every session. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
-| `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts` and `project-plugins.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `baseline.ts` with `baseline-read.ts`, `baseline-report.ts`, `baseline-prompts.ts` and `baseline-args.ts` (session cost and usage baseline), `lib.ts` with `lib-skills.ts`, `pstack-mirror.ts` (clones the pinned pstack skills), `owner-settings.ts` (budget models and cost caps, the owner's values) |
+| `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts` and `project-plugins.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `baseline.ts` with `baseline-read.ts`, `baseline-report.ts`, `baseline-prompts.ts` and `baseline-args.ts` (session cost and usage baseline), `lib.ts` with `lib-skills.ts`, `pstack-mirror.ts` (clones the pinned pstack skills), `browser-setup.ts` (finds Chromium, writes the headless `chrome-devtools` config), `owner-settings.ts` (budget models and cost caps, the owner's values) |
 | `templates/` | files copied into a project |
 | `versions.json`, `.omp-plugin/marketplace.json` | pins; a test fails when they disagree |
 

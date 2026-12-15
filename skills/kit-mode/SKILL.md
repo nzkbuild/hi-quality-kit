@@ -39,7 +39,7 @@ One owner per topic: `tdd` is the mattpocock skill from the kit's pinned plugins
 - AskQuestion → `ask`, one form, with the pick preselected.
 - Transcripts → eval `archive`.
 - Cursor `/loop` → OMP loop or goal mode.
-- control-ui or control-cli → `verify-<app>` skill plus `browser`.
+- control-ui or control-cli → `verify-<app>` skill plus the `browser` agent.
 - deslop → `ponytail-review` and `antislop`.
 - Before review → no-comments: remove comments the code already says.
 

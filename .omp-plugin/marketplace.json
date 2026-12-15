@@ -3,12 +3,12 @@
   "owner": { "name": "nzkbuild", "url": "https://github.com/nzkbuild" },
   "metadata": {
     "description": "Every OMP plugin the hi-quality-kit method uses, each pinned to an exact commit.",
-    "version": "3.9.2"
+    "version": "3.10.1"
   },
   "plugins": [
     {
       "name": "hi-quality-kit",
-      "version": "3.9.2",
+      "version": "3.10.1",
       "description": "The kit's own skills (skills/), task agents (agents/), rules (rules/) and session health check (extensions/).",
       "source": "./"
     },
@@ -178,6 +178,18 @@
         "path": "playwright-best-practices",
         "ref": "main",
         "sha": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf"
+      }
+    },
+    {
+      "name": "chrome-devtools-cli",
+      "version": "1.16.0",
+      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "source": {
+        "source": "git-subdir",
+        "url": "ChromeDevTools/chrome-devtools-mcp",
+        "path": "skills/chrome-devtools-cli",
+        "ref": "chrome-devtools-mcp-v1.16.0",
+        "sha": "8c6159ed34145b0010343e89996c508dbfbdabec"
       }
     },
     {
