@@ -34,7 +34,9 @@ export const workspaces = (root: string): string[] =>
   ["apps", "packages"].flatMap((dir) =>
     existsSync(nodePath.join(root, dir))
       ? readdirSync(nodePath.join(root, dir))
-          .filter((name) => existsSync(nodePath.join(root, dir, name, "package.json")))
+          .filter((name) =>
+            existsSync(nodePath.join(root, dir, name, "package.json"))
+          )
           .map((name) => nodePath.join(dir, name))
       : []
   );
@@ -138,7 +140,8 @@ const ownFile = (root: string, rel: string): boolean => {
   return (
     existsSync(target) &&
     lstatSync(target).isFile() &&
-    realpathSync(nodePath.dirname(target)) === nodePath.join(realpathSync(root), nodePath.dirname(rel))
+    realpathSync(nodePath.dirname(target)) ===
+      nodePath.join(realpathSync(root), nodePath.dirname(rel))
   );
 };
 
@@ -191,7 +194,7 @@ const retiredEvidence = (root: string): string[] => {
     })
     .filter((name) => {
       // Evidence an agent wrote for HEAD or its history is not yet committed: keep it.
-      const sha = /^comments-([0-9a-f]{7,40})$/u.exec(name)?.[1];
+      const sha = /^comments-(?<g1>[0-9a-f]{7,40})$/u.exec(name)?.[1];
       return (
         sha === undefined ||
         run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], root).code !==
@@ -228,7 +231,11 @@ export const removeRetired = (root: string, kit: string): string[] => {
   const docs = Object.entries(RETIRED_DOCS)
     .filter(([rel]) => existsSync(nodePath.join(root, rel)))
     .map(([rel, manual]) => {
-      const blob = run(["git", "hash-object", nodePath.join(root, rel)]).stdout.trim();
+      const blob = run([
+        "git",
+        "hash-object",
+        nodePath.join(root, rel),
+      ]).stdout.trim();
       const shipped = run(
         [
           "git",
@@ -367,7 +374,9 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
         nodePath.join(root, nodePath.dirname(workspace), ".gitignore")
       )
     ),
-    ...workspaces(root).map((workspace) => nodePath.join(root, workspace, ".gitignore")),
+    ...workspaces(root).map((workspace) =>
+      nodePath.join(root, workspace, ".gitignore")
+    ),
   ].filter((path) => existsSync(path))) {
     const text = readFileSync(file, "utf-8");
     const next = unignoreRouteTrees(text);

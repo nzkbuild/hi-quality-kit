@@ -68,7 +68,7 @@ test("every review agent is read-only: a tools list without edit, write or ast_e
       nodePath.join(KIT_ROOT, "agents", `${agent}.md`),
       "utf-8"
     ).split("\n---\n");
-    const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head ?? "")?.[1];
+    const tools = /^tools:(?<g1>.*(?:\n {2}- .*)*)/mu.exec(head ?? "")?.[1];
     expect(tools).toBeDefined();
     expect(tools).not.toMatch(/\b(?:edit|write|ast_edit)\b/u);
   }
@@ -393,10 +393,10 @@ test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL
 });
 
 test("install.ts hands off to the README step after Kit install", () => {
-  const next = /README\.md "Install" step (\d+)/u.exec(
+  const next = /README\.md "Install" step (?<g1>\d+)/u.exec(
     readFileSync(nodePath.join(KIT_ROOT, "scripts", "install.ts"), "utf-8")
   )?.[1];
-  const kitInstall = /^(\d+)\. \*\*Kit install\.\*\*/mu.exec(
+  const kitInstall = /^(?<g1>\d+)\. \*\*Kit install\.\*\*/mu.exec(
     readFileSync(nodePath.join(KIT_ROOT, "README.md"), "utf-8")
   )?.[1];
   expect(Number(next)).toBe(Number(kitInstall) + 1);
@@ -703,7 +703,7 @@ test("plain install writes no owner-only key: models, cost warn, claudeResets, t
   const keys = Object.keys(kitSettings(4));
   for (const key of keys) {
     expect(key).not.toMatch(
-      /^(modelRoles|session\.|claudeResets|tier\.|retry\.)/u
+      /^(?<g1>modelRoles|session\.|claudeResets|tier\.|retry\.)/u
     );
   }
   expect(kitSettings(4)["update.auto"]).toBe("false");

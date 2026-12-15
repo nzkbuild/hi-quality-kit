@@ -6,7 +6,7 @@ import type { Exec } from "./gates";
 
 export const TRACKED_AGENTS: ReadonlySet<string> = new Set(KIND_OF_AGENT.keys());
 const HOST_TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
-const REVIEWED = /^Reviewed: ([0-9a-f]{40})$/u;
+const REVIEWED = /^Reviewed: (?<g1>[0-9a-f]{40})$/u;
 
 export const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>): string =>
   typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
@@ -49,7 +49,7 @@ export const verdictSha = (
   output: string,
 ): { verdict: "clean" | "blocked"; sha: string } | undefined => {
   const [reviewed = "", line] = linesBeforeHostNotes(output).slice(-2);
-  const verdict = /^Verdict: (clean|blocked)$/u.exec(line ?? "")?.[1];
+  const verdict = /^Verdict: (?<g1>clean|blocked)$/u.exec(line ?? "")?.[1];
   const sha = REVIEWED.exec(reviewed)?.[1];
   if ((verdict !== "clean" && verdict !== "blocked") || sha === undefined) {
     return undefined;

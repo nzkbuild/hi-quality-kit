@@ -18,7 +18,7 @@ const TYPES = new Map<string, Level>([
 ]);
 const ORDER: Level[] = ["none", "patch", "minor", "major"];
 const RELEASING = [...TYPES].flatMap(([type, level]) => (level === "none" ? [] : [type]));
-const HEADER = /^(\w+)(?:\([^()\s]+\))?(!)?: \S/u;
+const HEADER = /^(?<g1>\w+)(?:\([^()\s]+\))?(?<g4>!)?: \S/u;
 const MAX_HEADER = 100;
 
 export const headerError = (header: string): string | undefined => {
@@ -46,7 +46,7 @@ export const bumpLevel = (headers: string[]): Level =>
   ORDER[Math.max(0, ...headers.map((header) => ORDER.indexOf(levelOf(header))))] ?? "none";
 
 export const nextVersion = (base: string, level: Level): string => {
-  const parts = /^(\d+)\.(\d+)\.(\d+)$/u.exec(base)?.slice(1).map(Number);
+  const parts = /^(?<g1>\d+)\.(?<g2>\d+)\.(?<g3>\d+)$/u.exec(base)?.slice(1).map(Number);
   if (parts === undefined) {
     throw new Error(`version "${base}" is not x.y.z`);
   }

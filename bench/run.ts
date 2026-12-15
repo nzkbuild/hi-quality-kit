@@ -55,7 +55,11 @@ const maxTime = flag("max-time") ?? "10m";
 
 const tasks = z
   .array(TaskSchema)
-  .parse(JSON.parse(readFileSync(nodePath.join(HERE, "tasks", "tasks.json"), "utf-8")));
+  .parse(
+    JSON.parse(
+      readFileSync(nodePath.join(HERE, "tasks", "tasks.json"), "utf-8")
+    )
+  );
 const perTask = maxUsd / tasks.length;
 
 const sh = async (
@@ -83,7 +87,10 @@ const runTask = async (task: Task): Promise<Result> => {
   const work = nodePath.join(dir, "project");
   const sessions = nodePath.join(dir, "sessions");
   cpSync(nodePath.join(HERE, "sample"), work, { recursive: true });
-  symlinkSync(nodePath.join(KIT_ROOT, "node_modules"), nodePath.join(work, "node_modules"));
+  symlinkSync(
+    nodePath.join(KIT_ROOT, "node_modules"),
+    nodePath.join(work, "node_modules")
+  );
   mkdirSync(sessions);
   await sh(["git", "init", "-q"], work);
 
@@ -110,7 +117,9 @@ const runTask = async (task: Task): Promise<Result> => {
 
   const files = [...new Glob("**/*.jsonl").scanSync(sessions)];
   const omp = sumScores(
-    files.map((f) => scoreSession(readFileSync(nodePath.join(sessions, f), "utf-8")))
+    files.map((f) =>
+      scoreSession(readFileSync(nodePath.join(sessions, f), "utf-8"))
+    )
   );
 
   cpSync(
@@ -122,7 +131,7 @@ const runTask = async (task: Task): Promise<Result> => {
     work
   );
   const check = await sh(["bun", "run", "check"], work);
-  const perf = /dedupe_ms=([\d.]+)/u.exec(hidden.out);
+  const perf = /dedupe_ms=(?<g1>[\d.]+)/u.exec(hidden.out);
   return {
     id: task.id,
     hiddenPass: hidden.ok,

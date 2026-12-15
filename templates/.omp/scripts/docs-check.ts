@@ -17,10 +17,10 @@ export const MAX_LESSONS = 20;
 export const OWNER_ROW = /\|\s*owner\s*\|\s*$/iu;
 const EXACT = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu;
 const LOCAL = /^(?:workspace|file|link|catalog):/u;
-const NPM_ALIAS = /^npm:(?:@[^/@]+\/)?[^@]+@(.+)$/u;
+const NPM_ALIAS = /^npm:(?:@[^/@]+\/)?[^@]+@(?<g1>.+)$/u;
 const GIT_SHA =
   /^(?:git\+[a-z]+:|git:|github:|gitlab:|bitbucket:|https?:|ssh:)?[^#\s]+#[\da-f]{7,40}$/iu;
-const D_ROW = /^\|\s*(D\d+)\s*\|/u;
+const D_ROW = /^\|\s*(?<g1>D\d+)\s*\|/u;
 const BLANK = /^(?:[-–—]?|`?<[^>]*>`?)$/u;
 
 const lines = (text: string): string[] => text.split(/\r?\n/u);
@@ -173,7 +173,7 @@ const testRow = (row: Row, cell: string, exists: (path: string) => boolean): str
   if (PLACEHOLDER.test(cell)) {
     return [];
   }
-  const refs = [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1] ?? "");
+  const refs = [...cell.matchAll(/`(?<g2>[^`]+)`/gu)].map((match) => match[1] ?? "");
   const paths = (refs.length === 0 ? [cell] : refs)
     .map((ref) => /[\w@./-]+\.[a-z]\w*/iu.exec(ref)?.[0])
     .filter((path): path is string => path !== undefined);
@@ -236,7 +236,7 @@ const BUDGET = new Map([
 ]);
 
 export const checkDocsSize = (prd: string, words: Record<string, number>): Violation[] => {
-  const size = /^Size:\s*(\w+)/mu.exec(prd)?.[1]?.toLowerCase();
+  const size = /^Size:\s*(?<g1>\w+)/mu.exec(prd)?.[1]?.toLowerCase();
   if (size === undefined) {
     return [
       {
@@ -278,7 +278,9 @@ export const checkLessons = (text: string): Violation[] => {
 
 export const checkProject = (root: string): Violation[] => {
   const read = (path: string): string | undefined =>
-    existsSync(nodePath.join(root, path)) ? readFileSync(nodePath.join(root, path), "utf-8") : undefined;
+    existsSync(nodePath.join(root, path))
+      ? readFileSync(nodePath.join(root, path), "utf-8")
+      : undefined;
   const on = (path: string, check: (text: string) => Violation[]): Violation[] => {
     const text = read(path);
     return text === undefined ? [] : check(text);
@@ -319,7 +321,9 @@ export const checkProject = (root: string): Violation[] => {
     ),
     ...on("docs/IPD.md", checkIpd),
     ...on(LESSONS, checkLessons),
-    ...on("docs/PRD.md", (text) => checkPrdTests(text, (path) => existsSync(nodePath.join(root, path)))),
+    ...on("docs/PRD.md", (text) =>
+      checkPrdTests(text, (path) => existsSync(nodePath.join(root, path))),
+    ),
   ];
 };
 

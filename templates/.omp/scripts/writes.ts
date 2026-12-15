@@ -10,10 +10,10 @@ export type ToolInput = Record<string, string | string[]>;
 
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
 
-const REDIRECT = /(?:^|[^>=-])(?:&|\d*)>>?\|?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
+const REDIRECT = /(?:^|[^>=-])(?:&|\d*)>>?\|?\s*(?<g1>["']?)(?<g2>[^\s"'`;&|<>()]+)\1/gu;
 // tee and sponge, at the start of a pipe stage or a group (past a wrapper and its arguments), write every file named.
 const TEE =
-  /(?:^|[|(&{])\s*(?:(?:sudo|env|xargs|nice|time|timeout|nohup|command|exec|stdbuf)\b[^|;&]*?\s)?(?:tee|sponge)((?:\s+[^\s`;&|<>()]+)+)/gmu;
+  /(?:^|[|(&{])\s*(?:(?:sudo|env|xargs|nice|time|timeout|nohup|command|exec|stdbuf)\b[^|;&]*?\s)?(?:tee|sponge)(?<g2>(?:\s+[^\s`;&|<>()]+)+)/gmu;
 // A command that restores a whole tree, so a folder it writes may hold any file in it.
 const TREE_RESTORE = /\bgit\s+(?:checkout|restore)\b|(?<![\w-])(?:cp|mv|rsync)\s/u;
 // An interpreter running code from the command line or a heredoc, which may write any path the command names.
@@ -30,7 +30,7 @@ const LEADING_WRAPPER = new RegExp(
   String.raw`^(?:(?:${WRAPPER})(?:\s+(?:-\S+|\w+=\S*))*\s+)+`,
   "u",
 );
-const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
+const PKG_EDIT = /\b(?<g1>npm|bun\s+pm)\s+pkg\s+(?<g2>set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm|update-index)\b|${PKG_EDIT.source}`,
   "u",
@@ -44,23 +44,23 @@ const EVAL_WRITE = new RegExp(
   String.raw`${FILE_API.source}|\b(?:write|write_text|write_bytes|copyFile(?:Sync)?|cpSync|renameSync|rmSync|unlinkSync)\s*\(|\bopen\([^)]*["'][x+]|\btool\.(?:edit|write|ast_edit)\b|\bshutil\.|\bos\.(?:remove|rename|replace|unlink)\b`,
   "u",
 );
-const CD = /^\s*cd\s+(["']?)([^\s"';&|<>]+)\1\s*$/u;
+const CD = /^\s*cd\s+(?<g1>["']?)(?<g2>[^\s"';&|<>]+)\1\s*$/u;
 const TOKEN_SPLIT = /[\s'"`;|&<>()=,]+/u;
-const QUOTED_WORD = /(>\s*|--output[= ])?(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/gu;
+const QUOTED_WORD = /(?<g1>>\s*|--output[= ])?(?:'(?<g2>[^']*)'|"(?<g3>(?:[^"\\]|\\.)*)")/gu;
 const SHELL_SYNTAX = /['"\\`(){}]/u;
 const PIPE_STAGE = /\|&?|(?<![<>])&(?!>)/u;
 const READER =
   /^(?:cd|grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
 const READER_RUNS = /\s--pre\b/u;
-const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
+const OUTPUT_FLAG = /--output[= ](?<g1>["']?)(?<g2>[^\s"'`;&|<>()]+)\1/gu;
 // Download and sort commands that write the file named by their output flag (`curl -fsSLo f`, `wget -O f`, `sort -o f`).
 const OUTPUT_FILE =
-  /(?:^|[\s;&|(])(?:curl|wget|sort)(?:\s[^|;&]*?)?\s(?:-[A-Za-z]*[oO]|--output-document)(?:\s+|=)(["']?)([^\s"'`;&|<>()]+)\1/gu;
+  /(?:^|[\s;&|(])(?:curl|wget|sort)(?:\s[^|;&]*?)?\s(?:-[A-Za-z]*[oO]|--output-document)(?:\s+|=)(?<g2>["']?)(?<g3>[^\s"'`;&|<>()]+)\1/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
 // A plain cat or tee command fed by a quoted heredoc, writing files or stdout with nothing piped after.
 const DATA_HEREDOC =
-  /(?:^|[;&|])\s*(?:cat|tee)\s([^|;&]*?)<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))([^|;&]*)$/u;
+  /(?:^|[;&|])\s*(?:cat|tee)\s(?<g1>[^|;&]*?)<<-?\s*(?:'(?<g2>[^']+)'|"(?<g3>[^"]+)"|\\(?<g4>\w+))(?<g5>[^|;&]*)$/u;
 // A command or process substitution on the opener line may run the body.
 const SUBSTITUTION = /[$<>]\(/u;
 
@@ -126,7 +126,8 @@ export const tilde = (path: string): string => path.replace(/^~(?=\/|$)/u, homed
 
 /** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
 export const repoPath = (file: string, cwd: string): string | undefined => {
-  const rel = nodePath.relative(cwd, nodePath.resolve(cwd, tilde(file)))
+  const rel = nodePath
+    .relative(cwd, nodePath.resolve(cwd, tilde(file)))
     .split("\\")
     .join("/");
   return file.includes("://") || rel.startsWith("..") ? undefined : rel;
@@ -147,7 +148,7 @@ export const editTargets = (input: ToolInput): string[] => {
   const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
   for (const text of strings(input, ["input"])) {
     for (const match of text.matchAll(
-      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+)|@@:open (.+))$/gmu,
+      /^(?:\[(?<g1>[^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (?<g2>.+)|@@:open (?<g3>.+))$/gmu,
     )) {
       found.add(match[1] ?? match[2] ?? openPath(match[3] ?? ""));
     }
@@ -307,7 +308,7 @@ export const colonSections = (text: string): Section[] | undefined => {
   }
   const sections: Section[] = [];
   for (const line of text.split("\n")) {
-    const header = /^@@:(\w+) ?(.*)$/u.exec(line);
+    const header = /^@@:(?<g1>\w+) ?(?<g2>.*)$/u.exec(line);
     const last = sections.at(-1);
     if (header !== null) {
       sections.push({ op: header[1] ?? "", arg: header[2] ?? "", body: "" });

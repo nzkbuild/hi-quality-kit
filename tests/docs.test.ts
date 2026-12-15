@@ -11,7 +11,7 @@ test.each(["AGENTS.md", "rules/hqk-core.md", "README.md", "METHOD.md"])(
     const text = readFileSync(nodePath.join(KIT_ROOT, doc), "utf-8");
     const paths = [
       ...text.matchAll(
-        /`((?:scripts|templates|skills|tests)\/[\w./-]+|[A-Z-]+\.md|versions\.json)`/gu
+        /`(?<g1>(?:scripts|templates|skills|tests)\/[\w./-]+|[A-Z-]+\.md|versions\.json)`/gu
       ),
     ]
       .map((match) => match[1])

@@ -67,7 +67,7 @@ export const findings = (output: string): Findings => {
     if (text.startsWith("gate config may only get stricter")) {
       continue;
     }
-    let key = /^(\S+): /u.exec(text)?.[1];
+    let key = /^(?<g1>\S+): /u.exec(text)?.[1];
     if (text.startsWith(`${LOCK} changed: `)) {
       key = LOCK;
     } else if (text.includes(`: ${ALLOW} added: `)) {
@@ -84,7 +84,7 @@ export const findings = (output: string): Findings => {
 
 /** The next free `D<number>` after the highest id in the table. */
 export const nextId = (decisions: string): string =>
-  `D${Math.max(0, ...[...decisions.matchAll(/^\|\s*D(\d+)\s*\|/gmu)].map((m) => Number(m[1]))) + 1}`;
+  `D${Math.max(0, ...[...decisions.matchAll(/^\|\s*D(?<g3>\d+)\s*\|/gmu)].map((m) => Number(m[1]))) + 1}`;
 
 /** One DECISIONS table row; its last cell is `owner`, so the ratchet's owner rows accept it. */
 export const buildRow = (id: string, date: string, keys: string[]): string =>
@@ -211,12 +211,15 @@ export const baseRatchet = (root: string, base: string): Ratchet => {
     if (archive.exitCode !== 0 || untar.exitCode !== 0) {
       return { code: 1, output: `${archive.stderr.toString()}${untar.stderr.toString()}` };
     }
-    const proc = Bun.spawnSync([process.execPath, nodePath.join(dir, ".omp/scripts/gate-ratchet.ts")], {
-      cwd: root,
-      env: { ...process.env, GATE_BASE: base },
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    const proc = Bun.spawnSync(
+      [process.execPath, nodePath.join(dir, ".omp/scripts/gate-ratchet.ts")],
+      {
+        cwd: root,
+        env: { ...process.env, GATE_BASE: base },
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
     return { code: proc.exitCode, output: `${proc.stdout.toString()}\n${proc.stderr.toString()}` };
   } finally {
     rmSync(dir, { recursive: true, force: true });

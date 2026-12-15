@@ -17,7 +17,7 @@ const SHELL_TEXT = /[\s;&|]/u;
 const UNREADABLE = /[$`~]/u;
 // One shell token: a quoted or escaped piece of a word, an operator that ends a command, a word break, a bare piece.
 const SHELL_TOKEN =
-  /'([^']*)'?|"((?:[^"\\]|\\.)*)"?|\\(.?)|([;&|()`\n])|([\s<>])|([^\s'"\\;&|()`<>]+)/gsu;
+  /'(?<g1>[^']*)'?|"(?<g2>(?:[^"\\]|\\.)*)"?|\\(?<g3>.?)|(?<g4>[;&|()`\n])|(?<g6>[\s<>])|(?<g7>[^\s'"\\;&|()`<>]+)/gsu;
 
 /**
  * The argv lists of the simple commands in shell text. A word that still holds shell text (`sh -c '…'`, `eval "…"`)
@@ -31,7 +31,7 @@ const tokenText = (
   double: string | undefined,
   escaped: string | undefined,
   bare: string | undefined,
-): string => single ?? double?.replaceAll(/\\(.)/gsu, "$1") ?? escaped ?? bare ?? "";
+): string => single ?? double?.replaceAll(/\\(?<g2>.)/gsu, "$1") ?? escaped ?? bare ?? "";
 
 /**
  * The simple commands of shell text with the operators written just before each (`&&`, `;`, `|`, `(`, `` ` ``, …).
@@ -116,7 +116,7 @@ const placeOption = (
   option: string,
   value: string,
 ): { kind: "dir" | "gitDir" | "workTree"; path: string } | undefined => {
-  const joined = /^--(git-dir|work-tree)=(.*)$/u.exec(option);
+  const joined = /^--(?<g1>git-dir|work-tree)=(?<g2>.*)$/u.exec(option);
   if (option === "-C") {
     return { kind: "dir", path: value };
   }
@@ -143,7 +143,7 @@ const gitOptions = (argv: string[], from: number): GitOptions => {
   let at = from;
   for (; argv[at]?.startsWith("-") === true; at += 1) {
     const option = argv[at] ?? "";
-    const attached = /^(?:-c|--config-env=)(.+)$/u.exec(option)?.[1];
+    const attached = /^(?:-c|--config-env=)(?<g1>.+)$/u.exec(option)?.[1];
     const takesValue = attached === undefined && GIT_VALUE_OPTION.test(option);
     if (takesValue) {
       at += 1;

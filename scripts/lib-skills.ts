@@ -22,7 +22,7 @@ type SkillDir = [dir: string, name: string];
 
 /** A skill's frontmatter name, which can differ from its folder (taste-skill). */
 const declaredName = (skill: string, folder: string): string =>
-  /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(
+  /^name:\s*["']?(?<g1>[^"'\n]+?)["']?\s*$/mu.exec(
     readFileSync(skill, "utf-8")
   )?.[1] ?? folder;
 
@@ -86,14 +86,19 @@ export const loadedSkillDirs = (root: string): SkillDir[] => {
         ? [
             [
               dir,
-              declaredName(nodePath.join(dir, "SKILL.md"), dir.split("/").at(-1) ?? dir),
+              declaredName(
+                nodePath.join(dir, "SKILL.md"),
+                dir.split("/").at(-1) ?? dir
+              ),
             ],
           ]
         : skillDirs(dir)
     );
   }
   return skillDirs(
-    existsSync(nodePath.join(root, "skills")) ? nodePath.join(root, "skills") : root
+    existsSync(nodePath.join(root, "skills"))
+      ? nodePath.join(root, "skills")
+      : root
   );
 };
 
