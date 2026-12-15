@@ -45,6 +45,12 @@ Do every step in order. A step is done only when its check passes. Steps marked 
    - A `warn` line for Doop or Mobbin sign-in: **owner** signs in now or at the first design step.
 9. **Report.** One message to the owner: kit version, doctor result, anything left for them.
 
+## What the kit sets and what you set
+
+`bun scripts/install.ts` sets only kit-owned OMP settings: updates off (the kit pins OMP), auto-learn and advisor off, secrets redacted, task isolation on, and subagents at half the cores. `bun scripts/doctor.ts` fails when one of those drifts.
+
+You set models and cost caps, which the install never writes. Ask the kit's `kit-setup` skill, or run `bun scripts/install.ts --budget small|medium|large --warn-cost <n> --max-cost <n>`: without `--apply` it prints the diff and writes nothing. `bun scripts/doctor.ts --probe` makes one paid call per configured model; it is off by default.
+
 ## Start a project
 
 Make an empty folder, start `omp` in it, and say:
@@ -59,10 +65,10 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 
 | Path | What |
 |---|---|
-| `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `maintain-formal-verification-skill`, `thermo-nuclear-code-quality-review` |
+| `skills/` | `kit-setup`, `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `maintain-formal-verification-skill`, `thermo-nuclear-code-quality-review` |
 | `agents/` | `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor` |
 | `extensions/` | `caveman-voice`: terse reply rules for every session. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
-| `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `lib.ts` |
+| `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `lib.ts`, `owner-settings.ts` (budget models and cost caps, the owner's values) |
 | `templates/` | files copied into a project |
 | `versions.json`, `.omp-plugin/marketplace.json` | pins; a test fails when they disagree |
 

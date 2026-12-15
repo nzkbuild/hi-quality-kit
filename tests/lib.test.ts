@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchVerified, SETTINGS, sha256 } from "../scripts/lib";
+import { fetchVerified, kitSettings, sha256 } from "../scripts/lib";
 
 const bytes = new TextEncoder().encode("pinned release bytes");
 const key = `${process.platform}-${process.arch}`;
@@ -34,8 +34,9 @@ test("fetchVerified refuses bytes whose sha256 differs and writes nothing", asyn
   expect(existsSync(dest)).toBe(false);
 });
 
-test("SETTINGS runs one subagent at a time", () => {
-  expect(SETTINGS["task.maxConcurrency"]).toBe("1");
+test("kit settings run half the cores' subagents, at least one", () => {
+  expect(kitSettings(8)["task.maxConcurrency"]).toBe("4");
+  expect(kitSettings(1)["task.maxConcurrency"]).toBe("1");
 });
 
 test("fetchVerified writes the file when the sha256 matches", async () => {

@@ -231,35 +231,39 @@ export const roleModel = (roles: Record<string, string>, role: FallbackRole): st
     : `unset, uses slow ${roles["slow"]}`;
 };
 
-/** OMP settings the installer writes and the doctor checks, as `omp config set` values. */
-export const SETTINGS: Record<string, string> = {
-  "advisor.enabled": "true",
-  "autolearn.enabled": "true",
+/**
+ * Kit-owned OMP settings: install writes them, doctor fails when one drifts. Owner-only keys (modelRoles, session
+ * caps, claudeResets.*, tier.*, retry.fallbackChains) are never listed here; `kit-setup` writes those.
+ */
+export const kitSettings = (cores: number): Record<string, string> => ({
+  // The kit pins OMP; auto-update would move it off the pin.
+  "update.auto": "false",
+  // Lessons become checks (`docs/LESSONS.md`), not prose the agent recalls.
+  "autolearn.enabled": "false",
+  // P0a: 1,470 advise calls and 580 guard blocks in 14 days.
+  "advisor.enabled": "false",
+  // Redacts secrets from what the agent shows and logs.
+  "secrets.enabled": "on",
+  // Prototype and arena playbooks run attempts in separate worktrees.
+  "task.isolation.enabled": "true",
+  // Half the cores, at least one, so subagents share the machine.
+  "task.maxConcurrency": String(Math.max(1, Math.floor(cores / 2))),
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
   "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
   "task.autoParallel": "on",
-  "task.maxConcurrency": "1",
   "task.agentPrewalkAuto": JSON.stringify({ task: "on" }),
-};
+});
 
-/**
- * Cheap models (D99, smol changed by D105): subagents work on sonnet at low thinking, smol (scout, sonic, prewalk
- * hand-off target) on haiku at low thinking; reviews (`@slow` kit agents) on opus.
- * The default model only plans; the owner picks it with /model.
- */
-export const MODEL_ROLES = {
-  task: "anthropic/claude-sonnet-5-5:low",
-  smol: "anthropic/claude-haiku-5-5:low",
-  slow: "anthropic/claude-opus-5-5:medium",
-} as const;
+/** Roles a budget can set; a role outside a budget keeps its current model. */
+export const KIT_ROLES = ["default", "task", "slow", "smol", "commit", "vision", "plan"] as const;
 
 /** Each set kit role with its model and whether that model (without its `:level`) is a selector in OMP's catalog. */
 export const kitRoleModels = (
   catalog: Set<string>,
   roles: Record<string, string>,
 ): Array<[role: string, model: string, known: boolean]> =>
-  Object.keys(MODEL_ROLES).flatMap((role) => {
+  KIT_ROLES.flatMap((role) => {
     const model = roles[role];
     return model === undefined ? [] : [[role, model, catalog.has(withoutLevel(model))]];
   });

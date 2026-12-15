@@ -17,6 +17,7 @@ import {
   KIT_ROOT,
   MANUAL_SKILLS,
   differsFromDefault,
+  kitSettings,
   modelRoles,
   duplicateMoves,
   roleModel,
@@ -25,6 +26,7 @@ import {
   skillDirs,
   versions,
 } from "../scripts/lib";
+import { BUDGETS, changesFor, ownerValues, probeRoles } from "../scripts/owner-settings";
 import {
   cloneFiles,
   formatWritten,
@@ -568,4 +570,90 @@ test("the kit lock carries the kit's dev tool pins for the ratchet", () => {
     .parse(JSON.parse(kitLockText("abc", { "a.ts": "h" }, {})));
   expect(lock.kit).toBe("abc");
   expect(lock.devDependencies).toEqual(versions.devDependencies);
+});
+
+test("plain install writes no owner-only key: models, cost caps, claudeResets, tier, retry", () => {
+  const keys = Object.keys(kitSettings(4));
+  for (const key of keys) {
+    expect(key).not.toMatch(/^(modelRoles|session\.|claudeResets|tier\.|retry\.)/u);
+  }
+  expect(kitSettings(4)["update.auto"]).toBe("false");
+  expect(kitSettings(4)["task.isolation.enabled"]).toBe("true");
+});
+
+test("a setting already at its wanted value is no change, so a re-run writes nothing", () => {
+  const wanted = kitSettings(4);
+  const current = new Map(Object.entries(wanted));
+  expect(changesFor(wanted, current)).toEqual([]);
+  current.set("advisor.enabled", "true");
+  expect(changesFor(wanted, current)).toEqual([
+    { key: "advisor.enabled", from: "true", to: "false" },
+  ]);
+});
+
+test("a budget changes its roles, keeps the other roles, and names each role that moves", () => {
+  const current = new Map([
+    [
+      "modelRoles",
+      JSON.stringify({
+        advisor: "a/x",
+        judge: "typesafe/jev-1",
+        default: "anthropic/claude-sonnet-5-5:low",
+      }),
+    ],
+  ]);
+  const wanted = ownerValues("small", { warnCost: 8, maxCost: 25 }, current);
+  const roles = z.record(z.string(), z.string()).parse(JSON.parse(wanted["modelRoles"] ?? "{}"));
+  expect(roles).toMatchObject({
+    advisor: "a/x",
+    judge: "typesafe/jev-1",
+    default: BUDGETS.small.default,
+  });
+  const keys = changesFor(wanted, current).map((change) => change.key);
+  for (const key of [
+    "modelRoles.default",
+    "modelRoles.task",
+    "session.warnCost",
+    "session.maxCost",
+  ]) {
+    expect(keys).toContain(key);
+  }
+});
+
+test("probe makes one call per role, keeps role order, and reports ok and failures", async () => {
+  const calls: string[] = [];
+  const rows = await probeRoles({ default: "a/x:high", judge: "typesafe/jev-1" }, async (model) => {
+    calls.push(model);
+    await Promise.resolve();
+    return model.startsWith("typesafe") ? "unreachable" : undefined;
+  });
+  expect(calls.toSorted()).toEqual(["a/x:high", "typesafe/jev-1"]);
+  expect(rows.map((row) => [row.role, row.ok, row.detail])).toEqual([
+    ["default", true, "ok"],
+    ["judge", false, "unreachable"],
+  ]);
+});
+
+test("install --budget without --apply prints the diff and writes nothing", () => {
+  const bin = tree();
+  const log = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"modelRoles":{"value":"{\\"advisor\\":\\"a/x\\"}"},"session.warnCost":{"value":3}}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync(
+    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium"],
+    {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 20_000,
+    },
+  );
+  expect(proc.exitCode).toBe(0);
+  expect(proc.stdout.toString()).toContain("session.warnCost: 3 -> 8");
+  expect(proc.stdout.toString()).toContain("dry run: nothing written");
+  expect(readFileSync(log, "utf8")).not.toContain("config set");
 });
