@@ -39,8 +39,9 @@ Entities and fields, relations, endpoints (request, response, refusal codes), pe
 ## 5d. Cost
 ## 5e. Operations
 - Deploy: `staging` deploys on merge; `main` takes release PRs only; production deploys with: the exact command or host hook.
+- Deploy scripts, required before the production deploy job runs: `package.json` has `deploy`, `verify:live` (drives the live app with `verify-<app>`, exits non-zero on failure) and `rollback`. The deploy job's preflight refuses to deploy without `verify:live` and `rollback`, and without a non-empty `DEPLOY_TOKEN` secret.
 - Backup: what, how often, where; restore drilled once.
-- Rollback: the exact command.
+- Rollback: the exact command, as the `rollback` script.
 - Secrets: names only, in the host's secret store.
 
 ## 6. Non-functional

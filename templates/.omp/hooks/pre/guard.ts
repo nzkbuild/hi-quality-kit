@@ -7,6 +7,7 @@ import type {
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
+import { deploymentApprovalRuns, evalApprovesDeployment } from "../../scripts/deploy-approval";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
@@ -241,6 +242,9 @@ const destructiveDelete = (argvs: string[][], cwd: string): string | undefined =
 const APPROVE_DENIED =
   "approve.ts signs an owner DECISIONS row; only the owner runs it, in their own terminal. Agents never run it.";
 
+const DEPLOY_DENIED =
+  "Deployments are approved by the owner's GitHub login. Agents never approve or reject a deployment, through gh api, gh run or gh workflow.";
+
 const bashGate = (command: string, written: string[], cwd: string): Block | undefined => {
   const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
@@ -250,6 +254,9 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   }
   if (runsApprove(gitRuns(command).argvs)) {
     return block(APPROVE_DENIED);
+  }
+  if (deploymentApprovalRuns(gitRuns(command).argvs)) {
+    return block(DEPLOY_DENIED);
   }
   const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
   if (doomed !== undefined) {
@@ -271,6 +278,9 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   }
   if (evalRunsApprove(code)) {
     return block(APPROVE_DENIED);
+  }
+  if (evalApprovesDeployment(code)) {
+    return block(DEPLOY_DENIED);
   }
   return (
     patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??
