@@ -278,6 +278,25 @@ const cdTarget = (base: string | undefined, argv: string[]): string | undefined 
   return UNREADABLE.test(target) ? undefined : resolve(base, target);
 };
 
+// Words before the command itself: keywords, grouping, builtin prefixes and `NAME=value` assignments.
+// A `then` key would make a Record thenable, so these static words are a Set.
+const LEADING = new Set(["then", "do", "else", "{", "}", "!", "builtin", "command"]);
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/u;
+const GIT_FOLDER_ASSIGNMENT = /^GIT_(?:DIR|WORK_TREE)=/u;
+// These run text the guard cannot read, so the folder is unknown after them.
+const HIDDEN_RUNS = new Set(["eval", "source", "."]);
+
+const commandWords = (argv: string[]): string[] => {
+  const start = argv.findIndex((word) => !LEADING.has(word) && !ASSIGNMENT.test(word));
+  return start === -1 ? [] : argv.slice(start);
+};
+
+const leavesKnownFolder = (argv: string[], words: string[]): boolean =>
+  HIDDEN_RUNS.has(words[0] ?? "") ||
+  words[0] === "pushd" ||
+  words[0] === "popd" ||
+  argv.some((word) => GIT_FOLDER_ASSIGNMENT.test(word));
+
 /**
  * Where each git push runs, in command order: the location its git options name, or undefined when unknown.
  * A `cd` moves the folder for every later command in the text, subshells included (conservative). Shell text
@@ -289,6 +308,7 @@ const pushPlaces = (text: string, session: string | undefined): Array<string[] |
   let base = session;
   for (const argv of top) {
     const here = base;
+    const words = commandWords(argv);
     for (const part of argv.filter((word) => SHELL_TEXT.test(word))) {
       places.push(...pushPlaces(part, here));
     }
@@ -297,10 +317,9 @@ const pushPlaces = (text: string, session: string | undefined): Array<string[] |
         places.push(locate(here, call));
       }
     }
-    if (argv[0] === "cd") {
-      base = cdTarget(base, argv);
-    }
-    if (argv[0] === "pushd" || argv[0] === "popd") {
+    if (words[0] === "cd") {
+      base = cdTarget(base, words);
+    } else if (leavesKnownFolder(argv, words)) {
       base = undefined;
     }
   }

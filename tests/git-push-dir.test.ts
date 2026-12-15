@@ -75,6 +75,18 @@ describe("unresolvable push directories fail closed", () => {
     ["GIT_DIR prefix", (m: string) => `GIT_DIR=${m}/.git git push`, "wt"],
     ["pushd", (m: string) => `pushd ${m} && git push`, "wt"],
     ["env -C", (m: string) => `env -C ${m} git push`, "wt"],
+    ["an if-then cd", (m: string) => `if true; then cd ${m}; fi; git push origin feat/x`, "wt"],
+    ["a brace group cd", (m: string) => `{ cd ${m}; }; git push origin feat/x`, "wt"],
+    ["a for-loop cd", (m: string) => `for d in ${m}; do cd $d; done; git push origin feat/x`, "wt"],
+    ["a builtin cd", (m: string) => `builtin cd ${m} && git push origin feat/x`, "wt"],
+    ["a command cd", (m: string) => `command cd ${m} && git push origin feat/x`, "wt"],
+    ["an assignment before cd", (m: string) => `X=1 cd ${m} && git push origin feat/x`, "wt"],
+    ["an eval of cd", (m: string) => `eval "cd ${m}"; git push origin feat/x`, "wt"],
+    [
+      "an exported GIT_DIR",
+      (m: string) => `export GIT_DIR=${m}/.git && git push origin feat/x`,
+      "wt",
+    ],
   ])("%s is blocked", (_name, build, which) => {
     const { main, wt } = repos();
     const session = which === "wt" ? wt : main;
