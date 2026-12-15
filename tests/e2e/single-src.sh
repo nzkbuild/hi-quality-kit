@@ -111,6 +111,7 @@ gate_commit
 expect_rule check-loosened-lint "oxlint.config.ts changed"
 git reset -q --hard HEAD~1
 printf '{\n  "frameworks": ["jest"],\n  "ignorePatterns": [],\n  "jsPlugins": [],\n  "rules": { "eslint/no-console": ["error", { "allow": ["log", "warn", "error"] }] },\n  "overrides": []\n}\n' > oxlint.project.json
+bun x oxfmt --write oxlint.project.json > /dev/null 2>&1
 gate_commit
 expect_rule check-loosened-project-rule "oxlint.project.json: rule eslint/no-console"
 git reset -q --hard HEAD~1
