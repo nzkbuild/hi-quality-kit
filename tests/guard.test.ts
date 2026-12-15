@@ -615,6 +615,10 @@ describe("chrome-devtools keeps its filesystem scope and the owner's own browser
     "sh -c 'chrome-devtools start --browserUrl http://127.0.0.1:9222'",
     "bun x chrome-devtools start --autoConnect",
     "npx chrome-devtools start --autoConnect",
+    "npx -y chrome-devtools start --autoConnect",
+    "bunx --bun chrome-devtools start --browserUrl http://127.0.0.1:9222",
+    "npm exec -- chrome-devtools start --autoConnect",
+    "pnpm dlx chrome-devtools start --autoConnect",
   ])("%s is blocked", async (command) => {
     expect(await call("main", "bash", { command })).toMatchObject({
       block: true,
@@ -639,6 +643,8 @@ describe("chrome-devtools keeps its filesystem scope and the owner's own browser
     "chrome-devtools start --no-allow-unrestricted-paths",
     "chrome-devtools stop",
     "bunx chrome-devtools status",
+    "npx -y chrome-devtools status",
+    "npm run build -- --autoConnect",
     "grep -n -- '--allow-unrestricted-paths' docs/STACKS.md",
     "echo chrome-devtools",
     "rg chrome-devtools -w agents",

@@ -51,19 +51,27 @@ const refusal = (rest: string[], cwd: string): string | undefined =>
 
 const base = (word: string | undefined): string => (word ?? "").split("/").at(-1) ?? "";
 
+// The first word after `from` that is not an option or `--` (`npx -y`, `bunx --bun`, `npm exec --`).
+const afterOptions = (argv: string[], from: number): number => {
+  const at = argv.findIndex((word, i) => i >= from && !word.startsWith("-"));
+  return at === -1 ? argv.length : at;
+};
+
 /** Index of `chrome-devtools` when the argv runs it: as the command, or right after bunx, npx, `bun x`, `pnpm dlx`, `npm exec`. */
 const toolAt = (argv: string[]): number => {
   const at = commandIndex(argv);
   const head = base(argv[at]);
+  const runner = ["bun", "pnpm", "npm"].includes(head);
+  const from = head === "bunx" || head === "npx" ? at + 1 : at + 1 + Number(runner);
+  const viaRunner =
+    head === "bunx" ||
+    head === "npx" ||
+    (runner && ["x", "dlx", "exec"].includes(argv[afterOptions(argv, at + 1)] ?? ""));
   if (head === "chrome-devtools") {
     return at;
   }
-  if (head === "bunx" || head === "npx") {
-    return base(argv[at + 1]) === "chrome-devtools" ? at + 1 : -1;
-  }
-  const viaRunner =
-    ["bun", "pnpm", "npm"].includes(head) && ["x", "dlx", "exec"].includes(argv[at + 1] ?? "");
-  return viaRunner && base(argv[at + 2]) === "chrome-devtools" ? at + 2 : -1;
+  const next = afterOptions(argv, runner ? afterOptions(argv, at + 1) + 1 : from);
+  return viaRunner && base(argv[next]) === "chrome-devtools" ? next : -1;
 };
 
 /** The flag that makes a `chrome-devtools` command in the argvs leave the project folder or reach the owner's own browser, if any. */
