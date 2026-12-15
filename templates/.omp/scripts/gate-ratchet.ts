@@ -209,7 +209,7 @@ const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
 const TREE_GATE =
-  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.eslintignore|\.prettierignore|bunfig\.toml|knip\.(?:jsonc?|ts|js)|\.knip\.jsonc?|\.jscpd\.json|\.dependency-cruiser\.(?:c?js|json|mjs)|\.oxlintrc\.jsonc?|\.oxfmtrc\.jsonc?|oxlint\.(?:config|kit|presets|project)\.m?ts|oxlint\.project\.json|oxfmt\.config\.m?ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
+  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.gitignore|\.eslintignore|\.prettierignore|bunfig\.toml|knip\.(?:jsonc?|ts|js)|\.knip\.jsonc?|\.jscpd\.json|\.dependency-cruiser\.(?:c?js|json|mjs)|\.oxlintrc\.jsonc?|\.oxfmtrc\.jsonc?|oxlint\.(?:config|kit|presets|project)\.m?ts|oxlint\.project\.json|oxfmt\.config\.m?ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
 
 // A created package.json or tsconfig is judged against an empty one; any other created gate file counts, even one a
 // kit lock pins: a PR edits the lock, so only an owner row blesses a new gate file.

@@ -52,6 +52,7 @@ const lockText = (files: Record<string, string>): string =>
 const baseFiles = (): Record<string, string> => ({
   ...Object.fromEntries(CONFIGS.map((file) => [file, template(file)])),
   "oxlint.project.json": project(),
+  ".gitignore": "node_modules\n# build\ndist\n",
   "package.json": pkg(),
   "bun.lock":
     '{ "packages": { "ultracite": ["ultracite@8.3.2", "", {}, "a"], }, }',
@@ -351,6 +352,26 @@ describe("a new gate file needs an owner row", () => {
         "src/a.ts": "export const a = 1;\n",
         "src/a.test.ts": "x\n",
       })
+    ).toEqual({ code: 0, stderr: "" });
+  });
+});
+
+describe(".gitignore hides files from oxlint, so an added line needs the owner", () => {
+  test("a pattern added to the root file fails", () => {
+    loosens(
+      { ".gitignore": "node_modules\ndist\nsrc/\n" },
+      'gate-ratchet: .gitignore: .gitignore line added "src/"'
+    );
+  });
+  test("a created nested .gitignore fails", () => {
+    loosens(
+      { "src/.gitignore": "generated/\n" },
+      "gate-ratchet: src/.gitignore: src/.gitignore created"
+    );
+  });
+  test("a removed line, a comment and a blank line pass", () => {
+    expect(
+      pullRequest({ ".gitignore": "node_modules\n\n# other note\n" })
     ).toEqual({ code: 0, stderr: "" });
   });
 });
