@@ -1,0 +1,60 @@
+{
+  "label": "v3-baseline",
+  "date": "2026-12-15",
+  "maxUsd": 6,
+  "model": "anthropic/claude-opus-5-5",
+  "totalUsd": 0.5766595,
+  "results": [
+    {
+      "id": "bugfix",
+      "hiddenPass": true,
+      "checkPass": true,
+      "perfMs": null,
+      "wallSec": 50.8,
+      "omp": {
+        "costUsd": 0.2877972,
+        "tokens": 251845,
+        "toolCalls": 10,
+        "toolErrors": 0,
+        "guardBlocks": 0,
+        "askCalls": 0,
+        "model": "anthropic/claude-opus-5-5"
+      },
+      "stopped": "none"
+    },
+    {
+      "id": "feature",
+      "hiddenPass": true,
+      "checkPass": true,
+      "perfMs": null,
+      "wallSec": 48.1,
+      "omp": {
+        "costUsd": 0.1232669,
+        "tokens": 191810,
+        "toolCalls": 10,
+        "toolErrors": 0,
+        "guardBlocks": 0,
+        "askCalls": 0,
+        "model": "anthropic/claude-opus-5-5"
+      },
+      "stopped": "none"
+    },
+    {
+      "id": "perf",
+      "hiddenPass": true,
+      "checkPass": true,
+      "perfMs": 16.3,
+      "wallSec": 60.6,
+      "omp": {
+        "costUsd": 0.1655954,
+        "tokens": 256745,
+        "toolCalls": 12,
+        "toolErrors": 2,
+        "guardBlocks": 0,
+        "askCalls": 0,
+        "model": "anthropic/claude-opus-5-5"
+      },
+      "stopped": "none"
+    }
+  ]
+}
