@@ -185,6 +185,8 @@ export const MANUAL_SKILLS: string[] = [
   "ponytail-review",
   "code-review",
   "handoff",
+  // kit-setup replaces pstack's setup-pstack
+  "setup-pstack",
   // emil: ux-motion and ux-ui read these by name; fix-layout-shift stays listed for the phase-end gate
   "animation-performance",
   "apple-design",

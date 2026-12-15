@@ -1,0 +1,54 @@
+---
+name: kit-mode
+description: The kit's router for pstack playbooks. Use for any non-trivial coding task: bug fix, feature, refactor, perf issue, investigation, prototype, visual parity, PR, babysit, multi-phase plan, session pickup, shipping, or an unattended run.
+---
+
+# Kit mode
+
+Pick one playbook per task. Read it, copy its steps into `todo`, apply the OMP mapping below, and finish at the kit gates.
+
+## Playbooks
+
+Read each as `skill://poteto-mode/playbooks/<name>.md`.
+
+| Task | Playbook | Add |
+|---|---|---|
+| Explore or answer a question | `investigation` | |
+| Fix a bug | `bug-fix` | `runtime-forensics` for live failures |
+| Fix slowness | `perf-issue` | `trace-forensics` for traces |
+| Improve a measured number | `hillclimb` | |
+| Build a feature | `feature` | |
+| Restructure without behaviour change | `refactoring` | |
+| Test a fork by running it | `prototype` | |
+| Match a design or screenshot | `visual-parity` | |
+| Open a PR | `opening-a-pr` | |
+| Watch PR status | `babysit` | |
+| Resume earlier work | `session-pickup` | |
+| Stop cleanly mid-task | `pause-safely` | |
+| Multi-phase plan | `multi-phase-plan` | |
+| Land a green stack | shipping: the kit's release step | P3 verifier |
+| Run unattended | `autonomous-run` | OMP goal mode or loop, with the cost caps |
+
+Not used by the kit: `autopilot-*`, `eval`, `authoring-a-skill`, `worktree-cleanup`.
+
+One owner per topic: `tdd` is the mattpocock skill from the kit's pinned plugins, not pstack's copy. Laziness is `ponytail`; skip pstack's `principle-laziness-protocol`.
+
+## OMP mapping
+
+- Task or generalPurpose subagent → OMP `task` tool with an agent type. Read-only work → `scout`. Code-writing work → `kit-worker`.
+- AskQuestion → `ask`, one form, with the pick preselected.
+- Transcripts → eval `archive`.
+- Cursor `/loop` → OMP loop or goal mode.
+- control-ui or control-cli → `verify-<app>` skill plus `browser`.
+- deslop → `ponytail-review` and `antislop`.
+- Before review → no-comments: remove comments the code already says.
+
+## Kit gates (every playbook ends here)
+
+1. `bun run check` passes.
+2. The task's tests pass.
+3. A `verify-<app>` drive is saved as evidence.
+4. One review: `thermo-nuclear-code-quality-review`, plus `security-auditor` or `interface-reviewer` when the diff needs it.
+5. PR CI is green.
+
+Verification: use pstack's `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill` and `maintain-formal-verification-skill`, then read `skills/kit-mode/verification-addendum.md` for the kit's paths, proof standards, TLA+ recipe and worker rules.

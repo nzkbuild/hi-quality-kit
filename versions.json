@@ -119,6 +119,12 @@
       "sha": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
       "version": "main.afa8da9"
     },
+    "pstack": {
+      "repo": "backnotprop/pstack",
+      "ref": "main",
+      "sha": "58ed5ba6de650f1388de151375a9ba0b98ffba94",
+      "version": "0.15.51"
+    },
     "modern-python": {
       "repo": "trailofbits/skills",
       "path": "plugins/modern-python/skills/modern-python",
