@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 
@@ -17,13 +17,13 @@ export const FALLBACK = [
 
 /** The installed caveman plugin's ultracave skill body (frontmatter stripped), else FALLBACK. */
 export const ultracaveRules = (
-  pluginsDir = join(homedir(), ".omp", "plugins")
+  pluginsDir = nodePath.join(homedir(), ".omp", "plugins")
 ): string => {
   const dir =
     installedPlugins(pluginsDir)?.plugins["caveman@hi-quality-kit"]?.[0]
       ?.installPath;
   const file =
-    dir === undefined ? "" : join(dir, "skills", "ultracave", "SKILL.md");
+    dir === undefined ? "" : nodePath.join(dir, "skills", "ultracave", "SKILL.md");
   if (!existsSync(file)) {
     return FALLBACK;
   }

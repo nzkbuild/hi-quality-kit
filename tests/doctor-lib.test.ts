@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { mustRunAsync, runAsync, stdoutOrThrow } from "../scripts/doctor-lib";
 
@@ -15,8 +15,8 @@ test("stdoutOrThrow returns stdout on success and the error template on failure"
 });
 
 test("runs at most one process per core at once", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "pool-"));
-  const log = join(dir, "log");
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "pool-"));
+  const log = nodePath.join(dir, "log");
   try {
     const jobs = Array.from({ length: navigator.hardwareConcurrency * 3 }, () =>
       runAsync(["sh", "-c", `echo + >> ${log}; sleep 0.1; echo - >> ${log}`])

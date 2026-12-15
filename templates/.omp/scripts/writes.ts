@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 /**
  * The string fields of a tool call. Fields nested in arrays of objects (`edits[].diff`, `edits[].new_string`,
@@ -82,7 +82,7 @@ export const withoutDataHeredocs = (command: string): string => {
       const open = SUBSTITUTION.test(line) ? null : DATA_HEREDOC.exec(line);
       end = open === null ? undefined : (open[2] ?? open[3] ?? open[4]);
       for (const word of `${open?.[1] ?? ""} ${open?.[5] ?? ""}`.split(/[\s<>]+/u)) {
-        const file = basename(word.replaceAll(/["']/gu, ""));
+        const file = nodePath.basename(word.replaceAll(/["']/gu, ""));
         if (file !== "" && !word.startsWith("-")) {
           files.push(file);
         }
@@ -126,7 +126,7 @@ export const tilde = (path: string): string => path.replace(/^~(?=\/|$)/u, homed
 
 /** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
 export const repoPath = (file: string, cwd: string): string | undefined => {
-  const rel = relative(cwd, resolve(cwd, tilde(file)))
+  const rel = nodePath.relative(cwd, nodePath.resolve(cwd, tilde(file)))
     .split("\\")
     .join("/");
   return file.includes("://") || rel.startsWith("..") ? undefined : rel;
@@ -193,7 +193,7 @@ const segments = (command: string, cwd: string): Segment[] => {
   const parts = expanded.split(/&&|\|\||;|\n/u).map((text) => {
     const target = CD.exec(text)?.[2];
     if (target !== undefined && target !== "-") {
-      dir = resolve(dir, tilde(target));
+      dir = nodePath.resolve(dir, tilde(target));
     }
     return { text, dir };
   });
@@ -207,7 +207,7 @@ const segments = (command: string, cwd: string): Segment[] => {
 };
 
 const segmentPath = (token: string, dir: string): string | undefined =>
-  token === "" || token.includes("://") ? undefined : resolve(dir, tilde(token));
+  token === "" || token.includes("://") ? undefined : nodePath.resolve(dir, tilde(token));
 
 /** Keeps the paths inside the repo as repo-relative paths. */
 const inRepo = (paths: string[], cwd: string): string[] =>
@@ -354,14 +354,14 @@ export const replacements = (input: ToolInput): Replacement[] => {
 export const realPaths = (paths: string[], cwd: string): string[] =>
   paths.map((file) => {
     try {
-      const full = join(cwd, file);
+      const full = nodePath.join(cwd, file);
       const dangling =
         !existsSync(full) && lstatSync(full, { throwIfNoEntry: false }) !== undefined;
-      const target = dangling ? resolve(dirname(full), readlinkSync(full)) : full;
+      const target = dangling ? nodePath.resolve(nodePath.dirname(full), readlinkSync(full)) : full;
       const real = existsSync(target)
         ? realpathSync.native(target)
-        : join(realpathSync.native(dirname(target)), basename(target));
-      return relative(realpathSync.native(cwd), real).split("\\").join("/");
+        : nodePath.join(realpathSync.native(nodePath.dirname(target)), nodePath.basename(target));
+      return nodePath.relative(realpathSync.native(cwd), real).split("\\").join("/");
     } catch {
       return file;
     }

@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -54,9 +54,9 @@ import { REVIEW_AGENT } from "../templates/.omp/scripts/gates";
 import { gitRepo, gitSync, tree } from "./helpers";
 
 test("every kit agent picks its model by role, never by provider", () => {
-  const agents = join(KIT_ROOT, "agents");
+  const agents = nodePath.join(KIT_ROOT, "agents");
   for (const file of readdirSync(agents)) {
-    expect(readFileSync(join(agents, file), "utf-8")).toMatch(
+    expect(readFileSync(nodePath.join(agents, file), "utf-8")).toMatch(
       /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu
     );
   }
@@ -65,7 +65,7 @@ test("every kit agent picks its model by role, never by provider", () => {
 test("every review agent is read-only: a tools list without edit, write or ast_edit", () => {
   for (const agent of Object.values(REVIEW_AGENT)) {
     const head = readFileSync(
-      join(KIT_ROOT, "agents", `${agent}.md`),
+      nodePath.join(KIT_ROOT, "agents", `${agent}.md`),
       "utf-8"
     ).split("\n---\n")[0];
     const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head ?? "")?.[1];
@@ -80,12 +80,12 @@ test("without --yes, install stops at its question instead of waiting for an ans
     marketplace: [{ id: "ponytail@ponytail", entries: [] }],
   });
   writeFileSync(
-    join(bin, "omp"),
+    nodePath.join(bin, "omp"),
     `#!/bin/sh\ncase "$*" in\n  --version) echo omp/19.4.3 ;;\n  "plugin list --json") echo '${listed}' ;;\nesac\n`,
     { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
-    [process.execPath, join(KIT_ROOT, "scripts", "install.ts")],
+    [process.execPath, nodePath.join(KIT_ROOT, "scripts", "install.ts")],
     {
       env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
       stdin: "ignore",
@@ -130,7 +130,7 @@ test("init lists the skills of the stacks a project uses and keeps its other set
     "apps/mobile/package.json": '{"dependencies":{"expo":"1"}}',
     Dockerfile: "FROM scratch\n",
   });
-  const config = join(root, ".omp", "config.yml");
+  const config = nodePath.join(root, ".omp", "config.yml");
   expect(showStackSkills(root)).toEqual(["mobile", "stripe", "docker"]);
   const written = z
     .object({
@@ -145,9 +145,9 @@ test("init lists the skills of the stacks a project uses and keeps its other set
     expect(MANUAL_SKILLS).toContain(shown);
     expect(written.skills.manualSkills).not.toContain(shown);
   }
-  writeFileSync(join(root, "package.json"), "{}");
-  rmSync(join(root, "apps"), { recursive: true });
-  rmSync(join(root, "Dockerfile"));
+  writeFileSync(nodePath.join(root, "package.json"), "{}");
+  rmSync(nodePath.join(root, "apps"), { recursive: true });
+  rmSync(nodePath.join(root, "Dockerfile"));
   expect(showStackSkills(root)).toEqual([]);
   expect(readFileSync(config, "utf-8")).not.toContain("skills");
 });
@@ -160,7 +160,7 @@ test("init finds stacks that only need a plugin, and installs each plugin in the
   const stacks = showStackSkills(root);
   expect(stacks).toEqual(["mobile", "hono", "react"]);
   const bin = tree();
-  const log = join(bin, "calls");
+  const log = nodePath.join(bin, "calls");
   const listed = JSON.stringify({
     marketplace: [
       { id: "expo@hi-quality-kit", scope: "project", entries: [] },
@@ -168,7 +168,7 @@ test("init finds stacks that only need a plugin, and installs each plugin in the
     ],
   });
   writeFileSync(
-    join(bin, "omp"),
+    nodePath.join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "plugin list --json") echo '${listed}' ;;\nesac\n`,
     { mode: 0o755 }
   );
@@ -203,18 +203,18 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
     "agent/agents/codebase-memory.md": "x",
     "agent/agents/mine.md": "x",
   });
-  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  mkdirSync(nodePath.join(home, ".local/share/hqk"), { recursive: true });
   writeFileSync(
-    join(home, ".local/share/hqk/installed.json"),
+    nodePath.join(home, ".local/share/hqk/installed.json"),
     JSON.stringify({
-      files: [join(home, ".local/bin/eza")],
+      files: [nodePath.join(home, ".local/bin/eza")],
       links: { fd: "/usr/bin/fdfind", bat: "/usr/bin/batcat" },
     })
   );
-  symlinkSync("/usr/bin/fdfind", join(home, ".local/bin/fd"));
-  symlinkSync("/usr/bin/other", join(home, ".local/bin/bat"));
-  cleanLegacy(home, join(home, "agent"));
-  expect(readFileSync(join(home, ".bashrc"), "utf-8")).toBe("alias a=b\n");
+  symlinkSync("/usr/bin/fdfind", nodePath.join(home, ".local/bin/fd"));
+  symlinkSync("/usr/bin/other", nodePath.join(home, ".local/bin/bat"));
+  cleanLegacy(home, nodePath.join(home, "agent"));
+  expect(readFileSync(nodePath.join(home, ".bashrc"), "utf-8")).toBe("alias a=b\n");
   for (const gone of [
     ".zshrc",
     ".local/bin/codebase-memory-mcp",
@@ -225,10 +225,10 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
     ".cache/codebase-memory-mcp",
     "agent/agents/codebase-memory.md",
   ]) {
-    expect(existsSync(join(home, gone))).toBe(false);
+    expect(existsSync(nodePath.join(home, gone))).toBe(false);
   }
-  expect(readlinkSync(join(home, ".local/bin/bat"))).toBe("/usr/bin/other");
-  expect(existsSync(join(home, "agent/agents/mine.md"))).toBe(true);
+  expect(readlinkSync(nodePath.join(home, ".local/bin/bat"))).toBe("/usr/bin/other");
+  expect(existsSync(nodePath.join(home, "agent/agents/mine.md"))).toBe(true);
 });
 
 test("upgrade cleanup deletes no tool when the kit left no footprint", () => {
@@ -239,7 +239,7 @@ test("upgrade cleanup deletes no tool when the kit left no footprint", () => {
     "agent/agents/codebase-memory.md": "x",
     "agent/skills/codebase-memory/SKILL.md": "x",
   });
-  expect(cleanLegacy(home, join(home, "agent"))).toEqual([]);
+  expect(cleanLegacy(home, nodePath.join(home, "agent"))).toEqual([]);
   for (const kept of [
     ".local/bin/codegraph",
     ".local/bin/codebase-memory-mcp",
@@ -247,14 +247,14 @@ test("upgrade cleanup deletes no tool when the kit left no footprint", () => {
     "agent/agents/codebase-memory.md",
     "agent/skills/codebase-memory/SKILL.md",
   ]) {
-    expect(existsSync(join(home, kept))).toBe(true);
+    expect(existsSync(nodePath.join(home, kept))).toBe(true);
   }
 });
 
 test("an old kit entry in mcp.json is a footprint", () => {
   const home = tree({ ".local/bin/codegraph": "x" });
-  cleanLegacy(home, join(home, "agent"), true);
-  expect(existsSync(join(home, ".local/bin/codegraph"))).toBe(false);
+  cleanLegacy(home, nodePath.join(home, "agent"), true);
+  expect(existsSync(nodePath.join(home, ".local/bin/codegraph"))).toBe(false);
 });
 
 test("a manifest entry outside the kit's bin and hqk folders is kept", () => {
@@ -263,31 +263,31 @@ test("a manifest entry outside the kit's bin and hqk folders is kept", () => {
     "work/notes.txt": "x",
     "etc/passwd-copy": "x",
   });
-  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  mkdirSync(nodePath.join(home, ".local/share/hqk"), { recursive: true });
   writeFileSync(
-    join(home, ".local/share/hqk/installed.json"),
+    nodePath.join(home, ".local/share/hqk/installed.json"),
     JSON.stringify([
-      join(home, ".local/bin/eza"),
-      join(home, "work/notes.txt"),
-      join(home, ".local/bin/../../etc/passwd-copy"),
+      nodePath.join(home, ".local/bin/eza"),
+      nodePath.join(home, "work/notes.txt"),
+      nodePath.join(home, ".local/bin/../../etc/passwd-copy"),
     ])
   );
-  cleanLegacy(home, join(home, "agent"));
-  expect(existsSync(join(home, ".local/bin/eza"))).toBe(false);
-  expect(existsSync(join(home, "work/notes.txt"))).toBe(true);
-  expect(existsSync(join(home, "etc/passwd-copy"))).toBe(true);
+  cleanLegacy(home, nodePath.join(home, "agent"));
+  expect(existsSync(nodePath.join(home, ".local/bin/eza"))).toBe(false);
+  expect(existsSync(nodePath.join(home, "work/notes.txt"))).toBe(true);
+  expect(existsSync(nodePath.join(home, "etc/passwd-copy"))).toBe(true);
 });
 
 test("a link into a folder that only shares the hqk prefix is kept", () => {
   const home = tree();
-  mkdirSync(join(home, ".local/bin"), { recursive: true });
-  mkdirSync(join(home, ".local/share/hqk"), { recursive: true });
+  mkdirSync(nodePath.join(home, ".local/bin"), { recursive: true });
+  mkdirSync(nodePath.join(home, ".local/share/hqk"), { recursive: true });
   symlinkSync(
-    join(home, ".local/share/hqk-mine/yq"),
-    join(home, ".local/bin/yq")
+    nodePath.join(home, ".local/share/hqk-mine/yq"),
+    nodePath.join(home, ".local/bin/yq")
   );
-  cleanLegacy(home, join(home, "agent"));
-  expect(lstatSync(join(home, ".local/bin/yq")).isSymbolicLink()).toBe(true);
+  cleanLegacy(home, nodePath.join(home, "agent"));
+  expect(lstatSync(nodePath.join(home, ".local/bin/yq")).isSymbolicLink()).toBe(true);
 });
 
 test("a role saved as an empty string reads as unset", () => {
@@ -309,11 +309,11 @@ test("an unset role names the model OMP falls back to", () => {
 test("only loose copies of pinned skills move, each under its path from home", () => {
   const home = tree();
   const dir = (rel: string): string => {
-    const full = join(home, rel);
+    const full = nodePath.join(home, rel);
     mkdirSync(full, { recursive: true });
     return full;
   };
-  const dest = join(home, ".omp", "agent", "skills-moved-by-hqk", "t");
+  const dest = nodePath.join(home, ".omp", "agent", "skills-moved-by-hqk", "t");
   expect(
     duplicateMoves(
       [
@@ -327,11 +327,11 @@ test("only loose copies of pinned skills move, each under its path from home", (
       dest
     )
   ).toEqual([
-    [join(home, ".claude/skills/tdd"), join(dest, ".claude/skills/tdd")],
-    [join(home, ".agents/skills/tdd"), join(dest, ".agents/skills/tdd")],
+    [nodePath.join(home, ".claude/skills/tdd"), nodePath.join(dest, ".claude/skills/tdd")],
+    [nodePath.join(home, ".agents/skills/tdd"), nodePath.join(dest, ".agents/skills/tdd")],
     [
-      join(home, ".omp/agent/skills/vendor/taste"),
-      join(dest, ".omp/agent/skills/vendor/taste"),
+      nodePath.join(home, ".omp/agent/skills/vendor/taste"),
+      nodePath.join(dest, ".omp/agent/skills/vendor/taste"),
     ],
   ]);
 });
@@ -340,16 +340,16 @@ const skill = (name: string): string => `---\nname: ${name}\n---\n`;
 
 test("a symlinked loose root lists the same folder twice but moves it once", () => {
   const home = tree({ "a/tdd/SKILL.md": skill("tdd") });
-  symlinkSync(join(home, "a"), join(home, "b"));
-  const dest = join(home, "dest");
+  symlinkSync(nodePath.join(home, "a"), nodePath.join(home, "b"));
+  const dest = nodePath.join(home, "dest");
   expect(
     duplicateMoves(
-      [...skillDirs(join(home, "a")), ...skillDirs(join(home, "b"))],
+      [...skillDirs(nodePath.join(home, "a")), ...skillDirs(nodePath.join(home, "b"))],
       new Set(["tdd"]),
       home,
       dest
     )
-  ).toEqual([[join(home, "a", "tdd"), join(dest, "a", "tdd")]]);
+  ).toEqual([[nodePath.join(home, "a", "tdd"), nodePath.join(dest, "a", "tdd")]]);
 });
 
 test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL.md", () => {
@@ -366,7 +366,7 @@ test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL
     "one/SKILL.md": skill("lone"),
   });
   const names = (dir: string): string[] =>
-    loadedSkillDirs(join(home, dir))
+    loadedSkillDirs(nodePath.join(home, dir))
       .map(([, name]) => name)
       .toSorted();
   expect(names("plugin")).toEqual(["kept", "single"]);
@@ -377,10 +377,10 @@ test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL
 
 test("install.ts hands off to the README step after Kit install", () => {
   const next = /README\.md "Install" step (\d+)/u.exec(
-    readFileSync(join(KIT_ROOT, "scripts", "install.ts"), "utf-8")
+    readFileSync(nodePath.join(KIT_ROOT, "scripts", "install.ts"), "utf-8")
   )?.[1];
   const kitInstall = /^(\d+)\. \*\*Kit install\.\*\*/mu.exec(
-    readFileSync(join(KIT_ROOT, "README.md"), "utf-8")
+    readFileSync(nodePath.join(KIT_ROOT, "README.md"), "utf-8")
   )?.[1];
   expect(Number(next)).toBe(Number(kitInstall) + 1);
 });
@@ -390,12 +390,12 @@ test("a fresh clone gets every tracked and new file, never an ignored env or gen
     ".gitignore": "node_modules/\n.env\napps/web/src/routeTree.gen.ts\n",
     "tracked.ts": "x\n",
   });
-  writeFileSync(join(root, "added.ts"), "x\n");
-  mkdirSync(join(root, "apps/web/src"), { recursive: true });
-  writeFileSync(join(root, "apps/web/src/routeTree.gen.ts"), "x\n");
-  writeFileSync(join(root, ".env"), "SECRET=1\n");
-  mkdirSync(join(root, "node_modules"), { recursive: true });
-  writeFileSync(join(root, "node_modules/pkg.ts"), "x\n");
+  writeFileSync(nodePath.join(root, "added.ts"), "x\n");
+  mkdirSync(nodePath.join(root, "apps/web/src"), { recursive: true });
+  writeFileSync(nodePath.join(root, "apps/web/src/routeTree.gen.ts"), "x\n");
+  writeFileSync(nodePath.join(root, ".env"), "SECRET=1\n");
+  mkdirSync(nodePath.join(root, "node_modules"), { recursive: true });
+  writeFileSync(nodePath.join(root, "node_modules/pkg.ts"), "x\n");
   expect(cloneFiles(root).toSorted()).toEqual([
     ".gitignore",
     "added.ts",
@@ -471,8 +471,8 @@ test.each<[string, Record<string, string>, Record<string, string | undefined>]>(
   const root = tree(files);
   unignoreAndBuildRouteTrees(root);
   const text = (path: string): string | undefined =>
-    existsSync(join(root, path))
-      ? readFileSync(join(root, path), "utf-8")
+    existsSync(nodePath.join(root, path))
+      ? readFileSync(nodePath.join(root, path), "utf-8")
       : undefined;
   expect(
     Object.fromEntries(Object.keys(after).map((path) => [path, text(path)]))
@@ -520,20 +520,20 @@ test("an upgrade removes retired kit scripts and unedited retired docs; edited d
     "../x": "c",
   };
   writeFileSync(
-    join(locked, ".omp", "kit-lock.json"),
+    nodePath.join(locked, ".omp", "kit-lock.json"),
     JSON.stringify({ kit: "k", files })
   );
   expect(removeRetired(locked, kit)).toEqual([
     "gone .omp/scripts/pre-push.ts (no longer in the kit)",
     ...docs,
   ]);
-  expect(readdirSync(join(locked, ".omp", "scripts"))).toEqual(["baseline.ts"]);
-  expect(readdirSync(join(locked, ".omp", "hooks", "pre"))).toEqual(["foo.ts"]);
-  expect(readdirSync(join(locked, "docs"))).toEqual(["MIGRATION.md"]);
+  expect(readdirSync(nodePath.join(locked, ".omp", "scripts"))).toEqual(["baseline.ts"]);
+  expect(readdirSync(nodePath.join(locked, ".omp", "hooks", "pre"))).toEqual(["foo.ts"]);
+  expect(readdirSync(nodePath.join(locked, "docs"))).toEqual(["MIGRATION.md"]);
 
   const unlocked = upgradeProject();
   expect(removeRetired(unlocked, kit)).toEqual(docs);
-  expect(readdirSync(join(unlocked, ".omp", "scripts")).toSorted()).toEqual([
+  expect(readdirSync(nodePath.join(unlocked, ".omp", "scripts")).toSorted()).toEqual([
     "baseline.ts",
     "pre-push.ts",
   ]);
@@ -557,7 +557,7 @@ test("an upgrade moves the project's own cruiser rules into its project file, me
     ".dependency-cruiser.mjs",
     "kit.mjs",
     ".dependency-cruiser.project.mjs",
-  ].map((name) => join(root, name));
+  ].map((name) => nodePath.join(root, name));
   expect(await moveProjectRules(old ?? "", kit ?? "", project ?? "")).toEqual([
     "moved rule ui-not-to-db to .dependency-cruiser.project.mjs",
   ]);
@@ -570,9 +570,9 @@ test("an upgrade moves the project's own cruiser rules into its project file, me
 });
 
 test("the kit's cruiser template takes project rules from a project-owned file; configs ignore the generated route tree", () => {
-  const templates = join(KIT_ROOT, "templates");
+  const templates = nodePath.join(KIT_ROOT, "templates");
   const read = (name: string): string =>
-    readFileSync(join(templates, name), "utf-8");
+    readFileSync(nodePath.join(templates, name), "utf-8");
   expect(read(".dependency-cruiser.mjs")).toContain(
     'import projectRules from "./.dependency-cruiser.project.mjs"'
   );
@@ -588,30 +588,30 @@ test("everything init writes is in the pinned oxfmt's form", () => {
     ".omp/config.yml": "task:\n  enableLsp: true\n",
   });
   showStackSkills(root);
-  const oxfmt = [join(KIT_ROOT, "node_modules", ".bin", "oxfmt")];
+  const oxfmt = [nodePath.join(KIT_ROOT, "node_modules", ".bin", "oxfmt")];
   expect(run([...oxfmt, "--check", ".omp/config.yml"], root).code).not.toBe(0);
   formatWritten(root, oxfmt);
   expect(run([...oxfmt, "--check", ".omp/config.yml"], root).code).toBe(0);
 });
 
 test("an upgrade removes untracked retired comments evidence, never tracked or verify evidence", () => {
-  const evidence = join(".omp", "evidence");
+  const evidence = nodePath.join(".omp", "evidence");
   const root = gitRepo({
-    [join(evidence, "verify-kept", "a.txt")]: "x\n",
-    [join(evidence, "review-abc", "a.txt")]: "x\n",
+    [nodePath.join(evidence, "verify-kept", "a.txt")]: "x\n",
+    [nodePath.join(evidence, "review-abc", "a.txt")]: "x\n",
   });
   for (const path of [
     "verify-old.json",
     "comments-123",
-    join("verify-nbdy-hub", "a.txt"),
+    nodePath.join("verify-nbdy-hub", "a.txt"),
   ]) {
-    mkdirSync(join(root, evidence, path, ".."), { recursive: true });
-    writeFileSync(join(root, evidence, path), "x\n");
+    mkdirSync(nodePath.join(root, evidence, path, ".."), { recursive: true });
+    writeFileSync(nodePath.join(root, evidence, path), "x\n");
   }
   expect(removeRetired(root, tree()).toSorted()).toEqual([
     "gone .omp/evidence/comments-123 (retired evidence, untracked)",
   ]);
-  expect(readdirSync(join(root, evidence)).toSorted()).toEqual([
+  expect(readdirSync(nodePath.join(root, evidence)).toSorted()).toEqual([
     "review-abc",
     "verify-kept",
     "verify-nbdy-hub",
@@ -620,36 +620,36 @@ test("an upgrade removes untracked retired comments evidence, never tracked or v
 });
 
 test("an upgrade keeps verify-<sha> evidence, untracked or for an unknown sha", () => {
-  const evidence = join(".omp", "evidence");
+  const evidence = nodePath.join(".omp", "evidence");
   const root = gitRepo({ "a.txt": "x\n" });
   const head = run(["git", "rev-parse", "HEAD"], root).stdout.trim();
-  mkdirSync(join(root, evidence), { recursive: true });
+  mkdirSync(nodePath.join(root, evidence), { recursive: true });
   const names = [`verify-${head}`, `verify-${"0".repeat(40)}`];
   for (const name of names) {
-    writeFileSync(join(root, evidence, name), "");
+    writeFileSync(nodePath.join(root, evidence, name), "");
   }
   expect(removeRetired(root, tree())).toEqual([]);
-  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(
+  expect(readdirSync(nodePath.join(root, evidence)).toSorted()).toEqual(
     names.toSorted()
   );
 });
 
 test("an upgrade keeps retired comments evidence for HEAD or its ancestors, removes other shas'", () => {
-  const evidence = join(".omp", "evidence");
+  const evidence = nodePath.join(".omp", "evidence");
   const root = gitRepo({ "a.txt": "x\n" });
   const head = run(["git", "rev-parse", "HEAD"], root).stdout.trim();
-  mkdirSync(join(root, evidence), { recursive: true });
+  mkdirSync(nodePath.join(root, evidence), { recursive: true });
   for (const name of [
     `comments-${head}`,
     `comments-${"0".repeat(40)}`,
     `verify-${"0".repeat(40)}`,
   ]) {
-    writeFileSync(join(root, evidence, name), "");
+    writeFileSync(nodePath.join(root, evidence, name), "");
   }
   expect(removeRetired(root, tree())).toEqual([
     `gone .omp/evidence/comments-${"0".repeat(40)} (retired evidence, untracked)`,
   ]);
-  expect(readdirSync(join(root, evidence)).toSorted()).toEqual([
+  expect(readdirSync(nodePath.join(root, evidence)).toSorted()).toEqual([
     `comments-${head}`,
     `verify-${"0".repeat(40)}`,
   ]);
@@ -742,16 +742,16 @@ test("a budget changes its roles, keeps the other roles, and names each role tha
 
 test("install --budget reports a leftover session.maxCost as unset, and writes nothing without --apply", () => {
   const bin = tree();
-  const log = join(bin, "calls.log");
+  const log = nodePath.join(bin, "calls.log");
   writeFileSync(
-    join(bin, "omp"),
+    nodePath.join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
     { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
     [
       process.execPath,
-      join(KIT_ROOT, "scripts", "install.ts"),
+      nodePath.join(KIT_ROOT, "scripts", "install.ts"),
       "--budget",
       "medium",
     ],
@@ -771,16 +771,16 @@ test("install --budget reports a leftover session.maxCost as unset, and writes n
 
 test("install --apply unsets a leftover session.maxCost", () => {
   const bin = tree();
-  const log = join(bin, "calls.log");
+  const log = nodePath.join(bin, "calls.log");
   writeFileSync(
-    join(bin, "omp"),
+    nodePath.join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
     { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
     [
       process.execPath,
-      join(KIT_ROOT, "scripts", "install.ts"),
+      nodePath.join(KIT_ROOT, "scripts", "install.ts"),
       "--budget",
       "medium",
       "--apply",
@@ -800,12 +800,12 @@ test("install --apply unsets a leftover session.maxCost", () => {
 test("doctor fails and names session.maxCost when a cap is set", () => {
   const bin = tree();
   writeFileSync(
-    join(bin, "omp"),
+    nodePath.join(bin, "omp"),
     `#!/bin/sh\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
     { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
-    [process.execPath, join(KIT_ROOT, "scripts", "doctor.ts")],
+    [process.execPath, nodePath.join(KIT_ROOT, "scripts", "doctor.ts")],
     {
       env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
       stdin: "ignore",
@@ -839,16 +839,16 @@ test("probe makes one call per role, keeps role order, and reports ok and failur
 
 test("install --budget without --apply prints the diff and writes nothing", () => {
   const bin = tree();
-  const log = join(bin, "calls.log");
+  const log = nodePath.join(bin, "calls.log");
   writeFileSync(
-    join(bin, "omp"),
+    nodePath.join(bin, "omp"),
     `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"modelRoles":{"value":"{\\"advisor\\":\\"a/x\\"}"},"session.warnCost":{"value":3}}' ;;\nesac\n`,
     { mode: 0o755 }
   );
   const proc = Bun.spawnSync(
     [
       process.execPath,
-      join(KIT_ROOT, "scripts", "install.ts"),
+      nodePath.join(KIT_ROOT, "scripts", "install.ts"),
       "--budget",
       "medium",
     ],

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -25,7 +25,7 @@ const Catalog = z.object({
 });
 const catalog = Catalog.parse(
   JSON.parse(
-    readFileSync(join(KIT_ROOT, ".omp-plugin", "marketplace.json"), "utf-8")
+    readFileSync(nodePath.join(KIT_ROOT, ".omp-plugin", "marketplace.json"), "utf-8")
   )
 );
 
@@ -34,7 +34,7 @@ test("the kit version agrees in plugin.json and both marketplace.json places", (
     .object({ version: z.string() })
     .parse(
       JSON.parse(
-        readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
+        readFileSync(nodePath.join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
       )
     );
   expect(catalog.metadata.version).toBe(version);
@@ -71,7 +71,7 @@ test.each([".github", "templates/.github"])(
   "%s: the gates job runs no PR code",
   (dir) => {
     const read = (file: string): string =>
-      readFileSync(join(KIT_ROOT, dir, file), "utf-8");
+      readFileSync(nodePath.join(KIT_ROOT, dir, file), "utf-8");
     const gates = read("workflows/gates.yml");
     expect(gates).toContain("pull_request_target:");
     expect(gates).toContain("persist-credentials: false");
@@ -116,7 +116,7 @@ test.each([".github", "templates/.github"])(
 test.each([".github", "templates/.github"])(
   "%s: every pull_request_target workflow is allowed by the shipped Actions policy",
   (dir) => {
-    const workflows = join(KIT_ROOT, dir, "workflows");
+    const workflows = nodePath.join(KIT_ROOT, dir, "workflows");
     // `on` may be a string, a list or a map of events.
     const On = z.object({
       on: z.union([
@@ -127,7 +127,7 @@ test.each([".github", "templates/.github"])(
     });
     const events = (file: string): string[] => {
       const { on } = On.parse(
-        Bun.YAML.parse(readFileSync(join(workflows, file), "utf-8"))
+        Bun.YAML.parse(readFileSync(nodePath.join(workflows, file), "utf-8"))
       );
       if (typeof on === "string") {
         return [on];
@@ -157,7 +157,7 @@ test.each([".github", "templates/.github"])(
       })
       .parse(
         JSON.parse(
-          readFileSync(join(KIT_ROOT, dir, "actions-policy.json"), "utf-8")
+          readFileSync(nodePath.join(KIT_ROOT, dir, "actions-policy.json"), "utf-8")
         )
       );
     expect(policy.conditions.workflow_path.include).toEqual(targeted);
@@ -169,7 +169,7 @@ test.each([".github", "templates/.github"])(
 
 test("the template gates job scans secrets with the base's gitleaks config, isolated", () => {
   const gates = readFileSync(
-    join(KIT_ROOT, "templates/.github/workflows/gates.yml"),
+    nodePath.join(KIT_ROOT, "templates/.github/workflows/gates.yml"),
     "utf-8"
   );
   expect(gates).toMatch(
@@ -218,7 +218,7 @@ test.each(["check.yml", "gates.yml"])(
   "CI actions in %s are pinned by commit",
   (file) => {
     const workflow = readFileSync(
-      join(KIT_ROOT, "templates", ".github", "workflows", file),
+      nodePath.join(KIT_ROOT, "templates", ".github", "workflows", file),
       "utf-8"
     );
     for (const line of workflow

@@ -7,7 +7,7 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -53,20 +53,20 @@ export const installStackPlugins = (
 };
 
 export const freshCloneBuilds = (root: string): string => {
-  const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
+  const clone = mkdtempSync(nodePath.join(tmpdir(), "hqk-clone-"));
   try {
     for (const file of cloneFiles(root).filter((path) =>
-      existsSync(join(root, path))
+      existsSync(nodePath.join(root, path))
     )) {
-      mkdirSync(dirname(join(clone, file)), { recursive: true });
-      cpSync(join(root, file), join(clone, file));
+      mkdirSync(nodePath.dirname(nodePath.join(clone, file)), { recursive: true });
+      cpSync(nodePath.join(root, file), nodePath.join(clone, file));
     }
     mustRun(["git", "init", "-q"], clone);
     mustRun(["bun", "install", "--frozen-lockfile"], clone);
     const scripts = z
       .looseObject({ scripts: z.record(z.string(), z.string()).optional() })
       .parse(
-        JSON.parse(readFileSync(join(clone, "package.json"), "utf-8"))
+        JSON.parse(readFileSync(nodePath.join(clone, "package.json"), "utf-8"))
       ).scripts;
     if (scripts?.["build"] === undefined) {
       return "a fresh clone installs; no build script to run";

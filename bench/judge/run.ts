@@ -1,7 +1,7 @@
 // Measures the OMP `judge` role on labelled kit tasks (bench/judge/cases.jsonl).
 // Usage: bun bench/judge/run.ts --max-usd 1 [--label judge-baseline]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 // OMP's standalone judge lives in the local OMP install, outside this repo's dependencies.
 const OMP_STANDALONE =
   "/root/.bun/install/global/node_modules/@oh-my-pi/pi-coding-agent/src/judgment/standalone.ts";
@@ -274,8 +274,8 @@ async function main() {
   const label = flag("--label") ?? "judge-baseline";
 
   const here = import.meta.dirname;
-  const repo = join(here, "..", "..");
-  const cases = readFileSync(join(here, "cases.jsonl"), "utf-8")
+  const repo = nodePath.join(here, "..", "..");
+  const cases = readFileSync(nodePath.join(here, "cases.jsonl"), "utf-8")
     .split("\n")
     .filter(Boolean)
     .map((line) => parseCase(line));
@@ -290,14 +290,14 @@ async function main() {
   try {
     const { rows, summary } = await runCases(cases, standalone.judge, maxUsd);
     const date = new Date().toISOString().slice(0, 10);
-    const dir = join(repo, "bench", "results");
+    const dir = nodePath.join(repo, "bench", "results");
     mkdirSync(dir, { recursive: true });
     writeFileSync(
-      join(dir, `${date}-judge-${label}.json`),
+      nodePath.join(dir, `${date}-judge-${label}.json`),
       `${JSON.stringify({ label, date, maxUsd, summary, rows }, null, 2)}\n`
     );
     const md = renderMarkdown(label, date, summary);
-    writeFileSync(join(dir, `${date}-judge-${label}.md`), md);
+    writeFileSync(nodePath.join(dir, `${date}-judge-${label}.md`), md);
     process.stdout.write(md);
   } finally {
     standalone.close();

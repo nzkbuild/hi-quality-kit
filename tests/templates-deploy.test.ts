@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -25,7 +25,7 @@ const Workflow = z.object({
   ),
 });
 
-const file = join(
+const file = nodePath.join(
   import.meta.dir,
   "..",
   "templates/.github/workflows/check.yml"
@@ -70,9 +70,9 @@ const runPreflight = (
   const preflight = workflow.jobs["deploy"]?.steps.find((step) =>
     (step.name ?? "").startsWith("preflight")
   );
-  const dir = mkdtempSync(join(tmpdir(), "preflight-"));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "preflight-"));
   if (packageJson !== undefined) {
-    writeFileSync(join(dir, "package.json"), JSON.stringify(packageJson));
+    writeFileSync(nodePath.join(dir, "package.json"), JSON.stringify(packageJson));
   }
   try {
     const result = Bun.spawnSync(["bash", "-c", preflight?.run ?? ""], {

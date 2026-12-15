@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import {
   MAX_THINKING_SUFFIX_OPTIONS,
@@ -12,7 +12,7 @@ import { z } from "zod";
 import pinned from "../versions.json" with { type: "json" };
 import { stdoutOrThrow } from "./doctor-lib";
 
-export const KIT_ROOT = join(import.meta.dir, "..");
+export const KIT_ROOT = nodePath.join(import.meta.dir, "..");
 type Asset = { file: string; sha256: string };
 type Binary = { version: string; url: string; assets: Record<string, Asset> };
 export type Versions = {
@@ -293,9 +293,9 @@ export const kitRoleModels = (
  */
 export const DEFAULT_MODES = { ponytail: "ultra" } as const;
 
-export const binDir = join(homedir(), ".local", "bin");
+export const binDir = nodePath.join(homedir(), ".local", "bin");
 /** OMP's plugin root: the plugin cache and npm-installed plugins. */
-export const pluginsDir = join(homedir(), ".omp", "plugins");
+export const pluginsDir = nodePath.join(homedir(), ".omp", "plugins");
 
 /** Read a JSON file through its schema; a missing file reads as `{}`. */
 export const readJsonFile = <T>(file: string, schema: z.ZodType<T>): T =>
@@ -381,7 +381,7 @@ export const fetchVerified = async (
       `checksum mismatch for ${asset.file}: expected ${asset.sha256}, got ${got}`
     );
   }
-  mkdirSync(dirname(dest), { recursive: true });
+  mkdirSync(nodePath.dirname(dest), { recursive: true });
   writeFileSync(dest, bytes);
   return asset;
 };
@@ -391,7 +391,7 @@ export const agentDir = (): string => {
   const out = run(["omp", "config", "path"]).stdout.trim().split("\n").at(-1);
   return out !== undefined && out.length > 0
     ? out
-    : join(homedir(), ".omp", "agent");
+    : nodePath.join(homedir(), ".omp", "agent");
 };
 
 export const McpConfig = z.looseObject({
@@ -421,7 +421,7 @@ export const PluginList = z.looseObject({
 });
 
 export const writeJson = (file: string, value: unknown): void => {
-  mkdirSync(dirname(file), { recursive: true });
+  mkdirSync(nodePath.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(value, null, "\t")}\n`);
 };
 

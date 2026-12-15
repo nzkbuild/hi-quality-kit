@@ -6,7 +6,7 @@
 // Usage: bun .omp/scripts/depcruise.ts [--baseline]   (--baseline records today's violations, once)
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { gitRenames, knownEdges } from "./gate-ratchet";
 
 const KNOWN = ".omp/depcruise-known.json";
@@ -17,18 +17,18 @@ const workspaces =
     ? ["src"]
     : roots.flatMap((dir) =>
         readdirSync(dir)
-          .map((name) => join(dir, name))
-          .filter((path) => existsSync(join(path, "package.json"))),
+          .map((name) => nodePath.join(dir, name))
+          .filter((path) => existsSync(nodePath.join(path, "package.json"))),
       );
 
-const thisRunsParts = mkdtempSync(join(tmpdir(), "depcruise-"));
+const thisRunsParts = mkdtempSync(nodePath.join(tmpdir(), "depcruise-"));
 const current: unknown[] = [];
 try {
   for (const [index, workspace] of workspaces.entries()) {
-    const tsconfig = existsSync(join(workspace, "tsconfig.json"))
-      ? join(workspace, "tsconfig.json")
+    const tsconfig = existsSync(nodePath.join(workspace, "tsconfig.json"))
+      ? nodePath.join(workspace, "tsconfig.json")
       : "tsconfig.json";
-    const part = join(thisRunsParts, `${index}.json`);
+    const part = nodePath.join(thisRunsParts, `${index}.json`);
     // An existing empty baseline: depcruise warns "does not exist yet" for a missing one.
     writeFileSync(part, "[]");
     const proc = Bun.spawnSync(

@@ -5,7 +5,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -67,7 +67,7 @@ const kitPlugin = z
   .object({ version: z.string() })
   .parse(
     JSON.parse(
-      readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
+      readFileSync(nodePath.join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
     )
   );
 
@@ -132,7 +132,7 @@ check(
 );
 
 for (const [name, pin] of Object.entries(versions.binaries)) {
-  const path = join(binDir, exe(name));
+  const path = nodePath.join(binDir, exe(name));
   const out = existsSync(path) ? installedVersion(path) : "";
   check(
     name,
@@ -144,7 +144,7 @@ for (const [name, pin] of Object.entries(versions.binaries)) {
 }
 
 const dir = agentDir();
-const mcp = readJsonFile(join(dir, "mcp.json"), McpConfig);
+const mcp = readJsonFile(nodePath.join(dir, "mcp.json"), McpConfig);
 // Design MCPs are configured but disabled until an agent mounts them, so only the entry is checked.
 for (const name of Object.keys(versions.mcp)) {
   check(
@@ -155,7 +155,7 @@ for (const name of Object.keys(versions.mcp)) {
 }
 // OMP keeps an MCP OAuth login in the profile's agent.db as provider `mcp_oauth:profile:<profile>:<server url>`;
 // the table appears with the first stored credential.
-const agentDb = join(dir, "agent.db");
+const agentDb = nodePath.join(dir, "agent.db");
 const db = existsSync(agentDb)
   ? new Database(agentDb, { readonly: true })
   : undefined;
@@ -185,7 +185,7 @@ for (const [name, server] of Object.entries(versions.mcp)) {
 }
 // User-level context and sticky rules ride in every session, kit project or not.
 for (const file of ["AGENTS.md", "RULES.md"]) {
-  const path = join(dir, file);
+  const path = nodePath.join(dir, file);
   const empty = !existsSync(path) || readFileSync(path, "utf-8").trim() === "";
   check(
     `user ${file}`,
@@ -212,7 +212,7 @@ for (const [key, want] of Object.entries(kitSettings(availableParallelism()))) {
   });
 }
 // A mirror checkout must sit at its pin, have its built skills folder, and be listed in `skills.customDirectories`; older folders are left for the owner to prune.
-const mirrorRoot = join(agentDir(), "kit");
+const mirrorRoot = nodePath.join(agentDir(), "kit");
 for (const [name, pin] of Object.entries(versions.mirrors)) {
   const path = mirrorDir(mirrorRoot, name, pin.sha);
   const head = mirrorHead(path);
@@ -321,11 +321,11 @@ try {
 }
 const ttsrOn = config.get("ttsr.enabled");
 check("ttsr.enabled", ttsrOn === "true", ttsrOn ?? "unset");
-const kitRules = readdirSync(join(KIT_ROOT, "rules"))
+const kitRules = readdirSync(nodePath.join(KIT_ROOT, "rules"))
   .filter((name) => name.endsWith(".md"))
   .map((name) => name.slice(0, -3));
 const { stdout: registered } = await ttsrRun;
-const installedKit = join(
+const installedKit = nodePath.join(
   pluginsDir,
   "cache",
   "plugins",
@@ -334,7 +334,7 @@ const installedKit = join(
 for (const rule of kitRules) {
   // An always-apply rule rides in every system prompt; only trigger rules show in `omp ttsr list`.
   const alwaysOn = /^alwaysApply: true$/mu.test(
-    readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf-8")
+    readFileSync(nodePath.join(KIT_ROOT, "rules", `${rule}.md`), "utf-8")
   );
   check(
     `rule ${rule}`,

@@ -7,7 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -32,10 +32,10 @@ const unignoreRouteTrees = (text: string): string =>
 
 export const workspaces = (root: string): string[] =>
   ["apps", "packages"].flatMap((dir) =>
-    existsSync(join(root, dir))
-      ? readdirSync(join(root, dir))
-          .filter((name) => existsSync(join(root, dir, name, "package.json")))
-          .map((name) => join(dir, name))
+    existsSync(nodePath.join(root, dir))
+      ? readdirSync(nodePath.join(root, dir))
+          .filter((name) => existsSync(nodePath.join(root, dir, name, "package.json")))
+          .map((name) => nodePath.join(dir, name))
       : []
   );
 
@@ -43,8 +43,8 @@ export const workspaces = (root: string): string[] =>
 const missingRouteTrees = (root: string): string[] =>
   [".", ...workspaces(root)].filter(
     (workspace) =>
-      existsSync(join(root, workspace, "src", "routes")) &&
-      !existsSync(join(root, workspace, "src", "routeTree.gen.ts"))
+      existsSync(nodePath.join(root, workspace, "src", "routes")) &&
+      !existsSync(nodePath.join(root, workspace, "src", "routeTree.gen.ts"))
   );
 
 const Deps = z.looseObject({
@@ -72,7 +72,7 @@ const STACK_FILE: Array<[Stack, string[]]> = [
 /** The stacks a project uses: dependencies of the root app and every workspace, and root marker files. */
 const projectStacks = (root: string): Stack[] => {
   const deps = [".", ...workspaces(root)].flatMap((workspace) => {
-    const file = join(root, workspace, "package.json");
+    const file = nodePath.join(root, workspace, "package.json");
     if (!existsSync(file)) {
       return [];
     }
@@ -82,7 +82,7 @@ const projectStacks = (root: string): Stack[] => {
   return [
     ...STACK_DEP.filter(([, dep]) => deps.some((name) => dep.test(name))),
     ...STACK_FILE.filter(([, files]) =>
-      files.some((name) => existsSync(join(root, name)))
+      files.some((name) => existsSync(nodePath.join(root, name)))
     ),
   ].map(([stack]) => stack);
 };
@@ -93,7 +93,7 @@ const projectStacks = (root: string): Stack[] => {
  */
 export const showStackSkills = (root: string): Stack[] => {
   const stacks = projectStacks(root);
-  const file = join(root, ".omp", "config.yml");
+  const file = nodePath.join(root, ".omp", "config.yml");
   const config = z
     .record(z.string(), z.unknown())
     .parse(
@@ -134,11 +134,11 @@ const KIT_PATH = /^(?:\.omp\/(?:hooks|scripts)|\.agents\/rules)\/(?!.*\.\.)/u;
 // A regular file reached through no symlinked folder: a linked folder in the project must not lead a delete outside it.
 // existsSync first: lstat throws ENOTDIR when a folder on the path is a file.
 const ownFile = (root: string, rel: string): boolean => {
-  const target = join(root, rel);
+  const target = nodePath.join(root, rel);
   return (
     existsSync(target) &&
     lstatSync(target).isFile() &&
-    realpathSync(dirname(target)) === join(realpathSync(root), dirname(rel))
+    realpathSync(nodePath.dirname(target)) === nodePath.join(realpathSync(root), nodePath.dirname(rel))
   );
 };
 
@@ -167,7 +167,7 @@ const RETIRED_DOCS: Record<string, string> = {
 
 // Evidence kinds the kit no longer writes (the retired comments bridge agent). verify- is current: the release gate reads it.
 const retiredEvidence = (root: string): string[] => {
-  const dir = join(root, ".omp", "evidence");
+  const dir = nodePath.join(root, ".omp", "evidence");
   const names = (existsSync(dir) ? readdirSync(dir) : []).filter((name) =>
     name.startsWith("comments-")
   );
@@ -199,7 +199,7 @@ const retiredEvidence = (root: string): string[] => {
       );
     })
     .map((name) => {
-      rmSync(join(dir, name), { recursive: true, force: true });
+      rmSync(nodePath.join(dir, name), { recursive: true, force: true });
       return `gone .omp/evidence/${name} (retired evidence, untracked)`;
     });
 };
@@ -210,7 +210,7 @@ const retiredEvidence = (root: string): string[] => {
  * history shipped. Call it before the new lock is written. Returns one line per file touched or left for the owner.
  */
 export const removeRetired = (root: string, kit: string): string[] => {
-  const lockFile = join(root, ".omp", "kit-lock.json");
+  const lockFile = nodePath.join(root, ".omp", "kit-lock.json");
   const locked = existsSync(lockFile)
     ? Object.keys(readJsonFile(lockFile, KitLock).files)
     : [];
@@ -219,16 +219,16 @@ export const removeRetired = (root: string, kit: string): string[] => {
       (rel) =>
         KIT_PATH.test(rel) &&
         ownFile(root, rel) &&
-        !existsSync(join(kit, "templates", rel))
+        !existsSync(nodePath.join(kit, "templates", rel))
     )
     .map((rel) => {
-      rmSync(join(root, rel));
+      rmSync(nodePath.join(root, rel));
       return `gone ${rel} (no longer in the kit)`;
     });
   const docs = Object.entries(RETIRED_DOCS)
-    .filter(([rel]) => existsSync(join(root, rel)))
+    .filter(([rel]) => existsSync(nodePath.join(root, rel)))
     .map(([rel, manual]) => {
-      const blob = run(["git", "hash-object", join(root, rel)]).stdout.trim();
+      const blob = run(["git", "hash-object", nodePath.join(root, rel)]).stdout.trim();
       const shipped = run(
         [
           "git",
@@ -243,7 +243,7 @@ export const removeRetired = (root: string, kit: string): string[] => {
         kit
       ).stdout;
       if (blob !== "" && shipped.includes(blob)) {
-        rmSync(join(root, rel));
+        rmSync(nodePath.join(root, rel));
         return `gone ${rel} (unchanged kit template)`;
       }
       return `KEEP ${rel} (edited): ${manual}`;
@@ -295,7 +295,7 @@ export const moveProjectRules = async (
   }
   return extra.map(
     (rule) =>
-      `moved rule ${rule.name ?? "(unnamed)"} to ${basename(projectFile)}`
+      `moved rule ${rule.name ?? "(unnamed)"} to ${nodePath.basename(projectFile)}`
   );
 };
 
@@ -309,7 +309,7 @@ export const adoptProjectRules = async (
     return await moveProjectRules(oldConfig, kitConfig, projectFile);
   } catch (error) {
     return [
-      `WARN could not read the project's rules from ${basename(oldConfig)} (${String(error)}); copy them from its .bak into ${basename(projectFile)} by hand`,
+      `WARN could not read the project's rules from ${nodePath.basename(oldConfig)} (${String(error)}); copy them from its .bak into ${nodePath.basename(projectFile)} by hand`,
     ];
   }
 };
@@ -339,7 +339,7 @@ export const formatWritten = (
       ...oxfmt,
       "--write",
       "--no-error-on-unmatched-pattern",
-      ...WRITTEN.filter((rel) => existsSync(join(root, rel))),
+      ...WRITTEN.filter((rel) => existsSync(nodePath.join(root, rel))),
     ],
     root
   );
@@ -361,28 +361,28 @@ export const cloneFiles = (root: string): string[] =>
 
 export const unignoreAndBuildRouteTrees = (root: string): void => {
   for (const file of [
-    join(root, ".gitignore"),
+    nodePath.join(root, ".gitignore"),
     ...new Set(
       workspaces(root).map((workspace) =>
-        join(root, dirname(workspace), ".gitignore")
+        nodePath.join(root, nodePath.dirname(workspace), ".gitignore")
       )
     ),
-    ...workspaces(root).map((workspace) => join(root, workspace, ".gitignore")),
+    ...workspaces(root).map((workspace) => nodePath.join(root, workspace, ".gitignore")),
   ].filter((path) => existsSync(path))) {
     const text = readFileSync(file, "utf-8");
     const next = unignoreRouteTrees(text);
     if (next !== text) {
       writeFileSync(file, next);
       console.log(
-        `edit ${relative(root, file)} (routeTree.gen.ts no longer ignored)`
+        `edit ${nodePath.relative(root, file)} (routeTree.gen.ts no longer ignored)`
       );
     }
   }
   for (const workspace of missingRouteTrees(root)) {
-    const tree = join(workspace, "src", "routeTree.gen.ts");
+    const tree = nodePath.join(workspace, "src", "routeTree.gen.ts");
     console.log(`gen  ${tree}`);
-    const built = run(["bun", "run", "build"], join(root, workspace));
-    if (!existsSync(join(root, tree))) {
+    const built = run(["bun", "run", "build"], nodePath.join(root, workspace));
+    if (!existsSync(nodePath.join(root, tree))) {
       throw new Error(
         `gen  ${tree} still missing after \`bun run build\`:\n${`${built.stdout}${built.stderr}`.trim()}`
       );

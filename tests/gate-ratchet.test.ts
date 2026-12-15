@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   lockMismatches,
@@ -267,7 +267,7 @@ describe("loosenings: other gate files", () => {
   });
   test("a package the base oxlint config loads as a jsPlugin is a checker", () => {
     const config = readFileSync(
-      join(import.meta.dir, "../templates/.oxlintrc.json"),
+      nodePath.join(import.meta.dir, "../templates/.oxlintrc.json"),
       "utf-8"
     );
     const { packages: plugins } = jsPlugins(config);
@@ -443,7 +443,7 @@ describe("lockMismatches", () => {
   });
 });
 
-const SCRIPT = join(
+const SCRIPT = nodePath.join(
   import.meta.dir,
   "../templates/.omp/scripts/gate-ratchet.ts"
 );
@@ -483,9 +483,9 @@ describe("base ref", () => {
 test("the tree counts as clean when a commit through another index left the real index stale", () => {
   const root = baseRepo();
   const git = gitSync(root);
-  writeFileSync(join(root, "a.ts"), "next\n");
-  const index = join(root, ".git", "other-index");
-  cpSync(join(root, ".git", "index"), index);
+  writeFileSync(nodePath.join(root, "a.ts"), "next\n");
+  const index = nodePath.join(root, ".git", "other-index");
+  cpSync(nodePath.join(root, ".git", "index"), index);
   const other = gitSync(root, { ...Bun.env, GIT_INDEX_FILE: index });
   other(["add", "a.ts"]);
   other(["commit", "-qm", "next"]);
@@ -497,12 +497,12 @@ test("allowsAdded sees an allow comment past `* -diff`, skipping only lock-pinne
   const root = baseRepo();
   const git = gitSync(root);
   const allow = ["gitleaks", "allow"].join(":");
-  writeFileSync(join(root, "n.txt"), `++ AKIA ${allow}\n`);
-  mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
-  writeFileSync(join(root, ".gitattributes"), "* -diff\n");
-  writeFileSync(join(root, "a.ts"), `base\nconst key = "x"; // ${allow}\n`);
-  writeFileSync(join(root, ".omp", "notes.md"), `token # ${allow}\n`);
-  writeFileSync(join(root, ".omp", "scripts", "kit.ts"), `// ${allow}\n`);
+  writeFileSync(nodePath.join(root, "n.txt"), `++ AKIA ${allow}\n`);
+  mkdirSync(nodePath.join(root, ".omp", "scripts"), { recursive: true });
+  writeFileSync(nodePath.join(root, ".gitattributes"), "* -diff\n");
+  writeFileSync(nodePath.join(root, "a.ts"), `base\nconst key = "x"; // ${allow}\n`);
+  writeFileSync(nodePath.join(root, ".omp", "notes.md"), `token # ${allow}\n`);
+  writeFileSync(nodePath.join(root, ".omp", "scripts", "kit.ts"), `// ${allow}\n`);
   git(["add", "."]);
   git(["commit", "-qm", "allow"]);
   expect(allowsAdded(git, "HEAD^", [".omp/scripts/kit.ts"])).toEqual([
@@ -526,7 +526,7 @@ test("the ratchet's renames come from the commits it judges, not the working tre
     )
       .stdout.toString()
       .trim();
-  writeFileSync(join(root, "b.ts"), "next\n");
+  writeFileSync(nodePath.join(root, "b.ts"), "next\n");
   git(["add", "."]);
   git(["commit", "-qm", "b"]);
   git(["mv", "a.ts", "c.ts"]);
@@ -538,7 +538,7 @@ test("the ratchet's renames come from the commits it judges, not the working tre
 test("a gate file committed as a symlink fails", () => {
   const root = baseRepo();
   const git = gitSync(root);
-  symlinkSync("node_modules/x/b.toml", join(root, "bunfig.toml"));
+  symlinkSync("node_modules/x/b.toml", nodePath.join(root, "bunfig.toml"));
   git(["add", "."]);
   expect(symlinkedGates(git(["ls-files", "-s"]) ?? "")).toEqual([
     "bunfig.toml: a symlink; gate files must be regular files",
@@ -547,19 +547,19 @@ test("a gate file committed as a symlink fails", () => {
 
 test("oxlint --rules never loads the PR's config or its jsPlugins", () => {
   const pr = tree();
-  writeFileSync(join(pr, ".oxlintrc.json"), json({ jsPlugins: ["./p.mjs"] }));
+  writeFileSync(nodePath.join(pr, ".oxlintrc.json"), json({ jsPlugins: ["./p.mjs"] }));
   writeFileSync(
-    join(pr, "p.mjs"),
+    nodePath.join(pr, "p.mjs"),
     'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("./marker", import.meta.url), "x");\nexport default { meta: { name: "p" }, rules: {} };\n'
   );
-  const bin = join(import.meta.dir, "../node_modules/.bin/oxlint");
+  const bin = nodePath.join(import.meta.dir, "../node_modules/.bin/oxlint");
   const call = `import { ruleCategory } from ${JSON.stringify(SCRIPT)}; console.log(ruleCategory(${JSON.stringify(bin)})("eslint/no-console"));`;
   const proc = Bun.spawnSync([process.execPath, "-e", call], {
     cwd: pr,
     stdout: "pipe",
   });
   expect(proc.stdout.toString().trim()).not.toBe("");
-  expect(existsSync(join(pr, "marker"))).toBe(false);
+  expect(existsSync(nodePath.join(pr, "marker"))).toBe(false);
 });
 
 const sha = (text: string): string =>

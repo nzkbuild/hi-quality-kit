@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { cpSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   FALLBACK,
@@ -15,7 +15,7 @@ const installed = (skillFile: string): string => {
   const plugins = tree();
   const install = tree({ "skills/ultracave/SKILL.md": skillFile });
   writeFileSync(
-    join(plugins, "installed_plugins.json"),
+    nodePath.join(plugins, "installed_plugins.json"),
     JSON.stringify({
       version: 2,
       plugins: {
@@ -62,11 +62,11 @@ test("appendRules keeps the existing system prompt and adds the installed rules"
 
 test("the extension loads from an installed copy that has no node_modules", () => {
   const copy = tree();
-  cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), {
+  cpSync(nodePath.join(KIT_ROOT, "extensions"), nodePath.join(copy, "extensions"), {
     recursive: true,
   });
-  cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
-  cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), {
+  cpSync(nodePath.join(KIT_ROOT, "versions.json"), nodePath.join(copy, "versions.json"));
+  cpSync(nodePath.join(KIT_ROOT, ".omp-plugin"), nodePath.join(copy, ".omp-plugin"), {
     recursive: true,
   });
   const loaded = Bun.spawnSync(
@@ -74,7 +74,7 @@ test("the extension loads from an installed copy that has no node_modules", () =
       "bun",
       "--no-install",
       "-e",
-      `await import(${JSON.stringify(join(copy, "extensions", "caveman-voice.ts"))})`,
+      `await import(${JSON.stringify(nodePath.join(copy, "extensions", "caveman-voice.ts"))})`,
     ],
     { cwd: copy }
   );

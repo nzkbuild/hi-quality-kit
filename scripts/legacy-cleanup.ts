@@ -9,7 +9,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -30,8 +30,8 @@ const uvUninstall = (bin: string, hqk: string): string[] => {
   }
   return [
     ["graphifyy", bin],
-    ["ast-grep-cli", join(hqk, "bin")],
-    ["yq", join(hqk, "bin")],
+    ["ast-grep-cli", nodePath.join(hqk, "bin")],
+    ["yq", nodePath.join(hqk, "bin")],
   ].flatMap(([pkg = "", dir = ""]) =>
     Bun.spawnSync([uv, "tool", "uninstall", pkg], {
       env: { ...process.env, UV_TOOL_BIN_DIR: dir },
@@ -48,14 +48,14 @@ const removeLinks = (
   links: Record<string, string>
 ): string[] =>
   [...new Set(["ast-grep", "yq", ...Object.keys(links)])].flatMap((name) => {
-    const link = join(bin, name);
+    const link = nodePath.join(bin, name);
     const target =
       lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() === true
         ? readlinkSync(link)
         : undefined;
     if (
       target === undefined ||
-      (target !== links[name] && !target.startsWith(hqk + sep))
+      (target !== links[name] && !target.startsWith(hqk + nodePath.sep))
     ) {
       return [];
     }
@@ -66,7 +66,7 @@ const removeLinks = (
 /** Drops the rc block that sourced the old shell module; deletes an rc file the kit alone created. */
 const removeRcBlocks = (home: string): string[] =>
   [".bashrc", ".zshrc"].flatMap((rc) => {
-    const path = join(home, rc);
+    const path = nodePath.join(home, rc);
     const text = existsSync(path) ? readFileSync(path, "utf-8") : "";
     if (!RC_BLOCK.test(text)) {
       return [];
@@ -86,13 +86,13 @@ export const cleanLegacy = (
   agent: string,
   oldMcp = false
 ): string[] => {
-  const bin = join(home, ".local", "bin");
-  const hqk = join(home, ".local", "share", "hqk");
+  const bin = nodePath.join(home, ".local", "bin");
+  const hqk = nodePath.join(home, ".local", "share", "hqk");
   // Without a kit footprint the tools below are the owner's own; only the kit's own rc block goes.
   if (!existsSync(hqk) && !oldMcp) {
     return removeRcBlocks(home);
   }
-  const manifestFile = join(hqk, "installed.json");
+  const manifestFile = nodePath.join(hqk, "installed.json");
   const manifest = existsSync(manifestFile)
     ? Manifest.parse(JSON.parse(readFileSync(manifestFile, "utf-8")))
     : [];
@@ -102,9 +102,9 @@ export const cleanLegacy = (
     : [manifest.files, manifest.links];
   // A manifest entry outside the kit's bin and hqk folders is never the kit's to delete.
   const inKit = (path: string): boolean =>
-    [bin, hqk].some((dir) => resolve(path).startsWith(dir + sep));
+    [bin, hqk].some((dir) => nodePath.resolve(path).startsWith(dir + nodePath.sep));
   const log = [...uvUninstall(bin, hqk), ...removeLinks(bin, hqk, links)];
-  const delta = join(hqk, "delta.gitconfig");
+  const delta = nodePath.join(hqk, "delta.gitconfig");
   if (existsSync(delta)) {
     Bun.spawnSync([
       "git",
@@ -120,16 +120,16 @@ export const cleanLegacy = (
   for (const path of [
     ...files.filter((file) => inKit(file)),
     hqk,
-    join(bin, "codebase-memory-mcp"),
-    join(bin, "codegraph"),
-    join(home, ".local", "lib", "node_modules", "@colbymchenry"),
-    join(home, ".cache", "codebase-memory-mcp"),
-    join(agent, "skills", "codebase-memory"),
+    nodePath.join(bin, "codebase-memory-mcp"),
+    nodePath.join(bin, "codegraph"),
+    nodePath.join(home, ".local", "lib", "node_modules", "@colbymchenry"),
+    nodePath.join(home, ".cache", "codebase-memory-mcp"),
+    nodePath.join(agent, "skills", "codebase-memory"),
     ...[
       "codebase-memory",
       "codebase-memory-scout",
       "codebase-memory-auditor",
-    ].map((name) => join(agent, "agents", `${name}.md`)),
+    ].map((name) => nodePath.join(agent, "agents", `${name}.md`)),
   ]) {
     if (existsSync(path)) {
       rmSync(path, { recursive: true, force: true });

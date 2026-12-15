@@ -6,7 +6,7 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -34,11 +34,11 @@ export const skillDirs = (root: string): SkillDir[] => {
   return readdirSync(root)
     .filter((name) => !name.startsWith(".") && name !== "node_modules")
     .flatMap((name): SkillDir[] => {
-      const path = join(root, name);
+      const path = nodePath.join(root, name);
       if (!existsSync(path) || !statSync(path).isDirectory()) {
         return [];
       }
-      const skill = join(path, "SKILL.md");
+      const skill = nodePath.join(path, "SKILL.md");
       if (!existsSync(skill)) {
         return skillDirs(path);
       }
@@ -48,8 +48,8 @@ export const skillDirs = (root: string): SkillDir[] => {
 
 const manifestSkillDirs = (root: string): string[] | undefined => {
   for (const file of [
-    join(root, ".claude-plugin", "plugin.json"),
-    join(root, "plugin.json"),
+    nodePath.join(root, ".claude-plugin", "plugin.json"),
+    nodePath.join(root, "plugin.json"),
   ]) {
     if (!existsSync(file)) {
       continue;
@@ -62,7 +62,7 @@ const manifestSkillDirs = (root: string): string[] | undefined => {
     ).skills;
     const entries = declared === undefined ? [] : [declared].flat();
     if (entries.length > 0) {
-      return entries.map((entry) => join(root, entry));
+      return entries.map((entry) => nodePath.join(root, entry));
     }
     return undefined;
   }
@@ -75,32 +75,32 @@ const manifestSkillDirs = (root: string): string[] | undefined => {
  * `in-progress/` drafts never count), else its `skills/` folder, else the root itself (a bare skills container).
  */
 export const loadedSkillDirs = (root: string): SkillDir[] => {
-  const single = join(root, "SKILL.md");
+  const single = nodePath.join(root, "SKILL.md");
   if (existsSync(single)) {
     return [[root, declaredName(single, root.split("/").at(-1) ?? root)]];
   }
   const fromManifest = manifestSkillDirs(root);
   if (fromManifest !== undefined) {
     return fromManifest.flatMap((dir) =>
-      existsSync(join(dir, "SKILL.md"))
+      existsSync(nodePath.join(dir, "SKILL.md"))
         ? [
             [
               dir,
-              declaredName(join(dir, "SKILL.md"), dir.split("/").at(-1) ?? dir),
+              declaredName(nodePath.join(dir, "SKILL.md"), dir.split("/").at(-1) ?? dir),
             ],
           ]
         : skillDirs(dir)
     );
   }
   return skillDirs(
-    existsSync(join(root, "skills")) ? join(root, "skills") : root
+    existsSync(nodePath.join(root, "skills")) ? nodePath.join(root, "skills") : root
   );
 };
 
 /** Folders holding the pinned skills: the installed copy of each pinned plugin. */
 export const pinnedSkillRoots = (): string[] => {
   const kitVersion = readJsonFile(
-    join(KIT_ROOT, ".omp-plugin", "plugin.json"),
+    nodePath.join(KIT_ROOT, ".omp-plugin", "plugin.json"),
     z.looseObject({ version: z.string().optional() })
   ).version;
   const expected = new Set([
@@ -109,20 +109,20 @@ export const pinnedSkillRoots = (): string[] => {
     ),
     `${MARKETPLACE}___hi-quality-kit___${kitVersion ?? ""}`,
   ]);
-  const cache = join(pluginsDir, "cache", "plugins");
+  const cache = nodePath.join(pluginsDir, "cache", "plugins");
   return existsSync(cache)
     ? readdirSync(cache)
         .filter((name) => expected.has(name))
-        .map((name) => join(cache, name))
+        .map((name) => nodePath.join(cache, name))
     : [];
 };
 
 /** Folders OMP also loads skills from, outside the pinned plugins. */
 export const looseSkillRoots = (agent: string): string[] => [
-  join(homedir(), ".agents", "skills"),
-  join(homedir(), ".claude", "skills"),
-  join(agent, "skills"),
-  join(agent, "managed-skills"),
+  nodePath.join(homedir(), ".agents", "skills"),
+  nodePath.join(homedir(), ".claude", "skills"),
+  nodePath.join(agent, "skills"),
+  nodePath.join(agent, "managed-skills"),
 ];
 
 /**
@@ -144,6 +144,6 @@ export const duplicateMoves = (
         return [];
       }
       seen.add(real);
-      return [[dir, join(dest, relative(home, dir))]];
+      return [[dir, nodePath.join(dest, nodePath.relative(home, dir))]];
     });
 };

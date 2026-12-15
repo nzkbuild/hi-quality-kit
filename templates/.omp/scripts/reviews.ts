@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import { KIND_OF_AGENT, evidenceFile, writeEvidence } from "./gates";
 import type { Exec } from "./gates";
@@ -132,7 +132,7 @@ export const recordEvidence = async (
   );
   await Promise.all(
     [...records].map(async ([file, { kind, reviewed }]) => {
-      if (existsSync(join(root, file))) {
+      if (existsSync(nodePath.join(root, file))) {
         return;
       }
       const onBranch = await exec("git", ["merge-base", "--is-ancestor", reviewed, "HEAD"]);

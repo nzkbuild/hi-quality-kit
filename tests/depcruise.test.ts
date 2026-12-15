@@ -1,20 +1,20 @@
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { KIT_ROOT } from "../scripts/lib";
 import { tree } from "./helpers";
 
-const SCRIPT = join(KIT_ROOT, "templates", ".omp", "scripts", "depcruise.ts");
+const SCRIPT = nodePath.join(KIT_ROOT, "templates", ".omp", "scripts", "depcruise.ts");
 
 const fixture = (): string => {
   const root = tree({
     "node_modules/.bin/depcruise":
       '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\necho "[]" > "$2"\nsleep 0.3\n',
   });
-  mkdirSync(join(root, "src"));
-  mkdirSync(join(root, ".omp"));
-  chmodSync(join(root, "node_modules", ".bin", "depcruise"), 0o755);
+  mkdirSync(nodePath.join(root, "src"));
+  mkdirSync(nodePath.join(root, ".omp"));
+  chmodSync(nodePath.join(root, "node_modules", ".bin", "depcruise"), 0o755);
   Bun.spawnSync(["git", "init", "-q"], { cwd: root });
   return root;
 };
@@ -26,13 +26,13 @@ test("two depcruise runs at once (two agents' checks) both pass and leave no par
   );
   const codes = await Promise.all(runs.map(async (run) => run.exited));
   expect(codes).toEqual([0, 0]);
-  expect(readdirSync(join(root, ".omp"))).toEqual([]);
+  expect(readdirSync(nodePath.join(root, ".omp"))).toEqual([]);
 });
 
 test("an absent baseline is no warning: depcruise gets an existing empty baseline file", () => {
   const root = fixture();
   writeFileSync(
-    join(root, "node_modules", ".bin", "depcruise"),
+    nodePath.join(root, "node_modules", ".bin", "depcruise"),
     '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\n[ -f "$2" ] || echo "Known violations file $2 does not exist yet" >&2\necho "[]" > "$2"\n'
   );
   const proc = Bun.spawnSync(["bun", SCRIPT], {

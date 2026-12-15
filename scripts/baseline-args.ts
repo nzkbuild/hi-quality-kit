@@ -1,5 +1,5 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 export function parseArgs(argv: string[]): {
   days: number;
@@ -9,7 +9,7 @@ export function parseArgs(argv: string[]): {
   const out = {
     days: 14,
     json: false,
-    root: join(homedir(), ".omp", "agent", "sessions"),
+    root: nodePath.join(homedir(), ".omp", "agent", "sessions"),
   };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];

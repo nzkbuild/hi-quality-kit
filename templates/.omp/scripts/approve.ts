@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { baseRef } from "./gate-ratchet";
 
 const DECISIONS = "docs/DECISIONS.md";
@@ -133,7 +133,7 @@ export const approve = (deps: Deps): number => {
     deps.out(`approve: the ratchet failed with no finding a row can clear:\n${first.output}`);
     return 1;
   }
-  const file = join(deps.root, DECISIONS);
+  const file = nodePath.join(deps.root, DECISIONS);
   const existed = existsSync(file);
   const text = existed ? readFileSync(file, "utf-8") : "";
   const row = buildRow(nextId(text), deps.date, keys);
@@ -196,7 +196,7 @@ export const baseRatchet = (root: string, base: string): Ratchet => {
   if (git(root, ["cat-file", "-e", `${base}:.omp/scripts/gate-ratchet.ts`]).code !== 0) {
     return { code: 0, output: "" };
   }
-  const dir = mkdtempSync(join(tmpdir(), "hqk-approve-"));
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "hqk-approve-"));
   try {
     const archive = Bun.spawnSync(["git", "archive", base, ".omp/scripts"], {
       cwd: root,
@@ -211,7 +211,7 @@ export const baseRatchet = (root: string, base: string): Ratchet => {
     if (archive.exitCode !== 0 || untar.exitCode !== 0) {
       return { code: 1, output: `${archive.stderr.toString()}${untar.stderr.toString()}` };
     }
-    const proc = Bun.spawnSync([process.execPath, join(dir, ".omp/scripts/gate-ratchet.ts")], {
+    const proc = Bun.spawnSync([process.execPath, nodePath.join(dir, ".omp/scripts/gate-ratchet.ts")], {
       cwd: root,
       env: { ...process.env, GATE_BASE: base },
       stdout: "pipe",

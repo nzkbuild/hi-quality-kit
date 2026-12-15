@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
@@ -157,8 +157,8 @@ export const evidenceFile = (kind: Kind, reviewed: string): string =>
   `${EVIDENCE_DIR}/${kind}-${reviewed}`;
 
 export const writeEvidence = (root: string, kind: Kind, reviewed: string): void => {
-  mkdirSync(join(root, EVIDENCE_DIR), { recursive: true });
-  writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
+  mkdirSync(nodePath.join(root, EVIDENCE_DIR), { recursive: true });
+  writeFileSync(nodePath.join(root, evidenceFile(kind, reviewed)), "");
 };
 
 /** Each kind the diff needs without a clean-verdict evidence file added on this branch (any commit of it). */

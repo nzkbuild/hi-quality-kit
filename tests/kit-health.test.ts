@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { InstalledPluginsRegistry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
 
@@ -15,11 +15,11 @@ import { gitIn, gitRepo, tree } from "./helpers";
 
 /** Copies the extension and what it imports into `copy`, as the installed kit has them (no node_modules). */
 const installedCopy = (copy: string): void => {
-  cpSync(join(KIT_ROOT, "extensions"), join(copy, "extensions"), {
+  cpSync(nodePath.join(KIT_ROOT, "extensions"), nodePath.join(copy, "extensions"), {
     recursive: true,
   });
-  cpSync(join(KIT_ROOT, "versions.json"), join(copy, "versions.json"));
-  cpSync(join(KIT_ROOT, ".omp-plugin"), join(copy, ".omp-plugin"), {
+  cpSync(nodePath.join(KIT_ROOT, "versions.json"), nodePath.join(copy, "versions.json"));
+  cpSync(nodePath.join(KIT_ROOT, ".omp-plugin"), nodePath.join(copy, ".omp-plugin"), {
     recursive: true,
   });
 };
@@ -32,7 +32,7 @@ test("the extension loads from an installed copy that has no node_modules", () =
       "bun",
       "--no-install",
       "-e",
-      `await import(${JSON.stringify(join(copy, "extensions", "kit-health.ts"))})`,
+      `await import(${JSON.stringify(nodePath.join(copy, "extensions", "kit-health.ts"))})`,
     ],
     { cwd: copy }
   );
@@ -42,13 +42,13 @@ test("the extension loads from an installed copy that has no node_modules", () =
 
 test("on drift the owner gets a status and a notice; the agent is never messaged", () => {
   // No installed_plugins.json next to this copy: every pinned plugin is missing, so the kit counts as drifted.
-  const copy = join(tree(), "plugins", "cache", "hi-quality-kit", "kit");
+  const copy = nodePath.join(tree(), "plugins", "cache", "hi-quality-kit", "kit");
   installedCopy(copy);
   const script = `
     const calls = [];
     const record = (name) => () => { calls.push(name); };
     const handlers = {};
-    const mod = await import(${JSON.stringify(join(copy, "extensions", "kit-health.ts"))});
+    const mod = await import(${JSON.stringify(nodePath.join(copy, "extensions", "kit-health.ts"))});
     mod.default({ on: (_e, h) => { handlers.start = h; }, sendMessage: record("sendMessage") });
     const theme = { fg: (_c, s) => s };
     handlers.start({}, { agent: { kind: "main" }, ui: { theme, setStatus: record("setStatus"), notify: record("notify") } });
@@ -74,13 +74,13 @@ describe("driftedFiles (installed kit copy against its source checkout)", () => 
 
   test("an exact copy has no drift, and untracked source files are ignored", () => {
     const source = gitRepo(files);
-    writeFileSync(join(source, "scratch.log"), "local only\n");
+    writeFileSync(nodePath.join(source, "scratch.log"), "local only\n");
     expect(driftedFiles(source, tree(files))).toEqual([]);
   });
 
   test("a changed or missing installed file is drift", () => {
     const installed = tree({ ...files, "rules/a.md": "old rule a\n" });
-    rmSync(join(installed, "AGENTS.md"));
+    rmSync(nodePath.join(installed, "AGENTS.md"));
     expect(driftedFiles(gitRepo(files), installed)).toEqual([
       "AGENTS.md",
       "rules/a.md",
@@ -142,11 +142,11 @@ const clones = async (): Promise<{ mine: string; theirs: string }> => {
   const root = tree();
   await gitIn(root)("init", "-q", "--bare", "-b", "main", "origin.git");
   await gitIn(root)("clone", "-q", "origin.git", "mine");
-  const mine = join(root, "mine");
+  const mine = nodePath.join(root, "mine");
   await gitIn(mine)("commit", "-q", "--allow-empty", "-m", "one");
   await gitIn(mine)("push", "-q", "-u", "origin", "HEAD:main");
   await gitIn(root)("clone", "-q", "origin.git", "theirs");
-  return { mine, theirs: join(root, "theirs") };
+  return { mine, theirs: nodePath.join(root, "theirs") };
 };
 
 describe("commitsBehind (checkout against its upstream branch)", () => {

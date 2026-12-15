@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import nodePath from "node:path";
 import { withoutDataHeredocs } from "./writes";
 
 const LEFTHOOK_OFF = /\bLEFTHOOK\w*=/u;
@@ -306,13 +306,13 @@ const locate = (base: string | undefined, call: GitCall): string[] | undefined =
   }
   let dir = base;
   for (const next of call.dirs) {
-    dir = resolve(dir, next);
+    dir = nodePath.resolve(dir, next);
   }
   return [
     "-C",
     dir,
-    ...(call.gitDir === undefined ? [] : ["--git-dir", resolve(dir, call.gitDir)]),
-    ...(call.workTree === undefined ? [] : ["--work-tree", resolve(dir, call.workTree)]),
+    ...(call.gitDir === undefined ? [] : ["--git-dir", nodePath.resolve(dir, call.gitDir)]),
+    ...(call.workTree === undefined ? [] : ["--work-tree", nodePath.resolve(dir, call.workTree)]),
   ];
 };
 
@@ -412,7 +412,7 @@ const pushPlaces = (text: string, session: string | undefined): Array<string[] |
   for (const [index, simple] of chain.entries()) {
     const folder = cdFolder(chain, index);
     if (folder !== undefined && !unknown) {
-      base = base === undefined ? undefined : resolve(base, folder);
+      base = base === undefined ? undefined : nodePath.resolve(base, folder);
       continue;
     }
     const known = !unknown && isPlain(simple);

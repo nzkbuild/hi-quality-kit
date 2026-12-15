@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { z } from "zod";
 import old from "./fixtures/oxlint-old-rules.json";
 
-const root = join(import.meta.dir, "..");
+const root = nodePath.join(import.meta.dir, "..");
 const printed = z.object({ rules: z.record(z.string(), z.unknown()) });
 
 test("oxlint.config.ts keeps every rule the old .oxlintrc.json enabled, at the same value", async () => {
   const proc = Bun.spawn(
-    [join(root, "node_modules/.bin/oxlint"), "-c", "oxlint.config.ts", "--print-config"],
+    [nodePath.join(root, "node_modules/.bin/oxlint"), "-c", "oxlint.config.ts", "--print-config"],
     { cwd: root, stdout: "pipe", stderr: "pipe" },
   );
   const [out, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);

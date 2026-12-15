@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import nodePath from "node:path";
 import { OWNER_ROW } from "./docs-check";
 import { isObj, parse } from "./json";
 import type { Json, Obj } from "./json";
@@ -328,13 +328,13 @@ export const symlinkedGates = (staged: string): string[] => {
  * package.json, so the PR's own oxlint never runs; it runs in an empty folder with an empty bunfig and
  * config, so the PR's bunfig.toml, .env and .oxlintrc.json (whose jsPlugins would run) are never read. */
 export const ruleCategory = (bin: string): RuleCategory => {
-  const dir = mkdtempSync(join(tmpdir(), "hqk-ratchet-"));
-  writeFileSync(join(dir, "bunfig.toml"), "");
-  writeFileSync(join(dir, "oxlintrc.json"), "{}");
-  const oxlint = [bin, "-c", join(dir, "oxlintrc.json"), "--rules", "--format=json"];
-  const flags = ["--no-env-file", `--config=${join(dir, "bunfig.toml")}`];
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "hqk-ratchet-"));
+  writeFileSync(nodePath.join(dir, "bunfig.toml"), "");
+  writeFileSync(nodePath.join(dir, "oxlintrc.json"), "{}");
+  const oxlint = [bin, "-c", nodePath.join(dir, "oxlintrc.json"), "--rules", "--format=json"];
+  const flags = ["--no-env-file", `--config=${nodePath.join(dir, "bunfig.toml")}`];
   // A file, not a pipe: the CLI exits before a large piped write drains, which cuts the JSON short.
-  const out = join(dir, "rules.json");
+  const out = nodePath.join(dir, "rules.json");
   const proc = Bun.spawnSync([process.execPath, ...flags, ...oxlint], {
     cwd: dir,
     stdout: Bun.file(out),
@@ -407,7 +407,7 @@ const main = (): void => {
   const decisionsBase = git(["show", `${base}:docs/DECISIONS.md`]) ?? "";
   const decisionsNow = committed("docs/DECISIONS.md") ?? "";
   const renames = gitRenames(base, "HEAD");
-  const category = ruleCategory(resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"));
+  const category = ruleCategory(nodePath.resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint"));
   const { packages: plugins, files: pluginFiles } = jsPlugins(
     git(["show", `${base}:.oxlintrc.json`]),
   );

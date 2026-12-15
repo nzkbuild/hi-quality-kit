@@ -5,7 +5,7 @@
 // Usage: oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts [--init]
 //   (--init once, when the kit is added to existing code)
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import nodePath from "node:path";
 import { gitRenames, renamed } from "./gate-ratchet";
 import { isObj as isRecord } from "./json";
 
@@ -23,7 +23,7 @@ export const toDiagnostic = (raw: unknown, root: string): Diagnostic | undefined
   const span = isRecord(label) ? label["span"] : undefined;
   const line = isRecord(span) ? span["line"] : undefined;
   return {
-    file: relative(root, resolve(root, raw["filename"])).split("\\").join("/"),
+    file: nodePath.relative(root, nodePath.resolve(root, raw["filename"])).split("\\").join("/"),
     rule: typeof raw["code"] === "string" ? raw["code"] : "unknown",
     line: typeof line === "number" ? line : 0,
     message: typeof raw["message"] === "string" ? raw["message"] : "",

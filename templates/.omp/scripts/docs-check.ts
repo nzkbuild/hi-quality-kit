@@ -2,7 +2,7 @@
 // PRD open questions with a default and an answer-by, IPD tasks with a Done when, a LESSONS file of at most 20 entries.
 // Run from the project root: bun .omp/scripts/docs-check.ts
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 import { isObj } from "./json";
 import type { Obj } from "./json";
 
@@ -225,7 +225,7 @@ const decisionsAtBase = (root: string): string | undefined => {
 };
 
 const listDir = (root: string, dir: string): string[] =>
-  existsSync(join(root, dir)) ? readdirSync(join(root, dir)) : [];
+  existsSync(nodePath.join(root, dir)) ? readdirSync(nodePath.join(root, dir)) : [];
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
 // docs/*.md, DECISIONS.md and LESSONS.md aside (an append-only log and a capped list). A placeholder size is a
@@ -278,7 +278,7 @@ export const checkLessons = (text: string): Violation[] => {
 
 export const checkProject = (root: string): Violation[] => {
   const read = (path: string): string | undefined =>
-    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf-8") : undefined;
+    existsSync(nodePath.join(root, path)) ? readFileSync(nodePath.join(root, path), "utf-8") : undefined;
   const on = (path: string, check: (text: string) => Violation[]): Violation[] => {
     const text = read(path);
     return text === undefined ? [] : check(text);
@@ -319,7 +319,7 @@ export const checkProject = (root: string): Violation[] => {
     ),
     ...on("docs/IPD.md", checkIpd),
     ...on(LESSONS, checkLessons),
-    ...on("docs/PRD.md", (text) => checkPrdTests(text, (path) => existsSync(join(root, path)))),
+    ...on("docs/PRD.md", (text) => checkPrdTests(text, (path) => existsSync(nodePath.join(root, path)))),
   ];
 };
 

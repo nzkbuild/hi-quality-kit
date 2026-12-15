@@ -1,6 +1,6 @@
 // Finds and loads OMP session transcripts for scripts/baseline.ts.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 export type Rec = Record<string, unknown>;
 /** One transcript file, loaded in full. */
@@ -25,7 +25,7 @@ export const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function jsonlFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = join(dir, e.name);
+    const p = nodePath.join(dir, e.name);
     if (e.isDirectory()) {
       return jsonlFiles(p);
     }
@@ -41,7 +41,7 @@ export function readSessions(root: string): Session[] {
   return readdirSync(root)
     .toSorted()
     .flatMap((project) => {
-      const dir = join(root, project);
+      const dir = nodePath.join(root, project);
       if (!statSync(dir).isDirectory()) {
         return [];
       }
@@ -50,12 +50,12 @@ export function readSessions(root: string): Session[] {
         .toSorted()
         .map((name) => {
           const id = name.slice(0, -".jsonl".length);
-          const sub = join(dir, id);
+          const sub = nodePath.join(dir, id);
           const subagents =
             existsSync(sub) && statSync(sub).isDirectory()
               ? jsonlFiles(sub)
               : [];
-          return { id, project, main: join(dir, name), subagents };
+          return { id, project, main: nodePath.join(dir, name), subagents };
         });
     });
 }
