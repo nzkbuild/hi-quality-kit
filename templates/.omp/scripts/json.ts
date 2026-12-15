@@ -1,4 +1,10 @@
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json =
+  | null
+  | boolean
+  | number
+  | string
+  | Json[]
+  | { [key: string]: Json };
 export type Obj = Record<string, Json>;
 
 export const isObj = (value: unknown): value is Obj =>

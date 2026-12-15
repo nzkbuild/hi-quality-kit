@@ -7,7 +7,8 @@ const RUNNERS = new Set(["bunx", "npx", "bun", "npm", "pnpm", "yarn", "node"]);
 const SERVES = /^(?:vite|dev|preview|start|serve)$/u;
 
 // `vite@6` is vite.
-const base = (word: string): string => (word.split("/").at(-1) ?? "").split("@")[0] ?? "";
+const base = (word: string): string =>
+  (word.split("/").at(-1) ?? "").split("@")[0] ?? "";
 
 /** Every value `--host` gets in the words (`""` when bare). */
 const hostValues = (words: string[]): string[] =>
@@ -26,6 +27,7 @@ export const exposesDevServer = (argvs: string[][]): boolean =>
     const head = base(argv[at] ?? "");
     const rest = argv.slice(at + 1);
     const serves =
-      head === "vite" || (RUNNERS.has(head) && rest.some((word) => SERVES.test(base(word))));
+      head === "vite" ||
+      (RUNNERS.has(head) && rest.some((word) => SERVES.test(base(word))));
     return serves && hostValues(rest).some((host) => !SAFE_HOSTS.has(host));
   });

@@ -829,3 +829,38 @@ describe("a dev server stays on localhost: the VPS has a public address", () => 
     expect(await call("main", "bash", { command })).toBeUndefined();
   });
 });
+
+const editAt = (cwd: string, path: string): unknown => {
+  const { handlers, pi } = fakePi(() =>
+    Promise.resolve({ code: 0, stdout: "", stderr: "", killed: false })
+  );
+  guard(pi);
+  return handlers.get("tool_call")?.(
+    { toolName: "write", input: { path, content: "x" } },
+    { cwd, agent: { kind: "main" } }
+  );
+};
+const lockedRepo = (): string =>
+  tree({
+    ".omp/kit-lock.json": JSON.stringify({
+      files: { "oxlint.config.ts": "a", "oxfmt.config.ts": "b" },
+    }),
+  });
+
+describe("the kit's lint and format configs are managed only where the kit lock pins them", () => {
+  test.each(["oxlint.config.ts", "oxfmt.config.ts"])(
+    "a project refuses an edit to %s",
+    (file) => {
+      expect(editAt(lockedRepo(), file)).toEqual({
+        block: true,
+        reason: expect.stringContaining("is kit-managed"),
+      });
+    }
+  );
+  test("oxlint.project.json stays editable: the ratchet judges it as data", () => {
+    expect(editAt(lockedRepo(), "oxlint.project.json")).toBeUndefined();
+  });
+  test("the kit's own repo has no lock, so its own configs stay editable", () => {
+    expect(editAt(tree(), "oxlint.config.ts")).toBeUndefined();
+  });
+});

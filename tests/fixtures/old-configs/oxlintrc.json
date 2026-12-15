@@ -340,7 +340,10 @@
     "jest/no-test-prefixes": "error",
     "jest/no-alias-methods": "error",
     "jest/max-nested-describe": ["error", { "max": 3 }],
-    "jest/consistent-test-it": ["error", { "fn": "test", "withinDescribe": "test" }],
+    "jest/consistent-test-it": [
+      "error",
+      { "fn": "test", "withinDescribe": "test" }
+    ],
     "jest/prefer-spy-on": "error",
     "jest/prefer-to-be": "error",
     "jest/prefer-to-have-length": "error",

@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
-import { baseRef } from "./gate-ratchet";
+import { baseRef } from "./ratchet-git";
 
 const DECISIONS = "docs/DECISIONS.md";
 const AGENT_ENV = new Set([
@@ -41,11 +41,13 @@ const STUCK = [
 /** Why this run must stop, or undefined when a person at a terminal runs it. */
 export const refusal = (
   env: Record<string, string | undefined>,
-  isTTY: boolean,
+  isTTY: boolean
 ): string | undefined => {
   const marker = Object.keys(env).find(
     (key) =>
-      env[key] !== undefined && env[key] !== "" && (AGENT_ENV.has(key) || key.startsWith("CODEX_")),
+      env[key] !== undefined &&
+      env[key] !== "" &&
+      (AGENT_ENV.has(key) || key.startsWith("CODEX_"))
   );
   if (marker !== undefined) {
     return `approve: refusing to run under an agent session (${marker} is set). Only the owner runs this, in their own terminal.`;
@@ -109,7 +111,8 @@ export type Deps = {
   out: (text: string) => void;
 };
 
-const list = (items: string[]): string => items.map((item) => `  ${item}`).join("\n");
+const list = (items: string[]): string =>
+  items.map((item) => `  ${item}`).join("\n");
 
 /** Exit code: 0 done or nothing to approve, 1 refused, declined or failed. */
 export const approve = (deps: Deps): number => {
@@ -126,23 +129,29 @@ export const approve = (deps: Deps): number => {
   const { keys, stuck } = findings(first.output);
   if (stuck.length > 0) {
     deps.out(
-      `approve: no DECISIONS row clears these:\n${list(stuck)}\nRestore the files from the kit (re-run \`bun .omp/scripts/init-project.ts\`, or \`git checkout <base> -- <file>\`), commit, then run approve again.`,
+      `approve: no DECISIONS row clears these:\n${list(stuck)}\nRestore the files from the kit (re-run \`bun .omp/scripts/init-project.ts\`, or \`git checkout <base> -- <file>\`), commit, then run approve again.`
     );
     return 1;
   }
   if (keys.length === 0) {
-    deps.out(`approve: the ratchet failed with no finding a row can clear:\n${first.output}`);
+    deps.out(
+      `approve: the ratchet failed with no finding a row can clear:\n${first.output}`
+    );
     return 1;
   }
   const file = nodePath.join(deps.root, DECISIONS);
   const existed = existsSync(file);
   const text = existed ? readFileSync(file, "utf-8") : "";
   const row = buildRow(nextId(text), deps.date, keys);
-  deps.out(`Needs an owner row:\n${list(keys)}\n\nRow to add to ${DECISIONS}:\n${row}`);
+  deps.out(
+    `Needs an owner row:\n${list(keys)}\n\nRow to add to ${DECISIONS}:\n${row}`
+  );
   if (deps.argv.includes("--dry-run")) {
     return 0;
   }
-  if (!/^y(?:es)?$/iu.test(deps.ask("Add this row and commit it? [y/N] ").trim())) {
+  if (
+    !/^y(?:es)?$/iu.test(deps.ask("Add this row and commit it? [y/N] ").trim())
+  ) {
     deps.out("approve: nothing written.");
     return 1;
   }
@@ -153,7 +162,10 @@ export const approve = (deps: Deps): number => {
       rmSync(file, { force: true });
     }
   };
-  appendFileSync(file, `${text.endsWith("\n") || text === "" ? "" : "\n"}${row}\n`);
+  appendFileSync(
+    file,
+    `${text.endsWith("\n") || text === "" ? "" : "\n"}${row}\n`
+  );
   const sha = deps.commit("docs: record owner approval of gate changes");
   if (sha === undefined) {
     restore();
@@ -164,12 +176,14 @@ export const approve = (deps: Deps): number => {
   if (again.code !== 0) {
     if (!deps.undo(sha)) {
       deps.out(
-        `approve: the row does not clear the ratchet, but another commit landed after the approval commit ${sha}, so it is not undone and the row stays in ${DECISIONS}. Remove it in a new commit if it is wrong.\n${again.output}`,
+        `approve: the row does not clear the ratchet, but another commit landed after the approval commit ${sha}, so it is not undone and the row stays in ${DECISIONS}. Remove it in a new commit if it is wrong.\n${again.output}`
       );
       return 1;
     }
     restore();
-    deps.out(`approve: the row does not clear the ratchet; it is undone.\n${again.output}`);
+    deps.out(
+      `approve: the row does not clear the ratchet; it is undone.\n${again.output}`
+    );
     return 1;
   }
   return 0;
@@ -202,7 +216,10 @@ export const undoCommit = (root: string, sha: string): boolean => {
 /** Runs the ratchet as CI does: the `.omp/scripts` of the `base` commit, in a temp dir, against `root`.
  * A base without a ratchet has nothing to ratchet from. */
 export const baseRatchet = (root: string, base: string): Ratchet => {
-  if (git(root, ["cat-file", "-e", `${base}:.omp/scripts/gate-ratchet.ts`]).code !== 0) {
+  if (
+    git(root, ["cat-file", "-e", `${base}:.omp/scripts/gate-ratchet.ts`])
+      .code !== 0
+  ) {
     return { code: 0, output: "" };
   }
   const dir = mkdtempSync(nodePath.join(tmpdir(), "hqk-approve-"));
@@ -230,7 +247,7 @@ export const baseRatchet = (root: string, base: string): Ratchet => {
         env: { ...process.env, GATE_BASE: base },
         stdout: "pipe",
         stderr: "pipe",
-      },
+      }
     );
     return {
       code: proc.exitCode,
@@ -242,7 +259,9 @@ export const baseRatchet = (root: string, base: string): Ratchet => {
 };
 
 if (import.meta.main) {
-  const root = git(process.cwd(), ["rev-parse", "--show-toplevel"]).stdout.trim() || process.cwd();
+  const root =
+    git(process.cwd(), ["rev-parse", "--show-toplevel"]).stdout.trim() ||
+    process.cwd();
   process.chdir(root);
   process.exitCode = approve({
     env: process.env,
@@ -252,7 +271,9 @@ if (import.meta.main) {
     date: new Date().toISOString().slice(0, 10),
     ratchet: () => {
       const base = baseRef();
-      return base === undefined ? { code: 0, output: "" } : baseRatchet(root, base);
+      return base === undefined
+        ? { code: 0, output: "" }
+        : baseRatchet(root, base);
     },
     ask: (question) => {
       process.stdout.write(question);
@@ -260,9 +281,18 @@ if (import.meta.main) {
       return buffer.toString("utf-8", 0, readSync(0, buffer));
     },
     commit: (message) => {
-      const done = git(root, ["commit", "-m", message, "--only", "--", DECISIONS]);
+      const done = git(root, [
+        "commit",
+        "-m",
+        message,
+        "--only",
+        "--",
+        DECISIONS,
+      ]);
       console.log(done.code === 0 ? done.stdout : done.stderr);
-      return done.code === 0 ? git(root, ["rev-parse", "HEAD"]).stdout.trim() : undefined;
+      return done.code === 0
+        ? git(root, ["rev-parse", "HEAD"]).stdout.trim()
+        : undefined;
     },
     undo: (sha) => undoCommit(root, sha),
     out: (text) => console.log(text),

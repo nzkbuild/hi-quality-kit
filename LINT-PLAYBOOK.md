@@ -1,6 +1,6 @@
 # Lint playbook: build a strict lint pack for a new language or stack
 
-Run this for a `STACKS.md` row marked "Partly" before feature work. The reference result is [`LINT.md`](LINT.md) and [`templates/.oxlintrc.json`](templates/.oxlintrc.json); the new pack goes into the project's lint config, with a DECISIONS row.
+Run this for a `STACKS.md` row marked "Partly" before feature work. The reference result is [`LINT.md`](LINT.md) and [`templates/oxlint.kit.ts`](templates/oxlint.kit.ts); the new pack goes into the project's lint config, with a DECISIONS row.
 
 ## 1. Steps (in order)
 | Step | Do |

@@ -3,7 +3,10 @@
   "target": "branch",
   "enforcement": "active",
   "conditions": {
-    "ref_name": { "include": ["refs/heads/main", "refs/heads/staging"], "exclude": [] }
+    "ref_name": {
+      "include": ["refs/heads/main", "refs/heads/staging"],
+      "exclude": []
+    }
   },
   "bypass_actors": [],
   "rules": [

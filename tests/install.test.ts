@@ -598,7 +598,7 @@ test("the kit's cruiser template takes project rules from a project-owned file; 
     'import projectRules from "./.dependency-cruiser.project.mjs"'
   );
   expect(read(".dependency-cruiser.project.mjs")).toContain("const rules = []");
-  for (const name of [".oxlintrc.json", ".oxfmtrc.json"]) {
+  for (const name of ["oxlint.config.ts", "oxfmt.config.ts"]) {
     expect(read(name)).toContain('"**/routeTree.gen.ts"');
   }
 });
