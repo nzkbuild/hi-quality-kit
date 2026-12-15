@@ -62,7 +62,7 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 | `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `maintain-formal-verification-skill`, `thermo-nuclear-code-quality-review` |
 | `agents/` | `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor` |
 | `extensions/` | `caveman-voice`: terse reply rules for every session. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
-| `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `lib.ts` |
+| `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `baseline.ts` with `baseline-read.ts` and `baseline-report.ts` (session cost and usage baseline), `lib.ts` |
 | `templates/` | files copied into a project |
 | `versions.json`, `.omp-plugin/marketplace.json` | pins; a test fails when they disagree |
 

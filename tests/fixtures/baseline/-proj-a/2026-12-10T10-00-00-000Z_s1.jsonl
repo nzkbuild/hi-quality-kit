@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"s1","timestamp":"2026-12-10T10:00:00.000Z","cwd":"/work/a"}
+{"type":"message","id":"u1","timestamp":"2026-12-10T10:00:01.000Z","message":{"role":"user","content":[{"type":"text","text":"fix the login bug"}]}}
+{"type":"message","id":"a1","timestamp":"2026-12-10T10:00:02.000Z","message":{"role":"assistant","model":"m-main","stopReason":"toolUse","content":[{"type":"toolCall","id":"t1","name":"ask"},{"type":"toolCall","id":"t2","name":"task"}],"usage":{"input":100,"output":10,"cacheRead":5,"cacheWrite":2,"cost":{"total":0.5}}}}
+{"type":"message","id":"r1","timestamp":"2026-12-10T10:00:03.000Z","message":{"role":"toolResult","toolCallId":"t1","toolName":"edit","isError":true,"content":[{"type":"text","text":"hi-quality-kit: docs missing"}]}}
+{"type":"model_usage","id":"m1","timestamp":"2026-12-10T10:00:04.000Z","purpose":"judge","model":"m-aux","stopReason":"stop","usage":{"input":10,"output":1,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.25}}}
+{"type":"compaction","id":"c1","timestamp":"2026-12-10T10:00:05.000Z","summary":"s"}
+{"type":"message","id":"a2","timestamp":"2026-12-10T10:30:00.000Z","message":{"role":"assistant","model":"m-main","stopReason":"stop","content":[{"type":"text","text":"done"}],"usage":{"input":1,"output":1,"cacheRead":0,"cacheWrite":0}}}
