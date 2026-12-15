@@ -68,6 +68,29 @@ export const buildMirrorSkills = (root: string, name: string, sha: string): stri
   return dst;
 };
 
+/** Why a mirror check failed, or what it confirmed, in words the owner can act on. */
+export const mirrorDetail = (s: {
+  path: string;
+  head: string | undefined;
+  sha: string;
+  skills: string;
+  built: boolean;
+  listed: boolean;
+}): string => {
+  if (s.head === undefined) {
+    return `${s.path} missing`;
+  }
+  if (s.head !== s.sha) {
+    return `${s.path} at ${s.head.slice(0, 7)} (want ${s.sha.slice(0, 7)})`;
+  }
+  if (!s.built) {
+    return `${s.skills} missing`;
+  }
+  if (!s.listed) {
+    return `skills.customDirectories does not list ${s.skills}`;
+  }
+  return `${s.path} at ${s.sha.slice(0, 7)}, listed`;
+};
 /** Names of the pinned skills: the plugin copies plus each mirror's skills folder. */
 export const pinnedSkillNames = (root: string): Set<string> =>
   new Set(

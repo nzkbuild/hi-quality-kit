@@ -8,6 +8,7 @@ import {
   ensureMirror,
   mirrorDir,
   mirrorHead,
+  mirrorDetail,
   mirrorSkills,
   pinnedSkillNames,
   withMirror,
@@ -116,4 +117,13 @@ test("the mirror copy leaves out the kit-owned tdd and teach, keeps other skills
   expect(existsSync(join(built, "verify-x", "SKILL.md"))).toBe(true);
   expect(existsSync(join(built, "tdd"))).toBe(false);
   expect(existsSync(join(built, "teach"))).toBe(false);
+});
+
+test("the mirror check names the missing built folder, and says what passes", () => {
+  const base = { path: "/m/p", head: "abc", sha: "abc", skills: "/m/p-skills", listed: true };
+  expect(mirrorDetail({ ...base, built: false })).toBe("/m/p-skills missing");
+  expect(mirrorDetail({ ...base, built: true })).toBe("/m/p at abc, listed");
+  expect(mirrorDetail({ ...base, built: true, listed: false })).toBe(
+    "skills.customDirectories does not list /m/p-skills",
+  );
 });
