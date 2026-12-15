@@ -45,7 +45,7 @@ Sessions 1 and 2 are kit development, not product work; the sample is dominated 
 ## Proposed caps
 
 - `session.warnCost` = **$8**: about the P90 ($8.42). One in ten session trees already exceeds it.
-- `session.maxCost` = **$25**: about 3 x P90. Only 3 of 58 sessions (5%) exceed it, and all three are kit or long-running product sessions.
+- `session.maxCost` = **$25**: about 3 x P90. Only 4 of 58 sessions (7%) exceed it: $580, $200, $172 and $76. All four are kit or long-running product sessions.
 
 Trade-off: the top three sessions ($172 to $580) would hit `maxCost` many times over. Caps measured on this sample reflect kit-development load; re-measure after P1 on product-only work before treating them as final.
 
