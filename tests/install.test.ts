@@ -518,7 +518,7 @@ test("everything init writes is in the pinned oxfmt's form", () => {
   expect(run([...oxfmt, "--check", ".omp/config.yml"], root).code).toBe(0);
 });
 
-test("an upgrade removes untracked retired evidence kinds, never tracked ones", () => {
+test("an upgrade removes untracked retired comments evidence, never tracked or verify evidence", () => {
   const evidence = join(".omp", "evidence");
   const root = gitRepo({
     [join(evidence, "verify-kept", "a.txt")]: "x\n",
@@ -530,26 +530,46 @@ test("an upgrade removes untracked retired evidence kinds, never tracked ones", 
   }
   expect(removeRetired(root, tree()).toSorted()).toEqual([
     "gone .omp/evidence/comments-123 (retired evidence, untracked)",
-    "gone .omp/evidence/verify-nbdy-hub (retired evidence, untracked)",
-    "gone .omp/evidence/verify-old.json (retired evidence, untracked)",
   ]);
-  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(["review-abc", "verify-kept"]);
+  expect(readdirSync(join(root, evidence)).toSorted()).toEqual([
+    "review-abc",
+    "verify-kept",
+    "verify-nbdy-hub",
+    "verify-old.json",
+  ]);
 });
 
-test("an upgrade keeps retired-kind evidence for HEAD or its ancestors, removes other shas'", () => {
+test("an upgrade keeps verify-<sha> evidence, untracked or for an unknown sha", () => {
   const evidence = join(".omp", "evidence");
   const root = gitRepo({ "a.txt": "x\n" });
   const head = run(["git", "rev-parse", "HEAD"], root).stdout.trim();
   mkdirSync(join(root, evidence), { recursive: true });
-  for (const name of [`verify-${head}`, `comments-${head}`, `verify-${"0".repeat(40)}`]) {
+  const names = [`verify-${head}`, `verify-${"0".repeat(40)}`];
+  for (const name of names) {
+    writeFileSync(join(root, evidence, name), "");
+  }
+  expect(removeRetired(root, tree())).toEqual([]);
+  expect(readdirSync(join(root, evidence)).toSorted()).toEqual(names.toSorted());
+});
+
+test("an upgrade keeps retired comments evidence for HEAD or its ancestors, removes other shas'", () => {
+  const evidence = join(".omp", "evidence");
+  const root = gitRepo({ "a.txt": "x\n" });
+  const head = run(["git", "rev-parse", "HEAD"], root).stdout.trim();
+  mkdirSync(join(root, evidence), { recursive: true });
+  for (const name of [
+    `comments-${head}`,
+    `comments-${"0".repeat(40)}`,
+    `verify-${"0".repeat(40)}`,
+  ]) {
     writeFileSync(join(root, evidence, name), "");
   }
   expect(removeRetired(root, tree())).toEqual([
-    `gone .omp/evidence/verify-${"0".repeat(40)} (retired evidence, untracked)`,
+    `gone .omp/evidence/comments-${"0".repeat(40)} (retired evidence, untracked)`,
   ]);
   expect(readdirSync(join(root, evidence)).toSorted()).toEqual([
     `comments-${head}`,
-    `verify-${head}`,
+    `verify-${"0".repeat(40)}`,
   ]);
 });
 
