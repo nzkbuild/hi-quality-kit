@@ -2,7 +2,10 @@
   "name": "hqk-gates-pull-request-target",
   "enforcement": "active",
   "conditions": {
-    "workflow_path": { "include": [".github/workflows/gates.yml"], "exclude": [] }
+    "workflow_path": {
+      "include": [".github/workflows/gates.yml"],
+      "exclude": []
+    }
   },
   "rules": [
     {

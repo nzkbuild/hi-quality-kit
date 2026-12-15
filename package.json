@@ -7,7 +7,7 @@
     "lint:kit": "oxlint -c oxlint.config.ts --type-aware oxlint.config.ts oxlint.kit.ts oxfmt.config.ts scripts tests bench/run.ts bench/judge/run.ts bench/score.ts extensions templates/.omp templates/commitlint.config.ts",
     "lint:tpl": "oxlint -c templates/oxlint.config.ts --type-aware --type-check templates/.omp templates/commitlint.config.ts templates/.dependency-cruiser.mjs templates/oxlint.config.ts templates/oxlint.kit.ts templates/oxlint.presets.ts templates/oxlint.project.ts templates/oxfmt.config.ts",
     "fmt:kit": "oxfmt --check oxlint.config.ts oxlint.kit.ts oxfmt.config.ts scripts tests bench/run.ts bench/judge/run.ts bench/score.ts extensions",
-    "fmt:tpl": "oxfmt --check -c templates/oxfmt.config.ts templates/.omp templates/commitlint.config.ts templates/oxlint.config.ts templates/oxlint.kit.ts templates/oxlint.presets.ts templates/oxlint.project.ts templates/oxfmt.config.ts templates/oxlint.project.json",
+    "fmt:tpl": "oxfmt --check -c templates/oxfmt.config.ts templates",
     "tsc": "tsc -p tsconfig.json",
     "jscpd": "jscpd scripts extensions templates/.omp --fail-on-empty",
     "test": "bun test --parallel=2",
