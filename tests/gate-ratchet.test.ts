@@ -268,7 +268,7 @@ describe("loosenings: other gate files", () => {
   test("a package the base oxlint config loads as a jsPlugin is a checker", () => {
     const config = readFileSync(
       join(import.meta.dir, "../templates/.oxlintrc.json"),
-      "utf8"
+      "utf-8"
     );
     const { packages: plugins } = jsPlugins(config);
     expect(plugins).toContain("@nkzw/oxlint-config");

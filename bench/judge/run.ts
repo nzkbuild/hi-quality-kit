@@ -275,7 +275,7 @@ async function main() {
 
   const here = import.meta.dirname;
   const repo = join(here, "..", "..");
-  const cases = readFileSync(join(here, "cases.jsonl"), "utf8")
+  const cases = readFileSync(join(here, "cases.jsonl"), "utf-8")
     .split("\n")
     .filter(Boolean)
     .map((line) => parseCase(line));

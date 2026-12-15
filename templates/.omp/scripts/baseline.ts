@@ -129,7 +129,7 @@ const main = async (): Promise<void> => {
     console.log(`baseline: recorded ${total(now)} existing violations in ${FILE}`);
     return;
   }
-  const committed = toCounts(existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {});
+  const committed = toCounts(existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf-8")) : {});
   const allowed = toCounts(renamed(committed, gitRenames("HEAD")));
   const over = overBaseline(now, allowed);
   if (over.size > 0) {
@@ -143,7 +143,7 @@ const main = async (): Promise<void> => {
     return;
   }
   const staged = Bun.spawnSync(["git", "show", `:${FILE}`], { stdout: "pipe", stderr: "pipe" });
-  if (existsSync(FILE) && staged.stdout.toString() !== readFileSync(FILE, "utf8")) {
+  if (existsSync(FILE) && staged.stdout.toString() !== readFileSync(FILE, "utf-8")) {
     stale("differs from the staged copy");
     return;
   }

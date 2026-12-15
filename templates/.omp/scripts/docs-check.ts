@@ -278,7 +278,7 @@ export const checkLessons = (text: string): Violation[] => {
 
 export const checkProject = (root: string): Violation[] => {
   const read = (path: string): string | undefined =>
-    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : undefined;
+    existsSync(join(root, path)) ? readFileSync(join(root, path), "utf-8") : undefined;
   const on = (path: string, check: (text: string) => Violation[]): Violation[] => {
     const text = read(path);
     return text === undefined ? [] : check(text);

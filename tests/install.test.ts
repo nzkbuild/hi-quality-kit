@@ -56,7 +56,7 @@ import { gitRepo, gitSync, tree } from "./helpers";
 test("every kit agent picks its model by role, never by provider", () => {
   const agents = join(KIT_ROOT, "agents");
   for (const file of readdirSync(agents)) {
-    expect(readFileSync(join(agents, file), "utf8")).toMatch(
+    expect(readFileSync(join(agents, file), "utf-8")).toMatch(
       /^model: "(?:@[a-z]+|\*)(?::[a-z]+)?"$/mu
     );
   }
@@ -66,7 +66,7 @@ test("every review agent is read-only: a tools list without edit, write or ast_e
   for (const agent of Object.values(REVIEW_AGENT)) {
     const head = readFileSync(
       join(KIT_ROOT, "agents", `${agent}.md`),
-      "utf8"
+      "utf-8"
     ).split("\n---\n")[0];
     const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head ?? "")?.[1];
     expect(tools).toBeDefined();
@@ -137,7 +137,7 @@ test("init lists the skills of the stacks a project uses and keeps its other set
       lsp: z.object({ diagnosticsOnEdit: z.boolean() }),
       skills: z.object({ manualSkills: z.array(z.string()) }),
     })
-    .parse(Bun.YAML.parse(readFileSync(config, "utf8")));
+    .parse(Bun.YAML.parse(readFileSync(config, "utf-8")));
   expect(written.lsp.diagnosticsOnEdit).toBe(true);
   expect(written.skills.manualSkills).toContain("modern-python");
   expect(written.skills.manualSkills).toContain("handoff");
@@ -149,7 +149,7 @@ test("init lists the skills of the stacks a project uses and keeps its other set
   rmSync(join(root, "apps"), { recursive: true });
   rmSync(join(root, "Dockerfile"));
   expect(showStackSkills(root)).toEqual([]);
-  expect(readFileSync(config, "utf8")).not.toContain("skills");
+  expect(readFileSync(config, "utf-8")).not.toContain("skills");
 });
 
 test("init finds stacks that only need a plugin, and installs each plugin in the project scope", () => {
@@ -183,7 +183,7 @@ test("init finds stacks that only need a plugin, and installs each plugin in the
   } finally {
     Bun.env["PATH"] = path;
   }
-  expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
+  expect(readFileSync(log, "utf-8").trim().split("\n")).toEqual([
     "plugin list --json",
     "plugin upgrade expo@hi-quality-kit --scope project",
     "plugin install hono@hi-quality-kit --scope project",
@@ -214,7 +214,7 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
   symlinkSync("/usr/bin/fdfind", join(home, ".local/bin/fd"));
   symlinkSync("/usr/bin/other", join(home, ".local/bin/bat"));
   cleanLegacy(home, join(home, "agent"));
-  expect(readFileSync(join(home, ".bashrc"), "utf8")).toBe("alias a=b\n");
+  expect(readFileSync(join(home, ".bashrc"), "utf-8")).toBe("alias a=b\n");
   for (const gone of [
     ".zshrc",
     ".local/bin/codebase-memory-mcp",
@@ -377,10 +377,10 @@ test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL
 
 test("install.ts hands off to the README step after Kit install", () => {
   const next = /README\.md "Install" step (\d+)/u.exec(
-    readFileSync(join(KIT_ROOT, "scripts", "install.ts"), "utf8")
+    readFileSync(join(KIT_ROOT, "scripts", "install.ts"), "utf-8")
   )?.[1];
   const kitInstall = /^(\d+)\. \*\*Kit install\.\*\*/mu.exec(
-    readFileSync(join(KIT_ROOT, "README.md"), "utf8")
+    readFileSync(join(KIT_ROOT, "README.md"), "utf-8")
   )?.[1];
   expect(Number(next)).toBe(Number(kitInstall) + 1);
 });
@@ -472,7 +472,7 @@ test.each<[string, Record<string, string>, Record<string, string | undefined>]>(
   unignoreAndBuildRouteTrees(root);
   const text = (path: string): string | undefined =>
     existsSync(join(root, path))
-      ? readFileSync(join(root, path), "utf8")
+      ? readFileSync(join(root, path), "utf-8")
       : undefined;
   expect(
     Object.fromEntries(Object.keys(after).map((path) => [path, text(path)]))
@@ -561,7 +561,7 @@ test("an upgrade moves the project's own cruiser rules into its project file, me
   expect(await moveProjectRules(old ?? "", kit ?? "", project ?? "")).toEqual([
     "moved rule ui-not-to-db to .dependency-cruiser.project.mjs",
   ]);
-  const text = readFileSync(project ?? "", "utf8");
+  const text = readFileSync(project ?? "", "utf-8");
   expect(text.indexOf('"old"')).toBeLessThan(text.indexOf('"ui-not-to-db"'));
   expect(text).toContain("export default rules");
   expect(await moveProjectRules(old ?? "", kit ?? "", project ?? "")).toEqual(
@@ -572,7 +572,7 @@ test("an upgrade moves the project's own cruiser rules into its project file, me
 test("the kit's cruiser template takes project rules from a project-owned file; configs ignore the generated route tree", () => {
   const templates = join(KIT_ROOT, "templates");
   const read = (name: string): string =>
-    readFileSync(join(templates, name), "utf8");
+    readFileSync(join(templates, name), "utf-8");
   expect(read(".dependency-cruiser.mjs")).toContain(
     'import projectRules from "./.dependency-cruiser.project.mjs"'
   );
@@ -766,7 +766,7 @@ test("install --budget reports a leftover session.maxCost as unset, and writes n
   expect(proc.exitCode).toBe(0);
   expect(proc.stdout.toString()).toContain("session.maxCost: 25 -> (unset)");
   expect(proc.stdout.toString()).toContain("dry run: nothing written");
-  expect(readFileSync(log, "utf8")).not.toContain("config reset");
+  expect(readFileSync(log, "utf-8")).not.toContain("config reset");
 });
 
 test("install --apply unsets a leftover session.maxCost", () => {
@@ -794,7 +794,7 @@ test("install --apply unsets a leftover session.maxCost", () => {
     }
   );
   expect(proc.exitCode).toBe(0);
-  expect(readFileSync(log, "utf8")).toContain("config reset session.maxCost");
+  expect(readFileSync(log, "utf-8")).toContain("config reset session.maxCost");
 });
 
 test("doctor fails and names session.maxCost when a cap is set", () => {
@@ -863,5 +863,5 @@ test("install --budget without --apply prints the diff and writes nothing", () =
   expect(proc.exitCode).toBe(0);
   expect(proc.stdout.toString()).toContain("session.warnCost: 3 -> 8");
   expect(proc.stdout.toString()).toContain("dry run: nothing written");
-  expect(readFileSync(log, "utf8")).not.toContain("config set");
+  expect(readFileSync(log, "utf-8")).not.toContain("config set");
 });

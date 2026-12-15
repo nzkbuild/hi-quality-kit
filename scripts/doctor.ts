@@ -67,7 +67,7 @@ const kitPlugin = z
   .object({ version: z.string() })
   .parse(
     JSON.parse(
-      readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")
+      readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
     )
   );
 
@@ -186,7 +186,7 @@ for (const [name, server] of Object.entries(versions.mcp)) {
 // User-level context and sticky rules ride in every session, kit project or not.
 for (const file of ["AGENTS.md", "RULES.md"]) {
   const path = join(dir, file);
-  const empty = !existsSync(path) || readFileSync(path, "utf8").trim() === "";
+  const empty = !existsSync(path) || readFileSync(path, "utf-8").trim() === "";
   check(
     `user ${file}`,
     empty,
@@ -334,7 +334,7 @@ const installedKit = join(
 for (const rule of kitRules) {
   // An always-apply rule rides in every system prompt; only trigger rules show in `omp ttsr list`.
   const alwaysOn = /^alwaysApply: true$/mu.test(
-    readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8")
+    readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf-8")
   );
   check(
     `rule ${rule}`,

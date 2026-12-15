@@ -49,8 +49,8 @@ export const judge = (lines: Lines, floor: number): Verdict => {
 
 const main = (): void => {
   const verdict = judge(
-    lcovLines(existsSync(SUMMARY) ? readFileSync(SUMMARY, "utf8") : ""),
-    floorOf(existsSync(FILE) ? readFileSync(FILE, "utf8") : undefined),
+    lcovLines(existsSync(SUMMARY) ? readFileSync(SUMMARY, "utf-8") : ""),
+    floorOf(existsSync(FILE) ? readFileSync(FILE, "utf-8") : undefined),
   );
   const pct = verdict.pct.toFixed(2);
   if (verdict.kind === "below") {

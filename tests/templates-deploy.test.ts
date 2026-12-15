@@ -30,7 +30,7 @@ const file = join(
   "..",
   "templates/.github/workflows/check.yml"
 );
-const workflow = Workflow.parse(Bun.YAML.parse(readFileSync(file, "utf8")));
+const workflow = Workflow.parse(Bun.YAML.parse(readFileSync(file, "utf-8")));
 
 test("the deploy job runs after release, only on a push to main", () => {
   const deploy = workflow.jobs["deploy"];

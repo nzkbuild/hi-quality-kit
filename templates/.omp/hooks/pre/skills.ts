@@ -154,7 +154,7 @@ export const skillBody = (name: string, root = PLUGIN_CACHE): string | undefined
   }
   const plugin = SKILL_OWNER.get(name) ?? "*";
   const first = new Bun.Glob(`${plugin}/skills/**/${name}/SKILL.md`).scanSync(root).next();
-  return first.done === true ? undefined : readFileSync(join(root, first.value), "utf8");
+  return first.done === true ? undefined : readFileSync(join(root, first.value), "utf-8");
 };
 
 const skillBlock = (name: string): string =>

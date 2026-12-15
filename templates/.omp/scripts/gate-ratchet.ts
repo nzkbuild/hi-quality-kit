@@ -340,7 +340,7 @@ export const ruleCategory = (bin: string): RuleCategory => {
     stdout: Bun.file(out),
     stderr: "pipe",
   });
-  const text = readFileSync(out, "utf8");
+  const text = readFileSync(out, "utf-8");
   rmSync(dir, { recursive: true, force: true });
   if (proc.exitCode !== 0) {
     throw new Error(`gate-ratchet: \`oxlint --rules\` failed: ${proc.stderr.toString()}`);

@@ -135,7 +135,7 @@ export const approve = (deps: Deps): number => {
   }
   const file = join(deps.root, DECISIONS);
   const existed = existsSync(file);
-  const text = existed ? readFileSync(file, "utf8") : "";
+  const text = existed ? readFileSync(file, "utf-8") : "";
   const row = buildRow(nextId(text), deps.date, keys);
   deps.out(`Needs an owner row:\n${list(keys)}\n\nRow to add to ${DECISIONS}:\n${row}`);
   if (deps.argv.includes("--dry-run")) {
@@ -239,7 +239,7 @@ if (import.meta.main) {
     ask: (question) => {
       process.stdout.write(question);
       const buffer = Buffer.alloc(256);
-      return buffer.toString("utf8", 0, readSync(0, buffer));
+      return buffer.toString("utf-8", 0, readSync(0, buffer));
     },
     commit: (message) => {
       const done = git(root, ["commit", "-m", message, "--only", "--", DECISIONS]);

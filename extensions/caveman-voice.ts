@@ -27,7 +27,7 @@ export const ultracaveRules = (
   if (!existsSync(file)) {
     return FALLBACK;
   }
-  const body = readFileSync(file, "utf8")
+  const body = readFileSync(file, "utf-8")
     .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/u, "")
     .trim();
   return body === "" ? FALLBACK : body;

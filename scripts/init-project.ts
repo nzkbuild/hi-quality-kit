@@ -104,8 +104,8 @@ for (const file of walk(templates).filter(
       `REPLACED ${rel} (old copy: ${rel}.bak; merge anything project-specific back in)`
     );
   } else if (rel === ".gitignore") {
-    const have = new Set(readFileSync(dest, "utf8").split(/\r?\n/u));
-    const add = readFileSync(file, "utf8")
+    const have = new Set(readFileSync(dest, "utf-8").split(/\r?\n/u));
+    const add = readFileSync(file, "utf-8")
       .split(/\r?\n/u)
       .filter((line) => line !== "" && !have.has(line));
     if (add.length > 0) {

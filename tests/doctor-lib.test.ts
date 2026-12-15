@@ -24,7 +24,7 @@ test("runs at most one process per core at once", async () => {
     await Promise.all(jobs);
     let live = 0;
     let peak = 0;
-    for (const sign of readFileSync(log, "utf8").trim().split("\n")) {
+    for (const sign of readFileSync(log, "utf-8").trim().split("\n")) {
       live += sign === "+" ? 1 : -1;
       peak = Math.max(peak, live);
     }

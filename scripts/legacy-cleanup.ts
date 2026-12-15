@@ -67,7 +67,7 @@ const removeLinks = (
 const removeRcBlocks = (home: string): string[] =>
   [".bashrc", ".zshrc"].flatMap((rc) => {
     const path = join(home, rc);
-    const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+    const text = existsSync(path) ? readFileSync(path, "utf-8") : "";
     if (!RC_BLOCK.test(text)) {
       return [];
     }
@@ -94,7 +94,7 @@ export const cleanLegacy = (
   }
   const manifestFile = join(hqk, "installed.json");
   const manifest = existsSync(manifestFile)
-    ? Manifest.parse(JSON.parse(readFileSync(manifestFile, "utf8")))
+    ? Manifest.parse(JSON.parse(readFileSync(manifestFile, "utf-8")))
     : [];
   // Release binaries the old cli-tools.ts recorded, and the links it made.
   const [files, links] = Array.isArray(manifest)

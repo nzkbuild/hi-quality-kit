@@ -5,7 +5,7 @@ import { scoreSession, sumScores } from "../bench/score";
 
 const fixture = readFileSync(
   `${import.meta.dir}/../bench/fixtures/session.jsonl`,
-  "utf8"
+  "utf-8"
 );
 
 test("scores cost, tokens, tool calls, errors, guard blocks and asks", () => {

@@ -23,7 +23,7 @@ type SkillDir = [dir: string, name: string];
 /** A skill's frontmatter name, which can differ from its folder (taste-skill). */
 const declaredName = (skill: string, folder: string): string =>
   /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(
-    readFileSync(skill, "utf8")
+    readFileSync(skill, "utf-8")
   )?.[1] ?? folder;
 
 /** Skills under `root`; a folder without SKILL.md is searched for nested skills. */

@@ -81,7 +81,7 @@ export const forgesOwnerRow = (paths: string[], text: string): boolean =>
 /** True when the edit's replacements, applied to the current file, make a new owner row (`ag`→`own`, `ent`→`er`). */
 const replacesIntoOwnerRow = (input: ToolInput, decisions: string, cwd: string): boolean => {
   const file = join(cwd, decisions);
-  const before = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const before = existsSync(file) ? readFileSync(file, "utf-8") : "";
   const rows = new Set(before.split("\n"));
   let after = before;
   for (const { file: target, old, now } of replacements(input)) {
@@ -93,7 +93,7 @@ const replacesIntoOwnerRow = (input: ToolInput, decisions: string, cwd: string):
 
 const hasCheckScript = (cwd: string): boolean => {
   const file = join(cwd, "package.json");
-  return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf8"));
+  return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf-8"));
 };
 
 /** Suppression rule for an edit that touches code files. */

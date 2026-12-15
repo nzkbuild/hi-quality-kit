@@ -55,7 +55,7 @@ const maxTime = flag("max-time") ?? "10m";
 
 const tasks = z
   .array(TaskSchema)
-  .parse(JSON.parse(readFileSync(join(HERE, "tasks", "tasks.json"), "utf8")));
+  .parse(JSON.parse(readFileSync(join(HERE, "tasks", "tasks.json"), "utf-8")));
 const perTask = maxUsd / tasks.length;
 
 const sh = async (
@@ -110,7 +110,7 @@ const runTask = async (task: Task): Promise<Result> => {
 
   const files = [...new Glob("**/*.jsonl").scanSync(sessions)];
   const omp = sumScores(
-    files.map((f) => scoreSession(readFileSync(join(sessions, f), "utf8")))
+    files.map((f) => scoreSession(readFileSync(join(sessions, f), "utf-8")))
   );
 
   cpSync(
@@ -167,4 +167,4 @@ writeFileSync(
     "",
   ].join("\n")
 );
-process.stdout.write(readFileSync(`${base}.md`, "utf8"));
+process.stdout.write(readFileSync(`${base}.md`, "utf-8"));

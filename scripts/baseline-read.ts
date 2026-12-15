@@ -63,7 +63,7 @@ export function readSessions(root: string): Session[] {
 function readTrace(file: string, subagent: boolean): Trace {
   const records: Rec[] = [];
   let badLines = 0;
-  for (const line of readFileSync(file, "utf8").split("\n")) {
+  for (const line of readFileSync(file, "utf-8").split("\n")) {
     if (line.trim() === "") {
       continue;
     }

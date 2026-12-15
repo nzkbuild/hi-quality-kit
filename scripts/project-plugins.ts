@@ -66,7 +66,7 @@ export const freshCloneBuilds = (root: string): string => {
     const scripts = z
       .looseObject({ scripts: z.record(z.string(), z.string()).optional() })
       .parse(
-        JSON.parse(readFileSync(join(clone, "package.json"), "utf8"))
+        JSON.parse(readFileSync(join(clone, "package.json"), "utf-8"))
       ).scripts;
     if (scripts?.["build"] === undefined) {
       return "a fresh clone installs; no build script to run";

@@ -14,7 +14,7 @@ const MARKETPLACE = "hi-quality-kit";
 
 const readJson = (path: string): unknown =>
   existsSync(path)
-    ? (JSON.parse(readFileSync(path, "utf8")) as unknown)
+    ? (JSON.parse(readFileSync(path, "utf-8")) as unknown)
     : undefined;
 
 const isMarketplaces = (value: unknown): value is MarketplacesRegistry =>

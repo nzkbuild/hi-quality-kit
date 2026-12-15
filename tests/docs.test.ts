@@ -8,7 +8,7 @@ import { KIT_ROOT } from "../scripts/lib";
 test.each(["AGENTS.md", "rules/hqk-core.md", "README.md", "METHOD.md"])(
   "paths named in %s resolve",
   (doc) => {
-    const text = readFileSync(join(KIT_ROOT, doc), "utf8");
+    const text = readFileSync(join(KIT_ROOT, doc), "utf-8");
     const paths = [
       ...text.matchAll(
         /`((?:scripts|templates|skills|tests)\/[\w./-]+|[A-Z-]+\.md|versions\.json)`/gu
@@ -38,7 +38,7 @@ test.each([
   ["extensions", ".ts"],
   ["scripts", ""],
 ])("README row `%s/` names every entry", (dir, strip) => {
-  const row = readFileSync(join(KIT_ROOT, "README.md"), "utf8")
+  const row = readFileSync(join(KIT_ROOT, "README.md"), "utf-8")
     .split("\n")
     .find((line) => line.startsWith(`| \`${dir}/\``));
   expect(row).toBeDefined();

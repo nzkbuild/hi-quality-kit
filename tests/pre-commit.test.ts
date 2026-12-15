@@ -25,7 +25,7 @@ const hookRun = (withGitleaks: boolean) => {
   const root = tree({
     ".oxfmtrc.json": readFileSync(
       join(KIT_ROOT, "templates", ".oxfmtrc.json"),
-      "utf8"
+      "utf-8"
     ),
     "docs/PRD.md": "# PRD\n",
   });

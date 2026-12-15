@@ -114,7 +114,7 @@ const headersFromStdin = async (): Promise<string[]> => {
 const check = async (baseRef: string): Promise<void> => {
   const base = versionIn(run(["git", "show", `${baseRef}:${VERSION_FILE}`]));
   const headers = await headersFromStdin();
-  const current = versionIn(readFileSync(VERSION_FILE, "utf8"));
+  const current = versionIn(readFileSync(VERSION_FILE, "utf-8"));
   const error = versionError(base, current, headers);
   if (error === undefined) {
     console.log(`release: ${current} matches ${headers.length} header(s)`);
@@ -131,7 +131,7 @@ const headers = async (): Promise<void> => {
 };
 
 const tag = (): void => {
-  const name = `v${versionIn(readFileSync(VERSION_FILE, "utf8"))}`;
+  const name = `v${versionIn(readFileSync(VERSION_FILE, "utf-8"))}`;
   const head = run(["git", "rev-parse", "HEAD"]);
   const taggedAt =
     run(["git", "ls-remote", "--tags", "origin", `refs/tags/${name}`]).split(/\s/u)[0] ?? "";

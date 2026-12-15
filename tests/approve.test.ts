@@ -67,7 +67,7 @@ const setup = (over: Partial<Deps> = {}, answer = "y") => {
     deps,
     runs,
     shown,
-    decisions: () => readFileSync(join(root, DECISIONS), "utf8"),
+    decisions: () => readFileSync(join(root, DECISIONS), "utf-8"),
   };
 };
 

@@ -76,7 +76,7 @@ const projectStacks = (root: string): Stack[] => {
     if (!existsSync(file)) {
       return [];
     }
-    const pkg = Deps.parse(JSON.parse(readFileSync(file, "utf8")));
+    const pkg = Deps.parse(JSON.parse(readFileSync(file, "utf-8")));
     return Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
   });
   return [
@@ -98,7 +98,7 @@ export const showStackSkills = (root: string): Stack[] => {
     .record(z.string(), z.unknown())
     .parse(
       (existsSync(file)
-        ? Bun.YAML.parse(readFileSync(file, "utf8"))
+        ? Bun.YAML.parse(readFileSync(file, "utf-8"))
         : undefined) ?? {}
     );
   const kept = Object.entries(
@@ -120,7 +120,7 @@ export const showStackSkills = (root: string): Stack[] => {
       ? others
       : [...others, ["skills", Object.fromEntries(skills)]];
   const text = Bun.YAML.stringify(Object.fromEntries(next), null, 2);
-  if (!existsSync(file) || readFileSync(file, "utf8") !== text) {
+  if (!existsSync(file) || readFileSync(file, "utf-8") !== text) {
     writeFileSync(file, text);
   }
   return stacks;
@@ -369,7 +369,7 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
     ),
     ...workspaces(root).map((workspace) => join(root, workspace, ".gitignore")),
   ].filter((path) => existsSync(path))) {
-    const text = readFileSync(file, "utf8");
+    const text = readFileSync(file, "utf-8");
     const next = unignoreRouteTrees(text);
     if (next !== text) {
       writeFileSync(file, next);

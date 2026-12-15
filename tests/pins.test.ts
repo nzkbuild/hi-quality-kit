@@ -25,7 +25,7 @@ const Catalog = z.object({
 });
 const catalog = Catalog.parse(
   JSON.parse(
-    readFileSync(join(KIT_ROOT, ".omp-plugin", "marketplace.json"), "utf8")
+    readFileSync(join(KIT_ROOT, ".omp-plugin", "marketplace.json"), "utf-8")
   )
 );
 
@@ -34,7 +34,7 @@ test("the kit version agrees in plugin.json and both marketplace.json places", (
     .object({ version: z.string() })
     .parse(
       JSON.parse(
-        readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")
+        readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf-8")
       )
     );
   expect(catalog.metadata.version).toBe(version);
@@ -71,7 +71,7 @@ test.each([".github", "templates/.github"])(
   "%s: the gates job runs no PR code",
   (dir) => {
     const read = (file: string): string =>
-      readFileSync(join(KIT_ROOT, dir, file), "utf8");
+      readFileSync(join(KIT_ROOT, dir, file), "utf-8");
     const gates = read("workflows/gates.yml");
     expect(gates).toContain("pull_request_target:");
     expect(gates).toContain("persist-credentials: false");
@@ -127,7 +127,7 @@ test.each([".github", "templates/.github"])(
     });
     const events = (file: string): string[] => {
       const { on } = On.parse(
-        Bun.YAML.parse(readFileSync(join(workflows, file), "utf8"))
+        Bun.YAML.parse(readFileSync(join(workflows, file), "utf-8"))
       );
       if (typeof on === "string") {
         return [on];
@@ -157,7 +157,7 @@ test.each([".github", "templates/.github"])(
       })
       .parse(
         JSON.parse(
-          readFileSync(join(KIT_ROOT, dir, "actions-policy.json"), "utf8")
+          readFileSync(join(KIT_ROOT, dir, "actions-policy.json"), "utf-8")
         )
       );
     expect(policy.conditions.workflow_path.include).toEqual(targeted);
@@ -170,7 +170,7 @@ test.each([".github", "templates/.github"])(
 test("the template gates job scans secrets with the base's gitleaks config, isolated", () => {
   const gates = readFileSync(
     join(KIT_ROOT, "templates/.github/workflows/gates.yml"),
-    "utf8"
+    "utf-8"
   );
   expect(gates).toMatch(
     /gitleaks_8\.30\.1_linux_x64\.tar\.gz\n.*[0-9a-f]{64} {2}gl\.tgz" \| sha256sum -c -/u
@@ -219,7 +219,7 @@ test.each(["check.yml", "gates.yml"])(
   (file) => {
     const workflow = readFileSync(
       join(KIT_ROOT, "templates", ".github", "workflows", file),
-      "utf8"
+      "utf-8"
     );
     for (const line of workflow
       .split("\n")

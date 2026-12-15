@@ -49,7 +49,7 @@ try {
     if (proc.exitCode !== 0) {
       throw new Error(`dependency-cruiser failed on ${workspace} (exit ${String(proc.exitCode)})`);
     }
-    const edges: unknown = JSON.parse(readFileSync(part, "utf8"));
+    const edges: unknown = JSON.parse(readFileSync(part, "utf-8"));
     if (Array.isArray(edges)) {
       current.push(...(edges as unknown[]));
     }
@@ -66,7 +66,7 @@ if (process.argv.includes("--baseline")) {
   write(current);
   console.log(`depcruise: recorded ${current.length} known edges in ${KNOWN}`);
 } else {
-  const knownText = existsSync(KNOWN) ? readFileSync(KNOWN, "utf8") : "[]";
+  const knownText = existsSync(KNOWN) ? readFileSync(KNOWN, "utf-8") : "[]";
   const known = new Set(knownEdges(knownText, gitRenames("HEAD")));
   const keys = knownEdges(JSON.stringify(current));
   const added = keys.filter((key) => !known.has(key));

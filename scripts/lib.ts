@@ -300,7 +300,7 @@ export const pluginsDir = join(homedir(), ".omp", "plugins");
 /** Read a JSON file through its schema; a missing file reads as `{}`. */
 export const readJsonFile = <T>(file: string, schema: z.ZodType<T>): T =>
   schema.parse(
-    JSON.parse(existsSync(file) ? readFileSync(file, "utf8") : "{}")
+    JSON.parse(existsSync(file) ? readFileSync(file, "utf-8") : "{}")
   );
 
 export type RunResult = { code: number; stdout: string; stderr: string };
