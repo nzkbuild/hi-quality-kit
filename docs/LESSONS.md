@@ -12,3 +12,4 @@ A mistake seen twice gets one line here. Seen a third time, it becomes a test or
 - A fresh scaffold must pass `bun run check` before an agent starts. A red check from missing Bun types (TypeScript 7 needs explicit `types`) cost 7 extra turns, about 3.5x tokens.
 - OMP loads every file in `.omp/hooks/pre/` as a hook. Helper modules belong in `.omp/scripts/`.
 - Parallel workers: keep the main checkout on `dock`; push from worktrees.
+- Worktree work: commit with git inside the worktree, never the eval `commit` namespace; run `gh pr create/merge` through `omp -p --cwd <worktree>`.
