@@ -8,6 +8,7 @@ import {
   mirrorDir,
   mirrorHead,
   mirrorSkills,
+  pinnedSkillNames,
   withMirror,
 } from "../scripts/pstack-mirror";
 
@@ -91,4 +92,13 @@ test("withMirror keeps the owner's entries and swaps out an older pin of the mir
   const current = JSON.stringify([owner, older]);
   const next = customDirsOf(withMirror(current, root, "pstack", "2222222bbbb"));
   expect(next).toEqual([owner, mirrorSkills(root, "pstack", "2222222bbbb")]);
+});
+
+test("a skill in a pinned mirror counts as pinned, so a loose copy of it is a duplicate", () => {
+  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-names-"));
+  const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
+  const skill = join(mirrorSkills(root, "pstack", sha), "verify-x");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "---\nname: verify-x\ndescription: d\n---\n");
+  expect(pinnedSkillNames(root).has("verify-x")).toBe(true);
 });

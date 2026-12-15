@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { mustRun, run } from "./lib";
+import { loadedSkillDirs, mustRun, pinnedSkillRoots, run, versions } from "./lib";
 
 export type Mirror = { repo: string; sha: string };
 
@@ -42,6 +42,15 @@ export const ensureMirror = (root: string, name: string, pin: Mirror, remote: st
 /** The skills folder of a pin, the entry `skills.customDirectories` needs. */
 export const mirrorSkills = (root: string, name: string, sha: string): string =>
   join(mirrorDir(root, name, sha), "skills");
+
+/** Names of the pinned skills: the plugin copies plus each mirror's skills folder. */
+export const pinnedSkillNames = (root: string): Set<string> =>
+  new Set(
+    [
+      ...pinnedSkillRoots(),
+      ...Object.entries(versions.mirrors).map(([name, pin]) => mirrorSkills(root, name, pin.sha)),
+    ].flatMap((dir) => loadedSkillDirs(dir).map(([, name]) => name)),
+  );
 
 const DirList = z.array(z.string());
 

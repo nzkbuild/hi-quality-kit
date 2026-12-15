@@ -371,9 +371,6 @@ export const pinnedSkillRoots = (): string[] => {
     : [];
 };
 
-export const pinnedSkillNames = (): Set<string> =>
-  new Set(pinnedSkillRoots().flatMap((root) => loadedSkillDirs(root).map(([, name]) => name)));
-
 /** Folders OMP also loads skills from, outside the pinned plugins. */
 export const looseSkillRoots = (agent: string): string[] => [
   join(homedir(), ".agents", "skills"),

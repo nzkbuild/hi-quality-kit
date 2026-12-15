@@ -21,7 +21,6 @@ import {
   looseSkillRoots,
   parseConfigList,
   parseModelCatalog,
-  pinnedSkillNames,
   pluginsDir,
   readJsonFile,
   skillDirs,
@@ -44,7 +43,13 @@ import type { Check } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { corePins, driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
-import { customDirsOf, mirrorDir, mirrorHead, mirrorSkills } from "./pstack-mirror";
+import {
+  customDirsOf,
+  mirrorDir,
+  mirrorHead,
+  mirrorSkills,
+  pinnedSkillNames,
+} from "./pstack-mirror";
 
 const kitPlugin = z
   .object({ version: z.string() })
@@ -301,7 +306,7 @@ check(
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
-const pinnedSkills = pinnedSkillNames();
+const pinnedSkills = pinnedSkillNames(mirrorRoot);
 for (const root of looseSkillRoots(dir)) {
   const shadows = skillDirs(root)
     .map(([, name]) => name)

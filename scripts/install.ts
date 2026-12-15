@@ -28,7 +28,6 @@ import {
   looseSkillRoots,
   mustRun,
   ompConfig,
-  pinnedSkillNames,
   pluginsDir,
   readJsonFile,
   run,
@@ -47,7 +46,7 @@ import {
 } from "./owner-settings";
 import { corePins } from "../extensions/kit-health";
 import { cleanLegacy } from "./legacy-cleanup";
-import { ensureMirror, withMirror } from "./pstack-mirror";
+import { ensureMirror, pinnedSkillNames, withMirror } from "./pstack-mirror";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
@@ -283,7 +282,7 @@ step("Loose copies of pinned skills");
 
 const moves = duplicateMoves(
   looseSkillRoots(agent).flatMap((root) => skillDirs(root)),
-  pinnedSkillNames(),
+  pinnedSkillNames(mirrorRoot),
   homedir(),
   join(agent, "skills-moved-by-hqk", new Date().toISOString().replaceAll(":", "-")),
 );
