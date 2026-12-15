@@ -317,6 +317,9 @@ test.each([
   `bun test 2>&1 | tee /tmp/verify-$$`,
   `git diff origin/main...HEAD > /tmp/review-$BRANCH`,
   `cp -r templates/skill ".omp/skills/verify-$APP"`,
+  `cp -r .omp/scratch/$RUN evidence/verify-$(date +%F)`,
+  `cp -r .omp/scratch/$RUN evidence/verify-$APP`,
+  `cp -r templates/skill .omp/skills/verify-$APP && ls evidence`,
 ])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
   expect(call("main", "bash", { command })).toBeUndefined();
 });

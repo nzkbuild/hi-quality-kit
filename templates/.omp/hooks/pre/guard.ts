@@ -84,8 +84,7 @@ const EVIDENCE_NAME = /^(?:(?:review|security|ui|verify)-[0-9a-f]{7,40}|decision
 const VERDICT_TEXT =
   /(?<![\w-])(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|\.omp\/evidence/iu;
 const EVIDENCE_TEXT = new RegExp(`${VERDICT_TEXT.source}|decisions\\.md`, "iu");
-/** A write target name that starts with a verdict prefix and is unresolved (`review-$(git rev-parse HEAD)`). */
-const NAME_START = /^(?:review|security|ui|verify)-[0-9a-f]*[$`*?[][^.]*$/iu;
+const NAME_START = /^(?:\.omp\/evidence\/)?(?:review|security|ui|verify)-[0-9a-f]*[$`*?[][^./]*$/iu;
 /** A write target that cannot be resolved to one literal path: a variable, command substitution or glob. */
 const UNRESOLVED = /[$`*?[]/u;
 /** Heredoc bodies are data: keep the line that opens them (`cat <<EOT | tee f`), drop the lines up to the tag. */
@@ -208,10 +207,9 @@ const protectedWrite = (text: string, written: string[], cwd: string): Block | u
   const code = stripHeredocs(text);
   const targets = writeTargets(text);
   const unresolved = targets.find((target) => UNRESOLVED.test(target));
-  const evidenceText = /evidence/iu.test(code);
   const named = targets.some(
     (target) =>
-      EVIDENCE_NAME.test(basename(target)) || (evidenceText && NAME_START.test(basename(target))),
+      EVIDENCE_NAME.test(basename(target)) || (/evidence/iu.test(code) && NAME_START.test(target)),
   );
   const unresolvedNamed =
     unresolved !== undefined &&
