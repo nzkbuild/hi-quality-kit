@@ -8,7 +8,7 @@ The owner states goals and steers. The agent does the rest and proves quality wi
 3. **Design** (screens only). Use Doop (§4). No screen code before the design gate passes.
 4. **Scaffold.** Run `bun <kit>/scripts/init-project.ts .`. Do IPD tasks 0.x until `bun run check` passes and a `verify-<app>` skill exists (`create-verification-skill`).
 5. **Build.** Run the task loop (§2) for each IPD task, and the phase-end gates (§5) at the end of each phase.
-6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale. Merging tags `vX.Y.Z` and deploys as TRD §5e says. Then drive the live app with `verify-<app>` and save the evidence. A failed drive runs the TRD §5e rollback command first, then the fix goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
+6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale. Merging tags `vX.Y.Z`; then deploy production with the TRD §5e deploy command. Then drive the live app with `verify-<app>` and save the evidence. A failed drive runs the TRD §5e rollback command first, then the fix goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
 7. **Operate.** Alerts and service levels come from TRD §5c. A bug in production: roll back when users are hurt, find the cause (`diagnosing-bugs`), then fix it through the task loop with a failing test first. Once per phase, `bun outdated`; updates are a `fix` task like any other, pins stay exact.
 
 ## 2. Task loop
