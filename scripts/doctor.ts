@@ -21,7 +21,6 @@ import {
   looseSkillRoots,
   parseConfigList,
   parseModelCatalog,
-  pinnedSkillNames,
   pluginsDir,
   readJsonFile,
   skillDirs,
@@ -44,6 +43,14 @@ import type { Check } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { corePins, driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
+import {
+  customDirsOf,
+  mirrorDetail,
+  mirrorDir,
+  mirrorHead,
+  mirrorSkills,
+  pinnedSkillNames,
+} from "./pstack-mirror";
 
 const kitPlugin = z
   .object({ version: z.string() })
@@ -172,6 +179,21 @@ for (const [key, want] of Object.entries(kitSettings(availableParallelism()))) {
     fix: `bun scripts/install.ts`,
   });
 }
+// A mirror checkout must sit at its pin, have its built skills folder, and be listed in `skills.customDirectories`; older folders are left for the owner to prune.
+const mirrorRoot = join(agentDir(), "kit");
+for (const [name, pin] of Object.entries(versions.mirrors)) {
+  const path = mirrorDir(mirrorRoot, name, pin.sha);
+  const head = mirrorHead(path);
+  const skills = mirrorSkills(mirrorRoot, name, pin.sha);
+  const listed = customDirsOf(config.get("skills.customDirectories") ?? "").includes(skills);
+  const built = existsSync(skills);
+  check(
+    `mirror ${name}`,
+    head === pin.sha && built && listed,
+    mirrorDetail({ path, head, sha: pin.sha, skills, built, listed }),
+    { fix: "bun scripts/install.ts" },
+  );
+}
 const budgetName = argValue("--budget");
 if (budgetName === undefined) {
   check(
@@ -278,7 +300,7 @@ check(
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
-const pinnedSkills = pinnedSkillNames();
+const pinnedSkills = pinnedSkillNames(mirrorRoot);
 for (const root of looseSkillRoots(dir)) {
   const shadows = skillDirs(root)
     .map(([, name]) => name)

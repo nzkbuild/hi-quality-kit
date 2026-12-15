@@ -32,7 +32,7 @@ describe("leadSkill (lead skill per edited file)", () => {
 
 describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
   const root = tree();
-  const tdd = join(root, "kit___mattpocock___1.0", "skills", "engineering", "tdd");
+  const tdd = join(root, "kit___mattpocock-skills___1.0", "skills", "engineering", "tdd");
   mkdirSync(tdd, { recursive: true });
   writeFileSync(join(tdd, "SKILL.md"), "red green\n");
   const lazy = join(root, "kit___kit___1.9", "skills", "ponytail");
@@ -42,6 +42,13 @@ describe("skillBody finds a skill at any depth of a plugin's skills/", () => {
   test("nested and flat skills", () => {
     expect(skillBody("tdd", root)).toBe("red green\n");
     expect(skillBody("ponytail", root)).toBe("remove slop\n");
+  });
+
+  test("a name two plugins ship resolves to the owning plugin", () => {
+    const pstackTdd = join(root, "kit___pstack___0.15.51", "skills", "tdd");
+    mkdirSync(pstackTdd, { recursive: true });
+    writeFileSync(join(pstackTdd, "SKILL.md"), "pstack copy\n");
+    expect(skillBody("tdd", root)).toBe("red green\n");
   });
   test("missing skill or cache", () => {
     expect(skillBody("ux-ui", root)).toBeUndefined();

@@ -46,6 +46,7 @@ const ghLatestLike = (repo: string, ref: string): string => {
     .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
   return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
 };
+
 const ghHead = (repo: string, path?: string): string =>
   mustRun([
     "gh",
@@ -93,6 +94,9 @@ const collect = (): Row[] => [
       stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
     );
   }),
+  ...Object.entries(versions.mirrors).map(([name, pin]) =>
+    pinRow(`mirror ${name}`, pin.sha.slice(0, 7), () => ghHead(pin.repo)),
+  ),
   ...Object.entries(versions.binaries).map(([name, pin]) => {
     const repo = repoOf(pin.url);
     return pinRow(name, pin.version, () => (repo === "" ? "" : ghLatest(repo)));

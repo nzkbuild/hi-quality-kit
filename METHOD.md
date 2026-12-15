@@ -12,6 +12,7 @@ The owner states goals and steers. The agent does the rest and proves quality wi
 7. **Operate.** Alerts and service levels come from TRD §5c. A bug in production: roll back when users are hurt, find the cause (`diagnosing-bugs`), then fix it through the task loop with a failing test first. Once per phase, `bun outdated`; updates are a `fix` task like any other, pins stay exact.
 
 ## 2. Task loop
+Each task runs through `kit-mode`, which picks one pstack playbook and ends at the gates below.
 1. **Read** the task and the doc sections and frames it names.
 2. **Branch** from `staging`: `feat/<task>` or `fix/<thing>`.
 3. **Test first.** Write the test from "Done when" and watch it fail, then write the smallest code that passes. For a risky task (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a short threat model first, and turn each item into a failing test. When the promise depends on the order of events (retries, concurrency, sync across devices, a payment or sign-in state machine), also run that area's formal `verify-<area>` skill, or `create-formal-verification-skill` when the area has none; each counterexample becomes a failing test.

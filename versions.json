@@ -127,6 +127,12 @@
       "version": "main.149d7b2"
     }
   },
+  "mirrors": {
+    "pstack": {
+      "repo": "backnotprop/pstack",
+      "sha": "58ed5ba6de650f1388de151375a9ba0b98ffba94"
+    }
+  },
   "binaries": {
     "gitleaks": {
       "version": "8.30.1",

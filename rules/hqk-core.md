@@ -21,7 +21,6 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 ## Checks
 - Fix the code, never the check. Only the owner loosens a gate, through a DECISIONS row with Who = owner.
 - A guard block message says how to proceed. Apply that fix; never resend the blocked call unchanged.
-- Done means `bun run check` and the task's tests pass, a `verify-<app>` drive is saved as evidence, and PR CI is green.
 
 ## Reviews
 - One review of the final PR: `thermo-nuclear-code-quality-review` for code, `interface-reviewer` when screens change, `security-auditor` when money, sign-in, permissions, secrets or webhooks change. Docs-only diffs need none.
