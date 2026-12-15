@@ -6,6 +6,24 @@ import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { availableParallelism, homedir } from "node:os";
 import { join } from "node:path";
+
+import { z } from "zod";
+
+import {
+  corePins,
+  driftedFiles,
+  installedPlugins,
+  pluginGaps,
+} from "../extensions/kit-health";
+import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
+import { CHROMIUM_ADVICE, cd4aConfigFile, findChromium } from "./browser-setup";
+import {
+  formatCheck,
+  mustRunAsync,
+  runAsync,
+  stdoutOrThrow,
+} from "./doctor-lib";
+import type { Check } from "./doctor-lib";
 import {
   MARKETPLACE,
   McpConfig,
@@ -18,17 +36,16 @@ import {
   kitRoleModels,
   exe,
   installedVersion,
-  looseSkillRoots,
   parseConfigList,
   parseModelCatalog,
   pluginsDir,
   readJsonFile,
   run,
-  skillDirs,
   versions,
   KIT_ROOT,
 } from "./lib";
 import type { FallbackRole } from "./lib";
+import { looseSkillRoots, skillDirs } from "./lib-skills";
 import {
   DEFAULT_WARN_COST,
   argValue,
@@ -39,12 +56,6 @@ import {
   ownerValues,
   probeRoles,
 } from "./owner-settings";
-import { formatCheck, mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib";
-import type { Check } from "./doctor-lib";
-import { z } from "zod";
-import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
-import { CHROMIUM_ADVICE, cd4aConfigFile, findChromium } from "./browser-setup";
-import { corePins, driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
 import {
   customDirsOf,
   mirrorDetail,
@@ -56,7 +67,11 @@ import {
 
 const kitPlugin = z
   .object({ version: z.string() })
-  .parse(JSON.parse(readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")));
+  .parse(
+    JSON.parse(
+      readFileSync(join(KIT_ROOT, ".omp-plugin", "plugin.json"), "utf8")
+    )
+  );
 
 // `warn` marks an optional capability: reported, never fails the run.
 const checks: Check[] = [];
@@ -64,7 +79,7 @@ const check = (
   name: string,
   ok: boolean,
   detail: string,
-  opts: { warn?: boolean; fix?: string } = {},
+  opts: { warn?: boolean; fix?: string } = {}
 ): void => {
   checks.push({ name, ok, detail, ...opts });
 };
@@ -95,20 +110,28 @@ const omp = ompVersion.stdout.trim().replace(/^omp\//u, "");
 check(
   "omp",
   semverAtLeast(omp, versions.omp.version),
-  `${omp || "missing"} (want >= ${versions.omp.version})`,
+  `${omp || "missing"} (want >= ${versions.omp.version})`
 );
-check("bun", Bun.version === versions.runtime.bun, `${Bun.version} (want ${versions.runtime.bun})`);
+check(
+  "bun",
+  Bun.version === versions.runtime.bun,
+  `${Bun.version} (want ${versions.runtime.bun})`
+);
 check(
   "bun on PATH",
   Bun.which("bun") !== null,
   `${Bun.which("bun") ?? "missing"} (git hooks run \`bun x\` in non-interactive shells)`,
-  { fix: "ln -s ~/.bun/bin/bun ~/.bun/bin/bunx ~/.local/bin/" },
+  { fix: "ln -s ~/.bun/bin/bun ~/.bun/bin/bunx ~/.local/bin/" }
 );
 const gaps = pluginGaps(
   { "hi-quality-kit": { version: kitPlugin.version }, ...corePins() },
-  installedPlugins(pluginsDir),
+  installedPlugins(pluginsDir)
 );
-check("plugins", gaps.length === 0, gaps.length === 0 ? "all at their pins" : gaps.join("; "));
+check(
+  "plugins",
+  gaps.length === 0,
+  gaps.length === 0 ? "all at their pins" : gaps.join("; ")
+);
 
 for (const [name, pin] of Object.entries(versions.binaries)) {
   const path = join(binDir, exe(name));
@@ -118,7 +141,7 @@ for (const [name, pin] of Object.entries(versions.binaries)) {
     out.includes(pin.version),
     existsSync(path)
       ? `${out.trim().split("\n")[0] ?? ""} (want ${pin.version})`
-      : `missing at ${path}`,
+      : `missing at ${path}`
   );
 }
 
@@ -129,32 +152,37 @@ for (const name of Object.keys(versions.mcp)) {
   check(
     `mcp ${name}`,
     mcp.mcpServers?.[name] !== undefined,
-    mcp.mcpServers?.[name] === undefined ? "not in mcp.json" : "configured",
+    mcp.mcpServers?.[name] === undefined ? "not in mcp.json" : "configured"
   );
 }
 // OMP keeps an MCP OAuth login in the profile's agent.db as provider `mcp_oauth:profile:<profile>:<server url>`;
 // the table appears with the first stored credential.
 const agentDb = join(dir, "agent.db");
-const db = existsSync(agentDb) ? new Database(agentDb, { readonly: true }) : undefined;
+const db = existsSync(agentDb)
+  ? new Database(agentDb, { readonly: true })
+  : undefined;
 const logins =
   db === undefined ||
-  db.query("select 1 from sqlite_master where name = 'auth_credentials'").all().length === 0
+  db.query("select 1 from sqlite_master where name = 'auth_credentials'").all()
+    .length === 0
     ? []
     : db
         .query<{ provider: string }, []>(
-          "select provider from auth_credentials where provider like 'mcp_oauth:%' and disabled_cause is null",
+          "select provider from auth_credentials where provider like 'mcp_oauth:%' and disabled_cause is null"
         )
         .all()
         .map((row) => row.provider);
 for (const [name, server] of Object.entries(versions.mcp)) {
-  const signedIn = logins.some((provider) => provider.endsWith(`:${server.url}`));
+  const signedIn = logins.some((provider) =>
+    provider.endsWith(`:${server.url}`)
+  );
   check(
     `${name} sign-in`,
     signedIn,
     signedIn
       ? "signed in"
       : "not signed in: sign in before the design step (METHOD.md §4 (design step))",
-    { warn: true, fix: "/mcp (inside omp: sign in to the server)" },
+    { warn: true, fix: "/mcp (inside omp: sign in to the server)" }
   );
 }
 // User-level context and sticky rules ride in every session, kit project or not.
@@ -167,12 +195,16 @@ for (const file of ["AGENTS.md", "RULES.md"]) {
     empty
       ? "none"
       : `${path.replace(homedir(), "~")} loads in every session and can conflict with the kit's rules`,
-    { warn: true, fix: `mv ${path} ${path}.off` },
+    { warn: true, fix: `mv ${path} ${path}.off` }
   );
 }
 // The skills hook injects these bodies; a skill it cannot find degrades to a bare "Read skill://…" line.
 for (const skill of Object.values(HOOK_SKILLS)) {
-  check(`hook skill ${skill}`, skillBody(skill) !== undefined, "resolved from the plugin cache");
+  check(
+    `hook skill ${skill}`,
+    skillBody(skill) !== undefined,
+    "resolved from the plugin cache"
+  );
 }
 const config = parseConfigList(await configRun);
 for (const [key, want] of Object.entries(kitSettings(availableParallelism()))) {
@@ -187,13 +219,15 @@ for (const [name, pin] of Object.entries(versions.mirrors)) {
   const path = mirrorDir(mirrorRoot, name, pin.sha);
   const head = mirrorHead(path);
   const skills = mirrorSkills(mirrorRoot, name, pin.sha);
-  const listed = customDirsOf(config.get("skills.customDirectories") ?? "").includes(skills);
+  const listed = customDirsOf(
+    config.get("skills.customDirectories") ?? ""
+  ).includes(skills);
   const built = existsSync(skills);
   check(
     `mirror ${name}`,
     head === pin.sha && built && listed,
     mirrorDetail({ path, head, sha: pin.sha, skills, built, listed }),
-    { fix: "bun scripts/install.ts" },
+    { fix: "bun scripts/install.ts" }
   );
 }
 const budgetName = argValue("--budget");
@@ -204,15 +238,24 @@ if (budgetName === undefined) {
     "not compared: pass --budget to check the models and warn cost kit-setup wrote",
     {
       warn: true,
-    },
+    }
   );
 } else if (isBudget(budgetName)) {
   const warnCost = numberArg("--warn-cost", DEFAULT_WARN_COST);
-  for (const change of changesFor(ownerValues(budgetName, warnCost, config), config)) {
-    check(change.key, false, `${change.from} (want ${change.to})`, { warn: true });
+  for (const change of changesFor(
+    ownerValues(budgetName, warnCost, config),
+    config
+  )) {
+    check(change.key, false, `${change.from} (want ${change.to})`, {
+      warn: true,
+    });
   }
 } else {
-  check("owner settings", false, `--budget ${budgetName} is not small, medium or large`);
+  check(
+    "owner settings",
+    false,
+    `--budget ${budgetName} is not small, medium or large`
+  );
 }
 
 // No cost cap exists: a session.maxCost stops work, so it must be unset.
@@ -223,13 +266,17 @@ check("session.maxCost", cap === undefined, `${cap} (must be unset)`, {
 check(
   "weekly cost report",
   true,
-  "run: bun scripts/baseline.ts --days 7 (cost by project and model)",
+  "run: bun scripts/baseline.ts --days 7 (cost by project and model)"
 );
 
 const roles = modelRoles(config.get("modelRoles") ?? "{}");
 if (process.argv.includes("--probe")) {
   for (const row of await probeRoles(roles, ompProbe)) {
-    check(`probe ${row.role}`, row.ok, `${row.model}: ${row.detail} (${row.ms} ms)`);
+    check(
+      `probe ${row.role}`,
+      row.ok,
+      `${row.model}: ${row.detail} (${row.ms} ms)`
+    );
   }
 }
 const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
@@ -237,22 +284,29 @@ const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["task", "subagents that write code: set by kit-setup"],
 ];
 for (const [role, use] of ownModelRoles) {
-  check(`${role} role`, differsFromDefault(roles, role), `${roleModel(roles, role)} (${use})`, {
-    warn: true,
-  });
+  check(
+    `${role} role`,
+    differsFromDefault(roles, role),
+    `${roleModel(roles, role)} (${use})`,
+    {
+      warn: true,
+    }
+  );
 }
 check(
   "slow role",
   roles["slow"] !== undefined,
   `${roleModel(roles, "slow")} (the kit's review agents: your strongest reasoning model)`,
-  { warn: true },
+  { warn: true }
 );
 try {
   const catalog = parseModelCatalog(stdoutOrThrow(modelsCmd, await modelsRun));
   // OMP lists a provider's models only once you are signed in to it: an unsigned provider is a warning, not a failure.
   for (const [role, model, known] of kitRoleModels(catalog, roles)) {
     const provider = model.split("/")[0] ?? "";
-    const signedIn = [...catalog].some((selector) => selector.startsWith(`${provider}/`));
+    const signedIn = [...catalog].some((selector) =>
+      selector.startsWith(`${provider}/`)
+    );
     let detail = model;
     if (!known && signedIn) {
       detail = `${model} is not in OMP's model catalog (omp models --json)`;
@@ -277,17 +331,17 @@ const installedKit = join(
   pluginsDir,
   "cache",
   "plugins",
-  `${MARKETPLACE}___hi-quality-kit___${kitPlugin.version}`,
+  `${MARKETPLACE}___hi-quality-kit___${kitPlugin.version}`
 );
 for (const rule of kitRules) {
   // An always-apply rule rides in every system prompt; only trigger rules show in `omp ttsr list`.
   const alwaysOn = /^alwaysApply: true$/mu.test(
-    readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8"),
+    readFileSync(join(KIT_ROOT, "rules", `${rule}.md`), "utf8")
   );
   check(
     `rule ${rule}`,
     alwaysOn || registered.includes(rule),
-    alwaysOn ? "always on" : "registered",
+    alwaysOn ? "always on" : "registered"
   );
 }
 // OMP loads rules and task agents only from the registered install path; init-project copies project rules from it.
@@ -297,7 +351,7 @@ check(
   drift.length === 0,
   drift.length === 0
     ? "matches the checkout"
-    : `differs: ${drift.slice(0, 5).join(", ")}; bump the kit version and run install.ts`,
+    : `differs: ${drift.slice(0, 5).join(", ")}; bump the kit version and run install.ts`
 );
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
@@ -312,7 +366,7 @@ for (const root of looseSkillRoots(dir)) {
     shadows.length === 0,
     shadows.length === 0
       ? "no copy of a pinned skill"
-      : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts`,
+      : `${shadows.join(", ")} duplicate pinned skills; run: bun scripts/install.ts`
   );
 }
 
@@ -325,26 +379,29 @@ const browserSet = z
     allowUnrestrictedPaths: z.boolean().optional(),
     executablePath: z.string().optional(),
   })
-  .parse(existsSync(browserFile) ? JSON.parse(readFileSync(browserFile, "utf8")) : {});
+  .parse(
+    existsSync(browserFile) ? JSON.parse(readFileSync(browserFile, "utf8")) : {}
+  );
 const chromium = findChromium();
 check(
   "chromium",
   chromium !== undefined,
   chromium ?? `none found; ask the owner to run: ${CHROMIUM_ADVICE}`,
-  { warn: true, fix: CHROMIUM_ADVICE },
+  { warn: true, fix: CHROMIUM_ADVICE }
 );
 const browserScoped =
   browserSet.headless === true &&
   browserSet.isolated === true &&
   browserSet.allowUnrestrictedPaths === false &&
-  (browserSet.executablePath === undefined || existsSync(browserSet.executablePath));
+  (browserSet.executablePath === undefined ||
+    existsSync(browserSet.executablePath));
 check(
   "chrome-devtools config",
   browserScoped,
   browserScoped
     ? `${browserFile.replace(homedir(), "~")}: headless, isolated, temp folder only`
     : `${browserFile} is missing or not headless, isolated and restricted`,
-  { fix: "bun scripts/install.ts" },
+  { fix: "bun scripts/install.ts" }
 );
 const devtools = run([
   "bunx",
@@ -354,8 +411,10 @@ const devtools = run([
 check(
   "chrome-devtools-mcp",
   devtools.code === 0 &&
-    devtools.stdout.includes(versions.devDependencies["chrome-devtools-mcp"] ?? ""),
-  `${devtools.stdout.trim() || "not available"} (want ${versions.devDependencies["chrome-devtools-mcp"]})`,
+    devtools.stdout.includes(
+      versions.devDependencies["chrome-devtools-mcp"] ?? ""
+    ),
+  `${devtools.stdout.trim() || "not available"} (want ${versions.devDependencies["chrome-devtools-mcp"]})`
 );
 
 for (const item of checks) {
@@ -363,6 +422,8 @@ for (const item of checks) {
 }
 const failed = checks.filter((item) => !item.ok && item.warn !== true).length;
 console.log(
-  failed === 0 ? "\nAll checks ok." : `\n${failed} check(s) failed. Run: bun scripts/install.ts`,
+  failed === 0
+    ? "\nAll checks ok."
+    : `\n${failed} check(s) failed. Run: bun scripts/install.ts`
 );
 process.exitCode = failed === 0 ? 0 : 1;

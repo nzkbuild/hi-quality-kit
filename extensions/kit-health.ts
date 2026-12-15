@@ -1,17 +1,21 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import type {
   InstalledPluginsRegistry,
   MarketplacesRegistry,
 } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/types";
+
 import kit from "../.omp-plugin/plugin.json" with { type: "json" };
 import pinned from "../versions.json" with { type: "json" };
 
 const MARKETPLACE = "hi-quality-kit";
 
 const readJson = (path: string): unknown =>
-  existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as unknown) : undefined;
+  existsSync(path)
+    ? (JSON.parse(readFileSync(path, "utf8")) as unknown)
+    : undefined;
 
 const isMarketplaces = (value: unknown): value is MarketplacesRegistry =>
   typeof value === "object" &&
@@ -19,7 +23,9 @@ const isMarketplaces = (value: unknown): value is MarketplacesRegistry =>
   "marketplaces" in value &&
   Array.isArray(value.marketplaces);
 
-const isInstalledPlugins = (value: unknown): value is InstalledPluginsRegistry =>
+const isInstalledPlugins = (
+  value: unknown
+): value is InstalledPluginsRegistry =>
   typeof value === "object" &&
   value !== null &&
   "plugins" in value &&
@@ -27,7 +33,9 @@ const isInstalledPlugins = (value: unknown): value is InstalledPluginsRegistry =
   value.plugins !== null;
 
 /** OMP's installed-plugin registry under `pluginsDir`, or undefined when absent or malformed. */
-export const installedPlugins = (pluginsDir: string): InstalledPluginsRegistry | undefined => {
+export const installedPlugins = (
+  pluginsDir: string
+): InstalledPluginsRegistry | undefined => {
   const plugins = readJson(join(pluginsDir, "installed_plugins.json"));
   return isInstalledPlugins(plugins) ? plugins : undefined;
 };
@@ -43,21 +51,29 @@ export const driftedFiles = (source: string, installed: string): string[] => {
     .filter((path) => path !== "" && existsSync(join(source, path)))
     .filter((path) => {
       const copy = join(installed, path);
-      return !existsSync(copy) || !readFileSync(copy).equals(readFileSync(join(source, path)));
+      return (
+        !existsSync(copy) ||
+        !readFileSync(copy).equals(readFileSync(join(source, path)))
+      );
     });
 };
 
 export const commitsBehind = (source: string): number => {
-  const count = Bun.spawnSync(["git", "rev-list", "--count", "HEAD..@{upstream}"], {
-    cwd: source,
-  });
+  const count = Bun.spawnSync(
+    ["git", "rev-list", "--count", "HEAD..@{upstream}"],
+    {
+      cwd: source,
+    }
+  );
   return count.exitCode === 0 ? Number(count.stdout.toString().trim()) : 0;
 };
 
 const DAY_MS = 86_400_000;
 
 const fetchIfDue = (source: string): void => {
-  const path = Bun.spawnSync(["git", "rev-parse", "--git-path", "FETCH_HEAD"], { cwd: source });
+  const path = Bun.spawnSync(["git", "rev-parse", "--git-path", "FETCH_HEAD"], {
+    cwd: source,
+  });
   if (path.exitCode !== 0) {
     return;
   }
@@ -69,24 +85,28 @@ const fetchIfDue = (source: string): void => {
 
 export const pluginGaps = (
   pins: Record<string, { version: string }>,
-  registry: InstalledPluginsRegistry | undefined,
+  registry: InstalledPluginsRegistry | undefined
 ): string[] =>
   Object.entries(pins).flatMap(([name, { version }]) => {
     const have = registry?.plugins[`${name}@${MARKETPLACE}`]?.[0]?.version;
     if (have === version) {
       return [];
     }
-    return [`${name}: ${have === undefined ? "missing" : `installed ${have}`}, pinned ${version}`];
+    return [
+      `${name}: ${have === undefined ? "missing" : `installed ${have}`}, pinned ${version}`,
+    ];
   });
 
 /** The pins every machine installs: plugins no stack owns (stack plugins install per project). */
 export const corePins = (): Record<string, { version: string }> => {
   const stack = new Set(Object.values(pinned.stackPlugins).flat());
-  return Object.fromEntries(Object.entries(pinned.plugins).filter(([name]) => !stack.has(name)));
+  return Object.fromEntries(
+    Object.entries(pinned.plugins).filter(([name]) => !stack.has(name))
+  );
 };
 
 const problems = (
-  installed: string,
+  installed: string
 ): { source: string | undefined; issues: string[]; behind: number } => {
   const cacheDir = join(installed, "..", "..");
   const pluginsDir = join(cacheDir, "..");
@@ -101,12 +121,18 @@ const problems = (
     return { source, issues, behind: 0 };
   }
   if (!existsSync(source)) {
-    return { source, issues: [...issues, `kit checkout ${source} is missing`], behind: 0 };
+    return {
+      source,
+      issues: [...issues, `kit checkout ${source} is missing`],
+      behind: 0,
+    };
   }
   const drift = driftedFiles(source, installed);
   if (drift.length > 0) {
     const more = drift.length > 5 ? ` and ${drift.length - 5} more` : "";
-    issues.push(`installed kit differs from ${source}: ${drift.slice(0, 5).join(", ")}${more}`);
+    issues.push(
+      `installed kit differs from ${source}: ${drift.slice(0, 5).join(", ")}${more}`
+    );
   }
   fetchIfDue(source);
   const behind = commitsBehind(source);
@@ -127,19 +153,19 @@ export default function kitHealth(pi: ExtensionAPI): void {
     if (issues.length === 0) {
       ctx.ui.setStatus(
         MARKETPLACE,
-        `${theme.fg("success", "✔")} ${label} ${theme.fg("text", kit.version)}`,
+        `${theme.fg("success", "✔")} ${label} ${theme.fg("text", kit.version)}`
       );
       return;
     }
     ctx.ui.setStatus(
       MARKETPLACE,
-      `${theme.fg("warning", "⚠")} ${label} ${theme.fg("warning", `out of date (${issues.length})`)}`,
+      `${theme.fg("warning", "⚠")} ${label} ${theme.fg("warning", `out of date (${issues.length})`)}`
     );
     const pull = behind > 0 ? "git pull --ff-only && " : "";
     const fix = `cd ${source ?? "<kit checkout>"} && ${pull}bun scripts/install.ts && bun scripts/doctor.ts`;
     ctx.ui.notify(
       `hi-quality-kit out of date: ${issues.length} problem(s). Fix: ${fix}`,
-      "warning",
+      "warning"
     );
   });
 }

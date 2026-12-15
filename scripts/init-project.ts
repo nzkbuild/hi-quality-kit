@@ -11,12 +11,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
+
 import { z } from "zod";
-import { KIT_ROOT, mustRun, readJsonFile, run, sha256, versions, writeJson } from "./lib";
+
+import {
+  KIT_ROOT,
+  mustRun,
+  readJsonFile,
+  run,
+  sha256,
+  versions,
+  writeJson,
+} from "./lib";
+import { freshCloneBuilds, installStackPlugins } from "./project-plugins";
 import {
   formatWritten,
-  freshCloneBuilds,
-  installStackPlugins,
   adoptProjectRules,
   kitLockText,
   removeRetired,
@@ -26,7 +35,9 @@ import {
 
 const arg = process.argv[2];
 if (arg === undefined || !existsSync(join(arg, "package.json"))) {
-  throw new Error("usage: bun scripts/init-project.ts <project dir with package.json>");
+  throw new Error(
+    "usage: bun scripts/init-project.ts <project dir with package.json>"
+  );
 }
 const target = resolve(arg);
 const templates = join(KIT_ROOT, "templates");
@@ -58,11 +69,14 @@ const added: string[] = [];
 // The project's own cruiser rules move into its project file (created by the walk below when absent)
 // before the kit's config replaces the old one.
 const CRUISER = ".dependency-cruiser.mjs";
-if (existsSync(join(target, CRUISER)) && !existsSync(join(target, `${CRUISER}.bak`))) {
+if (
+  existsSync(join(target, CRUISER)) &&
+  !existsSync(join(target, `${CRUISER}.bak`))
+) {
   for (const line of await adoptProjectRules(
     join(target, CRUISER),
     join(templates, CRUISER),
-    join(target, ".dependency-cruiser.project.mjs"),
+    join(target, ".dependency-cruiser.project.mjs")
   )) {
     console.log(line);
   }
@@ -70,7 +84,7 @@ if (existsSync(join(target, CRUISER)) && !existsSync(join(target, `${CRUISER}.ba
 
 // Docs belong to METHOD step 2 and are sized to the project (METHOD §3); init never adds them.
 for (const file of walk(templates).filter(
-  (path) => !relative(templates, path).startsWith("docs"),
+  (path) => !relative(templates, path).startsWith("docs")
 )) {
   const rel = relative(templates, file);
   const dest = join(target, rel);
@@ -86,7 +100,9 @@ for (const file of walk(templates).filter(
     // A .bak means an earlier run already replaced this file: never overwrite the owner's original.
     renameSync(dest, `${dest}.bak`);
     cpSync(file, dest);
-    console.log(`REPLACED ${rel} (old copy: ${rel}.bak; merge anything project-specific back in)`);
+    console.log(
+      `REPLACED ${rel} (old copy: ${rel}.bak; merge anything project-specific back in)`
+    );
   } else if (rel === ".gitignore") {
     const have = new Set(readFileSync(dest, "utf8").split(/\r?\n/u));
     const add = readFileSync(file, "utf8")
@@ -104,7 +120,9 @@ for (const file of walk(templates).filter(
 const LEFTHOOK = join(target, "lefthook.yml");
 if (existsSync(LEFTHOOK) && !existsSync(`${LEFTHOOK}.bak`)) {
   renameSync(LEFTHOOK, `${LEFTHOOK}.bak`);
-  console.log("REPLACED lefthook.yml (old copy: lefthook.yml.bak; the hooks are now .githooks/)");
+  console.log(
+    "REPLACED lefthook.yml (old copy: lefthook.yml.bak; the hooks are now .githooks/)"
+  );
   if (Bun.which("lefthook") !== null) {
     run(["lefthook", "uninstall"], target);
   }
@@ -115,7 +133,7 @@ for (const line of removeRetired(target, KIT_ROOT)) {
 const kitSha = run(["git", "-C", KIT_ROOT, "rev-parse", "HEAD"]).stdout.trim();
 const stacks = showStackSkills(target);
 console.log(
-  `skills .omp/config.yml: ${stacks.length === 0 ? "no stack skills listed" : `listed for ${stacks.join(", ")}`}`,
+  `skills .omp/config.yml: ${stacks.length === 0 ? "no stack skills listed" : `listed for ${stacks.join(", ")}`}`
 );
 
 const Pkg = z.looseObject({
@@ -132,15 +150,18 @@ pkg.packageManager = `bun@${versions.runtime.bun}`;
 pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
 delete pkg.devDependencies["lefthook"];
 // Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
-const roots = ["src", "apps", "packages"].filter((dir) => existsSync(join(target, dir)));
+const roots = ["src", "apps", "packages"].filter((dir) =>
+  existsSync(join(target, dir))
+);
 if (roots.length === 0) {
   throw new Error(
-    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §1 step 4)",
+    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §1 step 4)"
   );
 }
 // The baseline step runs oxlint with TypeScript diagnostics, so plain tsc is not needed; a scaffold's own
 // `check-types` (vue-tsc, svelte-check, per-package builds) still runs.
-const typecheck = pkg.scripts?.["check-types"] === undefined ? "" : "bun run check-types && ";
+const typecheck =
+  pkg.scripts?.["check-types"] === undefined ? "" : "bun run check-types && ";
 const JSCPD_BASELINE = ".omp/jscpd-baseline.json";
 const jscpd = ["jscpd", ...roots, "--baseline", JSCPD_BASELINE];
 pkg.scripts = {
@@ -155,7 +176,7 @@ pkg.scripts = {
 };
 writeJson(pkgFile, pkg);
 console.log(
-  `pin  package.json: packageManager bun@${versions.runtime.bun}, ${Object.keys(versions.devDependencies).length} dev tools exact, check script`,
+  `pin  package.json: packageManager bun@${versions.runtime.bun}, ${Object.keys(versions.devDependencies).length} dev tools exact, check script`
 );
 
 mustRun(["bun", "install"], target);
@@ -165,28 +186,37 @@ unignoreAndBuildRouteTrees(target);
 if (!existsSync(join(target, JSCPD_BASELINE))) {
   mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
   added.push(JSCPD_BASELINE);
-  console.log(`add  ${JSCPD_BASELINE} (clones already in the code recorded once; new ones fail)`);
+  console.log(
+    `add  ${JSCPD_BASELINE} (clones already in the code recorded once; new ones fail)`
+  );
 }
 // The lock's `added` hashes are of the final (formatted) content.
 const addedHashes = Object.fromEntries(
   added
     .filter((rel) => existsSync(join(target, rel)))
-    .map((rel) => [rel, sha256(readFileSync(join(target, rel)))]),
+    .map((rel) => [rel, sha256(readFileSync(join(target, rel)))])
 );
-writeFileSync(join(target, ".omp", "kit-lock.json"), kitLockText(kitSha, locked, addedHashes));
-console.log(`lock .omp/kit-lock.json (${Object.keys(locked).length} kit-managed files)`);
+writeFileSync(
+  join(target, ".omp", "kit-lock.json"),
+  kitLockText(kitSha, locked, addedHashes)
+);
+console.log(
+  `lock .omp/kit-lock.json (${Object.keys(locked).length} kit-managed files)`
+);
 formatWritten(target);
 const mwg = versions.projectSkills["modern-web-guidance"];
 if (
   mwg !== undefined &&
   run(["bun", "x", `modern-web-guidance@${mwg}`, "install"], target).code === 0
 ) {
-  console.log(`add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`);
+  console.log(
+    `add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`
+  );
 }
 console.log(`clone: ${freshCloneBuilds(target)}`);
 for (const line of installStackPlugins(target, stacks)) {
   console.log(line);
 }
 console.log(
-  "\nNext: an existing tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §6 (server-side protection) (the Actions policy and the GitHub ruleset).",
+  "\nNext: an existing tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §6 (server-side protection) (the Actions policy and the GitHub ruleset)."
 );

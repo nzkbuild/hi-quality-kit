@@ -9,8 +9,11 @@ import {
   rmSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+
 import { z } from "zod";
-import { loadedSkillDirs, mustRun, pinnedSkillRoots, run, versions } from "./lib";
+
+import { mustRun, run, versions } from "./lib";
+import { loadedSkillDirs, pinnedSkillRoots } from "./lib-skills";
 
 export type Mirror = { repo: string; sha: string };
 
@@ -31,7 +34,12 @@ export const mirrorHead = (dir: string): string | undefined => {
  * Clones the pinned commit into its own folder. A checkout already at the pin is kept as is (no network).
  * A folder at the wrong commit is renamed aside, never deleted: a running session may still read it.
  */
-export const ensureMirror = (root: string, name: string, pin: Mirror, remote: string): string => {
+export const ensureMirror = (
+  root: string,
+  name: string,
+  pin: Mirror,
+  remote: string
+): string => {
   const dir = mirrorDir(root, name, pin.sha);
   if (mirrorHead(dir) === pin.sha) {
     return dir;
@@ -60,7 +68,11 @@ export const mirrorSkills = (root: string, name: string, sha: string): string =>
   join(root, `${name}-${sha.slice(0, 7)}-skills`);
 
 /** Copies a pin's `skills/` without the kit-owned names: customDirectories load over plugins, so a shadowing name would replace the owner's copy. */
-export const buildMirrorSkills = (root: string, name: string, sha: string): string => {
+export const buildMirrorSkills = (
+  root: string,
+  name: string,
+  sha: string
+): string => {
   const dst = mirrorSkills(root, name, sha);
   if (existsSync(dst)) {
     return dst;
@@ -71,7 +83,9 @@ export const buildMirrorSkills = (root: string, name: string, sha: string): stri
   mkdirSync(staging, { recursive: true });
   for (const entry of readdirSync(src, { withFileTypes: true })) {
     if (entry.isDirectory() && !KIT_OWNED_SKILLS.has(entry.name)) {
-      cpSync(join(src, entry.name), join(staging, entry.name), { recursive: true });
+      cpSync(join(src, entry.name), join(staging, entry.name), {
+        recursive: true,
+      });
     }
   }
   renameSync(staging, dst);
@@ -106,8 +120,10 @@ export const pinnedSkillNames = (root: string): Set<string> =>
   new Set(
     [
       ...pinnedSkillRoots(),
-      ...Object.entries(versions.mirrors).map(([name, pin]) => mirrorSkills(root, name, pin.sha)),
-    ].flatMap((dir) => loadedSkillDirs(dir).map(([, name]) => name)),
+      ...Object.entries(versions.mirrors).map(([name, pin]) =>
+        mirrorSkills(root, name, pin.sha)
+      ),
+    ].flatMap((dir) => loadedSkillDirs(dir).map(([, name]) => name))
   );
 
 const DirList = z.array(z.string());
@@ -120,10 +136,17 @@ export const customDirsOf = (current: string): string[] =>
  * The new `skills.customDirectories` value: the owner's entries kept, older pins of this mirror removed,
  * this pin's skills folder added.
  */
-export const withMirror = (current: string, root: string, name: string, sha: string): string => {
+export const withMirror = (
+  current: string,
+  root: string,
+  name: string,
+  sha: string
+): string => {
   const kitBuilt = new RegExp(`^${name}-[0-9a-f]{7}-skills$`, "u");
   const owner = customDirsOf(current).filter(
-    (entry) => !(dirname(entry) === root && kitBuilt.test(basename(entry))),
+    (entry) => !(dirname(entry) === root && kitBuilt.test(basename(entry)))
   );
-  return JSON.stringify([...new Set([...owner, mirrorSkills(root, name, sha)])]);
+  return JSON.stringify([
+    ...new Set([...owner, mirrorSkills(root, name, sha)]),
+  ]);
 };

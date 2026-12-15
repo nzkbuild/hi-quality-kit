@@ -1,14 +1,27 @@
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 // Runs the fixed bench tasks headless against the current OMP + kit and writes a scorecard.
 // Usage: bun bench/run.ts --label <name> --max-usd <total USD> [--max-time 10m]
 import { Glob } from "bun";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+
 import type { SessionScore } from "./score";
 import { scoreSession, sumScores } from "./score";
 
-const TaskSchema = z.object({ id: z.string(), hidden: z.string(), prompt: z.string() });
+const TaskSchema = z.object({
+  id: z.string(),
+  hidden: z.string(),
+  prompt: z.string(),
+});
 type Task = z.infer<typeof TaskSchema>;
 type Result = {
   id: string;
@@ -34,7 +47,9 @@ if (label === undefined || !/^[\w.-]+$/u.test(label)) {
   throw new Error("--label <name> required");
 }
 if (!Number.isFinite(maxUsd) || maxUsd <= 0) {
-  throw new Error("refusing to start: --max-usd <positive USD> required (total cost cap)");
+  throw new Error(
+    "refusing to start: --max-usd <positive USD> required (total cost cap)"
+  );
 }
 const maxTime = flag("max-time") ?? "10m";
 
@@ -43,7 +58,10 @@ const tasks = z
   .parse(JSON.parse(readFileSync(join(HERE, "tasks", "tasks.json"), "utf8")));
 const perTask = maxUsd / tasks.length;
 
-const sh = async (cmd: string[], cwd: string): Promise<{ ok: boolean; out: string }> => {
+const sh = async (
+  cmd: string[],
+  cwd: string
+): Promise<{ ok: boolean; out: string }> => {
   const p = Bun.spawn(cmd, { cwd, stdout: "pipe", stderr: "pipe" });
   const [out, err] = await Promise.all([
     new Response(p.stdout).text(),
@@ -83,7 +101,7 @@ const runTask = async (task: Task): Promise<Result> => {
       maxTime,
       task.prompt,
     ],
-    { cwd: work, stdout: "pipe", stderr: "pipe" },
+    { cwd: work, stdout: "pipe", stderr: "pipe" }
   );
   void new Response(p.stdout).text();
   void new Response(p.stderr).text();
@@ -91,10 +109,18 @@ const runTask = async (task: Task): Promise<Result> => {
   const wallSec = Math.round((Date.now() - start) / 100) / 10;
 
   const files = [...new Glob("**/*.jsonl").scanSync(sessions)];
-  const omp = sumScores(files.map((f) => scoreSession(readFileSync(join(sessions, f), "utf8"))));
+  const omp = sumScores(
+    files.map((f) => scoreSession(readFileSync(join(sessions, f), "utf8")))
+  );
 
-  cpSync(join(HERE, "tasks", task.hidden), join(work, task.hidden.replace(/\.ts$/u, ".test.ts")));
-  const hidden = await sh(["bun", "test", task.hidden.replace(/\.ts$/u, ".test.ts")], work);
+  cpSync(
+    join(HERE, "tasks", task.hidden),
+    join(work, task.hidden.replace(/\.ts$/u, ".test.ts"))
+  );
+  const hidden = await sh(
+    ["bun", "test", task.hidden.replace(/\.ts$/u, ".test.ts")],
+    work
+  );
   const check = await sh(["bun", "run", "check"], work);
   const perf = /dedupe_ms=([\d.]+)/u.exec(hidden.out);
   return {
@@ -116,7 +142,14 @@ const results = await runAll(tasks);
 const total = sumScores(results.map((r) => r.omp));
 const date = new Date().toISOString().slice(0, 10);
 const base = join(HERE, "results", `${date}-${label}`);
-const report = { label, date, maxUsd, model: total.model, totalUsd: total.costUsd, results };
+const report = {
+  label,
+  date,
+  maxUsd,
+  model: total.model,
+  totalUsd: total.costUsd,
+  results,
+};
 writeFileSync(`${base}.json`, `${JSON.stringify(report, null, 2)}\n`);
 
 const row = (r: Result): string =>
@@ -132,6 +165,6 @@ writeFileSync(
     "|---|---|---|---|---|---|---|---|---|---|",
     ...results.map((r) => row(r)),
     "",
-  ].join("\n"),
+  ].join("\n")
 );
 process.stdout.write(readFileSync(`${base}.md`, "utf8"));

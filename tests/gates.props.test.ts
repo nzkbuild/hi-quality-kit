@@ -2,7 +2,9 @@
 import { describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import { basename, join } from "node:path";
+
 import * as fc from "fast-check";
+
 import { removeRetired } from "../scripts/project-setup";
 import { gateFiles, loosenings } from "../templates/.omp/scripts/gate-ratchet";
 import * as gates from "../templates/.omp/scripts/gates";
@@ -16,7 +18,10 @@ const level = (value: unknown): number => SEVERITY.indexOf(String(value));
 const severity = fc.constantFrom(...SEVERITY);
 type Pair<T> = [T | undefined, T | undefined];
 /** `n` slots, each a base and a now value, maybe unset; now repeats base half the time. */
-const slots = <T>(arb: fc.Arbitrary<T>, n: number): fc.Arbitrary<Array<Pair<T>>> => {
+const slots = <T>(
+  arb: fc.Arbitrary<T>,
+  n: number
+): fc.Arbitrary<Array<Pair<T>>> => {
   const value = fc.option(arb, { nil: undefined });
   const pair = fc
     .tuple(value, value, fc.boolean())
@@ -25,14 +30,28 @@ const slots = <T>(arb: fc.Arbitrary<T>, n: number): fc.Arbitrary<Array<Pair<T>>>
 };
 const side = (keys: string[], list: Array<Pair<unknown>>, s: 0 | 1) =>
   Object.fromEntries(
-    keys.flatMap((key, i) => (list[i]?.[s] === undefined ? [] : [[key, list[i]?.[s]]])),
+    keys.flatMap((key, i) =>
+      list[i]?.[s] === undefined ? [] : [[key, list[i]?.[s]]]
+    )
   );
 
-type Case = { file: string; base: string | undefined; now: string | undefined; loose: boolean };
+type Case = {
+  file: string;
+  base: string | undefined;
+  now: string | undefined;
+  loose: boolean;
+};
 
 /** Values at `path` (`under.key key`, or top-level keys); loose exactly when some value's rank drops. */
-const ranked = <T>(file: string, path: string, arb: fc.Arbitrary<T>, rank: (v?: T) => number) => {
-  const [under = "", keys = ""] = path.includes(".") ? path.split(".") : ["", path];
+const ranked = <T>(
+  file: string,
+  path: string,
+  arb: fc.Arbitrary<T>,
+  rank: (v?: T) => number
+) => {
+  const [under = "", keys = ""] = path.includes(".")
+    ? path.split(".")
+    : ["", path];
   return slots(arb, keys.split(" ").length).map((list): Case => {
     const at = (s: 0 | 1) => {
       const values = side(keys.split(" "), list, s);
@@ -43,16 +62,24 @@ const ranked = <T>(file: string, path: string, arb: fc.Arbitrary<T>, rank: (v?: 
   });
 };
 // A strict option ranks true, then unset (it inherits the strict base config), then anything else.
-const strictRank = (v?: boolean): number => (v === undefined ? 1 : Number(v) * 2);
+const strictRank = (v?: boolean): number =>
+  v === undefined ? 1 : Number(v) * 2;
 const tsconfig = ranked(
   "tsconfig.json",
   "compilerOptions.strict noUnusedLocals",
   fc.boolean(),
-  strictRank,
+  strictRank
 );
 // knip runs an unset rule as "error".
-const knip = ranked("knip.json", "rules.files exports", severity, (v) => level(v ?? "error"));
-const coverage = ranked(".omp/coverage.json", "lines", fc.nat(100), (v) => v ?? 0);
+const knip = ranked("knip.json", "rules.files exports", severity, (v) =>
+  level(v ?? "error")
+);
+const coverage = ranked(
+  ".omp/coverage.json",
+  "lines",
+  fc.nat(100),
+  (v) => v ?? 0
+);
 
 // oxlint's rule list: each listed rule and its category.
 const CATEGORY: Record<string, string> = {
@@ -71,15 +98,16 @@ const UNSET: Record<string, string> = { correctness: "warn" };
 type Rule = string | [string, { max: number }];
 const ruleValue: fc.Arbitrary<Rule> = fc.oneof(
   severity,
-  fc.tuple(severity, fc.nat(2)).map(([on, max]): Rule => [on, { max }]),
+  fc.tuple(severity, fc.nat(2)).map(([on, max]): Rule => [on, { max }])
 );
-const sev = (value?: Rule): number => level(Array.isArray(value) ? value[0] : value);
+const sev = (value?: Rule): number =>
+  level(Array.isArray(value) ? value[0] : value);
 const oxlint = fc
   .tuple(
     slots(severity, 2),
     slots(ruleValue, 3),
     slots(fc.boolean(), 3),
-    slots(fc.subarray(["jest"]), 1),
+    slots(fc.subarray(["jest"]), 1)
   )
   .map(([categories, rules, aliased, plugins]): Case => {
     const config = (s: 0 | 1) => ({
@@ -87,13 +115,17 @@ const oxlint = fc
       rules: Object.fromEntries(
         RULES.flatMap(([name = "", alias], i) => {
           const value = rules[i]?.[s];
-          return value === undefined ? [] : [[aliased[i]?.[s] === true ? alias : name, value]];
-        }),
+          return value === undefined
+            ? []
+            : [[aliased[i]?.[s] === true ? alias : name, value]];
+        })
       ),
       plugins: plugins[0]?.[s] ?? [],
     });
     const category = (s: 0 | 1, key = ""): string =>
-      categories[["correctness", "pedantic"].indexOf(key)]?.[s] ?? UNSET[key] ?? "off";
+      categories[["correctness", "pedantic"].indexOf(key)]?.[s] ??
+      UNSET[key] ??
+      "off";
     const listed = (s: 0 | 1, i: number): Rule | undefined =>
       aliased[i]?.[s] === true ? undefined : rules[i]?.[s];
     // An unset rule runs at its category's level.
@@ -101,7 +133,11 @@ const oxlint = fc
       sev(listed(s, i) ?? category(s, CATEGORY[RULES[i]?.[0] ?? ""]));
     const optionsGone = (i: number): boolean => {
       const [was, is] = [listed(0, i), listed(1, i)];
-      return Array.isArray(was) && sev(was) > 0 && (!Array.isArray(is) || is[1].max !== was[1].max);
+      return (
+        Array.isArray(was) &&
+        sev(was) > 0 &&
+        (!Array.isArray(is) || is[1].max !== was[1].max)
+      );
     };
     // An alias may stand for any rule, so any new or changed one counts. Unset, it
     // runs nothing, so it also loosens like a rule of its own: a lower level, or options that change.
@@ -118,11 +154,20 @@ const oxlint = fc
     };
     const loose =
       ["correctness", "pedantic"].some(
-        (key) => level(category(1, key)) < level(category(0, key)),
+        (key) => level(category(1, key)) < level(category(0, key))
       ) ||
-      RULES.some((_, i) => runs(1, i) < runs(0, i) || optionsGone(i) || alias(i)) ||
-      (plugins[0]?.[0] ?? []).some((plugin) => !(plugins[0]?.[1] ?? []).includes(plugin));
-    return { file: ".oxlintrc.json", base: json(config(0)), now: json(config(1)), loose };
+      RULES.some(
+        (_, i) => runs(1, i) < runs(0, i) || optionsGone(i) || alias(i)
+      ) ||
+      (plugins[0]?.[0] ?? []).some(
+        (plugin) => !(plugins[0]?.[1] ?? []).includes(plugin)
+      );
+    return {
+      file: ".oxlintrc.json",
+      base: json(config(0)),
+      now: json(config(1)),
+      loose,
+    };
   });
 
 // Baseline counts and known dependency-cruiser edges per file; when the files move, their entries follow them.
@@ -130,10 +175,15 @@ const FILES = ["src/a.ts", "src/b.ts", "lib/c.ts"];
 const moved = (
   file: fc.Arbitrary<string>,
   arb: fc.Arbitrary<number | boolean>,
-  entries: (list: Array<Pair<unknown>>, name: (f: string, s: 0 | 1) => string, s: 0 | 1) => unknown,
+  entries: (
+    list: Array<Pair<unknown>>,
+    name: (f: string, s: 0 | 1) => string,
+    s: 0 | 1
+  ) => unknown
 ) =>
   fc.tuple(file, slots(arb, 3), fc.boolean()).map(([path, list, move]) => {
-    const name = (f: string, s: 0 | 1): string => (move && s === 1 ? `${f}.moved` : f);
+    const name = (f: string, s: 0 | 1): string =>
+      move && s === 1 ? `${f}.moved` : f;
     return {
       file: path,
       base: json(entries(list, name, 0)),
@@ -147,40 +197,56 @@ const baseline = moved(
   fc.nat(5),
   (list, name, s) =>
     Object.fromEntries(
-      FILES.map((f, i) => [name(f, s), side(["max-lines"], list.slice(i, i + 1), s)]),
-    ),
+      FILES.map((f, i) => [
+        name(f, s),
+        side(["max-lines"], list.slice(i, i + 1), s),
+      ])
+    )
 );
 const depcruise = moved(
   fc.constant(".omp/depcruise-known.json"),
   fc.constant(true),
   (list, name, s) =>
-    FILES.flatMap((from, i) => (list[i]?.[s] === true ? [{ from: name(from, s), to: "x" }] : [])),
+    FILES.flatMap((from, i) =>
+      list[i]?.[s] === true ? [{ from: name(from, s), to: "x" }] : []
+    )
 );
 
-const ratchet = (gate: Case & { renames?: Array<[string, string]> }): string[] =>
+const ratchet = (
+  gate: Case & { renames?: Array<[string, string]> }
+): string[] =>
   loosenings({ ...gate, category: (rule) => CATEGORY[rule], plugins: [] });
 
 describe("gate ratchet", () => {
   test("any oxlint rule key not in oxlint's rule list, set at any level at the top or in an override, is a finding", () => {
     const any = fc.oneof(
       fc.constantFrom("off", "warn", "error", 0, 1, 2),
-      fc.nat(3).map((max) => ["error", { max }]),
+      fc.nat(3).map((max) => ["error", { max }])
     );
     const key = fc.constantFrom(
       "b",
       "no-cycle",
       "typescript-eslint/b",
-      "eslint-plugin-import/no-cycle",
+      "eslint-plugin-import/no-cycle"
     );
     fc.assert(
       fc.property(key, any, fc.boolean(), (rule, value, override) => {
         const base = { rules: { "typescript/b": "error" } };
-        const set = override ? { overrides: [{ files: ["*.ts"], rules: { [rule]: value } }] } : {};
-        const now = override ? { ...base, ...set } : { rules: { ...base.rules, [rule]: value } };
+        const set = override
+          ? { overrides: [{ files: ["*.ts"], rules: { [rule]: value } }] }
+          : {};
+        const now = override
+          ? { ...base, ...set }
+          : { rules: { ...base.rules, [rule]: value } };
         expect(
-          ratchet({ file: ".oxlintrc.json", base: json(base), now: json(now), loose: true }),
+          ratchet({
+            file: ".oxlintrc.json",
+            base: json(base),
+            now: json(now),
+            loose: true,
+          })
         ).not.toEqual([]);
-      }),
+      })
     );
   });
   test("an oxlint rule on with options loosens when its options change, at any category level", () => {
@@ -191,50 +257,69 @@ describe("gate ratchet", () => {
         fc.nat(3),
         fc.option(fc.nat(3)),
         (on, cat, max, next) => {
-          const config = (rules: object) => json({ categories: { pedantic: cat }, rules });
-          const now = next === null ? {} : { "typescript/b": [on, { max: next }] };
+          const config = (rules: object) =>
+            json({ categories: { pedantic: cat }, rules });
+          const now =
+            next === null ? {} : { "typescript/b": [on, { max: next }] };
           const gate = {
             file: ".oxlintrc.json",
             base: config({ "typescript/b": [on, { max }] }),
             now: config(now),
           };
-          expect(ratchet({ ...gate, loose: true }).length > 0).toBe(next !== max);
-        },
-      ),
+          expect(ratchet({ ...gate, loose: true }).length > 0).toBe(
+            next !== max
+          );
+        }
+      )
     );
   });
   test("a finding exactly when a config goes from strict to loose; unchanged or stricter is clean", () => {
     fc.assert(
-      fc.property(fc.oneof(oxlint, tsconfig, knip, baseline, depcruise, coverage), (gate) => {
-        expect(ratchet(gate).length > 0).toBe(gate.loose);
-      }),
+      fc.property(
+        fc.oneof(oxlint, tsconfig, knip, baseline, depcruise, coverage),
+        (gate) => {
+          expect(ratchet(gate).length > 0).toBe(gate.loose);
+        }
+      )
     );
   });
 
   // Baselines, known edges and the coverage floor are data the property above judges.
   const configs = gateFiles(
     ".github/x.yml apps/w/package.json src/.oxlintrc.json a/.env .gitattributes src/.gitattributes".split(
-      " ",
-    ),
+      " "
+    )
   ).filter(
-    (file) => !/^\.omp\/(?:baseline|jscpd-baseline|depcruise-known|coverage)\.json$/u.test(file),
+    (file) =>
+      !/^\.omp\/(?:baseline|jscpd-baseline|depcruise-known|coverage)\.json$/u.test(
+        file
+      )
   );
   const judgedOnCreation = /(?:^|\/)(?:package|tsconfig[^/]*)\.json$/u;
   const judged =
     /(?:^|\/)(?:\.oxlintrc\.json|package\.json|bun\.lock|tsconfig[^/]*\.json|knip\.json|\.jscpd\.json|\.omp\/config\.yml)$/u;
   test("deleting any gate file is a finding; so is creating one not judged against `{}`, or changing one whose direction cannot be checked", () => {
     fc.assert(
-      fc.property(fc.constantFrom(...configs), fc.string(), fc.string(), (file, base, now) => {
-        expect(ratchet({ file, base, now: undefined, loose: true })).toEqual([`${file} deleted`]);
-        if (!judgedOnCreation.test(file)) {
-          expect(ratchet({ file, base: undefined, now, loose: true })).toEqual([
-            `${file} created (direction cannot be checked)`,
+      fc.property(
+        fc.constantFrom(...configs),
+        fc.string(),
+        fc.string(),
+        (file, base, now) => {
+          expect(ratchet({ file, base, now: undefined, loose: true })).toEqual([
+            `${file} deleted`,
           ]);
+          if (!judgedOnCreation.test(file)) {
+            expect(
+              ratchet({ file, base: undefined, now, loose: true })
+            ).toEqual([`${file} created (direction cannot be checked)`]);
+          }
+          if (!judged.test(file)) {
+            expect(ratchet({ file, base, now, loose: true }).length > 0).toBe(
+              base !== now
+            );
+          }
         }
-        if (!judged.test(file)) {
-          expect(ratchet({ file, base, now, loose: true }).length > 0).toBe(base !== now);
-        }
-      }),
+      )
     );
   });
 });
@@ -242,18 +327,33 @@ describe("gate ratchet", () => {
 test("requiredKinds of a union is the union of requiredKinds: more files never drop a review", () => {
   const path = fc
     .tuple(
-      fc.oneof(repoDir, fc.constantFrom("app/auth", "lib", "design", "packages/x/src")),
-      fc.constantFrom("index", "signIn", "billingPage", "authors", "tokenizer", "Home"),
-      fc.constantFrom(...".ts .tsx .css .vue .py .md .json .test.ts .spec.tsx".split(" ")),
+      fc.oneof(
+        repoDir,
+        fc.constantFrom("app/auth", "lib", "design", "packages/x/src")
+      ),
+      fc.constantFrom(
+        "index",
+        "signIn",
+        "billingPage",
+        "authors",
+        "tokenizer",
+        "Home"
+      ),
+      fc.constantFrom(
+        ...".ts .tsx .css .vue .py .md .json .test.ts .spec.tsx".split(" ")
+      )
     )
     .map(([dir, name, ext]) => `${dir}/${name}${ext}`);
   fc.assert(
     fc.property(fc.array(path), fc.array(path), (left, right) => {
-      const each = new Set([...gates.requiredKinds(left), ...gates.requiredKinds(right)]);
+      const each = new Set([
+        ...gates.requiredKinds(left),
+        ...gates.requiredKinds(right),
+      ]);
       expect(gates.requiredKinds([...left, ...right])).toEqual(
-        gates.KINDS.filter((kind) => each.has(kind)),
+        gates.KINDS.filter((kind) => each.has(kind))
       );
-    }),
+    })
   );
 });
 
@@ -262,9 +362,12 @@ const output = (lines: string[]): string =>
 
 test("verdictSha: only an exact final `Reviewed: <sha>` then `Verdict: clean` counts", () => {
   const sha = fc.stringMatching(/^[0-9a-f]{40}$/u);
-  const body = fc.array(fc.constantFrom("ok", "Reviewed: 1234567", "Verdict: clean", "```"), {
-    maxLength: 4,
-  });
+  const body = fc.array(
+    fc.constantFrom("ok", "Reviewed: 1234567", "Verdict: clean", "```"),
+    {
+      maxLength: 4,
+    }
+  );
   const text = fc
     .string({ minLength: 1 })
     .filter((line) => !/[\n<`]/u.test(line) && line.trim() !== "");
@@ -285,17 +388,24 @@ test("verdictSha: only an exact final `Reviewed: <sha>` then `Verdict: clean` co
         .constantFrom(good.slice(0, 6), good.padEnd(41, "0"))
         .map((wrong) => [`Reviewed: ${wrong}`, "Verdict: clean"]),
       fc
-        .constantFrom("verdict: clean", "Verdict: Clean", "VERDICT: clean", "Verdict: blocked")
-        .map((verdict) => [`Reviewed: ${good}`, verdict]),
+        .constantFrom(
+          "verdict: clean",
+          "Verdict: Clean",
+          "VERDICT: clean",
+          "Verdict: blocked"
+        )
+        .map((verdict) => [`Reviewed: ${good}`, verdict])
     );
   fc.assert(
     fc.property(body, sha, sha.chain(broken), (lines, good, bad) => {
-      expect(verdictSha(output([...lines, `Reviewed: ${good}`, "Verdict: clean"]))).toEqual({
+      expect(
+        verdictSha(output([...lines, `Reviewed: ${good}`, "Verdict: clean"]))
+      ).toEqual({
         verdict: "clean",
         sha: good,
       });
       expect(verdictSha(output([...lines, ...bad]))?.verdict).not.toBe("clean");
-    }),
+    })
   );
 });
 
@@ -303,8 +413,17 @@ const files = (paths: readonly string[]): Record<string, string> =>
   Object.fromEntries(paths.map((path) => [path, "x"]));
 
 test("removeRetired deletes only regular files under the kit prefixes, listed in the old lock and gone from the kit", () => {
-  const KIT = [".omp/scripts/a.ts", ".omp/hooks/pre/b.ts", ".agents/rules/c.md"];
-  const OTHER = ["docs/x.md", "src/a.ts", ".omp/notes.md", ".omp/scripts/kept.ts"];
+  const KIT = [
+    ".omp/scripts/a.ts",
+    ".omp/hooks/pre/b.ts",
+    ".agents/rules/c.md",
+  ];
+  const OTHER = [
+    "docs/x.md",
+    "src/a.ts",
+    ".omp/notes.md",
+    ".omp/scripts/kept.ts",
+  ];
   const outside = tree();
   // Climbing out, absolute, through a symlinked folder, a folder, or below a file.
   const hostile = [
@@ -324,30 +443,35 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
         fs.writeFileSync(join(outside, "victim"), "x");
         const root = tree(files([...inTree, ".omp/scripts/dir/x"]));
         const kit = tree(
-          files([...shipped, ".omp/scripts/kept.ts"].map((path) => `templates/${path}`)),
+          files(
+            [...shipped, ".omp/scripts/kept.ts"].map(
+              (path) => `templates/${path}`
+            )
+          )
         );
         fs.mkdirSync(join(root, ".agents", "rules"), { recursive: true });
         fs.symlinkSync(outside, join(root, ".agents", "rules", "link"));
         fs.writeFileSync(
           join(root, ".omp", "kit-lock.json"),
-          json({ files: Object.fromEntries(lock.map((key) => [key, "0"])) }),
+          json({ files: Object.fromEntries(lock.map((key) => [key, "0"])) })
         );
         const gone = lock.filter(
-          (key) => KIT.includes(key) && inTree.includes(key) && !shipped.includes(key),
+          (key) =>
+            KIT.includes(key) && inTree.includes(key) && !shipped.includes(key)
         );
         expect(removeRetired(root, kit)).toEqual(
-          gone.map((key) => `gone ${key} (no longer in the kit)`),
+          gone.map((key) => `gone ${key} (no longer in the kit)`)
         );
-        expect(inTree.filter((file) => !fs.existsSync(join(root, file))).toSorted()).toEqual(
-          gone.toSorted(),
-        );
+        expect(
+          inTree.filter((file) => !fs.existsSync(join(root, file))).toSorted()
+        ).toEqual(gone.toSorted());
         expect(fs.readdirSync(outside)).toEqual(["victim"]);
         for (const dir of [root, kit]) {
           fs.rmSync(dir, { recursive: true });
         }
-      },
+      }
     ),
-    { numRuns: 50 },
+    { numRuns: 50 }
   );
   fs.rmSync(outside, { recursive: true });
 });

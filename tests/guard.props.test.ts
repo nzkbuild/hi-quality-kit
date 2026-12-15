@@ -6,7 +6,9 @@
  * delegated agents and MCP tools. A GitHub ruleset on main and staging is the real guarantee.
  */
 import { describe, expect, test } from "bun:test";
+
 import * as fc from "fast-check";
+
 import { gitViolation } from "../templates/.omp/scripts/git-rules";
 import { writtenPaths } from "../templates/.omp/scripts/writes";
 import { git, inLine, quoted, repoDir, sep, sibling } from "./arb";
@@ -42,17 +44,28 @@ const BLOCKED = [
 const blocked = fc.oneof(
   fc.constantFrom(...BLOCKED).chain((spec) => git(spec)),
   fc
-    .constantFrom("remote.origin.push=+HEAD:refs/heads/main", "CORE.HOOKSPATH=x", "alias.p=push")
+    .constantFrom(
+      "remote.origin.push=+HEAD:refs/heads/main",
+      "CORE.HOOKSPATH=x",
+      "alias.p=push"
+    )
     .chain((key) => git("push origin", fc.constant(`-c ${key}`))),
   git("commit -m x").map((commit) => `LEFTHOOK=0 ${commit}`),
   fc
     .tuple(
-      fc.constantFrom("checkout main", "switch -q staging", "checkout -", "checkout @{-1}"),
-      sep,
+      fc.constantFrom(
+        "checkout main",
+        "switch -q staging",
+        "checkout -",
+        "checkout @{-1}"
+      ),
+      sep
     )
     .chain(([to, op]) =>
-      git(to).chain((switched) => git("push origin feat/x").map((push) => switched + op + push)),
-    ),
+      git(to).chain((switched) =>
+        git("push origin feat/x").map((push) => switched + op + push)
+      )
+    )
 );
 
 describe("gitViolation over shell spellings", () => {
@@ -60,22 +73,33 @@ describe("gitViolation over shell spellings", () => {
     fc.assert(
       fc.property(
         inLine(blocked),
-        (command) => gitViolation(command, "/repo", () => "feat/x") !== undefined,
-      ),
+        (command) =>
+          gitViolation(command, "/repo", () => "feat/x") !== undefined
+      )
     );
   });
   test("dry runs and look-alike branch names pass", () => {
     const safe = fc.oneof(
       fc
-        .constantFrom("push -n", "push --dry-run", "push -un", "merge -n", "push feat/main-menu")
+        .constantFrom(
+          "push -n",
+          "push --dry-run",
+          "push -un",
+          "merge -n",
+          "push feat/main-menu"
+        )
         .chain((spec) => git(`${spec} origin feat/x`)),
       fc
         .constantFrom("fix/maintenance", "feat/a+b", "mainline")
         .chain((ref) => git(`push origin ${ref}`)),
-      fc.constant("git checkout main -- src/a.ts && git push origin feat/x"),
+      fc.constant("git checkout main -- src/a.ts && git push origin feat/x")
     );
     fc.assert(
-      fc.property(safe, (command) => gitViolation(command, "/repo", () => "feat/x") === undefined),
+      fc.property(
+        safe,
+        (command) =>
+          gitViolation(command, "/repo", () => "feat/x") === undefined
+      )
     );
   });
 });
@@ -91,7 +115,9 @@ const RUN_SCRIPT = [
   ["/tmp/p.py", "python3 /tmp/p.py"],
 ];
 const runScript = (body: string): string[] =>
-  RUN_SCRIPT.map(([file, run]) => `cat > ${file} <<'EOF'\n${body}\nEOF\n${run}`);
+  RUN_SCRIPT.map(
+    ([file, run]) => `cat > ${file} <<'EOF'\n${body}\nEOF\n${run}`
+  );
 
 // Spellings the generator does not make: comments and apostrophes, eval-cell syntax, line continuations, heredocs.
 test.each([
@@ -136,21 +162,29 @@ test.each([
 describe("false blocks and package edits (X01-X03)", () => {
   test("X01: grep with a flag bundle over a glob, beside any command, writes nothing", () => {
     const grep = fc
-      .tuple(fc.constantFrom("-ln", "-rln", "-cl", "-nl", "-lv"), quoted("ponytail"))
+      .tuple(
+        fc.constantFrom("-ln", "-rln", "-cl", "-nl", "-lv"),
+        quoted("ponytail")
+      )
       .map(([flags, word]) => `grep ${flags} ${word} tests/*.ts`);
     fc.assert(
       fc.property(fc.tuple(sibling, sep, grep), ([before, op, read]) => {
         const command = before + op + read;
         return writtenPaths(command, "/repo").length === 0;
-      }),
+      })
     );
   });
   test("X02: a package edit after cd writes that workspace's package.json", () => {
-    const edit = fc.tuple(repoDir, fc.constantFrom("npm pkg set x=y", "bun pm pkg delete x"));
+    const edit = fc.tuple(
+      repoDir,
+      fc.constantFrom("npm pkg set x=y", "bun pm pkg delete x")
+    );
     fc.assert(
       fc.property(edit, ([dir, change]) =>
-        writtenPaths(`cd ${dir} && ${change}`, "/repo").includes(`${dir}/package.json`),
-      ),
+        writtenPaths(`cd ${dir} && ${change}`, "/repo").includes(
+          `${dir}/package.json`
+        )
+      )
     );
   });
   test("X03: a quoted heredoc body written to a file outside the repo is data, not commands", () => {
@@ -161,15 +195,15 @@ describe("false blocks and package edits (X01-X03)", () => {
         "git apply fix.diff",
         "git push --force",
         "| D9 | x | owner |",
-        "cp /tmp/a.ts src/a.ts",
+        "cp /tmp/a.ts src/a.ts"
       ),
-      { minLength: 1, maxLength: 4 },
+      { minLength: 1, maxLength: 4 }
     );
     const opener = fc.constantFrom(
       "cat > /tmp/notes.md <<'EOF'",
       'cat <<"EOF" > /tmp/notes.md',
       String.raw`tee /tmp/notes.md <<\EOF`,
-      "cd docs && cat >/tmp/n.md <<-'EOF'",
+      "cd docs && cat >/tmp/n.md <<-'EOF'"
     );
     fc.assert(
       fc.property(opener, prose, (open, body) => {
@@ -178,7 +212,7 @@ describe("false blocks and package edits (X01-X03)", () => {
           writtenPaths(command, "/repo").length === 0 &&
           gitViolation(command, "/repo", () => "feat/x") === undefined
         );
-      }),
+      })
     );
   });
   test.each([

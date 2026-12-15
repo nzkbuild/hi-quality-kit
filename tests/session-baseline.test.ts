@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+
 import { summarize } from "../scripts/baseline";
 import { freshRecords, readSessions } from "../scripts/baseline-read";
 import { renderMarkdown } from "../scripts/baseline-report";
@@ -43,7 +44,10 @@ describe("baseline summary", () => {
     const parent = [{ id: "a" }, { id: "b" }];
     expect(freshRecords(parent, seen)).toHaveLength(2);
     const child = [{ id: "a" }, { id: "b" }, { id: "c" }, { type: "title" }];
-    expect(freshRecords(child, seen).map((r) => r["id"])).toEqual(["c", undefined]);
+    expect(freshRecords(child, seen).map((r) => r["id"])).toEqual([
+      "c",
+      undefined,
+    ]);
   });
 
   test("renders a markdown report with the per-day table", () => {

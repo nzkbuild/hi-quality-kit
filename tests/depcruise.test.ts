@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { KIT_ROOT } from "../scripts/lib";
 import { tree } from "./helpers";
 
@@ -21,7 +22,7 @@ const fixture = (): string => {
 test("two depcruise runs at once (two agents' checks) both pass and leave no part files", async () => {
   const root = fixture();
   const runs = [0, 1].map(() =>
-    Bun.spawn(["bun", SCRIPT], { cwd: root, stdout: "pipe", stderr: "pipe" }),
+    Bun.spawn(["bun", SCRIPT], { cwd: root, stdout: "pipe", stderr: "pipe" })
   );
   const codes = await Promise.all(runs.map(async (run) => run.exited));
   expect(codes).toEqual([0, 0]);
@@ -32,9 +33,13 @@ test("an absent baseline is no warning: depcruise gets an existing empty baselin
   const root = fixture();
   writeFileSync(
     join(root, "node_modules", ".bin", "depcruise"),
-    '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\n[ -f "$2" ] || echo "Known violations file $2 does not exist yet" >&2\necho "[]" > "$2"\n',
+    '#!/bin/sh\nwhile [ "$1" != "--baseline" ]; do shift; done\n[ -f "$2" ] || echo "Known violations file $2 does not exist yet" >&2\necho "[]" > "$2"\n'
   );
-  const proc = Bun.spawnSync(["bun", SCRIPT], { cwd: root, stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawnSync(["bun", SCRIPT], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   expect(proc.exitCode).toBe(0);
   expect(proc.stderr.toString()).not.toContain("does not exist");
 });

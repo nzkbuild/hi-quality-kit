@@ -4,13 +4,21 @@
 // `issue` keeps one open "Freshness report" issue in $GITHUB_REPOSITORY, closed when nothing is behind)
 import { mustRun, versions } from "./lib";
 
-export type Gap = "none" | "ahead" | "patch" | "minor" | "major" | "unknown" | "failed";
+export type Gap =
+  | "none"
+  | "ahead"
+  | "patch"
+  | "minor"
+  | "major"
+  | "unknown"
+  | "failed";
 export type Row = { name: string; pinned: string; latest: string; gap: Gap };
 
 const STABLE = /^v?\d+\.\d+\.\d+$/u;
 const LEVELS = ["major", "minor", "patch"] as const;
 
-const parseVersion = (text: string): number[] => text.replace(/^v/u, "").split(".").map(Number);
+const parseVersion = (text: string): number[] =>
+  text.replace(/^v/u, "").split(".").map(Number);
 
 /** How far `pinned` trails `latest`: none, patch, minor, major (or unknown when either is not semver). */
 export const gap = (pinned: string, latest: string): Gap => {
@@ -26,7 +34,8 @@ export const gap = (pinned: string, latest: string): Gap => {
   return (a[index] ?? 0) > (b[index] ?? 0) ? "ahead" : level;
 };
 
-const npmLatest = (pkg: string): string => mustRun(["bun", "info", pkg, "version"]).trim();
+const npmLatest = (pkg: string): string =>
+  mustRun(["bun", "info", pkg, "version"]).trim();
 const ghLatest = (repo: string): string =>
   mustRun(["gh", "api", `repos/${repo}/releases/latest`, "-q", ".tag_name"])
     .trim()
@@ -43,8 +52,12 @@ const ghLatestLike = (repo: string, ref: string): string => {
   ]);
   const match = tags
     .split("\n")
-    .find((tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length)));
-  return match === undefined ? "" : match.slice(prefix.length).replace(/^v/u, "");
+    .find(
+      (tag) => tag.startsWith(prefix) && STABLE.test(tag.slice(prefix.length))
+    );
+  return match === undefined
+    ? ""
+    : match.slice(prefix.length).replace(/^v/u, "");
 };
 
 const ghHead = (repo: string, path?: string): string =>
@@ -59,7 +72,11 @@ const ghHead = (repo: string, path?: string): string =>
   ]).trim();
 
 /** One pin's row; a lookup that throws gives a `failed` row with the error, so one outage skips no other pin. */
-export const pinRow = (name: string, pinned: string, lookup: () => string): Row => {
+export const pinRow = (
+  name: string,
+  pinned: string,
+  lookup: () => string
+): Row => {
   try {
     const latest = lookup();
     return {
@@ -79,23 +96,29 @@ export const pinRow = (name: string, pinned: string, lookup: () => string): Row 
   }
 };
 
-const repoOf = (url: string): string => /github\.com\/([^/]+\/[^/]+)\//u.exec(url)?.[1] ?? "";
+const repoOf = (url: string): string =>
+  /github\.com\/([^/]+\/[^/]+)\//u.exec(url)?.[1] ?? "";
 
 const collect = (): Row[] => [
   pinRow("omp", versions.omp.version, () => npmLatest(versions.omp.package)),
-  pinRow("bun", versions.runtime.bun, () => ghLatest("oven-sh/bun").replace(/^bun-v/u, "")),
+  pinRow("bun", versions.runtime.bun, () =>
+    ghLatest("oven-sh/bun").replace(/^bun-v/u, "")
+  ),
   ...Object.entries(versions.devDependencies).map(([name, version]) =>
-    pinRow(name, version, () => npmLatest(name)),
+    pinRow(name, version, () => npmLatest(name))
   ),
   ...Object.entries(versions.plugins).map(([name, pin]) => {
     // A plugin without releases is pinned to a commit: compare with the head of its default branch.
     const stable = STABLE.test(pin.version);
-    return pinRow(`plugin ${name}`, stable ? pin.version : pin.sha.slice(0, 7), () =>
-      stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path),
+    return pinRow(
+      `plugin ${name}`,
+      stable ? pin.version : pin.sha.slice(0, 7),
+      () =>
+        stable ? ghLatestLike(pin.repo, pin.ref) : ghHead(pin.repo, pin.path)
     );
   }),
   ...Object.entries(versions.mirrors).map(([name, pin]) =>
-    pinRow(`mirror ${name}`, pin.sha.slice(0, 7), () => ghHead(pin.repo)),
+    pinRow(`mirror ${name}`, pin.sha.slice(0, 7), () => ghHead(pin.repo))
   ),
   ...Object.entries(versions.binaries).map(([name, pin]) => {
     const repo = repoOf(pin.url);
@@ -103,10 +126,12 @@ const collect = (): Row[] => [
   }),
 ];
 
-const isBehind = (row: Row): boolean => row.gap !== "none" && row.gap !== "ahead";
+const isBehind = (row: Row): boolean =>
+  row.gap !== "none" && row.gap !== "ahead";
 
 const MARKS: Partial<Record<Gap, string>> = { major: "OLD ", failed: "FAIL" };
-const markOf = (row: Row): string => (isBehind(row) ? (MARKS[row.gap] ?? "note") : "ok  ");
+const markOf = (row: Row): string =>
+  isBehind(row) ? (MARKS[row.gap] ?? "note") : "ok  ";
 
 const line = (row: Row): string =>
   `${markOf(row)} ${row.name}: pinned ${row.pinned}, latest ${row.latest} (${row.gap})`;
@@ -140,13 +165,30 @@ const upsertIssue = (rows: Row[]): void => {
   const body = reportBody(rows, date);
   if (body === undefined) {
     if (open !== "") {
-      mustRun(["gh", "issue", "close", open, "--comment", `All pins current on ${date}.`]);
+      mustRun([
+        "gh",
+        "issue",
+        "close",
+        open,
+        "--comment",
+        `All pins current on ${date}.`,
+      ]);
       console.log(`closed #${open}`);
     }
     return;
   }
   if (open === "") {
-    console.log(mustRun(["gh", "issue", "create", "--title", TITLE, "--body", body]).trim());
+    console.log(
+      mustRun([
+        "gh",
+        "issue",
+        "create",
+        "--title",
+        TITLE,
+        "--body",
+        body,
+      ]).trim()
+    );
   } else {
     console.log(mustRun(["gh", "issue", "edit", open, "--body", body]).trim());
   }
@@ -164,7 +206,7 @@ const main = (mode: string | undefined): void => {
   const failed = rows.filter((row) => row.gap === "failed").length;
   const behind = rows.filter((row) => isBehind(row)).length;
   console.log(
-    `\n${old} a major version behind, ${failed} lookup(s) failed, ${behind - old - failed} minor/patch behind or unknown, ${rows.length} pins checked.`,
+    `\n${old} a major version behind, ${failed} lookup(s) failed, ${behind - old - failed} minor/patch behind or unknown, ${rows.length} pins checked.`
   );
   if (mode === "issue") {
     upsertIssue(rows);

@@ -1,22 +1,16 @@
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative } from "node:path";
-import pinned from "../versions.json" with { type: "json" };
-import { z } from "zod";
-import { stdoutOrThrow } from "./doctor-lib";
+import { dirname, join } from "node:path";
+
 import {
   MAX_THINKING_SUFFIX_OPTIONS,
   splitThinkingSuffix,
 } from "@oh-my-pi/pi-coding-agent/config/model-selector";
+import { z } from "zod";
+
+import pinned from "../versions.json" with { type: "json" };
+import { stdoutOrThrow } from "./doctor-lib";
 
 export const KIT_ROOT = join(import.meta.dir, "..");
 type Asset = { file: string; sha256: string };
@@ -207,24 +201,34 @@ const withoutLevel = (model: string): string =>
   splitThinkingSuffix(model, undefined, MAX_THINKING_SUFFIX_OPTIONS).base;
 
 /** Without OMP's model registry, a literal ID ending in `:max` reads as the max level. */
-export const differsFromDefault = (roles: Record<string, string>, role: string): boolean => {
+export const differsFromDefault = (
+  roles: Record<string, string>,
+  role: string
+): boolean => {
   const [base, model] = [roles["default"], roles[role]];
-  return base !== undefined && model !== undefined && withoutLevel(model) !== withoutLevel(base);
+  return (
+    base !== undefined &&
+    model !== undefined &&
+    withoutLevel(model) !== withoutLevel(base)
+  );
 };
 
 /** `modelRoles` from `omp config get`; a role saved as an empty string reads as unset. */
 export const modelRoles = (json: string): Record<string, string> =>
   Object.fromEntries(
-    Object.entries(z.record(z.string(), z.string()).parse(JSON.parse(json))).filter(
-      ([, model]) => model !== "",
-    ),
+    Object.entries(
+      z.record(z.string(), z.string()).parse(JSON.parse(json))
+    ).filter(([, model]) => model !== "")
   );
 
 /** The roles kit agents and the advisor use. */
 export type FallbackRole = "advisor" | "task" | "slow";
 
 /** The model a role resolves to: its own, else OMP's fallback (an advisor never falls back to the default). */
-export const roleModel = (roles: Record<string, string>, role: FallbackRole): string => {
+export const roleModel = (
+  roles: Record<string, string>,
+  role: FallbackRole
+): string => {
   const own = roles[role];
   if (own !== undefined) {
     return own;
@@ -262,16 +266,26 @@ export const kitSettings = (cores: number): Record<string, string> => ({
 });
 
 /** Roles a budget can set; a role outside a budget keeps its current model. */
-export const KIT_ROLES = ["default", "task", "slow", "smol", "commit", "vision", "plan"] as const;
+export const KIT_ROLES = [
+  "default",
+  "task",
+  "slow",
+  "smol",
+  "commit",
+  "vision",
+  "plan",
+] as const;
 
 /** Each set kit role with its model and whether that model (without its `:level`) is a selector in OMP's catalog. */
 export const kitRoleModels = (
   catalog: Set<string>,
-  roles: Record<string, string>,
+  roles: Record<string, string>
 ): Array<[role: string, model: string, known: boolean]> =>
   KIT_ROLES.flatMap((role) => {
     const model = roles[role];
-    return model === undefined ? [] : [[role, model, catalog.has(withoutLevel(model))]];
+    return model === undefined
+      ? []
+      : [[role, model, catalog.has(withoutLevel(model))]];
   });
 
 /**
@@ -287,122 +301,9 @@ export const pluginsDir = join(homedir(), ".omp", "plugins");
 
 /** Read a JSON file through its schema; a missing file reads as `{}`. */
 export const readJsonFile = <T>(file: string, schema: z.ZodType<T>): T =>
-  schema.parse(JSON.parse(existsSync(file) ? readFileSync(file, "utf8") : "{}"));
-type SkillDir = [dir: string, name: string];
-
-/** A skill's frontmatter name, which can differ from its folder (taste-skill). */
-const declaredName = (skill: string, folder: string): string =>
-  /^name:\s*["']?([^"'\n]+?)["']?\s*$/mu.exec(readFileSync(skill, "utf8"))?.[1] ?? folder;
-
-/** Skills under `root`; a folder without SKILL.md is searched for nested skills. */
-export const skillDirs = (root: string): SkillDir[] => {
-  if (!existsSync(root)) {
-    return [];
-  }
-  return readdirSync(root)
-    .filter((name) => !name.startsWith(".") && name !== "node_modules")
-    .flatMap((name): SkillDir[] => {
-      const path = join(root, name);
-      if (!existsSync(path) || !statSync(path).isDirectory()) {
-        return [];
-      }
-      const skill = join(path, "SKILL.md");
-      if (!existsSync(skill)) {
-        return skillDirs(path);
-      }
-      return [[path, declaredName(skill, name)]];
-    });
-};
-
-const manifestSkillDirs = (root: string): string[] | undefined => {
-  for (const file of [join(root, ".claude-plugin", "plugin.json"), join(root, "plugin.json")]) {
-    if (!existsSync(file)) {
-      continue;
-    }
-    const declared = readJsonFile(
-      file,
-      z.looseObject({ skills: z.union([z.string(), z.array(z.string())]).optional() }),
-    ).skills;
-    const entries = declared === undefined ? [] : [declared].flat();
-    if (entries.length > 0) {
-      return entries.map((entry) => join(root, entry));
-    }
-    return undefined;
-  }
-  return undefined;
-};
-
-/**
- * The skills OMP loads from an installed plugin: the root itself when it is one skill (a git-subdir pin),
- * else the manifest's `skills` entries when it declares them (mattpocock lists each skill, so its
- * `in-progress/` drafts never count), else its `skills/` folder, else the root itself (a bare skills container).
- */
-export const loadedSkillDirs = (root: string): SkillDir[] => {
-  const single = join(root, "SKILL.md");
-  if (existsSync(single)) {
-    return [[root, declaredName(single, root.split("/").at(-1) ?? root)]];
-  }
-  const fromManifest = manifestSkillDirs(root);
-  if (fromManifest !== undefined) {
-    return fromManifest.flatMap((dir) =>
-      existsSync(join(dir, "SKILL.md"))
-        ? [[dir, declaredName(join(dir, "SKILL.md"), dir.split("/").at(-1) ?? dir)]]
-        : skillDirs(dir),
-    );
-  }
-  return skillDirs(existsSync(join(root, "skills")) ? join(root, "skills") : root);
-};
-
-/** Folders holding the pinned skills: the installed copy of each pinned plugin. */
-export const pinnedSkillRoots = (): string[] => {
-  const kitVersion = readJsonFile(
-    join(KIT_ROOT, ".omp-plugin", "plugin.json"),
-    z.looseObject({ version: z.string().optional() }),
-  ).version;
-  const expected = new Set([
-    ...Object.entries(versions.plugins).map(
-      ([name, pin]) => `${MARKETPLACE}___${name}___${pin.version}`,
-    ),
-    `${MARKETPLACE}___hi-quality-kit___${kitVersion ?? ""}`,
-  ]);
-  const cache = join(pluginsDir, "cache", "plugins");
-  return existsSync(cache)
-    ? readdirSync(cache)
-        .filter((name) => expected.has(name))
-        .map((name) => join(cache, name))
-    : [];
-};
-
-/** Folders OMP also loads skills from, outside the pinned plugins. */
-export const looseSkillRoots = (agent: string): string[] => [
-  join(homedir(), ".agents", "skills"),
-  join(homedir(), ".claude", "skills"),
-  join(agent, "skills"),
-  join(agent, "managed-skills"),
-];
-
-/**
- * Where each loose copy of a pinned skill moves: `dest` plus its path under `home`, so same-named folders from
- * two roots never collide and each shows where it came from.
- */
-export const duplicateMoves = (
-  loose: SkillDir[],
-  pinnedNames: ReadonlySet<string>,
-  home: string,
-  dest: string,
-): Array<[from: string, to: string]> => {
-  const seen = new Set<string>();
-  return loose
-    .filter(([, name]) => pinnedNames.has(name))
-    .flatMap(([dir]): Array<[from: string, to: string]> => {
-      const real = realpathSync(dir);
-      if (seen.has(real)) {
-        return [];
-      }
-      seen.add(real);
-      return [[dir, join(dest, relative(home, dir))]];
-    });
-};
+  schema.parse(
+    JSON.parse(existsSync(file) ? readFileSync(file, "utf8") : "{}")
+  );
 
 export type RunResult = { code: number; stdout: string; stderr: string };
 
@@ -413,12 +314,20 @@ export const run = (cmd: string[], cwd?: string): RunResult => {
     stderr: "pipe",
     env: process.env,
   });
-  return { code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
+  return {
+    code: proc.exitCode,
+    stdout: proc.stdout.toString(),
+    stderr: proc.stderr.toString(),
+  };
 };
 
-export const mustRun = (cmd: string[], cwd?: string): string => stdoutOrThrow(cmd, run(cmd, cwd));
+export const mustRun = (cmd: string[], cwd?: string): string =>
+  stdoutOrThrow(cmd, run(cmd, cwd));
 
-const ConfigList = z.record(z.string(), z.looseObject({ value: z.unknown().optional() }));
+const ConfigList = z.record(
+  z.string(),
+  z.looseObject({ value: z.unknown().optional() })
+);
 
 /**
  * Every OMP setting's current value as `omp config set` text (strings as-is, others as JSON), read with one
@@ -428,17 +337,24 @@ export const parseConfigList = (json: string): Map<string, string> =>
   new Map(
     Object.entries(ConfigList.parse(JSON.parse(json)))
       .filter(([, setting]) => setting.value !== undefined)
-      .map(([key, { value }]) => [key, typeof value === "string" ? value : JSON.stringify(value)]),
+      .map(([key, { value }]) => [
+        key,
+        typeof value === "string" ? value : JSON.stringify(value),
+      ])
   );
 
 export const ompConfig = (): Map<string, string> =>
   parseConfigList(mustRun(["omp", "config", "list", "--json"]));
 
-const ModelCatalog = z.object({ models: z.array(z.object({ selector: z.string() })) });
+const ModelCatalog = z.object({
+  models: z.array(z.object({ selector: z.string() })),
+});
 
 /** Selectors in the output of `omp models --json`; throws on bad JSON or shape. */
 export const parseModelCatalog = (json: string): Set<string> =>
-  new Set(ModelCatalog.parse(JSON.parse(json)).models.map((model) => model.selector));
+  new Set(
+    ModelCatalog.parse(JSON.parse(json)).models.map((model) => model.selector)
+  );
 
 /** Version text of a pinned binary: gitleaks answers `version`. */
 export const installedVersion = (path: string): string =>
@@ -448,7 +364,10 @@ export const sha256 = (bytes: Uint8Array): string =>
   createHash("sha256").update(bytes).digest("hex");
 
 /** Download a pinned release asset and refuse it unless its SHA-256 matches versions.json. */
-export const fetchVerified = async (binary: Binary, dest: string): Promise<Asset> => {
+export const fetchVerified = async (
+  binary: Binary,
+  dest: string
+): Promise<Asset> => {
   const asset = binary.assets[platformKey];
   if (asset === undefined) {
     throw new Error(`no pinned asset for ${platformKey}`);
@@ -460,7 +379,9 @@ export const fetchVerified = async (binary: Binary, dest: string): Promise<Asset
   const bytes = new Uint8Array(await response.arrayBuffer());
   const got = sha256(bytes);
   if (got !== asset.sha256) {
-    throw new Error(`checksum mismatch for ${asset.file}: expected ${asset.sha256}, got ${got}`);
+    throw new Error(
+      `checksum mismatch for ${asset.file}: expected ${asset.sha256}, got ${got}`
+    );
   }
   mkdirSync(dirname(dest), { recursive: true });
   writeFileSync(dest, bytes);
@@ -470,7 +391,9 @@ export const fetchVerified = async (binary: Binary, dest: string): Promise<Asset
 /** OMP's agent dir for the active profile (OMP_PROFILE), as `omp config path` reports it. */
 export const agentDir = (): string => {
   const out = run(["omp", "config", "path"]).stdout.trim().split("\n").at(-1);
-  return out !== undefined && out.length > 0 ? out : join(homedir(), ".omp", "agent");
+  return out !== undefined && out.length > 0
+    ? out
+    : join(homedir(), ".omp", "agent");
 };
 
 export const McpConfig = z.looseObject({
@@ -485,11 +408,17 @@ export const PluginList = z.looseObject({
         id: z.string(),
         scope: z.string().optional(),
         entries: z.array(z.looseObject({ version: z.string() })),
-      }),
+      })
     )
     .optional(),
   npm: z
-    .array(z.looseObject({ name: z.string(), version: z.string(), enabled: z.boolean() }))
+    .array(
+      z.looseObject({
+        name: z.string(),
+        version: z.string(),
+        enabled: z.boolean(),
+      })
+    )
     .optional(),
 });
 
@@ -498,4 +427,5 @@ export const writeJson = (file: string, value: unknown): void => {
   writeFileSync(file, `${JSON.stringify(value, null, "\t")}\n`);
 };
 
-export const exe = (name: string): string => (process.platform === "win32" ? `${name}.exe` : name);
+export const exe = (name: string): string =>
+  process.platform === "win32" ? `${name}.exe` : name;

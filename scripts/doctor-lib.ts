@@ -14,7 +14,11 @@ export const runAsync = async (cmd: string[]): Promise<RunResult> => {
     slots -= 1;
   }
   try {
-    const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", env: process.env });
+    const proc = Bun.spawn(cmd, {
+      stdout: "pipe",
+      stderr: "pipe",
+      env: process.env,
+    });
     const [stdout, stderr, code] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
@@ -35,7 +39,7 @@ export const runAsync = async (cmd: string[]): Promise<RunResult> => {
 export const stdoutOrThrow = (cmd: string[], result: RunResult): string => {
   if (result.code !== 0) {
     throw new Error(
-      `${cmd.join(" ")} failed (${result.code}):\n${result.stdout}\n${result.stderr}`,
+      `${cmd.join(" ")} failed (${result.code}):\n${result.stdout}\n${result.stderr}`
     );
   }
   return result.stdout;
@@ -46,7 +50,13 @@ export const mustRunAsync = async (cmd: string[]): Promise<string> =>
   stdoutOrThrow(cmd, await runAsync(cmd));
 
 /** One doctor check; `fix` is the single command that clears it. */
-export type Check = { name: string; ok: boolean; detail: string; warn?: boolean; fix?: string };
+export type Check = {
+  name: string;
+  ok: boolean;
+  detail: string;
+  warn?: boolean;
+  fix?: string;
+};
 
 // Most kit checks clear with a re-run of the installer.
 const DEFAULT_FIX = "bun scripts/install.ts";

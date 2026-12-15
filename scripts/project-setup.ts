@@ -1,22 +1,18 @@
 import {
-  cpSync,
   existsSync,
   lstatSync,
-  mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
+
 import { z } from "zod";
+
 import {
   MANUAL_SKILLS,
-  MARKETPLACE,
-  PluginList,
   STACK_SKILLS,
   mustRun,
   readJsonFile,
@@ -28,7 +24,10 @@ import type { Stack } from "./lib";
 const unignoreRouteTrees = (text: string): string =>
   text
     .split("\n")
-    .filter((line) => !/(?:^|\/)routeTree[.]gen[.]ts$/u.test(line.trim().replace(/^!/u, "")))
+    .filter(
+      (line) =>
+        !/(?:^|\/)routeTree[.]gen[.]ts$/u.test(line.trim().replace(/^!/u, ""))
+    )
     .join("\n");
 
 export const workspaces = (root: string): string[] =>
@@ -37,7 +36,7 @@ export const workspaces = (root: string): string[] =>
       ? readdirSync(join(root, dir))
           .filter((name) => existsSync(join(root, dir, name, "package.json")))
           .map((name) => join(dir, name))
-      : [],
+      : []
   );
 
 /** The root app and workspaces that have routes but no generated tree yet (knip names it as an entry). */
@@ -45,7 +44,7 @@ const missingRouteTrees = (root: string): string[] =>
   [".", ...workspaces(root)].filter(
     (workspace) =>
       existsSync(join(root, workspace, "src", "routes")) &&
-      !existsSync(join(root, workspace, "src", "routeTree.gen.ts")),
+      !existsSync(join(root, workspace, "src", "routeTree.gen.ts"))
   );
 
 const Deps = z.looseObject({
@@ -63,7 +62,10 @@ const STACK_DEP: Array<[Stack, RegExp]> = [
   ["playwright", /^(?:@playwright\/test|playwright)$/u],
 ];
 const STACK_FILE: Array<[Stack, string[]]> = [
-  ["docker", ["Dockerfile", "compose.yaml", "compose.yml", "docker-compose.yml"]],
+  [
+    "docker",
+    ["Dockerfile", "compose.yaml", "compose.yml", "docker-compose.yml"],
+  ],
   ["python", ["pyproject.toml"]],
 ];
 
@@ -79,7 +81,9 @@ const projectStacks = (root: string): Stack[] => {
   });
   return [
     ...STACK_DEP.filter(([, dep]) => deps.some((name) => dep.test(name))),
-    ...STACK_FILE.filter(([, files]) => files.some((name) => existsSync(join(root, name)))),
+    ...STACK_FILE.filter(([, files]) =>
+      files.some((name) => existsSync(join(root, name)))
+    ),
   ].map(([stack]) => stack);
 };
 
@@ -92,17 +96,29 @@ export const showStackSkills = (root: string): Stack[] => {
   const file = join(root, ".omp", "config.yml");
   const config = z
     .record(z.string(), z.unknown())
-    .parse((existsSync(file) ? Bun.YAML.parse(readFileSync(file, "utf8")) : undefined) ?? {});
+    .parse(
+      (existsSync(file)
+        ? Bun.YAML.parse(readFileSync(file, "utf8"))
+        : undefined) ?? {}
+    );
   const kept = Object.entries(
-    z.record(z.string(), z.unknown()).parse(config["skills"] ?? {}),
+    z.record(z.string(), z.unknown()).parse(config["skills"] ?? {})
   ).filter(([key]) => key !== "manualSkills");
-  const shown = new Set<string>(stacks.flatMap((stack) => STACK_SKILLS[stack] ?? []));
+  const shown = new Set<string>(
+    stacks.flatMap((stack) => STACK_SKILLS[stack] ?? [])
+  );
   const skills =
     stacks.length === 0
       ? kept
-      : [...kept, ["manualSkills", MANUAL_SKILLS.filter((skill) => !shown.has(skill))]];
+      : [
+          ...kept,
+          ["manualSkills", MANUAL_SKILLS.filter((skill) => !shown.has(skill))],
+        ];
   const others = Object.entries(config).filter(([key]) => key !== "skills");
-  const next = skills.length === 0 ? others : [...others, ["skills", Object.fromEntries(skills)]];
+  const next =
+    skills.length === 0
+      ? others
+      : [...others, ["skills", Object.fromEntries(skills)]];
   const text = Bun.YAML.stringify(Object.fromEntries(next), null, 2);
   if (!existsSync(file) || readFileSync(file, "utf8") !== text) {
     writeFileSync(file, text);
@@ -145,7 +161,7 @@ const RETIRED_DOCS: Record<string, string> = {
     ].map(([name, into]) => [
       `docs/${name}.md`,
       `move what is worth keeping into ${into}, then delete it by hand (and drop links to it from CLAUDE.md)`,
-    ]),
+    ])
   ),
 };
 
@@ -153,14 +169,14 @@ const RETIRED_DOCS: Record<string, string> = {
 const retiredEvidence = (root: string): string[] => {
   const dir = join(root, ".omp", "evidence");
   const names = (existsSync(dir) ? readdirSync(dir) : []).filter((name) =>
-    name.startsWith("comments-"),
+    name.startsWith("comments-")
   );
   if (names.length === 0) {
     return [];
   }
   const listed = run(
     ["git", "ls-files", "--", ...names.map((name) => `.omp/evidence/${name}`)],
-    root,
+    root
   );
   if (listed.code !== 0) {
     return [];
@@ -169,14 +185,17 @@ const retiredEvidence = (root: string): string[] => {
   return names
     .filter((name) => {
       const path = `.omp/evidence/${name}`;
-      return !tracked.some((file) => file === path || file.startsWith(`${path}/`));
+      return !tracked.some(
+        (file) => file === path || file.startsWith(`${path}/`)
+      );
     })
     .filter((name) => {
       // Evidence an agent wrote for HEAD or its history is not yet committed: keep it.
       const sha = /^comments-([0-9a-f]{7,40})$/u.exec(name)?.[1];
       return (
         sha === undefined ||
-        run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], root).code !== 0
+        run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], root).code !==
+          0
       );
     })
     .map((name) => {
@@ -192,10 +211,15 @@ const retiredEvidence = (root: string): string[] => {
  */
 export const removeRetired = (root: string, kit: string): string[] => {
   const lockFile = join(root, ".omp", "kit-lock.json");
-  const locked = existsSync(lockFile) ? Object.keys(readJsonFile(lockFile, KitLock).files) : [];
+  const locked = existsSync(lockFile)
+    ? Object.keys(readJsonFile(lockFile, KitLock).files)
+    : [];
   const scripts = locked
     .filter(
-      (rel) => KIT_PATH.test(rel) && ownFile(root, rel) && !existsSync(join(kit, "templates", rel)),
+      (rel) =>
+        KIT_PATH.test(rel) &&
+        ownFile(root, rel) &&
+        !existsSync(join(kit, "templates", rel))
     )
     .map((rel) => {
       rmSync(join(root, rel));
@@ -206,8 +230,17 @@ export const removeRetired = (root: string, kit: string): string[] => {
     .map(([rel, manual]) => {
       const blob = run(["git", "hash-object", join(root, rel)]).stdout.trim();
       const shipped = run(
-        ["git", "log", "--all", "--format=", "--raw", "--no-abbrev", "--", `templates/${rel}`],
-        kit,
+        [
+          "git",
+          "log",
+          "--all",
+          "--format=",
+          "--raw",
+          "--no-abbrev",
+          "--",
+          `templates/${rel}`,
+        ],
+        kit
       ).stdout;
       if (blob !== "" && shipped.includes(blob)) {
         rmSync(join(root, rel));
@@ -226,9 +259,14 @@ const forbiddenOf = async (file: string): Promise<Rule[]> => {
   const mod: unknown = await import(`${file}?${Date.now()}`);
   return z
     .object({
-      default: z.union([z.array(RuleShape), z.looseObject({ forbidden: z.array(RuleShape) })]),
+      default: z.union([
+        z.array(RuleShape),
+        z.looseObject({ forbidden: z.array(RuleShape) }),
+      ]),
     })
-    .transform(({ default: value }) => (Array.isArray(value) ? value : value.forbidden))
+    .transform(({ default: value }) =>
+      Array.isArray(value) ? value : value.forbidden
+    )
     .parse(mod);
 };
 
@@ -239,28 +277,33 @@ const forbiddenOf = async (file: string): Promise<Rule[]> => {
 export const moveProjectRules = async (
   oldConfig: string,
   kitConfig: string,
-  projectFile: string,
+  projectFile: string
 ): Promise<string[]> => {
   const kit = await forbiddenOf(kitConfig);
   const have = existsSync(projectFile) ? await forbiddenOf(projectFile) : [];
   const old = await forbiddenOf(oldConfig);
   const kitNames = new Set(kit.map((rule) => rule.name));
   const haveNames = new Set(have.map((rule) => rule.name));
-  const extra = old.filter((rule) => !kitNames.has(rule.name) && !haveNames.has(rule.name));
+  const extra = old.filter(
+    (rule) => !kitNames.has(rule.name) && !haveNames.has(rule.name)
+  );
   if (extra.length > 0) {
     writeFileSync(
       projectFile,
-      `// The project's own dependency-cruiser \`forbidden\` rules (TRD §3b). Owned by the project: the kit\n// never overwrites this file.\n\n/** @type {import('dependency-cruiser').IForbiddenType[]} */\nconst rules = ${JSON.stringify([...have, ...extra], null, 2)};\n\nexport default rules;\n`,
+      `// The project's own dependency-cruiser \`forbidden\` rules (TRD §3b). Owned by the project: the kit\n// never overwrites this file.\n\n/** @type {import('dependency-cruiser').IForbiddenType[]} */\nconst rules = ${JSON.stringify([...have, ...extra], null, 2)};\n\nexport default rules;\n`
     );
   }
-  return extra.map((rule) => `moved rule ${rule.name ?? "(unnamed)"} to ${basename(projectFile)}`);
+  return extra.map(
+    (rule) =>
+      `moved rule ${rule.name ?? "(unnamed)"} to ${basename(projectFile)}`
+  );
 };
 
 /** Moves the project's cruiser rules into its project file before the kit's config replaces the old one. */
 export const adoptProjectRules = async (
   oldConfig: string,
   kitConfig: string,
-  projectFile: string,
+  projectFile: string
 ): Promise<string[]> => {
   try {
     return await moveProjectRules(oldConfig, kitConfig, projectFile);
@@ -275,7 +318,7 @@ export const adoptProjectRules = async (
 export const kitLockText = (
   kitSha: string,
   files: Record<string, string>,
-  added: Record<string, string>,
+  added: Record<string, string>
 ): string =>
   `${JSON.stringify({ kit: kitSha === "" ? "unknown" : kitSha, files, added, devDependencies: versions.devDependencies }, null, 2)}\n`;
 
@@ -287,7 +330,10 @@ const WRITTEN = [
 ];
 
 /** Formats the files init writes with the project's pinned oxfmt, so the next `oxfmt --check` passes. */
-export const formatWritten = (root: string, oxfmt = ["bun", "x", "oxfmt"]): void => {
+export const formatWritten = (
+  root: string,
+  oxfmt = ["bun", "x", "oxfmt"]
+): void => {
   mustRun(
     [
       ...oxfmt,
@@ -295,26 +341,41 @@ export const formatWritten = (root: string, oxfmt = ["bun", "x", "oxfmt"]): void
       "--no-error-on-unmatched-pattern",
       ...WRITTEN.filter((rel) => existsSync(join(root, rel))),
     ],
-    root,
+    root
   );
 };
 
 export const cloneFiles = (root: string): string[] =>
-  mustRun(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+  mustRun([
+    "git",
+    "-C",
+    root,
+    "ls-files",
+    "-z",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+  ])
     .split("\0")
     .filter((file) => file !== "");
 
 export const unignoreAndBuildRouteTrees = (root: string): void => {
   for (const file of [
     join(root, ".gitignore"),
-    ...new Set(workspaces(root).map((workspace) => join(root, dirname(workspace), ".gitignore"))),
+    ...new Set(
+      workspaces(root).map((workspace) =>
+        join(root, dirname(workspace), ".gitignore")
+      )
+    ),
     ...workspaces(root).map((workspace) => join(root, workspace, ".gitignore")),
   ].filter((path) => existsSync(path))) {
     const text = readFileSync(file, "utf8");
     const next = unignoreRouteTrees(text);
     if (next !== text) {
       writeFileSync(file, next);
-      console.log(`edit ${relative(root, file)} (routeTree.gen.ts no longer ignored)`);
+      console.log(
+        `edit ${relative(root, file)} (routeTree.gen.ts no longer ignored)`
+      );
     }
   }
   for (const workspace of missingRouteTrees(root)) {
@@ -323,64 +384,8 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
     const built = run(["bun", "run", "build"], join(root, workspace));
     if (!existsSync(join(root, tree))) {
       throw new Error(
-        `gen  ${tree} still missing after \`bun run build\`:\n${`${built.stdout}${built.stderr}`.trim()}`,
+        `gen  ${tree} still missing after \`bun run build\`:\n${`${built.stdout}${built.stderr}`.trim()}`
       );
     }
-  }
-};
-
-/**
- * Installs the plugins of the project's stacks into its own `.omp/plugins` registry (`--scope project`), so their
- * skills load only here. A failing install is reported with its fix, never fatal.
- */
-export const installStackPlugins = (root: string, stacks: Stack[]): string[] => {
-  const wanted = [...new Set(stacks.flatMap((stack) => versions.stackPlugins[stack]))];
-  if (wanted.length === 0) {
-    return [];
-  }
-  const have = new Set(
-    (
-      PluginList.parse(JSON.parse(run(["omp", "plugin", "list", "--json"], root).stdout || "{}"))
-        .marketplace ?? []
-    )
-      .filter((plugin) => plugin.scope === "project")
-      .map((plugin) => plugin.id),
-  );
-  return wanted.map((name) => {
-    const id = `${name}@${MARKETPLACE}`;
-    const verb = have.has(id) ? "upgrade" : "install";
-    const done = run(["omp", "plugin", verb, id, "--scope", "project"], root);
-    if (done.code === 0) {
-      return `plugin ${id} (project scope)`;
-    }
-    const why = done.stderr.trim().split("\n").at(-1) ?? "";
-    return `FAILED plugin ${id}: ${why}; fix: cd ${root} && omp plugin ${verb} ${id} --scope project`;
-  });
-};
-
-export const freshCloneBuilds = (root: string): string => {
-  const clone = mkdtempSync(join(tmpdir(), "hqk-clone-"));
-  try {
-    for (const file of cloneFiles(root).filter((path) => existsSync(join(root, path)))) {
-      mkdirSync(dirname(join(clone, file)), { recursive: true });
-      cpSync(join(root, file), join(clone, file));
-    }
-    mustRun(["git", "init", "-q"], clone);
-    mustRun(["bun", "install", "--frozen-lockfile"], clone);
-    const scripts = z
-      .looseObject({ scripts: z.record(z.string(), z.string()).optional() })
-      .parse(JSON.parse(readFileSync(join(clone, "package.json"), "utf8"))).scripts;
-    if (scripts?.["build"] === undefined) {
-      return "a fresh clone installs; no build script to run";
-    }
-    const built = run(["bun", "run", "build"], clone);
-    if (built.code !== 0) {
-      throw new Error(
-        `a fresh clone does not build (a required env var with no default, or a generated file git ignores):\n${`${built.stdout}${built.stderr}`.trim()}`,
-      );
-    }
-    return "a fresh clone installs and builds";
-  } finally {
-    rmSync(clone, { recursive: true, force: true });
   }
 };

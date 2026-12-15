@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { KIT_ROOT, versions } from "../scripts/lib";
+
 import {
   browserConfig,
   cd4aConfigFile,
@@ -9,6 +9,7 @@ import {
   findChromium,
   writeBrowserConfig,
 } from "../scripts/browser-setup";
+import { KIT_ROOT, versions } from "../scripts/lib";
 import { tree } from "./helpers";
 
 const cache = (home: string, rel: string): string => {
@@ -28,15 +29,23 @@ describe("findChromium: the VPS's own Chromium, never an owner's browser", () =>
     expect(findChromium({}, home, none)).toBe(newest);
     expect(old).not.toBe(newest);
     expect(
-      findChromium({}, home, (name) => (name === "chromium" ? "/usr/bin/chromium" : undefined)),
+      findChromium({}, home, (name) =>
+        name === "chromium" ? "/usr/bin/chromium" : undefined
+      )
     ).toBe("/usr/bin/chromium");
-    expect(findChromium({ CHROME_PATH: newest }, home, () => "/usr/bin/chromium")).toBe(newest);
+    expect(
+      findChromium({ CHROME_PATH: newest }, home, () => "/usr/bin/chromium")
+    ).toBe(newest);
   });
   test("nothing installed is undefined; a CHROME_PATH that is not a file is ignored", () => {
-    expect(findChromium({ CHROME_PATH: "/nope/chrome" }, tree(), none)).toBeUndefined();
+    expect(
+      findChromium({ CHROME_PATH: "/nope/chrome" }, tree(), none)
+    ).toBeUndefined();
   });
   test("the advice is one command that installs Chromium with its system libraries", () => {
-    expect(CHROMIUM_ADVICE).toContain("playwright install --with-deps chromium");
+    expect(CHROMIUM_ADVICE).toContain(
+      "playwright install --with-deps chromium"
+    );
   });
 });
 
@@ -58,14 +67,19 @@ describe("browserConfig: headless, isolated, files only under the OS temp folder
     });
   });
   test("the file lives in $XDG_CONFIG_HOME/cd4a, else ~/.config/cd4a", () => {
-    expect(cd4aConfigFile({ XDG_CONFIG_HOME: "/x" }, "/h")).toBe("/x/cd4a/config.json");
+    expect(cd4aConfigFile({ XDG_CONFIG_HOME: "/x" }, "/h")).toBe(
+      "/x/cd4a/config.json"
+    );
     expect(cd4aConfigFile({}, "/h")).toBe("/h/.config/cd4a/config.json");
   });
   test("writing keeps the owner's other keys and replaces the kit's", () => {
     const home = tree();
     const file = join(home, "cd4a", "config.json");
     mkdirSync(join(home, "cd4a"));
-    writeFileSync(file, '{"viewport":"1280x720","allowUnrestrictedPaths":true}');
+    writeFileSync(
+      file,
+      '{"viewport":"1280x720","allowUnrestrictedPaths":true}'
+    );
     writeBrowserConfig(file, "/usr/bin/chromium", false);
     expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
       viewport: "1280x720",
@@ -84,9 +98,9 @@ describe("the pin", () => {
     expect(skill?.path).toBe("skills/chrome-devtools-cli");
   });
   test("a project's knip does not flag the CLI, which only the browser agent runs", () => {
-    expect(readFileSync(join(KIT_ROOT, "templates", "knip.json"), "utf8")).toContain(
-      "chrome-devtools-mcp",
-    );
+    expect(
+      readFileSync(join(KIT_ROOT, "templates", "knip.json"), "utf8")
+    ).toContain("chrome-devtools-mcp");
   });
 });
 
@@ -100,7 +114,16 @@ describe("agents/browser.md", () => {
     expect(text).toContain("Do not write `.omp/evidence/`");
   });
   test("asks for both viewports and the numbers the gates read", () => {
-    for (const word of ["390", "1440", "LCP", "CLS", "INP", "TBT", "console", "chrome-devtools"]) {
+    for (const word of [
+      "390",
+      "1440",
+      "LCP",
+      "CLS",
+      "INP",
+      "TBT",
+      "console",
+      "chrome-devtools",
+    ]) {
       expect(text).toContain(word);
     }
   });

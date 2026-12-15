@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { fetchVerified, kitSettings, sha256 } from "../scripts/lib";
 
 const bytes = new TextEncoder().encode("pinned release bytes");
@@ -10,7 +11,11 @@ const dir = mkdtempSync(join(tmpdir(), "hqk-lib-"));
 const server = { port: 0, stop: (): void => undefined };
 
 beforeAll(() => {
-  const real = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(bytes) });
+  const real = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: () => new Response(bytes),
+  });
   server.port = real.port ?? 0;
   server.stop = () => void real.stop(true);
 });
@@ -28,7 +33,7 @@ const binary = (digest: string) => ({
 test("fetchVerified refuses bytes whose sha256 differs and writes nothing", async () => {
   const dest = join(dir, "bad", "tool");
   const error = await fetchVerified(binary("0".repeat(64)), dest).catch(
-    (caught: unknown) => caught,
+    (caught: unknown) => caught
   );
   expect(String(error)).toContain("checksum mismatch");
   expect(existsSync(dest)).toBe(false);

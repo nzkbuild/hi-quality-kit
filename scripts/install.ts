@@ -11,7 +11,17 @@ import {
 } from "node:fs";
 import { availableParallelism, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
 import { z } from "zod";
+
+import { corePins } from "../extensions/kit-health";
+import {
+  CHROMIUM_ADVICE,
+  cd4aConfigFile,
+  findChromium,
+  writeBrowserConfig,
+} from "./browser-setup";
+import { cleanLegacy } from "./legacy-cleanup";
 import {
   DEFAULT_MODES,
   KIT_ROOT,
@@ -20,21 +30,19 @@ import {
   McpConfig,
   agentDir,
   binDir,
-  duplicateMoves,
   exe,
   fetchVerified,
   installedVersion,
   kitSettings,
-  looseSkillRoots,
   mustRun,
   ompConfig,
   pluginsDir,
   readJsonFile,
   run,
-  skillDirs,
   versions,
   writeJson,
 } from "./lib";
+import { duplicateMoves, looseSkillRoots, skillDirs } from "./lib-skills";
 import {
   BUDGETS,
   DEFAULT_WARN_COST,
@@ -44,10 +52,12 @@ import {
   numberArg,
   ownerValues,
 } from "./owner-settings";
-import { corePins } from "../extensions/kit-health";
-import { CHROMIUM_ADVICE, cd4aConfigFile, findChromium, writeBrowserConfig } from "./browser-setup";
-import { cleanLegacy } from "./legacy-cleanup";
-import { buildMirrorSkills, ensureMirror, pinnedSkillNames, withMirror } from "./pstack-mirror";
+import {
+  buildMirrorSkills,
+  ensureMirror,
+  pinnedSkillNames,
+  withMirror,
+} from "./pstack-mirror";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
@@ -55,7 +65,9 @@ const yes = process.argv.includes("--yes");
 // Owner-only settings (`kit-setup` asks for them): a budget's models and the warn cost. Writes nothing without --apply.
 const ownerSettings = (budget: string): void => {
   if (!isBudget(budget)) {
-    throw new Error(`--budget must be one of ${Object.keys(BUDGETS).join(", ")}`);
+    throw new Error(
+      `--budget must be one of ${Object.keys(BUDGETS).join(", ")}`
+    );
   }
   const warnCost = numberArg("--warn-cost", DEFAULT_WARN_COST);
   const current = ompConfig();
@@ -73,12 +85,16 @@ const ownerSettings = (budget: string): void => {
     console.log(
       diff.length === 0 && cap === undefined
         ? "owner settings already match"
-        : "dry run: nothing written. Re-run with --apply",
+        : "dry run: nothing written. Re-run with --apply"
     );
     return;
   }
   for (const [key, value] of Object.entries(wanted)) {
-    if (diff.some((change) => change.key === key || change.key.startsWith(`${key}.`))) {
+    if (
+      diff.some(
+        (change) => change.key === key || change.key.startsWith(`${key}.`)
+      )
+    ) {
       mustRun(["omp", "config", "set", key, value]);
     }
   }
@@ -94,7 +110,10 @@ if (budgetArg !== undefined) {
   process.exit(0);
 }
 
-const installFromRelease = async (name: string, binary: string): Promise<string> => {
+const installFromRelease = async (
+  name: string,
+  binary: string
+): Promise<string> => {
   const pin = versions.binaries[name];
   if (pin === undefined) {
     throw new Error(`no pin for ${name}`);
@@ -113,7 +132,11 @@ const installFromRelease = async (name: string, binary: string): Promise<string>
     // Windows' own bsdtar reads .zip; Git Bash's GNU tar (often first on PATH) cannot.
     const tar =
       process.platform === "win32"
-        ? join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "tar.exe")
+        ? join(
+            process.env["SystemRoot"] ?? "C:\\Windows",
+            "System32",
+            "tar.exe"
+          )
         : "tar";
     mustRun([tar, "-xf", join(work, "archive"), "-C", work]);
     copyFileSync(join(work, exe(binary)), target);
@@ -130,7 +153,7 @@ step("OMP");
 const ompVersion = run(["omp", "--version"]).stdout.trim();
 if (!ompVersion.startsWith("omp/")) {
   throw new Error(
-    `OMP not found. Install it first: bun install -g ${versions.omp.package}@${versions.omp.version}`,
+    `OMP not found. Install it first: bun install -g ${versions.omp.package}@${versions.omp.version}`
   );
 }
 console.log(ompVersion);
@@ -143,7 +166,7 @@ if (listed.includes(MARKETPLACE)) {
   mustRun(["omp", "plugin", "marketplace", "add", KIT_ROOT]);
 }
 const listedJson = PluginList.parse(
-  JSON.parse(run(["omp", "plugin", "list", "--json"]).stdout || "{}"),
+  JSON.parse(run(["omp", "plugin", "list", "--json"]).stdout || "{}")
 );
 const installedIds = (listedJson.marketplace ?? []).map((plugin) => plugin.id);
 const userIds = (listedJson.marketplace ?? [])
@@ -158,13 +181,15 @@ const upstream = installedIds.filter((id) => {
   return name !== undefined && market !== MARKETPLACE && kitPlugins.has(name);
 });
 if (upstream.length > 0) {
-  console.log(`These plugins are installed from their own marketplaces: ${upstream.join(", ")}`);
   console.log(
-    "The kit replaces each with its pinned copy (same plugin, fixed commit). Settings are kept by OMP.",
+    `These plugins are installed from their own marketplaces: ${upstream.join(", ")}`
+  );
+  console.log(
+    "The kit replaces each with its pinned copy (same plugin, fixed commit). Settings are kept by OMP."
   );
   if (!yes) {
     throw new Error(
-      "stopped: nothing changed. Ask the owner whether to replace them; on yes, re-run with --yes.",
+      "stopped: nothing changed. Ask the owner whether to replace them; on yes, re-run with --yes."
     );
   }
   for (const id of upstream) {
@@ -200,7 +225,14 @@ for (const [name, { version }] of Object.entries(core)) {
   // Pinned to a commit: an installed copy at the pinned version needs no re-copy.
   if (
     installedIds.includes(`${name}@${MARKETPLACE}`) &&
-    existsSync(join(pluginsDir, "cache", "plugins", `${MARKETPLACE}___${name}___${version}`))
+    existsSync(
+      join(
+        pluginsDir,
+        "cache",
+        "plugins",
+        `${MARKETPLACE}___${name}___${version}`
+      )
+    )
   ) {
     console.log(`${name}@${MARKETPLACE}: already ${version}`);
   } else {
@@ -213,7 +245,9 @@ for (const id of userIds) {
   const [name, market] = id.split("@");
   if (market === MARKETPLACE && name !== undefined && !kitPlugins.has(name)) {
     mustRun(["omp", "plugin", "uninstall", id, "--scope", "user"]);
-    console.log(`${id}: uninstalled from the user scope (stack plugins install per project)`);
+    console.log(
+      `${id}: uninstalled from the user scope (stack plugins install per project)`
+    );
   }
 }
 
@@ -221,7 +255,12 @@ for (const id of userIds) {
 step("Skill mirrors");
 const mirrorRoot = join(agentDir(), "kit");
 for (const [name, pin] of Object.entries(versions.mirrors)) {
-  const dir = ensureMirror(mirrorRoot, name, pin, `https://github.com/${pin.repo}.git`);
+  const dir = ensureMirror(
+    mirrorRoot,
+    name,
+    pin,
+    `https://github.com/${pin.repo}.git`
+  );
   console.log(`${dir}: ${pin.sha.slice(0, 7)}`);
   buildMirrorSkills(mirrorRoot, name, pin.sha);
 }
@@ -237,23 +276,32 @@ const mcp = readJsonFile(mcpFile, McpConfig);
 // Servers older kits registered are dropped; their tools are removed in the upgrade cleanup below.
 const legacyMcp = new Set(["codebase-memory-mcp", "codegraph"]);
 // The upgrade cleanup deletes old tools only on a machine an older kit set up; the entry is that proof, read before it is dropped.
-const hadLegacyMcp = [...legacyMcp].some((name) => mcp.mcpServers?.[name] !== undefined);
+const hadLegacyMcp = [...legacyMcp].some(
+  (name) => mcp.mcpServers?.[name] !== undefined
+);
 // Design MCPs stay configured but off: their tool schemas cost context in every session. An agent turns one on
 // with `o2ctl mcp mount <name>` (OMP skips a server whose entry says "enabled": false).
 const wantedMcp = Object.fromEntries(
   Object.entries(versions.mcp).map(([name, server]) => {
     const old = mcp.mcpServers?.[name];
-    return [name, { ...(typeof old === "object" ? old : {}), ...server, enabled: false }];
-  }),
+    return [
+      name,
+      { ...(typeof old === "object" ? old : {}), ...server, enabled: false },
+    ];
+  })
 );
 mcp.mcpServers = {
   ...Object.fromEntries(
-    Object.entries(mcp.mcpServers ?? {}).filter(([name]) => !legacyMcp.has(name)),
+    Object.entries(mcp.mcpServers ?? {}).filter(
+      ([name]) => !legacyMcp.has(name)
+    )
   ),
   ...wantedMcp,
 };
 writeJson(mcpFile, mcp);
-console.log(`${mcpFile}: ${Object.keys(wantedMcp).join(", ")} (disabled until mounted)`);
+console.log(
+  `${mcpFile}: ${Object.keys(wantedMcp).join(", ")} (disabled until mounted)`
+);
 
 step("Settings");
 const current = ompConfig();
@@ -288,7 +336,7 @@ console.log(`${cd4a}: headless, isolated, files under ${tmpdir()} only`);
 console.log(
   chromium === undefined
     ? `no Chromium found. Ask the owner to run: ${CHROMIUM_ADVICE}, then re-run install.ts`
-    : `executablePath = ${chromium}`,
+    : `executablePath = ${chromium}`
 );
 step("Loose copies of pinned skills");
 
@@ -296,11 +344,15 @@ const moves = duplicateMoves(
   looseSkillRoots(agent).flatMap((root) => skillDirs(root)),
   pinnedSkillNames(mirrorRoot),
   homedir(),
-  join(agent, "skills-moved-by-hqk", new Date().toISOString().replaceAll(":", "-")),
+  join(
+    agent,
+    "skills-moved-by-hqk",
+    new Date().toISOString().replaceAll(":", "-")
+  )
 );
 if (moves.length > 0 && !yes) {
   throw new Error(
-    `stopped: ${moves.map(([from]) => from).join(", ")} duplicate pinned skills, so which copy loads is not stable. Ask the owner whether to move them out of OMP's reach; on yes, re-run with --yes.`,
+    `stopped: ${moves.map(([from]) => from).join(", ")} duplicate pinned skills, so which copy loads is not stable. Ask the owner whether to move them out of OMP's reach; on yes, re-run with --yes.`
   );
 }
 for (const [from, to] of moves) {
