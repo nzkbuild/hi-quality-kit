@@ -292,6 +292,31 @@ describe("approve.ts is the owner's script", () => {
   });
 });
 
+describe("agents cannot approve deployments or edit the production gate", () => {
+  test.each([
+    "gh api -X POST repos/o/r/actions/runs/1/pending_deployments -f state=approved",
+    "gh api -X PUT repos/o/r/environments/production --input -",
+    "gh api graphql -f query='mutation { approveDeployments(input: {}) { clientMutationId } }'",
+    "gh variable set AUTONOMY_LEVEL --body L3",
+    "gh run approve 123",
+  ])("bash %s is blocked", async (command) => {
+    expect(await guardIn()("bash", { command })).toBeDefined();
+  });
+  test.each([
+    "gh api repos/o/r/actions/runs/1/pending_deployments",
+    "gh api repos/o/r/environments/production",
+    "gh run list --workflow approve",
+    "gh variable set OTHER_NAME --body x",
+  ])("bash %s passes", async (command) => {
+    expect(await guardIn()("bash", { command })).toBeUndefined();
+  });
+  test("an eval cell that writes a deployment endpoint is blocked", async () => {
+    const code =
+      'import subprocess\nsubprocess.run(["gh","api","-X","POST","repos/o/r/actions/runs/1/pending_deployments"])';
+    expect(await guardIn()("eval", { code })).toBeDefined();
+  });
+});
+
 describe("the git rules judge what a command runs, not the text it carries", () => {
   test.each([
     ["reading the hooks path", "git config core.hooksPath"],

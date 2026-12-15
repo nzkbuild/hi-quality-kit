@@ -73,9 +73,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: deploy (TRD §5e command)
         run: bun run deploy
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
       - id: live
         name: live verify-<app> drive
         run: bun run verify:live
       - name: rollback on failed live drive (L3 only)
         if: failure() && steps.live.outcome == 'failure' && vars.AUTONOMY_LEVEL == 'L3'
         run: bun run rollback
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}

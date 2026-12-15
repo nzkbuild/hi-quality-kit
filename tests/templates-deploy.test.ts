@@ -10,7 +10,13 @@ const Workflow = z.object({
       needs: z.string().optional(),
       if: z.string().optional(),
       environment: z.string().optional(),
-      steps: z.array(z.object({ run: z.string().optional(), if: z.string().optional() })),
+      steps: z.array(
+        z.object({
+          run: z.string().optional(),
+          if: z.string().optional(),
+          env: z.record(z.string(), z.string()).optional(),
+        }),
+      ),
     }),
   ),
 });
@@ -35,4 +41,12 @@ test("the deploy job waits on the production environment and runs the TRD §5e d
   const deploy = workflow.jobs["deploy"];
   expect(deploy?.environment).toBe("production");
   expect(deploy?.steps.some((step) => step.run === "bun run deploy")).toBe(true);
+});
+
+test("the deploy and rollback steps get the DEPLOY_TOKEN secret, and nothing else", () => {
+  const steps = workflow.jobs["deploy"]?.steps ?? [];
+  for (const run of ["bun run deploy", "bun run rollback"]) {
+    const step = steps.find((candidate) => candidate.run === run);
+    expect(step?.env).toEqual({ DEPLOY_TOKEN: `\${{ secrets.DEPLOY_TOKEN }}` });
+  }
 });
