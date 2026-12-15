@@ -7,6 +7,9 @@ const APPROVAL_WORD = /^(?:approve|reject)$/u;
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const WRITE_FLAGS = new Set(["-f", "-F", "--field", "--raw-field", "--input"]);
 const EVAL_WRITE = /\b(?:POST|PUT|PATCH|DELETE)\b|-X|--method|--input|-f\b/u;
+const GH_API = /["'`]gh["'`][\s\S]*["'`]api["'`]/u;
+// The REST endpoint of a `gh api` call: the first word that is an API path, never a field value.
+const ENDPOINT = /^(?:https?:\/\/[^/]+)?\/?(?:repos|orgs|users|graphql)(?:\/|$)/u;
 
 // The HTTP method a `gh api` word sets, or undefined when the word sets none.
 const methodAt = (args: string[], at: number): string | undefined => {
@@ -28,9 +31,12 @@ const writes = (args: string[]): boolean => {
     : WRITE_METHODS.has(explicit.toUpperCase());
 };
 
-const apiApproves = (args: string[]): boolean =>
-  args.some((word) => GRAPHQL_APPROVE.test(word)) ||
-  (writes(args) && args.some((word) => DEPLOYMENT.test(word)));
+const apiApproves = (args: string[]): boolean => {
+  const endpoint = args.find((word) => ENDPOINT.test(word)) ?? "";
+  return (
+    args.some((word) => GRAPHQL_APPROVE.test(word)) || (writes(args) && DEPLOYMENT.test(endpoint))
+  );
+};
 
 /** True when a gh command in the argvs approves or rejects a deployment, or edits the production gate. The owner's login is the reviewer; agents never answer for it. */
 export const deploymentApprovalRuns = (argvs: string[][]): boolean =>
@@ -56,4 +62,4 @@ export const deploymentApprovalRuns = (argvs: string[][]): boolean =>
 /** True when an eval cell calls the GraphQL approval, or writes a deployment endpoint by starting a process. */
 export const evalApprovesDeployment = (code: string): boolean =>
   GRAPHQL_APPROVE.test(code) ||
-  (DEPLOYMENT.test(code) && SPAWNS.test(code) && EVAL_WRITE.test(code));
+  (DEPLOYMENT.test(code) && SPAWNS.test(code) && GH_API.test(code) && EVAL_WRITE.test(code));

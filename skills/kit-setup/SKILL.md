@@ -23,7 +23,7 @@ Use one `ask` form, plain words, recommendations preselected:
   - L2: the agent merges the release PR when CI and the verifier's clean verdict are in; the production deploy waits for the owner's one-click approval in the `production` environment.
   - L3: as L2, with no reviewer on `production`; the deploy job rolls back on a failed live drive.
   - L3 needs a DECISIONS row by the owner that names N clean L2 releases. Without it, refuse L3 and say why.
-- On a yes, write the chosen level into the project's `CLAUDE.md` as `Autonomy: <L>` (replace the line if present). For L1 and L2 run the `production` environment command in METHOD §6 with the owner as reviewer, then `gh variable delete AUTONOMY_LEVEL` (a not-found reply is fine). For L3 run the same command with `"reviewers":[]`, then `gh variable set AUTONOMY_LEVEL --body L3`.
+- On a yes, write the chosen level into the project's `CLAUDE.md` as `Autonomy: <L>` (replace the line if present). The guard blocks agents from the `production` environment command and from `gh variable set|delete AUTONOMY_LEVEL`, so do not run them. Give the owner the METHOD §6 `production` environment command with the owner as reviewer for L1 and L2, or with `"reviewers":[]` for L3, and the `gh variable` command for the level, to run in their own terminal. Then wait for the owner to confirm.
 
 Roles a budget does not list (judge, advisor) keep their current model.
 

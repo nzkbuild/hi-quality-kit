@@ -71,6 +71,12 @@ jobs:
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - name: approval gate (L1 and L2 need a required reviewer on production)
+        if: vars.AUTONOMY_LEVEL != 'L3'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/environments/production" --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')" -gt 0 || { echo "production has no required reviewers; L1 and L2 deploys refused (METHOD §6)"; exit 1; }
       - name: deploy (TRD §5e command)
         run: bun run deploy
         env:

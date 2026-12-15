@@ -84,7 +84,7 @@ OWNER=$(gh api user --jq .login)
 ID=$(gh api "users/$OWNER" --jq .id)
 printf '{"reviewers":[{"type":"User","id":%s}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' "$ID" | gh api -X PUT "repos/{owner}/{repo}/environments/production" --input -   # L1 and L2: owner approves each deploy; L3: set "reviewers":[]
 gh api -X POST "repos/{owner}/{repo}/environments/production/deployment-branch-policies" -f name=main -f type=branch   # only main may deploy
-gh secret set DEPLOY_TOKEN   # the hosting token the deploy and rollback steps read (TRD §5e Secrets)
+gh secret set DEPLOY_TOKEN --env production   # environment secret: only the production-gated deploy job reads it, never other workflows
 ```
 The ruleset protects `main` and `staging`: no force push, no deletion, PRs only, and the `check` and `gates` jobs must be green. `gates` runs the base branch's gate ratchet against the PR, so a PR cannot loosen its own gates. Known limit: an admin token can edit rulesets, so agents never work with one.
 

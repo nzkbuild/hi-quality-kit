@@ -43,6 +43,8 @@ describe("agents never approve, reject or reconfigure the production gate", () =
     "gh variable list",
     "gh variable set OTHER_NAME --body x",
     "git status",
+    "gh api repos/o/r/pulls/7/comments -f body='Use ENV here' -f commit_id=abc123 -f path=config/environments/production.rb -F line=12",
+    "gh api repos/o/r/pulls/7/comments -f body='Use ENV here' -f commit_id=abc123 -f path=src/environments/environment.prod.ts -F line=3",
   ])("allows %s", (command) => {
     expect(blocked(command)).toBe(false);
   });
