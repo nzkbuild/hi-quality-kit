@@ -227,7 +227,7 @@ const visitToolResult = (acc: Acc, m: Rec, day: string): void => {
   const t = targetsFor(acc, day, model);
   bump(t, "toolErrors");
   toolStat(acc.tools, text(m["toolName"])).errors += 1;
-  const content = m["content"];
+  const { content } = m;
   const body = Array.isArray(content)
     ? content.map((c) => text(asRec(c)["text"])).join("")
     : "";

@@ -369,7 +369,7 @@ const movesFolder = (argv: string[]): boolean => {
 
 /** The path of a plain `cd <literal path>` (exactly two words), or undefined for any other command. */
 const plainCd = (simple: Simple): string | undefined => {
-  const target = simple.argv[1];
+  const [, target] = simple.argv;
   return isPlain(simple) &&
     simple.argv.length === 2 &&
     simple.argv[0] === "cd" &&

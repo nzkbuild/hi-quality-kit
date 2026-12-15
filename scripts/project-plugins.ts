@@ -58,16 +58,18 @@ export const freshCloneBuilds = (root: string): string => {
     for (const file of cloneFiles(root).filter((path) =>
       existsSync(nodePath.join(root, path))
     )) {
-      mkdirSync(nodePath.dirname(nodePath.join(clone, file)), { recursive: true });
+      mkdirSync(nodePath.dirname(nodePath.join(clone, file)), {
+        recursive: true,
+      });
       cpSync(nodePath.join(root, file), nodePath.join(clone, file));
     }
     mustRun(["git", "init", "-q"], clone);
     mustRun(["bun", "install", "--frozen-lockfile"], clone);
-    const scripts = z
+    const { scripts } = z
       .looseObject({ scripts: z.record(z.string(), z.string()).optional() })
       .parse(
         JSON.parse(readFileSync(nodePath.join(clone, "package.json"), "utf-8"))
-      ).scripts;
+      );
     if (scripts?.["build"] === undefined) {
       return "a fresh clone installs; no build script to run";
     }

@@ -33,7 +33,7 @@ const file = nodePath.join(
 const workflow = Workflow.parse(Bun.YAML.parse(readFileSync(file, "utf-8")));
 
 test("the deploy job runs after release, only on a push to main", () => {
-  const deploy = workflow.jobs["deploy"];
+  const { deploy } = workflow.jobs;
   expect(deploy?.needs).toBe("release");
   expect(deploy?.if).toContain("refs/heads/main");
 });
@@ -48,7 +48,7 @@ test("the rollback step runs only at L3 after a failed step", () => {
 });
 
 test("the deploy job waits on the production environment and runs the TRD §5e deploy", () => {
-  const deploy = workflow.jobs["deploy"];
+  const { deploy } = workflow.jobs;
   expect(deploy?.environment).toBe("production");
   expect(deploy?.steps.some((step) => step.run === "bun run deploy")).toBe(
     true
@@ -72,7 +72,10 @@ const runPreflight = (
   );
   const dir = mkdtempSync(nodePath.join(tmpdir(), "preflight-"));
   if (packageJson !== undefined) {
-    writeFileSync(nodePath.join(dir, "package.json"), JSON.stringify(packageJson));
+    writeFileSync(
+      nodePath.join(dir, "package.json"),
+      JSON.stringify(packageJson)
+    );
   }
   try {
     const result = Bun.spawnSync(["bash", "-c", preflight?.run ?? ""], {

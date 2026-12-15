@@ -64,10 +64,10 @@ test("every kit agent picks its model by role, never by provider", () => {
 
 test("every review agent is read-only: a tools list without edit, write or ast_edit", () => {
   for (const agent of Object.values(REVIEW_AGENT)) {
-    const head = readFileSync(
+    const [head] = readFileSync(
       nodePath.join(KIT_ROOT, "agents", `${agent}.md`),
       "utf-8"
-    ).split("\n---\n")[0];
+    ).split("\n---\n");
     const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head ?? "")?.[1];
     expect(tools).toBeDefined();
     expect(tools).not.toMatch(/\b(?:edit|write|ast_edit)\b/u);
@@ -214,7 +214,9 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
   symlinkSync("/usr/bin/fdfind", nodePath.join(home, ".local/bin/fd"));
   symlinkSync("/usr/bin/other", nodePath.join(home, ".local/bin/bat"));
   cleanLegacy(home, nodePath.join(home, "agent"));
-  expect(readFileSync(nodePath.join(home, ".bashrc"), "utf-8")).toBe("alias a=b\n");
+  expect(readFileSync(nodePath.join(home, ".bashrc"), "utf-8")).toBe(
+    "alias a=b\n"
+  );
   for (const gone of [
     ".zshrc",
     ".local/bin/codebase-memory-mcp",
@@ -227,7 +229,9 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
   ]) {
     expect(existsSync(nodePath.join(home, gone))).toBe(false);
   }
-  expect(readlinkSync(nodePath.join(home, ".local/bin/bat"))).toBe("/usr/bin/other");
+  expect(readlinkSync(nodePath.join(home, ".local/bin/bat"))).toBe(
+    "/usr/bin/other"
+  );
   expect(existsSync(nodePath.join(home, "agent/agents/mine.md"))).toBe(true);
 });
 
@@ -287,7 +291,9 @@ test("a link into a folder that only shares the hqk prefix is kept", () => {
     nodePath.join(home, ".local/bin/yq")
   );
   cleanLegacy(home, nodePath.join(home, "agent"));
-  expect(lstatSync(nodePath.join(home, ".local/bin/yq")).isSymbolicLink()).toBe(true);
+  expect(lstatSync(nodePath.join(home, ".local/bin/yq")).isSymbolicLink()).toBe(
+    true
+  );
 });
 
 test("a role saved as an empty string reads as unset", () => {
@@ -327,8 +333,14 @@ test("only loose copies of pinned skills move, each under its path from home", (
       dest
     )
   ).toEqual([
-    [nodePath.join(home, ".claude/skills/tdd"), nodePath.join(dest, ".claude/skills/tdd")],
-    [nodePath.join(home, ".agents/skills/tdd"), nodePath.join(dest, ".agents/skills/tdd")],
+    [
+      nodePath.join(home, ".claude/skills/tdd"),
+      nodePath.join(dest, ".claude/skills/tdd"),
+    ],
+    [
+      nodePath.join(home, ".agents/skills/tdd"),
+      nodePath.join(dest, ".agents/skills/tdd"),
+    ],
     [
       nodePath.join(home, ".omp/agent/skills/vendor/taste"),
       nodePath.join(dest, ".omp/agent/skills/vendor/taste"),
@@ -344,12 +356,17 @@ test("a symlinked loose root lists the same folder twice but moves it once", () 
   const dest = nodePath.join(home, "dest");
   expect(
     duplicateMoves(
-      [...skillDirs(nodePath.join(home, "a")), ...skillDirs(nodePath.join(home, "b"))],
+      [
+        ...skillDirs(nodePath.join(home, "a")),
+        ...skillDirs(nodePath.join(home, "b")),
+      ],
       new Set(["tdd"]),
       home,
       dest
     )
-  ).toEqual([[nodePath.join(home, "a", "tdd"), nodePath.join(dest, "a", "tdd")]]);
+  ).toEqual([
+    [nodePath.join(home, "a", "tdd"), nodePath.join(dest, "a", "tdd")],
+  ]);
 });
 
 test("loadedSkillDirs follows the manifest list, else skills/, else a root SKILL.md", () => {
@@ -527,16 +544,19 @@ test("an upgrade removes retired kit scripts and unedited retired docs; edited d
     "gone .omp/scripts/pre-push.ts (no longer in the kit)",
     ...docs,
   ]);
-  expect(readdirSync(nodePath.join(locked, ".omp", "scripts"))).toEqual(["baseline.ts"]);
-  expect(readdirSync(nodePath.join(locked, ".omp", "hooks", "pre"))).toEqual(["foo.ts"]);
+  expect(readdirSync(nodePath.join(locked, ".omp", "scripts"))).toEqual([
+    "baseline.ts",
+  ]);
+  expect(readdirSync(nodePath.join(locked, ".omp", "hooks", "pre"))).toEqual([
+    "foo.ts",
+  ]);
   expect(readdirSync(nodePath.join(locked, "docs"))).toEqual(["MIGRATION.md"]);
 
   const unlocked = upgradeProject();
   expect(removeRetired(unlocked, kit)).toEqual(docs);
-  expect(readdirSync(nodePath.join(unlocked, ".omp", "scripts")).toSorted()).toEqual([
-    "baseline.ts",
-    "pre-push.ts",
-  ]);
+  expect(
+    readdirSync(nodePath.join(unlocked, ".omp", "scripts")).toSorted()
+  ).toEqual(["baseline.ts", "pre-push.ts"]);
 });
 
 test("listing a fresh clone's files fails loudly outside a git repo instead of listing nothing", () => {

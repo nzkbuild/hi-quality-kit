@@ -165,7 +165,7 @@ const CI_SCRIPTS = ["coverage", "journeys", "build"];
 const LIFECYCLE = ["preinstall", "install", "postinstall", "prepare"];
 
 const checkSteps = (pkg: Obj): string[] => {
-  const check = objectAt(pkg, "scripts")["check"];
+  const { check } = objectAt(pkg, "scripts");
   return typeof check === "string" ? check.split("&&").map((step) => step.trim()) : [];
 };
 

@@ -8,7 +8,7 @@ export const isSpawn = (rec: Rec): boolean => {
   if (rec["type"] !== "message") {
     return false;
   }
-  const content = asRec(rec["message"])["content"];
+  const { content } = asRec(rec["message"]);
   return (
     Array.isArray(content) &&
     content.some(
