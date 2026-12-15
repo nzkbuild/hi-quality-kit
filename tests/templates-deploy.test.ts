@@ -28,7 +28,9 @@ test("the rollback step runs only at L3 after a failed step", () => {
   const rollback = workflow.jobs["deploy"]?.steps.find(
     (step) => step.run === "bun run --if-present rollback",
   );
-  expect(rollback?.if).toBe("failure() && vars.AUTONOMY_LEVEL == 'L3'");
+  expect(rollback?.if).toBe(
+    "failure() && steps.live.outcome == 'failure' && vars.AUTONOMY_LEVEL == 'L3'",
+  );
 });
 
 test("the deploy job waits on the production environment and runs the TRD §5e deploy", () => {
