@@ -8,7 +8,7 @@ The owner states goals and steers. The agent does the rest and proves quality wi
 3. **Design** (screens only). Use Doop (§4). No screen code before the design gate passes.
 4. **Scaffold.** Run `bun <kit>/scripts/init-project.ts .`. Do IPD tasks 0.x until `bun run check` passes and a `verify-<app>` skill exists (`create-verification-skill`).
 5. **Build.** Run the task loop (§2) for each IPD task, and the phase-end gates (§5) at the end of each phase.
-6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale, and while the verifier has no clean verdict on the release's code. Merging tags `vX.Y.Z`; then deploy production with the TRD §5e deploy command. Then drive the live app with `verify-<app>` and save the evidence. A failed drive runs the TRD §5e rollback command first, then the fix goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
+6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale, and while the verifier has no clean verdict on the release's code. Merging tags `vX.Y.Z` and starts the `deploy` job in `check.yml` (see Autonomy levels): it deploys, drives the live app with `verify-<app>`, and at L3 rolls back on a failed drive. A failed drive at L1 or L2 is the owner's call; the fix then goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
 7. **Operate.** Alerts and service levels come from TRD §5c. A bug in production: roll back when users are hurt, find the cause (`diagnosing-bugs`), then fix it through the task loop with a failing test first. Once per phase, `bun outdated`; updates are a `fix` task like any other, pins stay exact.
 
 ## Autonomy levels
@@ -19,7 +19,7 @@ The project's `CLAUDE.md` holds `Autonomy: L1|L2|L3`; `kit-setup` sets it. Defau
 - **L2:** the agent merges the release PR once CI and the verifier's clean verdict are in. The `deploy` job in `check.yml` waits for the owner's approval in the `production` environment.
 - **L3:** as L2, with no reviewer on `production`, and the deploy job rolls back on a failed live drive. Set only by an owner DECISIONS row naming N clean L2 releases; then `gh variable set AUTONOMY_LEVEL --body L3`.
 
-The deploy job runs the TRD §5e command (`bun run deploy`), then `bun run --if-present verify:live`.
+The deploy job runs the TRD §5e command (`bun run deploy`, which needs a `deploy` script in `package.json`; a host-hook project adds a script that runs its hook), then `bun run --if-present verify:live`. It runs on pushes to `main` only.
 
 ## 2. Task loop
 Each task runs through `kit-mode`, which picks one pstack playbook and ends at the gates below.

@@ -10,7 +10,7 @@ const Workflow = z.object({
       needs: z.string().optional(),
       if: z.string().optional(),
       environment: z.string().optional(),
-      steps: z.array(z.object({ run: z.string().optional() })),
+      steps: z.array(z.object({ run: z.string().optional(), if: z.string().optional() })),
     }),
   ),
 });
@@ -22,6 +22,13 @@ test("the deploy job runs after release, only on a push to main", () => {
   const deploy = workflow.jobs["deploy"];
   expect(deploy?.needs).toBe("release");
   expect(deploy?.if).toContain("refs/heads/main");
+});
+
+test("the rollback step runs only at L3 after a failed step", () => {
+  const rollback = workflow.jobs["deploy"]?.steps.find(
+    (step) => step.run === "bun run --if-present rollback",
+  );
+  expect(rollback?.if).toBe("failure() && vars.AUTONOMY_LEVEL == 'L3'");
 });
 
 test("the deploy job waits on the production environment and runs the TRD §5e deploy", () => {
