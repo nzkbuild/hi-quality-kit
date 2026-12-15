@@ -120,7 +120,7 @@ const DOCS = /^(?:docs\/|[^/]+\.md$)/u;
 export const risky = (files: string[]): boolean =>
   files.some((file) => shipped(file) && (sensitive(file) || KIT_CONTROL.test(file)));
 
-/** Only Markdown or docs/ paths; an empty list counts as docs-only. */
+/** Every path is under the top-level docs/ folder or a *.md file at the repo root (DOCS); an empty list counts as docs-only. */
 export const docsOnly = (files: string[]): boolean => files.every((file) => DOCS.test(file));
 
 /** The reviews a diff needs, and the verdicts a later change voids: each review whose area it touches. */
