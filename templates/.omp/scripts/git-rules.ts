@@ -176,6 +176,11 @@ const gitFlags = (sub: string, words: string[]): string[] => {
   });
 };
 
+// A command that runs its arguments in other folders (`xargs`, `sh -c`, `find -execdir`, `submodule foreach`) hides
+// where a nested git run goes, so such a run is unresolved.
+const RUNNERS = new Set(["xargs", "parallel", "watch", "sh", "bash", "zsh", "dash", "ksh", "eval"]);
+const EXEC_OPTION = /^-(?:exec|execdir|ok|okdir)$/u;
+
 /** Every git run in the argv (any word named git starts one, past wrappers), its `-c` keys and its flags one per word. */
 const gitCalls = (argv: string[]): GitCall[] =>
   argv.flatMap((word, start) => {
@@ -191,7 +196,14 @@ const gitCalls = (argv: string[]): GitCall[] =>
     // before git hides where it runs; other wrapper options do not move it.
     const unresolved = argv
       .slice(0, start)
-      .some((prior) => /^(?:-[CD]|--chdir)/u.test(prior) || /^GIT_(?:DIR|WORK_TREE)=/u.test(prior));
+      .some(
+        (prior) =>
+          /^(?:-[CD]|--chdir)/u.test(prior) ||
+          /^GIT_(?:DIR|WORK_TREE)=/u.test(prior) ||
+          GIT_WORD.test(prior) ||
+          EXEC_OPTION.test(prior) ||
+          RUNNERS.has(prior),
+      );
     const args = gitFlags(sub, argv.slice(at + 1));
     return [{ sub, args, config, dirs, gitDir, workTree, unresolved }];
   });

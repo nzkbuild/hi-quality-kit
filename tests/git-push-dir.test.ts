@@ -101,6 +101,17 @@ describe("unresolvable push directories fail closed", () => {
     ["a cd after ||", (_m: string, w: string) => `false || cd ${w}; git push`, "main"],
     ["a CDPATH-style cd", (_m: string, w: string) => `CDPATH=${w} cd x; git push`, "main"],
     ["a push inside sh -c", (_m: string, _w: string) => `sh -c 'git push origin feat/x'`, "wt"],
+    [
+      "a submodule foreach push",
+      (_m: string, _w: string) => `git submodule foreach git push origin feat/x`,
+      "main",
+    ],
+    [
+      "a find -execdir push",
+      (_m: string, _w: string) => `find .. -name x -execdir git push origin feat/x \\;`,
+      "main",
+    ],
+    ["an xargs push", (_m: string, _w: string) => `echo feat/x | xargs git push origin`, "main"],
   ])("%s is blocked", (_name, build, which) => {
     const { main, wt } = repos();
     const session = which === "wt" ? wt : main;
