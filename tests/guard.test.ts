@@ -262,7 +262,7 @@ test.each([
   "git -C . status",
   "git log --oneline -n 5",
 ])("gitViolation allows %s", (command) => {
-  expect(gitViolation(command, "feat/x")).toBeUndefined();
+  expect(gitViolation(command, "/repo", () => "feat/x")).toBeUndefined();
 });
 
 describe("touchedPaths", () => {
