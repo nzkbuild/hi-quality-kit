@@ -28,6 +28,8 @@ export type Versions = {
     string,
     { repo: string; path?: string; ref: string; sha: string; version: string }
   >;
+  /** Skill repos read from a pinned checkout, not an OMP plugin (see `pstack-mirror.ts`). */
+  mirrors: Record<string, { repo: string; sha: string }>;
   binaries: Record<string, Binary>;
   /** Plugins init-project installs project-scoped when it finds the stack; every other pin installs globally. */
   stackPlugins: Record<string, string[]>;
@@ -185,6 +187,8 @@ export const MANUAL_SKILLS: string[] = [
   "ponytail-review",
   "code-review",
   "handoff",
+  // kit-setup replaces pstack's setup-pstack
+  "setup-pstack",
   // emil: ux-motion and ux-ui read these by name; fix-layout-shift stays listed for the phase-end gate
   "animation-performance",
   "apple-design",
@@ -232,8 +236,8 @@ export const roleModel = (roles: Record<string, string>, role: FallbackRole): st
 };
 
 /**
- * Kit-owned OMP settings: install writes them, doctor fails when one drifts. Owner-only keys (modelRoles, session
- * caps, claudeResets.*, tier.*, retry.fallbackChains) are never listed here; `kit-setup` writes those.
+ * Kit-owned OMP settings: install writes them, doctor fails when one drifts. Owner-only keys (modelRoles, session.warnCost,
+ * claudeResets.*, tier.*, retry.fallbackChains) are never listed here; `kit-setup` writes those.
  */
 export const kitSettings = (cores: number): Record<string, string> => ({
   // The kit pins OMP; auto-update would move it off the pin.
@@ -366,9 +370,6 @@ export const pinnedSkillRoots = (): string[] => {
         .map((name) => join(cache, name))
     : [];
 };
-
-export const pinnedSkillNames = (): Set<string> =>
-  new Set(pinnedSkillRoots().flatMap((root) => loadedSkillDirs(root).map(([, name]) => name)));
 
 /** Folders OMP also loads skills from, outside the pinned plugins. */
 export const looseSkillRoots = (agent: string): string[] => [

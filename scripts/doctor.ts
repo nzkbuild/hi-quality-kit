@@ -1,5 +1,5 @@
 // Checks this machine matches versions.json. Exit code 1 when a kit-owned setting or anything else is off.
-// Usage: bun scripts/doctor.ts [--budget small|medium|large [--warn-cost n] [--max-cost n]] [--probe]
+// Usage: bun scripts/doctor.ts [--budget small|medium|large [--warn-cost n]] [--probe]
 //   --budget  compares owner-set values with that budget (owner values only warn)
 //   --probe   one paid call per configured role; off by default (OMP_PROFILE respected)
 import { Database } from "bun:sqlite";
@@ -21,7 +21,6 @@ import {
   looseSkillRoots,
   parseConfigList,
   parseModelCatalog,
-  pinnedSkillNames,
   pluginsDir,
   readJsonFile,
   skillDirs,
@@ -30,7 +29,7 @@ import {
 } from "./lib";
 import type { FallbackRole } from "./lib";
 import {
-  DEFAULT_CAPS,
+  DEFAULT_WARN_COST,
   argValue,
   changesFor,
   isBudget,
@@ -44,6 +43,14 @@ import type { Check } from "./doctor-lib";
 import { z } from "zod";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { corePins, driftedFiles, installedPlugins, pluginGaps } from "../extensions/kit-health";
+import {
+  customDirsOf,
+  mirrorDetail,
+  mirrorDir,
+  mirrorHead,
+  mirrorSkills,
+  pinnedSkillNames,
+} from "./pstack-mirror";
 
 const kitPlugin = z
   .object({ version: z.string() })
@@ -172,27 +179,50 @@ for (const [key, want] of Object.entries(kitSettings(availableParallelism()))) {
     fix: `bun scripts/install.ts`,
   });
 }
+// A mirror checkout must sit at its pin, have its built skills folder, and be listed in `skills.customDirectories`; older folders are left for the owner to prune.
+const mirrorRoot = join(agentDir(), "kit");
+for (const [name, pin] of Object.entries(versions.mirrors)) {
+  const path = mirrorDir(mirrorRoot, name, pin.sha);
+  const head = mirrorHead(path);
+  const skills = mirrorSkills(mirrorRoot, name, pin.sha);
+  const listed = customDirsOf(config.get("skills.customDirectories") ?? "").includes(skills);
+  const built = existsSync(skills);
+  check(
+    `mirror ${name}`,
+    head === pin.sha && built && listed,
+    mirrorDetail({ path, head, sha: pin.sha, skills, built, listed }),
+    { fix: "bun scripts/install.ts" },
+  );
+}
 const budgetName = argValue("--budget");
 if (budgetName === undefined) {
   check(
     "owner settings",
     true,
-    "not compared: pass --budget to check the models and caps kit-setup wrote",
+    "not compared: pass --budget to check the models and warn cost kit-setup wrote",
     {
       warn: true,
     },
   );
 } else if (isBudget(budgetName)) {
-  const caps = {
-    warnCost: numberArg("--warn-cost", DEFAULT_CAPS.warnCost),
-    maxCost: numberArg("--max-cost", DEFAULT_CAPS.maxCost),
-  };
-  for (const change of changesFor(ownerValues(budgetName, caps, config), config)) {
+  const warnCost = numberArg("--warn-cost", DEFAULT_WARN_COST);
+  for (const change of changesFor(ownerValues(budgetName, warnCost, config), config)) {
     check(change.key, false, `${change.from} (want ${change.to})`, { warn: true });
   }
 } else {
   check("owner settings", false, `--budget ${budgetName} is not small, medium or large`);
 }
+
+// No cost cap exists: a session.maxCost stops work, so it must be unset.
+const cap = config.get("session.maxCost");
+check("session.maxCost", cap === undefined, `${cap} (must be unset)`, {
+  fix: "omp config reset session.maxCost",
+});
+check(
+  "weekly cost report",
+  true,
+  "run: bun scripts/baseline.ts --days 7 (cost by project and model)",
+);
 
 const roles = modelRoles(config.get("modelRoles") ?? "{}");
 if (process.argv.includes("--probe")) {
@@ -270,7 +300,7 @@ check(
 
 // Skills: every pinned skill name must have exactly one copy OMP can load. When a loose copy shares the name,
 // which one loads is not stable, so any duplicate fails, not only one that wins today.
-const pinnedSkills = pinnedSkillNames();
+const pinnedSkills = pinnedSkillNames(mirrorRoot);
 for (const root of looseSkillRoots(dir)) {
   const shadows = skillDirs(root)
     .map(([, name]) => name)

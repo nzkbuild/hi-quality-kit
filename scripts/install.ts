@@ -28,7 +28,6 @@ import {
   looseSkillRoots,
   mustRun,
   ompConfig,
-  pinnedSkillNames,
   pluginsDir,
   readJsonFile,
   run,
@@ -38,7 +37,7 @@ import {
 } from "./lib";
 import {
   BUDGETS,
-  DEFAULT_CAPS,
+  DEFAULT_WARN_COST,
   argValue,
   changesFor,
   isBudget,
@@ -47,28 +46,31 @@ import {
 } from "./owner-settings";
 import { corePins } from "../extensions/kit-health";
 import { cleanLegacy } from "./legacy-cleanup";
+import { buildMirrorSkills, ensureMirror, pinnedSkillNames, withMirror } from "./pstack-mirror";
 
 const step = (text: string): void => console.log(`\n== ${text}`);
 const yes = process.argv.includes("--yes");
 
-// Owner-only settings (`kit-setup` asks for them): a budget's models and cost caps. Writes nothing without --apply.
+// Owner-only settings (`kit-setup` asks for them): a budget's models and the warn cost. Writes nothing without --apply.
 const ownerSettings = (budget: string): void => {
   if (!isBudget(budget)) {
     throw new Error(`--budget must be one of ${Object.keys(BUDGETS).join(", ")}`);
   }
-  const caps = {
-    warnCost: numberArg("--warn-cost", DEFAULT_CAPS.warnCost),
-    maxCost: numberArg("--max-cost", DEFAULT_CAPS.maxCost),
-  };
+  const warnCost = numberArg("--warn-cost", DEFAULT_WARN_COST);
   const current = ompConfig();
-  const wanted = ownerValues(budget, caps, current);
+  const wanted = ownerValues(budget, warnCost, current);
   const diff = changesFor(wanted, current);
   for (const change of diff) {
     console.log(`${change.key}: ${change.from} -> ${change.to}`);
   }
+  // No cost cap: a leftover session.maxCost is cleared, since it stops work.
+  const cap = current.get("session.maxCost");
+  if (cap !== undefined) {
+    console.log(`session.maxCost: ${cap} -> (unset)`);
+  }
   if (!process.argv.includes("--apply")) {
     console.log(
-      diff.length === 0
+      diff.length === 0 && cap === undefined
         ? "owner settings already match"
         : "dry run: nothing written. Re-run with --apply",
     );
@@ -78,6 +80,9 @@ const ownerSettings = (budget: string): void => {
     if (diff.some((change) => change.key === key || change.key.startsWith(`${key}.`))) {
       mustRun(["omp", "config", "set", key, value]);
     }
+  }
+  if (cap !== undefined) {
+    mustRun(["omp", "config", "reset", "session.maxCost"]);
   }
   console.log(`owner settings written: budget ${budget}`);
 };
@@ -211,6 +216,15 @@ for (const id of userIds) {
   }
 }
 
+// Pinned skill repos (no plugin): a checkout per pin under the agent folder, read through `skills.customDirectories`.
+step("Skill mirrors");
+const mirrorRoot = join(agentDir(), "kit");
+for (const [name, pin] of Object.entries(versions.mirrors)) {
+  const dir = ensureMirror(mirrorRoot, name, pin, `https://github.com/${pin.repo}.git`);
+  console.log(`${dir}: ${pin.sha.slice(0, 7)}`);
+  buildMirrorSkills(mirrorRoot, name, pin.sha);
+}
+
 const agent = agentDir();
 
 step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
@@ -243,6 +257,13 @@ console.log(`${mcpFile}: ${Object.keys(wantedMcp).join(", ")} (disabled until mo
 step("Settings");
 const current = ompConfig();
 const wanted = kitSettings(availableParallelism());
+let customDirs = current.get("skills.customDirectories") ?? "";
+for (const [name, pin] of Object.entries(versions.mirrors)) {
+  customDirs = withMirror(customDirs, mirrorRoot, name, pin.sha);
+}
+if (customDirs !== "") {
+  wanted["skills.customDirectories"] = customDirs;
+}
 for (const change of changesFor(wanted, current)) {
   mustRun(["omp", "config", "set", change.key, wanted[change.key] ?? ""]);
 }
@@ -262,7 +283,7 @@ step("Loose copies of pinned skills");
 
 const moves = duplicateMoves(
   looseSkillRoots(agent).flatMap((root) => skillDirs(root)),
-  pinnedSkillNames(),
+  pinnedSkillNames(mirrorRoot),
   homedir(),
   join(agent, "skills-moved-by-hqk", new Date().toISOString().replaceAll(":", "-")),
 );

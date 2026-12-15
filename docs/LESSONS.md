@@ -13,3 +13,4 @@ A mistake seen twice gets one line here. Seen a third time, it becomes a test or
 - OMP loads every file in `.omp/hooks/pre/` as a hook. Helper modules belong in `.omp/scripts/`.
 - Parallel workers: keep the main checkout on `dock`; push from worktrees.
 - Review markers come only from task-spawned reviewer agents; "act as reviewer" prompts record nothing.
+- Worktree work: commit with git inside the worktree, never the eval `commit` namespace; run `gh pr create/merge` through `omp -p --cwd <worktree>`.
