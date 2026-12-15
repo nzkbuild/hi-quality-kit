@@ -686,7 +686,7 @@ test("doctor fails and names session.maxCost when a cap is set", () => {
     timeout: 60_000,
   });
   expect(proc.exitCode).toBe(1);
-  expect(proc.stdout.toString()).toContain("session.maxCost");
+  expect(proc.stdout.toString()).toContain("FAIL session.maxCost: 25 (must be unset)");
 });
 
 test("probe makes one call per role, keeps role order, and reports ok and failures", async () => {
