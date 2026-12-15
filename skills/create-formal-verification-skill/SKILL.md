@@ -35,10 +35,22 @@ Write a project-local skill (`.omp/skills/verify-<area>/SKILL.md`) with frontmat
 
 Tell the next agent to report every counterexample as the shortest sequence of steps in the code's words, and, when a model passes, to say which states and transitions it covered.
 
+## TLA+ recipe
+
+Proven on 2026-12-15: TLC from `tla2tools.jar` v1.8.0 on a Temurin 21 JRE checked a 6-state retry model in about 3 s and 95 MB.
+
+- **Tools.** A Java runtime (21 is the proven one) and `tla2tools.jar` from the `tlaplus/tlaplus` GitHub releases, pinned by version and SHA-256 in TRD §3. One script downloads both into a gitignored `.tools/` folder and checks the hash, so CI and the next agent run the same jar.
+- **Files.** `spec/<area>/<Area>.tla` and `<Area>.cfg`.
+- **Actions in the user's words.** Write `Next` as named actions (`YouPressPay \/ ServerCharges \/ RequestTimesOutAndRetries`), so a counterexample reads as steps. A valid end state needs a no-op action (`Done == phase = "paid" /\ UNCHANGED vars`), or TLC reports a deadlock.
+- **Run.** `java -Xmx512m -XX:+UseParallelGC -cp .tools/tla2tools.jar tlc2.TLC -workers 1 -cleanup -config spec/<area>/<Area>.cfg spec/<area>/<Area>.tla`. Exit 0 and `No error has been found` is a pass. `Error: Invariant <Name> is violated.` with a trace is a finding. Any other `Error:` (`Successor state is not completely specified`, a parse error) is a modeling error: fix the model. One worker keeps it a light command.
+- **Parenthesize `IF … THEN … ELSE …` inside a conjunction.** An unparenthesized `ELSE` swallows the conjuncts after it, so the model no longer says what it reads as.
+- **Owner chart.** Add `-dump dot,actionlabels <scratch>/states` and redraw that graph as a Mermaid `stateDiagram-v2`, states and arrows named as the user sees them ("Paying", "you press pay"), with the states on a counterexample marked. The owner checks the chart is the flow they meant: a passing check cannot catch a model that misread the intent.
+- **Replay.** Turn each counterexample into a failing test against the real code, one step per action. If the test cannot reproduce it, the model is wrong until proven otherwise.
+
 ## Prove it before you hand off
 
 Follow the generated skill once, as the next agent would, on a scratch change that breaks the property in the real code. It must catch the break. Then drop the scratch change and confirm that the check is back where it started: passing, or failing only on the findings you will report. A verify skill that was never run is a draft. If the skill misses the break or a step does not run, fix the skill or the verification, not the scratch change.
 
 ## Hand off
 
-Tell the owner, in one plain line, what promise is now proven and what is not. Record the run in `docs/VERIFICATION.md`: what you verified, which tool and why, the bounds, what the check found in the code's words, how to run it, and what it does not cover. Suggest a second target only if you found a close one. When covered code changes without a recheck, the next agent reruns the skill and moves the sync commit only after the model matches the code again.
+Tell the owner, in one plain line, what promise is now proven and what is not. Record the run in `docs/VERIFICATION.md`: what you verified, which tool and why, the bounds, what the check found in the code's words, how to run it, and what it does not cover. Suggest a second target only if you found a close one. When covered code changed without a recheck, `maintain-formal-verification-skill` brings the model back in line.

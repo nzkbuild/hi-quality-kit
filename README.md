@@ -9,7 +9,7 @@ A coding agent writes code fast and says "done" early. The kit turns quality int
 ## What's in it
 
 - **Process:** `METHOD.md`. Spec, design, then a short task loop: test first, prove, one review, PR.
-- **Kit skills:** `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `thermo-nuclear-code-quality-review`.
+- **Kit skills:** `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `maintain-formal-verification-skill`, `thermo-nuclear-code-quality-review`.
 - **Review agents:** `thermo-nuclear-code-quality-review` checks code, `interface-reviewer` checks screens, `security-auditor` checks money, sign-in, permissions, secrets and webhooks. Each runs once per PR.
 - **Plugins**, pinned to exact commits:
   - Core (always installed): ponytail, caveman, mattpocock skills, taste-skill, anti-slop, security-audit, interfaces, emil, web-quality.
@@ -59,7 +59,7 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 
 | Path | What |
 |---|---|
-| `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `thermo-nuclear-code-quality-review` |
+| `skills/` | `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill`, `maintain-formal-verification-skill`, `thermo-nuclear-code-quality-review` |
 | `agents/` | `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor` |
 | `extensions/` | `caveman-voice`: terse reply rules for every session. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
 | `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `lib.ts` |
@@ -79,5 +79,5 @@ For an existing project, say: "Read `~/hi-quality-kit/AGENTS.md` and follow it. 
 
 ## Credits
 Plugins come from their authors' repos at pinned commits: [ponytail](https://github.com/DietrichGebert/ponytail), [caveman](https://github.com/juliusbrussee/caveman), [mattpocock/skills](https://github.com/mattpocock/skills), [taste-skill](https://github.com/Leonxlnx/taste-skill), [anti-slop](https://github.com/miqdadbadjuber/anti-slop), [security-audit-skill](https://github.com/cloudflare/security-audit-skill), [interfaces](https://github.com/jakubkrehel/skills), [emil](https://github.com/emilkowalski/skills), [hono](https://github.com/honojs/skills), [vercel agent-skills](https://github.com/vercel-labs/agent-skills), [expo](https://github.com/expo/skills), [stripe](https://github.com/stripe/ai), [docker](https://github.com/docker/skills), [antfu](https://github.com/antfu/skills), [playwright-best-practices](https://github.com/currents-dev/playwright-best-practices-skill), [supabase agent-skills](https://github.com/supabase/agent-skills), [opentelemetry-agent-skills](https://github.com/ollygarden/opentelemetry-agent-skills), [web-quality-skills](https://github.com/addyosmani/web-quality-skills), [trailofbits/skills](https://github.com/trailofbits/skills), [modern-web-guidance](https://developer.chrome.com/docs/modern-web-guidance). Each keeps its own license.
-`skills/create-verification-skill`, `skills/maintain-verification-skill` and `skills/create-formal-verification-skill` are adapted from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, Lauren Tan; `LICENSE` in each skill folder).
+`skills/create-verification-skill`, `skills/maintain-verification-skill`, `skills/create-formal-verification-skill` and `skills/maintain-formal-verification-skill` are adapted from [cursor/plugins pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT, Lauren Tan; `LICENSE` in each skill folder).
 `skills/thermo-nuclear-code-quality-review` and `agents/thermo-nuclear-code-quality-review.md` are adapted from [cursor/plugins cursor-team-kit](https://github.com/cursor/plugins/tree/main/cursor-team-kit) (MIT, Cursor). The lint template's Cloudflare-parity rules follow [cloudflare/oxlint-config](https://github.com/cloudflare/oxlint-config) (Apache-2.0) and load [@nkzw/oxlint-config](https://github.com/nkzw-tech/oxlint-config) (MIT) plugins.

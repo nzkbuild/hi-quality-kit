@@ -8,12 +8,13 @@ The owner states goals and steers. The agent does the rest and proves quality wi
 3. **Design** (screens only). Use Doop (§4). No screen code before the design gate passes.
 4. **Scaffold.** Run `bun <kit>/scripts/init-project.ts .`. Do IPD tasks 0.x until `bun run check` passes and a `verify-<app>` skill exists (`create-verification-skill`).
 5. **Build.** Run the task loop (§2) for each IPD task, and the phase-end gates (§5) at the end of each phase.
-6. **Release.** Send the owner a plain summary. Steps only the owner can do go through `wizard`.
+6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale. Merging tags `vX.Y.Z` and deploys as TRD §5e says. Then drive the live app with `verify-<app>` and save the evidence. A failed drive runs the TRD §5e rollback command first, then the fix goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
+7. **Operate.** Alerts and service levels come from TRD §5c. A bug in production: roll back when users are hurt, find the cause (`diagnosing-bugs`), then fix it through the task loop with a failing test first. Once per phase, `bun outdated`; updates are a `fix` task like any other, pins stay exact.
 
 ## 2. Task loop
 1. **Read** the task and the doc sections and frames it names.
 2. **Branch** from `staging`: `feat/<task>` or `fix/<thing>`.
-3. **Test first.** Write the test from "Done when" and watch it fail, then write the smallest code that passes. For a risky task (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a short threat model first, and turn each item into a failing test.
+3. **Test first.** Write the test from "Done when" and watch it fail, then write the smallest code that passes. For a risky task (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a short threat model first, and turn each item into a failing test. When the promise depends on the order of events (retries, concurrency, sync across devices, a payment or sign-in state machine), also run that area's formal `verify-<area>` skill, or `create-formal-verification-skill` when the area has none; each counterexample becomes a failing test.
 4. **Prove.** Run `bun run check` and the task's tests, then drive every feature the task touched with `verify-<app>` and save the evidence under `evidence/`. Screens: compare against the frame at 390 and 1440 px wide. Then tick the IPD task.
 5. **Review** once, at the end (`rules/hqk-core.md` "Reviews"). Fix blockers in one commit, with a failing test for each behaviour bug. If it is still blocked after the second review, stop and tell the owner.
 6. **PR** into `staging` (`pr` skill): task id, checks run, evidence paths, and the review's non-blocking findings. When CI is green, merge and delete the branch.
@@ -48,7 +49,7 @@ A fresh agent is a `task` subagent given only what the gate names. Record each r
 | Usability | For each PRD persona, a fresh agent completes every main flow in a real browser at 390 and 1440 |
 | Accessibility | `better-interface` reports no blocker; an axe scan finds zero serious or critical issues; every main flow works keyboard-only |
 | Performance | Core Web Vitals meet TRD targets on throttled mobile |
-| Phase exit | `ponytail-audit` is clean; `burn-down` shrank `.omp/baseline.json`; `maintain-verification-skill` ends clean or changed; IPD progress is recorded |
+| Phase exit | `ponytail-audit` is clean; `burn-down` shrank `.omp/baseline.json`; `maintain-verification-skill` ends clean or changed; `maintain-formal-verification-skill` ends every formal check in sync, updated or with its bugs reported; IPD progress is recorded |
 
 ## 6. Starting
 **New machine:** `README.md` "Install".
