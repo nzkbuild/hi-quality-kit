@@ -84,7 +84,7 @@ const EVIDENCE_NAME = /^(?:(?:review|security|ui|verify)-[0-9a-f]{7,40}|decision
 const VERDICT_TEXT = /(?<![\w-])(?:review|security|ui|verify)-[0-9a-f]{7,40}|\.omp\/evidence/iu;
 const EVIDENCE_TEXT = new RegExp(`${VERDICT_TEXT.source}|decisions\\.md`, "iu");
 /** A write target name that starts with a verdict prefix and is unresolved (`review-$(git rev-parse HEAD)`). */
-const NAME_START = /^(?:review|security|ui|verify)-[0-9a-f]*[$`*?[]/iu;
+const NAME_START = /^(?:review|security|ui|verify)-[0-9a-f]*[$`*?[][^.]*$/iu;
 /** A write target that cannot be resolved to one literal path: a variable, command substitution or glob. */
 const UNRESOLVED = /[$`*?[]/u;
 /**
@@ -93,8 +93,12 @@ const UNRESOLVED = /[$`*?[]/u;
  * A `cd` into a sibling worktree drops its targets from `written`; this list keeps them.
  */
 const writeTargets = (text: string): string[] => {
-  const redirects = [...text.matchAll(/(?<!&)>{1,2}\s*([^\s;&|)]+)/gu)].map((m) => m[1] ?? "");
-  const words = text.split(/&&|\|\||[;&|\n]/u).flatMap((segment) => {
+  // Bash never redirects inside quotes, so quoted prose (`-m 'a <sha> b'`) is not a target; a quote after `>` is one.
+  const bare = text.replaceAll(/(?<!>\s*)"[^"\n]*"|(?<!>\s*)'[^'\n]*'/gu, " ");
+  const redirects = [...bare.matchAll(/(?<!&)>{1,2}\s*([^\s;&|)]+)/gu)].map((m) => m[1] ?? "");
+  // `$(date +%s)` would split on its space; `$X` keeps the word whole and still unresolved.
+  const flat = text.replaceAll(/\$\([^)]*\)/gu, "$X");
+  const words = flat.split(/&&|\|\||[;&|\n]/u).flatMap((segment) => {
     const list = segment
       .trim()
       .split(/\s+/u)

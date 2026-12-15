@@ -297,6 +297,9 @@ test.each([
   "bun test > /tmp/verify-app.log 2>&1",
   `out=$(mktemp); git diff -- docs/DECISIONS.md > "$out"`,
   `git log --oneline > "$TMPDIR/log" && git show preview-abc1234`,
+  `git commit -m 'feat: verifier gate' -m 'Verdict recorded into \`.omp/evidence/verify-<sha>\`.'`,
+  `cp "$shot" "docs/img/ui-\${page}.png"`,
+  `bun test 2>&1 | tee "/tmp/verify-$(date +%s).log"`,
   "git diff origin/main -- .omp/evidence 2>&1 | head",
 ])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
   expect(call("main", "bash", { command })).toBeUndefined();
