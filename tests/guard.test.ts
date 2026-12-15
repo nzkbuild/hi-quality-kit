@@ -748,6 +748,8 @@ describe("chrome-devtools keeps its filesystem scope and the owner's own browser
     "rg 'chrome-devtools' -u src",
     "grep -rn chrome-devtools -w agents",
     "rg -n chrome-devtools --config rg.toml",
+    "rg 'chrome-devtools start --autoConnect' docs",
+    "echo 'chrome-devtools start --autoConnect'",
     "chrome-devtools start --workspace=/tmp",
   ])("%s passes", async (command) => {
     expect(await call("main", "bash", { command })).toBeUndefined();
@@ -762,6 +764,7 @@ describe("a dev server stays on localhost: the VPS has a public address", () => 
     "vite --host ::",
     "vite dev --host 192.168.1.5",
     "vite --port 5174 --host",
+    "vite --host 127.0.0.1 --host 0.0.0.0",
     "bunx vite --host",
     "bunx --bun vite --host 0.0.0.0",
     "npx vite --host",
@@ -795,6 +798,10 @@ describe("a dev server stays on localhost: the VPS has a public address", () => 
     "psql --host db.internal -c 'select 1'",
     "curl --host-only x",
     "grep -n -- '--host' README.md",
+    'rg "vite --host" docs',
+    "grep -n 'bun run dev -- --host' README.md",
+    "echo 'vite --host 0.0.0.0'",
+    "git log --grep 'vite --host'",
   ])("%s passes", async (command) => {
     expect(await call("main", "bash", { command })).toBeUndefined();
   });
