@@ -38,7 +38,7 @@ Entities and fields, relations, endpoints (request, response, refusal codes), pe
 ## 5c. Service levels and alerts
 ## 5d. Cost
 ## 5e. Operations
-- Deploy: `staging` deploys on merge; `main` takes release PRs only.
+- Deploy: `staging` deploys on merge; `main` takes release PRs only; production deploys with: the exact command or host hook.
 - Backup: what, how often, where; restore drilled once.
 - Rollback: the exact command.
 - Secrets: names only, in the host's secret store.
