@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { withoutDataHeredocs } from "./writes";
 
 const LEFTHOOK_OFF = /\bLEFTHOOK\w*=/u;
@@ -12,6 +13,8 @@ const SHORT_VALUE = new Map(Object.entries({ commit: "mFcCt", merge: "msXF", pus
 const REWRITING_CONFIG = /^(?:alias\.|remote\..*\.(?:push|mirror)$|(?:pull|branch\..*)\.rebase$)/u;
 const PROTECTED = new Set(["main", "staging"]);
 const SHELL_TEXT = /[\s;&|]/u;
+// A word whose value only the shell knows: a variable, a home folder, a command substitution.
+const UNREADABLE = /[$`~]/u;
 // One shell token: a quoted or escaped piece of a word, an operator that ends a command, a word break, a bare piece.
 const SHELL_TOKEN =
   /'([^']*)'?|"((?:[^"\\]|\\.)*)"?|\\(.?)|([;&|()`\n])|([\s<>])|([^\s'"\\;&|()`<>]+)/gsu;
@@ -21,7 +24,7 @@ const SHELL_TOKEN =
  * command; `<` and `>` end a word. A word that still holds shell text (`sh -c '…'`, `eval "…"`, `sh("…")` in an
  * eval cell) is split again.
  */
-const commands = (text: string): string[][] => {
+const parse = (text: string): string[][] => {
   const out: string[][] = [[]];
   let word: string | undefined;
   for (const [, single, double, escaped, operator, space, bare] of text.matchAll(SHELL_TOKEN)) {
@@ -44,12 +47,103 @@ const commands = (text: string): string[][] => {
   if (word !== undefined) {
     out.at(-1)?.push(word);
   }
-  const argvs = out.filter((argv) => argv.length > 0);
-  const nested = argvs.flat().filter((part) => SHELL_TEXT.test(part));
-  return [...argvs, ...nested.flatMap((part) => commands(part))];
+  return out.filter((argv) => argv.length > 0);
 };
 
-type GitCall = { sub: string; args: string[]; config: string[] };
+const commands = (text: string): string[][] => {
+  const top = parse(text);
+  return [
+    ...top,
+    ...top
+      .flat()
+      .filter((part) => SHELL_TEXT.test(part))
+      .flatMap((part) => commands(part)),
+  ];
+};
+
+/** One git run: its subcommand, flags, `-c` keys, and where it runs (`-C` dirs, `--git-dir`, `--work-tree`). */
+type GitCall = {
+  sub: string;
+  args: string[];
+  config: string[];
+  dirs: string[];
+  gitDir: string | undefined;
+  workTree: string | undefined;
+  unresolved: boolean;
+};
+
+type GitOptions = {
+  config: string[];
+  dirs: string[];
+  gitDir: string | undefined;
+  workTree: string | undefined;
+  at: number;
+};
+
+/** The repo or folder a global option names: `-C` dir, `--git-dir` or `--work-tree`. */
+const placeOption = (
+  option: string,
+  value: string,
+): { kind: "dir" | "gitDir" | "workTree"; path: string } | undefined => {
+  const joined = /^--(git-dir|work-tree)=(.*)$/u.exec(option);
+  if (option === "-C") {
+    return { kind: "dir", path: value };
+  }
+  if (option === "--git-dir" || joined?.[1] === "git-dir") {
+    return { kind: "gitDir", path: joined?.[2] ?? value };
+  }
+  if (option === "--work-tree" || joined?.[1] === "work-tree") {
+    return { kind: "workTree", path: joined?.[2] ?? value };
+  }
+  return undefined;
+};
+
+/** The global options from `from` on; `at` is the index of the subcommand. */
+const gitOptions = (argv: string[], from: number): GitOptions => {
+  const config: string[] = [];
+  const places: Array<{ kind: "dir" | "gitDir" | "workTree"; path: string }> = [];
+  let at = from;
+  for (; argv[at]?.startsWith("-") === true; at++) {
+    const option = argv[at] ?? "";
+    const attached = /^(?:-c|--config-env=)(.+)$/u.exec(option)?.[1];
+    const value = attached ?? (GIT_VALUE_OPTION.test(option) ? (argv[++at] ?? "") : "");
+    if (attached !== undefined || option === "-c" || option === "--config-env") {
+      config.push((value.split("=")[0] ?? "").toLowerCase());
+    }
+    const place = placeOption(option, value);
+    if (place !== undefined) {
+      places.push(place);
+    }
+  }
+  const dirs = places.flatMap((place) => (place.kind === "dir" ? [place.path] : []));
+  const gitDir = places.findLast((place) => place.kind === "gitDir")?.path;
+  const workTree = places.findLast((place) => place.kind === "workTree")?.path;
+  return { config, dirs, gitDir, workTree, at };
+};
+
+/** The subcommand's flags, one per word; a value flag that ends its word takes the next word whole. */
+const gitFlags = (sub: string, words: string[]): string[] => {
+  let valueNext = false;
+  return words.flatMap((arg) => {
+    if (valueNext) {
+      valueNext = false;
+      return [arg];
+    }
+    if (!/^-[^-]/u.test(arg)) {
+      return [arg];
+    }
+    const flags: string[] = [];
+    for (let index = 1; index < arg.length; index++) {
+      const flag = arg.charAt(index);
+      flags.push(`-${flag}`);
+      if (SHORT_VALUE.get(sub)?.includes(flag) === true) {
+        valueNext = index === arg.length - 1;
+        break;
+      }
+    }
+    return flags;
+  });
+};
 
 /** Every git run in the argv (any word named git starts one, past wrappers), its `-c` keys and its flags one per word. */
 const gitCalls = (argv: string[]): GitCall[] =>
@@ -57,39 +151,18 @@ const gitCalls = (argv: string[]): GitCall[] =>
     if (!GIT_WORD.test(word)) {
       return [];
     }
-    const config: string[] = [];
-    let at = start + 1;
-    for (; argv[at]?.startsWith("-") === true; at++) {
-      const option = argv[at] ?? "";
-      const attached = /^(?:-c|--config-env=)(.+)$/u.exec(option)?.[1];
-      const value = attached ?? (GIT_VALUE_OPTION.test(option) ? (argv[++at] ?? "") : "");
-      if (attached !== undefined || option === "-c" || option === "--config-env") {
-        config.push((value.split("=")[0] ?? "").toLowerCase());
-      }
-    }
+    const { config, dirs, gitDir, workTree, at } = gitOptions(argv, start + 1);
     const sub = argv[at];
-    // A value flag that ends its word (`-m`) takes the next word whole: message text is not flags.
-    let valueNext = false;
-    const args = argv.slice(at + 1).flatMap((arg) => {
-      if (valueNext) {
-        valueNext = false;
-        return [arg];
-      }
-      if (!/^-[^-]/u.test(arg)) {
-        return [arg];
-      }
-      const flags: string[] = [];
-      for (let index = 1; index < arg.length; index++) {
-        const flag = arg.charAt(index);
-        flags.push(`-${flag}`);
-        if (SHORT_VALUE.get(sub ?? "")?.includes(flag) === true) {
-          valueNext = index === arg.length - 1;
-          break;
-        }
-      }
-      return flags;
-    });
-    return sub === undefined ? [] : [{ sub, args, config }];
+    if (sub === undefined) {
+      return [];
+    }
+    // A wrapper's directory option (`env -C dir`, `sudo -D dir`, `--chdir`) or a `GIT_DIR`/`GIT_WORK_TREE` word
+    // before git hides where it runs; other wrapper options do not move it.
+    const unresolved = argv
+      .slice(0, start)
+      .some((prior) => /^(?:-[CD]|--chdir)/u.test(prior) || /^GIT_(?:DIR|WORK_TREE)=/u.test(prior));
+    const args = gitFlags(sub, argv.slice(at + 1));
+    return [{ sub, args, config, dirs, gitDir, workTree, unresolved }];
   });
 
 // A long option matches any prefix of at least one letter, as git accepts unambiguous abbreviations.
@@ -178,8 +251,80 @@ export const gitRuns = (command: string): GitRuns => {
 export const pushes = (command: string): boolean =>
   gitRuns(command).calls.some((call) => call.sub === "push");
 
-/** A blocked git command's rule; `branch` is the checked-out branch (a push from `main` or `staging` too). */
-export const gitViolation = (command: string, branch = ""): string | undefined => {
+/** The git options that locate the repo a git run uses, or undefined when a word hides them. */
+const locate = (base: string | undefined, call: GitCall): string[] | undefined => {
+  const words = [...call.dirs, call.gitDir ?? "", call.workTree ?? ""];
+  if (base === undefined || call.unresolved || words.some((word) => UNREADABLE.test(word))) {
+    return undefined;
+  }
+  let dir = base;
+  for (const next of call.dirs) {
+    dir = resolve(dir, next);
+  }
+  return [
+    "-C",
+    dir,
+    ...(call.gitDir === undefined ? [] : ["--git-dir", resolve(dir, call.gitDir)]),
+    ...(call.workTree === undefined ? [] : ["--work-tree", resolve(dir, call.workTree)]),
+  ];
+};
+
+/** The folder after a `cd`; undefined when it cannot be known (no argument, `-`, options, a variable). */
+const cdTarget = (base: string | undefined, argv: string[]): string | undefined => {
+  const target = argv[1] === "--" ? argv[2] : argv[1];
+  if (base === undefined || target === undefined || target.startsWith("-")) {
+    return undefined;
+  }
+  return UNREADABLE.test(target) ? undefined : resolve(base, target);
+};
+
+/**
+ * Where each git push runs, in command order: the location its git options name, or undefined when unknown.
+ * A `cd` moves the folder for every later command in the text, subshells included (conservative). Shell text
+ * inside a word runs in the folder of its word and does not move the folder for later commands.
+ */
+const pushPlaces = (text: string, session: string | undefined): Array<string[] | undefined> => {
+  const top = parse(text);
+  const places: Array<string[] | undefined> = [];
+  let base = session;
+  for (const argv of top) {
+    const here = base;
+    for (const part of argv.filter((word) => SHELL_TEXT.test(word))) {
+      places.push(...pushPlaces(part, here));
+    }
+    for (const call of gitCalls(argv)) {
+      if (call.sub === "push") {
+        places.push(locate(here, call));
+      }
+    }
+    if (argv[0] === "cd") {
+      base = cdTarget(base, argv);
+    }
+    if (argv[0] === "pushd" || argv[0] === "popd") {
+      base = undefined;
+    }
+  }
+  return places;
+};
+
+/** The branch checked out at a git location (`-C`, `--git-dir`), or undefined when git cannot read it. */
+export const headBranch = (location: string[]): string | undefined => {
+  const proc = Bun.spawnSync(["git", ...location, "rev-parse", "--abbrev-ref", "HEAD"], {
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  return proc.exitCode === 0 ? proc.stdout.toString().trim() : undefined;
+};
+
+/**
+ * A blocked git command's rule. `cwd` is the session folder; `branchAt` gives the branch at a git location. Each push
+ * is judged where it runs; a push whose place cannot be known is blocked.
+ */
+export const gitViolation = (
+  command: string,
+  cwd: string,
+  branchAt: (location: string[]) => string | undefined,
+): string | undefined => {
   const { argvs, calls } = gitRuns(command);
   if (
     argvs.some((argv) => {
@@ -199,5 +344,12 @@ export const gitViolation = (command: string, branch = ""): string | undefined =
   if (calls.some((call) => switchesToProtected(call))) {
     return "switch to main|staging and push in one command";
   }
-  return PROTECTED.has(branch) ? `push while on ${branch}` : undefined;
+  const branches = pushPlaces(withoutDataHeredocs(command), cwd).map((place) =>
+    place === undefined ? undefined : branchAt(place),
+  );
+  if (branches.some((branch) => branch === undefined)) {
+    return "push from a directory the guard cannot resolve";
+  }
+  const onProtected = branches.find((branch) => PROTECTED.has(branch ?? ""));
+  return onProtected === undefined ? undefined : `push while on ${onProtected}`;
 };

@@ -58,7 +58,10 @@ const blocked = fc.oneof(
 describe("gitViolation over shell spellings", () => {
   test("no spelling of a force push, release push, hard reset, rebase or hook bypass passes", () => {
     fc.assert(
-      fc.property(inLine(blocked), (command) => gitViolation(command, "feat/x") !== undefined),
+      fc.property(
+        inLine(blocked),
+        (command) => gitViolation(command, "/repo", () => "feat/x") !== undefined,
+      ),
     );
   });
   test("dry runs and look-alike branch names pass", () => {
@@ -72,7 +75,10 @@ describe("gitViolation over shell spellings", () => {
       fc.constant("git checkout main -- src/a.ts && git push origin feat/x"),
     );
     fc.assert(
-      fc.property(inLine(safe), (command) => gitViolation(command, "feat/x") === undefined),
+      fc.property(
+        inLine(safe),
+        (command) => gitViolation(command, "/repo", () => "feat/x") === undefined,
+      ),
     );
   });
 });
@@ -121,13 +127,13 @@ test.each([
   "true; cat /dev/null # <<'EOF'\ngit push --force",
   "git --config-env=alias.p=X push origin feat/x",
 ])("gitViolation blocks %j", (command) => {
-  expect(gitViolation(command, "feat/x")).toBeDefined();
+  expect(gitViolation(command, "/repo", () => "feat/x")).toBeDefined();
 });
 test.each([
   ['echo "lefthook=1"', undefined],
   ["git push --all origin", "push to main or staging"],
 ])("gitViolation(%j) is %p", (command, want) => {
-  expect(gitViolation(command, "feat/x")).toBe(want);
+  expect(gitViolation(command, "/repo", () => "feat/x")).toBe(want);
 });
 
 describe("false blocks and package edits (X01-X03)", () => {
@@ -171,7 +177,10 @@ describe("false blocks and package edits (X01-X03)", () => {
     fc.assert(
       fc.property(opener, prose, (open, body) => {
         const command = [open, ...body, "EOF"].join("\n");
-        return writtenPaths(command, "/repo").length === 0 && gitViolation(command) === undefined;
+        return (
+          writtenPaths(command, "/repo").length === 0 &&
+          gitViolation(command, "/repo", () => "feat/x") === undefined
+        );
       }),
     );
   });
