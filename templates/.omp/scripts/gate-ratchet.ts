@@ -208,6 +208,9 @@ export const renamed = (counts: Obj, renames: Array<[string, string]>): Obj => {
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
+const TREE_GATE =
+  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.jsonc?|\.oxfmtrc\.jsonc?|oxlint\.(?:config|kit|presets|project)\.m?ts|oxlint\.project\.json|oxfmt\.config\.m?ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
+
 // The root files, `.github/`, `.githooks/` and `.omp/` are where init-project.ts writes; it writes no nested lint config.
 const kitWrites = (file: string): boolean =>
   !file.includes("/") ||
@@ -270,9 +273,6 @@ export const loosenings = (gate: Gate): string[] => {
     ? knownEdgesAdded(gate.base, gate.now ?? "[]", gate.renames ?? [])
     : fileLoosenings(gate);
 };
-
-const TREE_GATE =
-  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.jsonc?|\.oxfmtrc\.jsonc?|oxlint\.(?:config|kit|presets|project)\.m?ts|oxlint\.project\.json|oxfmt\.config\.m?ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
 
 /** Gate files; `files` lists the tree at the base and now, so a deleted or created one still counts. */
 export const gateFiles = (files: string[]): string[] => [
