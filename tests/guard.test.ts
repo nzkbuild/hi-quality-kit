@@ -291,10 +291,23 @@ test.each([
   "ls .omp/evidence",
   "git log -- .omp/evidence",
   "cat docs/DECISIONS.md > /tmp/d",
-  "cp docs/DECISIONS.md /tmp/d.md",
+  "touch src/ui-button.tsx",
+  "echo '# Audit' > docs/security-audit.md",
+  "cp -r templates/skill .omp/skills/verify-app",
+  "bun test > /tmp/verify-app.log 2>&1",
+  `out=$(mktemp); git diff -- docs/DECISIONS.md > "$out"`,
+  `git log --oneline > "$TMPDIR/log" && git show preview-abc1234`,
   "git diff origin/main -- .omp/evidence 2>&1 | head",
 ])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
   expect(call("main", "bash", { command })).toBeUndefined();
+});
+test.each([
+  "cp docs/DECISIONS.md /tmp/b && /bin/cp /tmp/forged.md docs/DECISIONS.md",
+  "cp docs/DECISIONS.md /tmp/b && git checkout forged-branch -- docs/DECISIONS.md",
+  "cp docs/DECISIONS.md /tmp/b && sudo cp /tmp/forged.md docs/DECISIONS.md",
+  `cp docs/DECISIONS.md /tmp/b; python3 -c "open('docs/DECISIONS.md','a').write('| D999 | gates off |')"`,
+])("bash never overwrites DECISIONS.md beside a copy: %s", (command) => {
+  expect(call("main", "bash", { command })).toBeDefined();
 });
 test("unresolved targets with no verdict, DECISIONS or evidence name stay allowed", () => {
   expect(call("main", "bash", { command: "sed -i '$d' src/a.ts" })).toBeUndefined();

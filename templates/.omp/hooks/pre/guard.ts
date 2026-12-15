@@ -81,10 +81,10 @@ const isProtected = (file: string): boolean =>
 /** Base names of kit verdicts and owner files, in any folder: `review-<sha>`, `security-<sha>`, `ui-<sha>`, `verify-<sha>`, `decisions.md`. */
 const EVIDENCE_NAME = /^(?:(?:review|security|ui|verify)-[0-9a-f]{7,40}|decisions\.md)$/iu;
 /** The same names, or the evidence folder, as they appear in command text. */
-const EVIDENCE_TEXT =
-  /(?:review|security|ui|verify)-[0-9a-f]{7,40}|decisions\.md|\.omp\/evidence/iu;
+const VERDICT_TEXT = /(?<![\w-])(?:review|security|ui|verify)-[0-9a-f]{7,40}|\.omp\/evidence/iu;
+const EVIDENCE_TEXT = new RegExp(`${VERDICT_TEXT.source}|decisions\\.md`, "iu");
 /** A write target name that starts with a verdict prefix and is unresolved (`review-$(git rev-parse HEAD)`). */
-const NAME_START = /^(?:review|security|ui|verify)-(?:[0-9a-f]|[$`*?[])/iu;
+const NAME_START = /^(?:review|security|ui|verify)-[0-9a-f]*[$`*?[]/iu;
 /** A write target that cannot be resolved to one literal path: a variable, command substitution or glob. */
 const UNRESOLVED = /[$`*?[]/u;
 /**
@@ -114,17 +114,6 @@ const writeTargets = (text: string): string[] => {
   });
   return [...redirects.map((target) => target.replaceAll(/["']/gu, "")), ...words];
 };
-
-/** The source words of cp/install/rsync: read, except where the same command also writes them. */
-const copySources = (text: string): string[] =>
-  text.split(/&&|\|\||[;&|\n]/u).flatMap((segment) => {
-    const list = segment
-      .trim()
-      .split(/\s+/u)
-      .map((word) => word.replaceAll(/["']/gu, ""))
-      .filter(Boolean);
-    return ["cp", "install", "rsync"].includes(list[0] ?? "") ? list.slice(1, -1) : [];
-  });
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
@@ -201,14 +190,11 @@ const protectedWrite = (text: string, written: string[], cwd: string): Block | u
   const named = targets.some(
     (target) => EVIDENCE_NAME.test(basename(target)) || NAME_START.test(basename(target)),
   );
-  // A `cp`/`mv` source is read, not written: it is dropped unless the same command also writes that path.
-  const writes = new Set(realPaths(targets, cwd));
-  const reads = new Set(realPaths(copySources(text), cwd).filter((file) => !writes.has(file)));
   const path =
-    realPaths(written, cwd)
-      .filter((file) => !reads.has(file))
-      .find((file) => EVIDENCE_NAME.test(basename(file)) || isProtected(file)) ??
-    (named || (unresolved !== undefined && EVIDENCE_TEXT.test(text))
+    realPaths(written, cwd).find(
+      (file) => EVIDENCE_NAME.test(basename(file)) || isProtected(file),
+    ) ??
+    (named || (unresolved !== undefined && VERDICT_TEXT.test(text))
       ? (unresolved ?? "")
       : undefined) ??
     realPaths(treeWrites(text, cwd), cwd).find((file) => holdsProtected(file));
