@@ -15,6 +15,16 @@ This file names tools, never versions. Versions are found and pinned per project
 
 "Covered" means the kit's gates (`init-project.ts`, `bun run check`, CI) work for this stack today. "Partly" means the kit cannot yet call the project high quality: build the missing lint pack with `LINT-PLAYBOOK.md`, record it in the project's lint config with a DECISIONS row, and only then start feature work.
 
+## Verification tools
+Pick by the question the check must answer. Each tool is pinned like any other (see "Pinning").
+
+| Question | Tool |
+|---|---|
+| Does the app work as a user drives it? | The project's `verify-<app>` skill (`create-verification-skill`) |
+| Does a function hold for every input? | Property tests with fast-check in `bun test` |
+| Can events happen in a bad order (retries, concurrency, sync across devices, payment or sign-in state machines)? | TLA+ checked by TLC (needs a Java runtime), through `create-formal-verification-skill` |
+| Must it hold at every size, where a bound is not enough? | A Lean 4 proof; rare, with a DECISIONS row |
+
 ## Pinning
 1. `research` checks each package in the default stack: latest stable release, release date, open issues, maintained or not. A package that fails this is replaced, with a DECISIONS row.
 2. Scaffold with the exact versions found. Run the dev server and `bun run check`.
