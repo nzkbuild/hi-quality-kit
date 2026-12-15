@@ -369,6 +369,26 @@ describe(".gitignore hides files from oxlint, so an added line needs the owner",
       "gate-ratchet: src/.gitignore: src/.gitignore created"
     );
   });
+  test("a removed negation (it un-ignores a file) fails", () => {
+    const root = gitRepo({
+      ...baseFiles(),
+      ".gitignore": "generated/\n!generated/keep.ts\n",
+    });
+    const git = gitSync(root);
+    const base = git(["rev-parse", "HEAD"])?.trim() ?? "";
+    writeFileSync(nodePath.join(root, ".gitignore"), "generated/\n");
+    git(["add", "."]);
+    git(["commit", "-qm", "pr"]);
+    const proc = Bun.spawnSync([process.execPath, SCRIPT], {
+      cwd: root,
+      env: { ...Bun.env, GATE_BASE: base, OXLINT_BIN: OXLINT },
+      stderr: "pipe",
+    });
+    expect(proc.stderr.toString()).toContain(
+      'gate-ratchet: .gitignore: .gitignore negation removed "!generated/keep.ts"'
+    );
+    expect(proc.exitCode).toBe(1);
+  });
   test("a removed line, a comment and a blank line pass", () => {
     expect(
       pullRequest({ ".gitignore": "node_modules\n\n# other note\n" })

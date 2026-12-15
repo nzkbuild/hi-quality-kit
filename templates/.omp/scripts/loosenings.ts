@@ -335,7 +335,21 @@ export const configLoosenings = (
   }
   if (name === ".gitignore") {
     // oxlint skips what .gitignore names, so an added pattern hides files from the lint gate.
-    return grown(patterns(base), patterns(now), ".gitignore line");
+    const [was, is] = [patterns(base), patterns(now)];
+    const kept = was.filter((line) => is.includes(line));
+    const order = is.filter((line) => was.includes(line));
+    return [
+      ...grown(was, is, ".gitignore line"),
+      // A `!` line un-ignores a file, and a later line overrides an earlier one, so both removal and moves matter.
+      ...was
+        .filter((line) => line.startsWith("!") && !is.includes(line))
+        .map((line) => `.gitignore negation removed ${JSON.stringify(line)}`),
+      ...(JSON.stringify(kept) === JSON.stringify(order)
+        ? []
+        : [
+            ".gitignore lines reordered (a later line overrides an earlier one)",
+          ]),
+    ];
   }
   if (name === "knip.json") {
     return knipLoosened(parse(base), parse(now));
