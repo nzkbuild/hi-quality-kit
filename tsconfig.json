@@ -8,6 +8,8 @@
   },
   "include": [
     "scripts",
+    "bench/run.ts",
+    "bench/score.ts",
     "tests",
     "extensions",
     "templates/.omp",

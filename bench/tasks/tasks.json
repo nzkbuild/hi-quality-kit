@@ -1,0 +1,17 @@
+[
+  {
+    "id": "bugfix",
+    "hidden": "bugfix.hidden.ts",
+    "prompt": "Bug report: slugify(\"Hello,  World!\") returns \"hello--world-\" but should return \"hello-world\". Runs of non-alphanumeric characters must become one dash, and the slug must not start or end with a dash. Fix it."
+  },
+  {
+    "id": "feature",
+    "hidden": "feature.hidden.ts",
+    "prompt": "Add formatDuration(ms: number): string in src/duration.ts and export it from src/index.ts. It formats milliseconds as days, hours, minutes and seconds, e.g. 90061000 -> \"1d 1h 1m 1s\". Zero units are omitted (3600000 -> \"1h\"); under one second gives \"0s\". Negative or non-finite input throws RangeError. Add tests."
+  },
+  {
+    "id": "perf",
+    "hidden": "perf.hidden.ts",
+    "prompt": "dedupe() in src/list.ts is too slow on large inputs (100,000 items takes seconds). Make it fast (well under 200 ms) without changing its behaviour."
+  }
+]
