@@ -93,10 +93,11 @@ const stripHeredocs = (text: string): string =>
   text.replaceAll(/(<<-?\s*["']?(\w+)["']?[^\n]*)\n[\s\S]*?\n\2(?=\n|$)/gu, "$1");
 /** A target that names the kit's folder or a verdict, as a path or a name. */
 const TARGET_NAMES =
-  /\.omp|(?:^|\/)(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|decisions\.md/iu;
+  /\.omp\/(?:evidence|[^/\s]*[*?[])|(?:^|\/)(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|decisions\.md/iu;
 /** Command substitutions and `name=value` words, whose text can hold a target a variable points at. */
 const SUBST_OR_ASSIGN = /\$\([^)]*\)|`[^`]*`|\b\w+=[^\s;&|]*/gu;
-const SHELL_NAMES = /\.omp|evidence|(?:review|security|ui|verify)-|decisions\.md/iu;
+const SHELL_NAMES =
+  /\.omp\/evidence|(?:^|[\s/=])(?:review|security|ui|verify)-[0-9a-f]{7,40}(?![\w.])|decisions\.md/iu;
 /**
  * Write targets read from the command text, before any path is resolved: redirect targets, the destination of
  * cp/mv/install/ln/rsync (last word), and every word of touch/tee/truncate/dd/sponge or an in-place sed/perl.

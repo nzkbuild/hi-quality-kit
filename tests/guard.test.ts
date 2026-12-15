@@ -311,6 +311,9 @@ test.each([
   `ls .omp/evidence | tee "$LOG"`,
   `git commit -m 'see .omp/evidence' && echo done > "$X"`,
   `body=$(mktemp); cat > "$body" <<'EOT'\n## Evidence\nVerdict recorded in .omp/evidence/review-<sha>.\nEOT\ngh pr create --title t --body-file "$body"`,
+  `run=$(date +%s); npx playwright test > .omp/scratch/$run/log.txt 2>&1`,
+  `f=evidence/a11y-$(date +%F).json; npx pa11y-ci --json > "$f"`,
+  `LOG=/tmp/review-run.log; bun test > "$LOG" 2>&1`,
 ])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
   expect(call("main", "bash", { command })).toBeUndefined();
 });
