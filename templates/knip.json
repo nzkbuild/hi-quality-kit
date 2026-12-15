@@ -10,5 +10,5 @@
     }
   },
   "ignoreBinaries": ["gitleaks"],
-  "ignoreDependencies": ["@swc/core", "chrome-devtools-mcp"]
+  "ignoreDependencies": ["@swc/core", "chrome-devtools-mcp", "axe-core"]
 }

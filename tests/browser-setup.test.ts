@@ -104,6 +104,31 @@ describe("the pin", () => {
   });
 });
 
+describe("the accessibility gate keeps axe and adds Lighthouse", () => {
+  test("axe-core is an exact devDependency (init-project copies every one) that knip leaves alone", () => {
+    expect(versions.devDependencies["axe-core"]).toMatch(/^\d+\.\d+\.\d+$/u);
+    expect(
+      readFileSync(join(KIT_ROOT, "templates", "knip.json"), "utf8")
+    ).toContain("axe-core");
+    expect(
+      readFileSync(join(KIT_ROOT, "scripts", "init-project.ts"), "utf8")
+    ).toContain("...versions.devDependencies");
+  });
+  test("METHOD §5 lists better-interface, axe, Lighthouse 100 and keyboard-only together", () => {
+    const row = readFileSync(join(KIT_ROOT, "METHOD.md"), "utf8")
+      .split("\n")
+      .find((line) => line.startsWith("| Accessibility |"));
+    for (const part of [
+      "`better-interface` reports no blocker",
+      "axe scan finds zero serious or critical issues",
+      "Lighthouse accessibility score is 100",
+      "keyboard-only",
+    ]) {
+      expect(row).toContain(part);
+    }
+  });
+});
+
 describe("agents/browser.md", () => {
   const text = readFileSync(join(KIT_ROOT, "agents", "browser.md"), "utf8");
   const head = text.split("\n---\n")[0] ?? "";
@@ -111,7 +136,7 @@ describe("agents/browser.md", () => {
     const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head)?.[1] ?? "";
     expect(tools).toContain("eval");
     expect(tools).not.toMatch(/\b(?:edit|write|ast_edit)\b/u);
-    expect(text).toContain("Do not write `.omp/evidence/`");
+    expect(text).toContain("Never write `.omp/evidence/`");
   });
   test("asks for both viewports and the numbers the gates read", () => {
     for (const word of [
@@ -126,6 +151,14 @@ describe("agents/browser.md", () => {
     ]) {
       expect(text).toContain(word);
     }
+  });
+  test("runs axe, reads the budgets from the TRD, and keeps evidence in the project's evidence/", () => {
+    expect(text).toContain("axe-core");
+    expect(text).toContain("evaluate_script");
+    expect(text).toContain("docs/TRD.md");
+    expect(text).toMatch(/no budget/u);
+    expect(text).toContain("evidence/<gate>-<short sha>/");
+    expect(text).not.toMatch(/LCP ≤ 2\.5 s, CLS ≤ 0\.1, INP ≤ 200 ms/u);
   });
   test("exists on disk", () => {
     expect(existsSync(join(KIT_ROOT, "agents", "browser.md"))).toBe(true);
