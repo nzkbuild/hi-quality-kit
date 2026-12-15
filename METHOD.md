@@ -71,3 +71,6 @@ gh api -X POST "repos/{owner}/{repo}/actions/policies" --input .github/actions-p
 gh api -X POST "repos/{owner}/{repo}/rulesets" --input .github/ruleset.json
 ```
 The ruleset protects `main` and `staging`: no force push, no deletion, PRs only, and the `check` and `gates` jobs must be green. `gates` runs the base branch's gate ratchet against the PR, so a PR cannot loosen its own gates. Known limit: an admin token can edit rulesets, so agents never work with one.
+ 
+## 7. Owner-set settings
+The kit writes the settings it owns on every install. The owner chooses the models per role and the cost caps: `kit-setup` shows the diff, and nothing is written until the owner says yes (`install.ts --budget <small|medium|large> --apply`). `doctor.ts --budget <name>` compares the live values with that budget and warns on any difference, and `doctor.ts --probe` sends one call to each role's model.

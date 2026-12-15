@@ -1,17 +1,18 @@
-// Checks this machine matches versions.json. Exit code 1 when anything is off.
-// Usage: bun scripts/doctor.ts   (respects OMP_PROFILE)
+// Checks this machine matches versions.json. Exit code 1 when a kit-owned setting or anything else is off.
+// Usage: bun scripts/doctor.ts [--budget small|medium|large [--warn-cost n] [--max-cost n]] [--probe]
+//   --budget  compares owner-set values with that budget (owner values only warn)
+//   --probe   one paid call per configured role; off by default (OMP_PROFILE respected)
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { homedir } from "node:os";
+import { availableParallelism, homedir } from "node:os";
 import { join } from "node:path";
 import {
   MARKETPLACE,
-  MODEL_ROLES,
-  SETTINGS,
   McpConfig,
   agentDir,
   binDir,
   differsFromDefault,
+  kitSettings,
   modelRoles,
   roleModel,
   kitRoleModels,
@@ -28,6 +29,16 @@ import {
   KIT_ROOT,
 } from "./lib";
 import type { FallbackRole } from "./lib";
+import {
+  DEFAULT_CAPS,
+  argValue,
+  changesFor,
+  isBudget,
+  numberArg,
+  ompProbe,
+  ownerValues,
+  probeRoles,
+} from "./owner-settings";
 import { formatCheck, mustRunAsync, runAsync, stdoutOrThrow } from "./doctor-lib";
 import type { Check } from "./doctor-lib";
 import { z } from "zod";
@@ -155,15 +166,43 @@ for (const skill of Object.values(HOOK_SKILLS)) {
   check(`hook skill ${skill}`, skillBody(skill) !== undefined, "resolved from the plugin cache");
 }
 const config = parseConfigList(await configRun);
-for (const [key, want] of Object.entries(SETTINGS)) {
+for (const [key, want] of Object.entries(kitSettings(availableParallelism()))) {
   const value = config.get(key) ?? "";
-  check(key, value === want, value === "" ? "unset" : value.slice(-80));
+  check(key, value === want, value === "" ? "unset" : value.slice(-80), {
+    fix: `bun scripts/install.ts`,
+  });
+}
+const budgetName = argValue("--budget");
+if (budgetName === undefined) {
+  check(
+    "owner settings",
+    true,
+    "not compared: pass --budget to check the models and caps kit-setup wrote",
+    {
+      warn: true,
+    },
+  );
+} else if (isBudget(budgetName)) {
+  const caps = {
+    warnCost: numberArg("--warn-cost", DEFAULT_CAPS.warnCost),
+    maxCost: numberArg("--max-cost", DEFAULT_CAPS.maxCost),
+  };
+  for (const change of changesFor(ownerValues(budgetName, caps, config), config)) {
+    check(change.key, false, `${change.from} (want ${change.to})`, { warn: true });
+  }
+} else {
+  check("owner settings", false, `--budget ${budgetName} is not small, medium or large`);
 }
 
 const roles = modelRoles(config.get("modelRoles") ?? "{}");
+if (process.argv.includes("--probe")) {
+  for (const row of await probeRoles(roles, ompProbe)) {
+    check(`probe ${row.role}`, row.ok, `${row.model}: ${row.detail} (${row.ms} ms)`);
+  }
+}
 const ownModelRoles: Array<[role: FallbackRole, use: string]> = [
   ["advisor", "watches, never writes code: a model cheaper than default"],
-  ["task", `subagents that write code: install.ts sets ${MODEL_ROLES.task}`],
+  ["task", "subagents that write code: set by kit-setup"],
 ];
 for (const [role, use] of ownModelRoles) {
   check(`${role} role`, differsFromDefault(roles, role), `${roleModel(roles, role)} (${use})`, {
