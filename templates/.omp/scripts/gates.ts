@@ -114,13 +114,13 @@ const sensitive = (file: string): boolean =>
 
 // The kit's own hooks and gate scripts: a change there can disable the checks it is judged by.
 const KIT_CONTROL = /(?:^|\/)\.omp\/(?:hooks|scripts)\//u;
-const DOCS = /^(?:docs\/|[^/]+\.md$)/u;
+const DOCS = /^(?:docs\/.*\.(?:md|mdx|txt)|[^/]+\.md)$/u;
 
 /** A diff that touches a sensitive area or the kit's own guards: the security review applies. */
 export const risky = (files: string[]): boolean =>
   files.some((file) => shipped(file) && (sensitive(file) || KIT_CONTROL.test(file)));
 
-/** Every path is under the top-level docs/ folder or a *.md file at the repo root (DOCS); an empty list counts as docs-only. */
+/** Every path is a .md, .mdx or .txt file under docs/, or a *.md file at the repo root (DOCS); an empty list counts as docs-only. */
 export const docsOnly = (files: string[]): boolean => files.every((file) => DOCS.test(file));
 
 /** The reviews a diff needs, and the verdicts a later change voids: each review whose area it touches. */
@@ -245,7 +245,8 @@ const recorded = (file: string): boolean =>
 const verifiedCode = async (exec: Exec, head: string, files: Set<string>): Promise<boolean> => {
   const shas = [...files].flatMap((file) => {
     const [, kind, sha] = EVIDENCE_NAME.exec(file) ?? [];
-    return kind === "verify" && sha !== undefined ? [sha] : [];
+    // A short SHA could match many commits: only the full 40-char one proves this head.
+    return kind === "verify" && sha?.length === 40 ? [sha] : [];
   });
   const clean = await Promise.all(
     shas.map(async (sha) => {

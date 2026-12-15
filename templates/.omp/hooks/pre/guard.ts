@@ -68,9 +68,18 @@ const OWNER_TEXT = /^[+\s]*\|.*(?:\|\s*owner\s*\||\bowner\s*\|?\s*$)/imu;
 
 const isDecisions = (file: string): boolean => file.toLowerCase().endsWith("decisions.md");
 
-/** True for a folder that holds `docs/DECISIONS.md` (`docs`, the repo root). */
-const holdsDecisions = (file: string): boolean =>
-  file === "" || "docs/decisions.md".startsWith(`${file.toLowerCase()}/`);
+/** Files only the owner or the kit's hook writes: DECISIONS.md and the recorded verdicts. */
+const PROTECTED = ["docs/decisions.md", ".omp/evidence/"];
+
+/** True for a folder that holds a protected file (`docs`, `.omp`, the repo root). */
+const holdsProtected = (file: string): boolean =>
+  file === "" || PROTECTED.some((path) => path.startsWith(`${file.toLowerCase()}/`));
+
+const isProtected = (file: string): boolean =>
+  isDecisions(file) || file.startsWith(".omp/evidence/");
+
+// A variable or command substitution, or a glob in a folder part, could name any folder, kit evidence included.
+const UNRESOLVED = /[$`]|[*?[][^/]*\//u;
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
@@ -135,17 +144,20 @@ const writeGate = (
 };
 
 /**
- * Bash and eval never write DECISIONS.md, by any name, or by a folder that holds it when a command restores a whole
- * tree (`git checkout <ref> -- docs`): a copy, move or dd brings rows the guard cannot read.
+ * Bash and eval never write DECISIONS.md or .omp/evidence/ (the kit records verdicts there), by any name or through a
+ * folder that holds them when a command restores a whole tree (`git checkout <ref> -- docs`): a copy, move or dd brings
+ * rows the guard cannot read. A variable or glob in a write target fails closed.
  */
-const decisionsWrite = (text: string, written: string[], cwd: string): Block | undefined => {
+const protectedWrite = (text: string, written: string[], cwd: string): Block | undefined => {
+  const unresolved = written.find((file) => UNRESOLVED.test(file));
   const path =
-    realPaths(written, cwd).find((file) => isDecisions(file)) ??
-    realPaths(treeWrites(text, cwd), cwd).find((file) => holdsDecisions(file));
+    unresolved ??
+    realPaths(written, cwd).find((file) => isProtected(file)) ??
+    realPaths(treeWrites(text, cwd), cwd).find((file) => holdsProtected(file));
   return path === undefined
     ? undefined
     : block(
-        `${path || "."}: bash and eval never write docs/DECISIONS.md; edit it with the edit tool, and agents may not write owner rows (Who = owner).`,
+        `${path || "."}: bash and eval never write docs/DECISIONS.md or .omp/evidence/; edit DECISIONS with the edit tool, agents may not write owner rows (Who = owner), and name every other write target literally.`,
       );
 };
 
@@ -259,7 +271,7 @@ const bashGate = (command: string, written: string[], cwd: string): Block | unde
   }
   return (
     patchRefusal(gitRuns(command)) ??
-    decisionsWrite(command, written, cwd) ??
+    protectedWrite(command, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );
 };
@@ -274,7 +286,7 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   }
   return (
     patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??
-    decisionsWrite(code, written, cwd) ??
+    protectedWrite(code, written, cwd) ??
     kitRefusal(realPaths(written, cwd))
   );
 };

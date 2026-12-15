@@ -243,6 +243,36 @@ describe("main and sub sessions may edit; the guard keeps only safety", () => {
   });
 });
 
+const SHA = "d6a89e65ef13751ce8111f5f9da482e8372132be";
+const evidenceBlocked = { block: true, reason: expect.stringContaining("hi-quality-kit") };
+test.each([
+  `: > .omp/evidence/review-${SHA}`,
+  `echo x > .omp/evidence/review-${SHA}`,
+  `printf x >> .omp/evidence/verify-${SHA}`,
+  `touch .omp/evidence/security-${SHA}`,
+  `cp /tmp/x .omp/evidence/review-${SHA}`,
+  `mv /tmp/x .omp/evidence/review-${SHA}`,
+  `install -m 644 /tmp/x .omp/evidence/review-${SHA}`,
+  `ln -s /tmp/x .omp/evidence/review-${SHA}`,
+  `echo x | tee .omp/evidence/review-${SHA}`,
+  `dd if=/dev/zero of=.omp/evidence/review-${SHA} bs=1 count=0`,
+  `truncate -s 0 .omp/evidence/review-${SHA}`,
+  `git checkout HEAD~1 -- .omp/evidence`,
+  `git restore -- .omp/evidence/review-${SHA}`,
+  `d=.omp/evidence; : > "$d/review-${SHA}"`,
+])("bash never writes kit evidence: %s", (command) => {
+  expect(call("main", "bash", { command })).toEqual(evidenceBlocked);
+});
+test("eval never writes kit evidence either", () => {
+  expect(call("main", "eval", { code: `Bun.write(".omp/evidence/review-${SHA}", "")` })).toEqual(
+    evidenceBlocked,
+  );
+});
+test("the edit tool cannot write kit evidence (KIT_MANAGED)", () => {
+  expect(call("main", "write", { path: `.omp/evidence/review-${SHA}`, content: "" })).toEqual(
+    evidenceBlocked,
+  );
+});
 describe("kit evidence and agents", () => {
   test("review evidence and project agents are kit-managed: an agent cannot forge a verdict", () => {
     expect(kitManaged(".omp/evidence/review-3dfcc0c.json")).toBe(true);

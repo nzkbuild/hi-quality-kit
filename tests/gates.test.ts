@@ -93,6 +93,10 @@ describe("docsOnly (releases that need no verifier)", () => {
     [["src/content/post.md"], false],
     [["CHANGELOG.md", "README.md"], true],
     [["templates/.omp/scripts/gates.ts"], false],
+    [["docs/site/app.tsx"], false],
+    [["docs/build.ts"], false],
+    [["docs/page.mdx", "docs/notes.txt"], true],
+    [["docs/data.json"], false],
     [[], true],
   ])("%j docs-only: %j", (files, expected) => {
     expect(docsOnly(files)).toBe(expected);
@@ -161,6 +165,19 @@ describe("release needs a verifier verdict on the code it ships", () => {
     writeFileSync(join(root, "src", "app.ts"), "export const a = 2;\n");
     await git("commit", "-qam", "change after verdict");
     expect(await verifyProblems()).toHaveLength(1);
+  });
+
+  test("a verdict on a short SHA does not clear the gate", async () => {
+    const { root, git } = repo();
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    await git("add", ".");
+    await git("commit", "-qm", "code");
+    const short = (await git("rev-parse", "--short", "HEAD")).trim();
+    record(root, "verify", short);
+    await git("add", ".");
+    await git("commit", "-qm", "short verdict");
+    expect(await verifyLines(root)).toHaveLength(1);
   });
 
   test("docs committed after a verdict keep it", async () => {
