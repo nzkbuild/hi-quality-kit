@@ -649,6 +649,46 @@ test("install --budget reports a leftover session.maxCost as unset, and writes n
   expect(readFileSync(log, "utf8")).not.toContain("config reset");
 });
 
+test("install --apply unsets a leftover session.maxCost", () => {
+  const bin = tree();
+  const log = join(bin, "calls.log");
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync(
+    [process.execPath, join(KIT_ROOT, "scripts", "install.ts"), "--budget", "medium", "--apply"],
+    {
+      env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+  );
+  expect(proc.exitCode).toBe(0);
+  expect(readFileSync(log, "utf8")).toContain("config reset session.maxCost");
+});
+
+test("doctor fails and names session.maxCost when a cap is set", () => {
+  const bin = tree();
+  writeFileSync(
+    join(bin, "omp"),
+    `#!/bin/sh\ncase "$*" in\n  "config list --json") echo '{"session.maxCost":{"value":25}}' ;;\nesac\n`,
+    { mode: 0o755 },
+  );
+  const proc = Bun.spawnSync([process.execPath, join(KIT_ROOT, "scripts", "doctor.ts")], {
+    env: { ...Bun.env, PATH: `${bin}:${Bun.env["PATH"] ?? ""}`, HOME: bin },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 60_000,
+  });
+  expect(proc.exitCode).toBe(1);
+  expect(proc.stdout.toString()).toContain("session.maxCost");
+});
+
 test("probe makes one call per role, keeps role order, and reports ok and failures", async () => {
   const calls: string[] = [];
   const rows = await probeRoles({ default: "a/x:high", judge: "typesafe/jev-1" }, async (model) => {
