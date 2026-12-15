@@ -1,4 +1,5 @@
 import { commandIndex } from "./approve-run";
+import { gitRuns } from "./git-rules";
 
 // Commands that run a string handed to them as a command; any other command only receives it as text.
 const RUNS_STRINGS =
@@ -13,8 +14,12 @@ const handsText = (argv: string[]): boolean => {
 export const executed = (argvs: string[][]): string[][] => {
   const data = new Map<string, number>();
   for (const argv of argvs.filter((one) => handsText(one))) {
+    // `gitRuns` lists every command it finds inside the string ("a && vite --host"), not only the whole string.
     for (const word of argv.filter((one) => one.includes(" "))) {
-      data.set(word, (data.get(word) ?? 0) + 1);
+      for (const inner of gitRuns(word).argvs) {
+        const key = inner.join(" ");
+        data.set(key, (data.get(key) ?? 0) + 1);
+      }
     }
   }
   return argvs.filter((argv) => {
