@@ -13,12 +13,18 @@ const readsText = (argv: string[]): boolean => {
   );
 };
 
-/** The argvs that really run: drops a quoted string that only a text-reading command receives (`rg "vite --host"`), which `gitRuns` also lists as a command. Any other command that takes the string (`flock f "cmd"`, `watch "cmd"`) still runs it. */
+/** The argvs that really run: drops one listing per quoted string a text-reading command receives (`rg "vite --host"`), which `gitRuns` also lists as a command. A command that also runs for real stays, and so does any string another command takes (`flock f "cmd"`, `watch "cmd"`). */
 export const executed = (argvs: string[][]): string[][] => {
-  const data = new Set(
-    argvs.flatMap((argv) =>
-      argv.length > 1 && readsText(argv) ? argv.filter((word) => word.includes(" ")) : [],
-    ),
-  );
-  return argvs.filter((argv) => !data.has(argv.join(" ")));
+  const data = new Map<string, number>();
+  for (const argv of argvs.filter((one) => one.length > 1 && readsText(one))) {
+    for (const word of argv.filter((one) => one.includes(" "))) {
+      data.set(word, (data.get(word) ?? 0) + 1);
+    }
+  }
+  return argvs.filter((argv) => {
+    const key = argv.join(" ");
+    const left = data.get(key) ?? 0;
+    data.set(key, left - 1);
+    return left <= 0;
+  });
 };

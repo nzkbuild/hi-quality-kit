@@ -3,10 +3,11 @@ import { executed } from "./run-argvs";
 
 // A dev server on a VPS must listen on localhost only: the owner reaches it through an SSH tunnel.
 const SAFE_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-const RUNNERS = new Set(["bunx", "npx", "bun", "npm", "pnpm", "yarn"]);
+const RUNNERS = new Set(["bunx", "npx", "bun", "npm", "pnpm", "yarn", "node"]);
 const SERVES = /^(?:vite|dev|preview|start|serve)$/u;
 
-const base = (word: string): string => word.split("/").at(-1) ?? "";
+// `vite@6` is vite.
+const base = (word: string): string => (word.split("/").at(-1) ?? "").split("@")[0] ?? "";
 
 /** Every value `--host` gets in the words (`""` when bare). */
 const hostValues = (words: string[]): string[] =>
