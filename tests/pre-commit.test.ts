@@ -1,11 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  chmodSync,
-  copyFileSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import { KIT_ROOT } from "../scripts/lib";
@@ -23,10 +17,7 @@ const BIN = nodePath.join(KIT_ROOT, "node_modules", ".bin");
 /** A staged docs-only commit in a temp repo with the hook installed; `path` is the hook's PATH. */
 const hookRun = (withGitleaks: boolean) => {
   const root = tree({
-    ".oxfmtrc.json": readFileSync(
-      nodePath.join(KIT_ROOT, "templates", ".oxfmtrc.json"),
-      "utf-8"
-    ),
+    ".oxfmtrc.json": '{ "ignorePatterns": ["docs/", "*.md"] }\n',
     "docs/PRD.md": "# PRD\n",
   });
   const hooks = nodePath.join(root, ".githooks");

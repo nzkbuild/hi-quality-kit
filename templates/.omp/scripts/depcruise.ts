@@ -15,7 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
-import { gitRenames, knownEdges } from "./gate-ratchet";
+import { knownEdges } from "./gate-ratchet";
+import { gitRenames } from "./ratchet-git";
 
 const KNOWN = ".omp/depcruise-known.json";
 

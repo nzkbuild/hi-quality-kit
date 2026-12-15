@@ -14,6 +14,7 @@ import nodePath from "node:path";
 
 import { z } from "zod";
 
+import { KIT_CONFIGS } from "../templates/.omp/scripts/gates";
 import {
   KIT_ROOT,
   mustRun,
@@ -32,6 +33,12 @@ import {
   showStackSkills,
   unignoreAndBuildRouteTrees,
 } from "./project-setup";
+import {
+  allowTsImports,
+  frameworksOf,
+  looserRules,
+  printedRules,
+} from "./ultracite-setup";
 
 const arg = process.argv.at(2);
 if (arg === undefined || !existsSync(nodePath.join(arg, "package.json"))) {
@@ -53,8 +60,6 @@ const walk = (dir: string): string[] =>
 const GATE_FILES: Record<string, true> = {
   "knip.json": true,
   ".dependency-cruiser.mjs": true,
-  ".oxlintrc.json": true,
-  ".oxfmtrc.json": true,
   ".gitleaks.toml": true,
   ".jscpd.json": true,
 };
@@ -82,13 +87,26 @@ if (
   }
 }
 
+// What the project's lint resolved before init, to compare with the Ultracite config after the install.
+const rulesBefore = printedRules(target);
+// The JSON configs are retired: oxlint and oxfmt would read them beside the TS ones. The old copy stays as .bak.
+for (const old of [".oxlintrc.json", ".oxfmtrc.json"]) {
+  const file = nodePath.join(target, old);
+  if (existsSync(file) && !existsSync(`${file}.bak`)) {
+    renameSync(file, `${file}.bak`);
+    console.log(
+      `REPLACED ${old} (old copy: ${old}.bak; move project rules into oxlint.project.json, see LINT.md §3)`
+    );
+  }
+}
+
 // Docs belong to METHOD step 2 and are sized to the project (METHOD §3); init never adds them.
 for (const file of walk(templates).filter(
   (path) => !nodePath.relative(templates, path).startsWith("docs")
 )) {
   const rel = nodePath.relative(templates, file);
   const dest = nodePath.join(target, rel);
-  if (KIT_MANAGED.test(rel)) {
+  if (KIT_MANAGED.test(rel) || KIT_CONFIGS.includes(rel)) {
     cpSync(file, dest, { recursive: true });
     locked[rel.split("\\").join("/")] = sha256(readFileSync(dest));
     console.log(`kit  ${rel}`);
@@ -179,10 +197,35 @@ console.log(
   `pin  package.json: packageManager bun@${versions.runtime.bun}, ${Object.keys(versions.devDependencies).length} dev tools exact, check script`
 );
 
+// The framework presets come from the dependencies, once; the project file is the project's after that.
+const PROJECT_JSON = "oxlint.project.json";
+if (added.includes(PROJECT_JSON)) {
+  const file = nodePath.join(target, PROJECT_JSON);
+  const project = readJsonFile(file, z.looseObject({}));
+  writeJson(file, { ...project, frameworks: frameworksOf(pkg) });
+  console.log(
+    `pin  ${PROJECT_JSON} frameworks: ${frameworksOf(pkg).join(", ")}`
+  );
+}
+if (allowTsImports(nodePath.join(target, "tsconfig.base.json"))) {
+  console.log(
+    "edit tsconfig.base.json (noEmit, allowImportingTsExtensions: the lint configs import each other as .ts)"
+  );
+}
+
 mustRun(["bun", "install"], target);
 // oxfmt sorts package.json keys; formatting what init wrote with the pinned oxfmt keeps `check` green.
 formatWritten(target);
 unignoreAndBuildRouteTrees(target);
+const rulesAfter = printedRules(target);
+if (rulesBefore !== undefined && rulesAfter !== undefined) {
+  const looser = looserRules(rulesBefore, rulesAfter);
+  console.log(
+    looser.length === 0
+      ? "rules: every rule that was on is still on, with the same options"
+      : `LOOSER ${looser.length} rules (the owner approves with \`bun .omp/scripts/approve.ts\`):\n${looser.map((line) => `  ${line}`).join("\n")}`
+  );
+}
 if (!existsSync(nodePath.join(target, JSCPD_BASELINE))) {
   mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
   added.push(JSCPD_BASELINE);
@@ -218,5 +261,5 @@ for (const line of installStackPlugins(target, stacks)) {
   console.log(line);
 }
 console.log(
-  "\nNext: an existing tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .`, then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §6 (server-side protection) (the Actions policy and the GitHub ruleset)."
+  "\nNext: an existing tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .` (the Ultracite format), then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §6 (server-side protection) (the Actions policy and the GitHub ruleset)."
 );

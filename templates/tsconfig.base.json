@@ -21,6 +21,8 @@
     "noUncheckedSideEffectImports": true,
     "isolatedModules": true,
     "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["bun"]
   }
 }

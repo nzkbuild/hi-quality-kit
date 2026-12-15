@@ -71,7 +71,7 @@ A fresh agent is a `task` subagent given only what the gate names. Record each r
 3. Design (§4), then scaffold (§1 step 4). Tasks 0.1–0.3 ship as one PR. After it merges, the owner runs the server-side protection below once.
 
 **Existing project:**
-1. Branch from `staging`. Run `bun <kit>/scripts/init-project.ts .` and the baseline commands it prints, then merge. Old lint and type errors are recorded as a baseline; new ones fail.
+1. Branch from `staging`. Run `bun <kit>/scripts/init-project.ts .` and the commands it prints: the format pass (`bun x oxfmt --write .`, the Ultracite format) and the lint baseline re-init. Old lint and type errors are recorded as a baseline; new ones fail. An old `.oxlintrc.json` or `.oxfmtrc.json` moves to `.bak`; project rules go into `oxlint.project.json` (`LINT.md` §3).
 2. Run `create-verification-skill` before changing anything.
 3. Write the missing docs from the code (`product-spec`), then start the task loop.
 4. To upgrade the kit, re-run `init-project.ts`. If a kit gate gets looser, the owner approves it by running `bun .omp/scripts/approve.ts` in their own terminal; agents cannot run it.

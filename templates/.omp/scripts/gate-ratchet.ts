@@ -8,15 +8,16 @@
 // GITHUB_BASE_REF that does not resolve is an error: a missing base must not pass a loosening.
 // Usage: bun .omp/scripts/gate-ratchet.ts
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
 import { OWNER_ROW } from "./docs-check";
+import { KIT_CONFIGS } from "./gates";
 import { isObj, parse } from "./json";
 import type { Json, Obj } from "./json";
 import { configLoosenings } from "./loosenings";
 import type { RuleCategory } from "./loosenings";
+import { git, gitRenames, baseRef, committed } from "./ratchet-git";
+import { ruleCategory } from "./rule-category";
 
 /** The committed coverage floor (`.omp/coverage.json` `lines`, percent); no file means 0. */
 export const floorOf = (text?: string): number => {
@@ -261,87 +262,15 @@ export const loosenings = (gate: Gate): string[] => {
     : fileLoosenings(gate);
 };
 
-const git = (args: string[]): string | undefined => {
-  const proc = Bun.spawnSync(["git", ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  return proc.exitCode === 0 ? proc.stdout.toString() : undefined;
-};
-
-// The one reader of "now": the committed HEAD, never the file system, so a symlink or a file an install
-// creates later is never what the ratchet judges.
-const committed = (path: string): string | undefined =>
-  git(["show", `HEAD:${path}`]);
-
-/** True when the working tree matches HEAD and has no untracked files; the index may be stale. */
-export const treeClean = (
-  runGit: (args: string[]) => string | undefined
-): boolean =>
-  runGit(["diff", "--name-only", "HEAD", "--"]) === "" &&
-  runGit(["ls-files", "--others", "--exclude-standard"]) === "";
-
-/** `[old, new]` paths git sees as moved between `ref` and `target`; without `target`, the working tree
- * (staged moves included). The ratchet passes `HEAD`, so renames come from the commit its "now" files do. */
-export const gitRenames = (
-  ref: string,
-  target?: string
-): Array<[string, string]> =>
-  (
-    git([
-      "diff",
-      "-M",
-      "--name-status",
-      "--diff-filter=R",
-      ref,
-      ...(target === undefined ? [] : [target]),
-    ]) ?? ""
-  )
-    .split("\n")
-    .flatMap((line): Array<[string, string]> => {
-      const [, from, to] = line.split("\t");
-      return from !== undefined && to !== undefined ? [[from, to]] : [];
-    });
-
-const cannotResolve = (ref: string): never => {
-  console.error(
-    `gate-ratchet: cannot resolve base ${ref}; fetch it (actions/checkout fetch-depth: 0) and run again.`
-  );
-  process.exit(1);
-};
-
-/** The commit the ratchet judges against (see the header); undefined when there is no git base. */
-export const baseRef = (): string | undefined => {
-  const explicit = process.env["GATE_BASE"];
-  if (explicit !== undefined && explicit !== "") {
-    if (git(["rev-parse", "--verify", `${explicit}^{commit}`]) === undefined) {
-      cannotResolve(explicit);
-    }
-    return explicit;
-  }
-  const ci = process.env["GITHUB_BASE_REF"];
-  if (ci !== undefined && ci !== "") {
-    const merge = git(["merge-base", "HEAD", `origin/${ci}`])?.trim();
-    if (merge === undefined) {
-      cannotResolve(`origin/${ci}`);
-    }
-    return merge;
-  }
-  const head = git(["rev-parse", "HEAD"])?.trim();
-  const merge = git(["merge-base", "HEAD", "origin/staging"])?.trim() ?? head;
-  const clean = treeClean(git);
-  return merge === head && clean
-    ? (git(["rev-parse", "HEAD^"])?.trim() ?? head)
-    : merge;
-};
-
 const TREE_GATE =
-  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.json|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
+  /^(?:apps|packages)\/[^/]+\/(?:package|tsconfig)\.json$|(?:^|\/)(?:\.gitattributes|\.oxlintrc\.json|\.oxfmtrc\.json|oxlint\.(?:config|kit|presets|project)\.ts|oxlint\.project\.json|oxfmt\.config\.ts|\.env(?:\.(?:local|development|production|test)(?:\.local)?)?)$/u;
 
 /** Gate files; `files` lists the tree at the base and now, so a deleted or created one still counts. */
 export const gateFiles = (files: string[]): string[] => [
   ...new Set([
     ".oxlintrc.json",
+    "oxlint.project.json",
+    ...KIT_CONFIGS,
     "package.json",
     "tsconfig.json",
     "tsconfig.base.json",
@@ -387,52 +316,6 @@ export const symlinkedGates = (staged: string): string[] => {
   return links
     .filter((file) => gates.has(file))
     .map((file) => `${file}: a symlink; gate files must be regular files`);
-};
-
-/** Rule categories from `oxlint --rules`. CI's gates job passes OXLINT_BIN, installed from the base's
- * package.json, so the PR's own oxlint never runs; it runs in an empty folder with an empty bunfig and
- * config, so the PR's bunfig.toml, .env and .oxlintrc.json (whose jsPlugins would run) are never read. */
-export const ruleCategory = (bin: string): RuleCategory => {
-  const dir = mkdtempSync(nodePath.join(tmpdir(), "hqk-ratchet-"));
-  writeFileSync(nodePath.join(dir, "bunfig.toml"), "");
-  writeFileSync(nodePath.join(dir, "oxlintrc.json"), "{}");
-  const oxlint = [
-    bin,
-    "-c",
-    nodePath.join(dir, "oxlintrc.json"),
-    "--rules",
-    "--format=json",
-  ];
-  const flags = [
-    "--no-env-file",
-    `--config=${nodePath.join(dir, "bunfig.toml")}`,
-  ];
-  // A file, not a pipe: the CLI exits before a large piped write drains, which cuts the JSON short.
-  const out = nodePath.join(dir, "rules.json");
-  const proc = Bun.spawnSync([process.execPath, ...flags, ...oxlint], {
-    cwd: dir,
-    stdout: Bun.file(out),
-    stderr: "pipe",
-  });
-  const text = readFileSync(out, "utf-8");
-  rmSync(dir, { recursive: true, force: true });
-  if (proc.exitCode !== 0) {
-    throw new Error(
-      `gate-ratchet: \`oxlint --rules\` failed: ${proc.stderr.toString()}`
-    );
-  }
-  const rules: unknown = JSON.parse(text);
-  const categories = new Map<string, string>(
-    (Array.isArray(rules) ? rules : []).flatMap((rule) => {
-      const { scope, value, category } = isObj(rule) ? rule : {};
-      return typeof scope === "string" &&
-        typeof value === "string" &&
-        typeof category === "string"
-        ? [[`${scope.replaceAll("_", "-")}/${value}`, category] as const]
-        : [];
-    })
-  );
-  return (rule) => categories.get(rule);
 };
 
 /** What a changed kit lock newly pins: files absent from the base lock, and its `devDependencies`. */
@@ -500,7 +383,8 @@ const main = (): void => {
     nodePath.resolve(process.env["OXLINT_BIN"] ?? "node_modules/.bin/oxlint")
   );
   const { packages: plugins, files: pluginFiles } = jsPlugins(
-    git(["show", `${base}:.oxlintrc.json`])
+    git(["show", `${base}:oxlint.project.json`]) ??
+      git(["show", `${base}:.oxlintrc.json`])
   );
   const kit = kitChange(lockBase, committed(".omp/kit-lock.json") ?? lockBase);
   const staged = git(["ls-files", "-s"]) ?? "";

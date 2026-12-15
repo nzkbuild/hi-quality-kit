@@ -45,6 +45,8 @@ bun x oxfmt --write . > /dev/null 2>&1
 git add -A
 expect kit-commit 0 commit -m "chore: add hi-quality-kit"
 expect check-clean 0 bun run check
+[ "$(jq -c .frameworks oxlint.project.json)" = '["jest"]' ] && echo "ok   frameworks picked from the dependencies" || { echo "FAIL frameworks"; fail=1; }
+expect ultracite-doctor 0 bun x ultracite doctor
 # The project's own cruiser rules live in .dependency-cruiser.project.mjs and are enforced; init never overwrites it.
 cp .dependency-cruiser.project.mjs /tmp/hqk-e2e-project.mjs
 printf 'export default [{ name: "index-not-to-add", severity: "error", from: { path: "^src/index[.]ts$" }, to: { path: "^src/add[.]ts$" } }];\n' > .dependency-cruiser.project.mjs
@@ -104,9 +106,17 @@ git add -A && commit --amend -q --no-edit --no-verify
 expect check-lock-agent-row 0 bun .omp/scripts/gate-ratchet.ts
 git reset -q --hard HEAD~1
 # Gate config only gets stricter: demoting a rule fails even with an agent-written DECISIONS row.
-sed -i 's/"pedantic": "error"/"pedantic": "off"/' .oxlintrc.json
+sed -i 's/pedantic: "error"/pedantic: "off"/' oxlint.config.ts
 gate_commit
-expect_rule check-loosened-lint "category pedantic"
+expect_rule check-loosened-lint "oxlint.config.ts changed"
+git reset -q --hard HEAD~1
+printf '{\n  "frameworks": ["jest"],\n  "ignorePatterns": [],\n  "jsPlugins": [],\n  "rules": { "react/no-danger": ["error", { "x": 1 }] },\n  "overrides": []\n}\n' > oxlint.project.json
+gate_commit
+expect_rule check-loosened-project-rule "oxlint.project.json: rule react/no-danger"
+git reset -q --hard HEAD~1
+sed -i 's/"ultracite": "[0-9.]*"/"ultracite": "0.0.1"/' package.json
+gate_commit
+expect_rule check-changed-ultracite "checker package ultracite changed"
 git reset -q --hard HEAD~1
 unset GATE_BASE
 

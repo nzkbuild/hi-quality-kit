@@ -4,7 +4,6 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -20,11 +19,11 @@ import {
   jsPlugins,
   kitChange,
   symlinkedGates,
-  treeClean,
 } from "../templates/.omp/scripts/gate-ratchet";
 import type { Gate } from "../templates/.omp/scripts/gate-ratchet";
 import type { Json } from "../templates/.omp/scripts/json";
-import { severity } from "../templates/.omp/scripts/loosenings";
+import { severity } from "../templates/.omp/scripts/loosen-util";
+import { treeClean } from "../templates/.omp/scripts/ratchet-git";
 import { gitRepo, gitSync, tree } from "./helpers";
 
 const noCategory = (): string | undefined => undefined;
@@ -266,17 +265,15 @@ describe("loosenings: other gate files", () => {
     ).toHaveLength(1);
   });
   test("a package the base oxlint config loads as a jsPlugin is a checker", () => {
-    const config = readFileSync(
-      nodePath.join(import.meta.dir, "../templates/.oxlintrc.json"),
-      "utf-8"
+    const { packages: plugins } = jsPlugins(
+      json({ jsPlugins: ["@acme/lint/quality/index.js"] })
     );
-    const { packages: plugins } = jsPlugins(config);
-    expect(plugins).toContain("@nkzw/oxlint-config");
+    expect(plugins).toContain("@acme/lint");
     const base = json({
-      devDependencies: { "@nkzw/oxlint-config": "4.1.1", zod: "4" },
+      devDependencies: { "@acme/lint": "4.1.1", zod: "4" },
     });
     const now = json({
-      devDependencies: { "@nkzw/oxlint-config": "file:./fake", zod: "4" },
+      devDependencies: { "@acme/lint": "file:./fake", zod: "4" },
     });
     const gate = { file: "package.json", base, now, category: noCategory };
     expect(ratchet({ ...gate, plugins })).toHaveLength(1);
@@ -443,6 +440,7 @@ describe("lockMismatches", () => {
   });
 });
 
+const SCRIPTS = nodePath.join(import.meta.dir, "../templates/.omp/scripts");
 const SCRIPT = nodePath.join(
   import.meta.dir,
   "../templates/.omp/scripts/gate-ratchet.ts"
@@ -526,7 +524,7 @@ test("the ratchet's renames come from the commits it judges, not the working tre
       [
         process.execPath,
         "-e",
-        `import { gitRenames } from ${JSON.stringify(SCRIPT)}; console.log(JSON.stringify([gitRenames("HEAD^", "HEAD"), gitRenames("HEAD")]));`,
+        `import { gitRenames } from ${JSON.stringify(nodePath.join(SCRIPTS, "ratchet-git.ts"))}; console.log(JSON.stringify([gitRenames("HEAD^", "HEAD"), gitRenames("HEAD")]));`,
       ],
       { cwd: root, stdout: "pipe" }
     )
@@ -562,7 +560,7 @@ test("oxlint --rules never loads the PR's config or its jsPlugins", () => {
     'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("./marker", import.meta.url), "x");\nexport default { meta: { name: "p" }, rules: {} };\n'
   );
   const bin = nodePath.join(import.meta.dir, "../node_modules/.bin/oxlint");
-  const call = `import { ruleCategory } from ${JSON.stringify(SCRIPT)}; console.log(ruleCategory(${JSON.stringify(bin)})("eslint/no-console"));`;
+  const call = `import { ruleCategory } from ${JSON.stringify(nodePath.join(SCRIPTS, "rule-category.ts"))}; console.log(ruleCategory(${JSON.stringify(bin)})("eslint/no-console"));`;
   const proc = Bun.spawnSync([process.execPath, "-e", call], {
     cwd: pr,
     stdout: "pipe",

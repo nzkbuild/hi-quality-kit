@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
-import { baseRef } from "./gate-ratchet";
+import { baseRef } from "./ratchet-git";
 
 const DECISIONS = "docs/DECISIONS.md";
 const AGENT_ENV = new Set([

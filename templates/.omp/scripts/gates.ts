@@ -2,94 +2,69 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
+import { SENSITIVE_WORDS } from "./sensitive-words";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
+
 export const UI_FILE = /\.(?:tsx|jsx|css|html|vue|svelte)$/u;
+
 const PRODUCT_ROOT = /(?:^|\/)(?:src|app|pages|components|lib|server|api)\//u;
+
 const TEST_FILE =
   /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)(?:tests?|__tests__|e2e)\/|(?:^|\/)test_[^/]*\.py$|_test\.py$/u;
+
 const DESIGN_DRAFT = /(?:^|\/)design\//u;
-const SENSITIVE_WORDS = new Set([
-  "auth",
-  "authn",
-  "authz",
-  "oauth",
-  "login",
-  "logout",
-  "signin",
-  "signup",
-  "session",
-  "sessions",
-  "password",
-  "passwords",
-  "token",
-  "jwt",
-  "secret",
-  "secrets",
-  "apikey",
-  "crypto",
-  "csrf",
-  "permission",
-  "permissions",
-  "role",
-  "roles",
-  "rbac",
-  "acl",
-  "admin",
-  "pay",
-  "payment",
-  "payments",
-  "payout",
-  "payouts",
-  "billing",
-  "checkout",
-  "invoice",
-  "invoices",
-  "refund",
-  "refunds",
-  "stripe",
-  "webhook",
-  "webhooks",
-  "wallet",
-  "parser",
-  "parsers",
-  "migration",
-  "migrations",
-  "queue",
-  "queues",
-  "worker",
-  "workers",
-  "concurrency",
-]);
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
+/** The kit's lint and format configs: pinned in the kit lock, replaced only by init-project.ts, never run by the gates job. */
+export const KIT_CONFIGS = [
+  "oxlint.config.ts",
+  "oxlint.kit.ts",
+  "oxlint.presets.ts",
+  "oxlint.project.ts",
+  "oxfmt.config.ts",
+];
+
 export const EVIDENCE_DIR = ".omp/evidence";
+
 export const GATE_EVIDENCE_DIR = "evidence/";
+
 const RECORDED_EVIDENCE = [
   `:!${EVIDENCE_DIR}`,
   `:!${GATE_EVIDENCE_DIR}`,
   ":!docs/VERIFICATION.md",
 ];
+
 const LOCKED_KIT_FILES = [
   ":!.omp/hooks",
   ":!.omp/scripts",
   ":!.omp/kit-lock.json",
 ];
+
 export const REVIEWED_PATHS = [".", ...RECORDED_EVIDENCE, ...LOCKED_KIT_FILES];
+
 const VERIFICATION = "docs/VERIFICATION.md";
+
 const DECISIONS = "docs/DECISIONS.md";
+
 const PRD = "docs/PRD.md";
+
 export const KINDS = ["review", "ui", "security", "verify"] as const;
+
 export type Kind = (typeof KINDS)[number];
+
 export const REVIEW_AGENT: Record<Kind, string> = {
   review: "thermo-nuclear-code-quality-review",
   ui: "interface-reviewer",
   security: "security-auditor",
   verify: "verifier",
 };
+
 export const KIND_OF_AGENT: ReadonlyMap<string, Kind> = new Map(
   KINDS.map((kind) => [REVIEW_AGENT[kind], kind])
 );
+
 const EVIDENCE_NAME = new RegExp(
   String.raw`^${EVIDENCE_DIR}/(${KINDS.join("|")})-([0-9a-f]{40})$`,
   "u"
@@ -110,7 +85,9 @@ export type Exec = (
   cmd: string,
   args: string[]
 ) => Promise<{ code: number; stdout: string }>;
+
 export type PrKind = "release" | "feature" | "wrong-base";
+
 export type Pr = { kind: PrKind; base: string; branch: string; head: string };
 
 const shipped = (file: string): boolean =>
@@ -132,6 +109,7 @@ const sensitive = (file: string): boolean =>
 
 // The kit's own hooks and gate scripts: a change there can disable the checks it is judged by.
 const KIT_CONTROL = /(?:^|\/)\.omp\/(?:hooks|scripts)\//u;
+
 const DOCS = /^(?:docs\/.*\.(?:md|mdx|txt)|[^/]+\.md)$/u;
 
 /** A diff that touches a sensitive area or the kit's own guards: the security review applies. */

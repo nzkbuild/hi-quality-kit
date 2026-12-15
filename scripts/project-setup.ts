@@ -49,7 +49,7 @@ const missingRouteTrees = (root: string): string[] =>
       !existsSync(nodePath.join(root, workspace, "src", "routeTree.gen.ts"))
   );
 
-const Deps = z.looseObject({
+export const Deps = z.looseObject({
   dependencies: z.record(z.string(), z.string()).optional(),
   devDependencies: z.record(z.string(), z.string()).optional(),
 });
@@ -336,6 +336,7 @@ const WRITTEN = [
   ".omp/config.yml",
   ".omp/kit-lock.json",
   ".dependency-cruiser.project.mjs",
+  "oxlint.project.json",
 ];
 
 /** Formats the files init writes with the project's pinned oxfmt, so the next `oxfmt --check` passes. */

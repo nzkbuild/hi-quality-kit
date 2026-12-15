@@ -1,5 +1,4 @@
 import { existsSync, readFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
 import nodePath from "node:path";
 
 import type {
@@ -15,6 +14,7 @@ import {
   SPAWNS,
 } from "../../scripts/approve-run";
 import { browserRefusal } from "../../scripts/browser-rules";
+import { destructiveDelete } from "../../scripts/delete-rules";
 import {
   deploymentApprovalRuns,
   evalApprovesDeployment,
@@ -46,12 +46,16 @@ export const block = (reason: string): Block => ({
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
   /(?:oxlint-disable|eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|noqa|type:\s*ignore)/u;
+
 // ~/hi-quality-kit/LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
   /(?:oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
+
 const EVIDENCE_PATH = /\/\.omp\/evidence(?:\/|$)/u;
+
 const KIT_MANAGED =
   /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$)|\/kit-lock\.json$|$)/u;
+
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 const ADDING = new Set(["rep", "repn", "before", "after"]);
@@ -86,6 +90,24 @@ export const suppressionViolation = (text: string): string | undefined =>
 
 /** True for a repo-relative path the kit installed at the repo root (`.omp/hooks`, `.omp/scripts`, the lock). */
 export const kitManaged = (file: string): boolean => KIT_MANAGED.test(file);
+
+/** Files the project's kit lock pins (the kit's lint and format configs): managed there, free in the kit's own repo. */
+export const lockedFiles = (cwd: string): ReadonlySet<string> => {
+  try {
+    const lock: unknown = JSON.parse(
+      readFileSync(nodePath.join(cwd, ".omp", "kit-lock.json"), "utf-8")
+    );
+    const files =
+      typeof lock === "object" && lock !== null && "files" in lock
+        ? lock.files
+        : undefined;
+    return new Set(
+      typeof files === "object" && files !== null ? Object.keys(files) : []
+    );
+  } catch {
+    return new Set();
+  }
+};
 
 // A table row in added text with an owner cell anywhere, or ending in `owner` (a swapped Who cell).
 const OWNER_TEXT = /^[+\s]*\|.*(?:\|\s*owner\s*\||\bowner\s*\|?\s*$)/imu;
@@ -137,8 +159,11 @@ const codeGate = (paths: string[], input: ToolInput): Block | undefined => {
 };
 
 /** Adopted kit files stay read-only. */
-const kitGate = (file: string): Block | undefined =>
-  kitManaged(file)
+const kitGate = (
+  file: string,
+  locked: ReadonlySet<string>
+): Block | undefined =>
+  kitManaged(file) || locked.has(file)
     ? block(
         `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`
       )
@@ -146,8 +171,12 @@ const kitGate = (file: string): Block | undefined =>
 
 type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
-const kitRefusal = (paths: string[]): Block | undefined =>
-  paths.map((file) => kitGate(file)).find((refusal) => refusal !== undefined);
+const kitRefusal = (paths: string[], cwd: string): Block | undefined => {
+  const locked = lockedFiles(cwd);
+  return paths
+    .map((file) => kitGate(file, locked))
+    .find((refusal) => refusal !== undefined);
+};
 
 const writeGate = (
   paths: string[],
@@ -162,7 +191,7 @@ const writeGate = (
     ? block(
         "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent."
       )
-    : kitRefusal(real);
+    : kitRefusal(real, cwd);
 };
 
 /**
@@ -187,6 +216,7 @@ const decisionsWrite = (
 // A patch applier writes the files its patch names, which the guard cannot read from the command.
 const PATCH_DENIED =
   "apply patches with the edit tool so the guard sees the change";
+
 const READ_ONLY_PATCH =
   /^--(?:check|stat|numstat|summary|dry-run|abort|continue|skip|quit)$/u;
 
@@ -205,86 +235,6 @@ const patchRefusal = (run: GitRuns): Block | undefined => {
       !call.args.some((arg) => READ_ONLY_PATCH.test(arg))
   );
   return patches || applies ? block(PATCH_DENIED) : undefined;
-};
-
-const RM_TARGET_FLAGS = /^-[a-zA-Z]*[rR]|^--recursive$/u;
-const FIND_TEST = /^(?:-|\(|!)/u;
-
-/** True for a path the delete rules fence off: outside the repo, the home folder, or one a variable may name. */
-const unsafeTarget = (word: string, root: string): boolean => {
-  const home = homedir();
-  const swapped = word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home);
-  const target = nodePath.resolve(root, swapped);
-  const inside = nodePath.relative(root, target);
-  const outside =
-    (inside.startsWith("..") || nodePath.isAbsolute(inside)) &&
-    !target.startsWith(`${tmpdir()}/`);
-  return /[$`]/u.test(swapped) || outside || target === home;
-};
-
-/** The paths a `find` starts from (the words before its first test); none means the current folder. */
-const findStarts = (argv: string[]): string[] | undefined => {
-  const at = argv.findIndex(
-    (word) => word === "find" || word.endsWith("/find")
-  );
-  let rest = argv.slice(at + 1);
-  // Leading options: -H -L -P -O<n> -D <debugopts>.
-  while (/^-(?:[HLP]|O\d?)$/u.test(rest[0] ?? "") || rest[0] === "-D") {
-    rest = rest.slice(rest[0] === "-D" ? 2 : 1);
-  }
-  const end = rest.findIndex((word) => FIND_TEST.test(word));
-  return at === -1 ? undefined : rest.slice(0, end === -1 ? rest.length : end);
-};
-
-/** The repo root, `.git`, a bare glob, or any path `unsafeTarget` fences off. */
-const badOperand = (word: string, root: string): boolean => {
-  const home = homedir();
-  const inside = nodePath.relative(
-    root,
-    nodePath.resolve(
-      root,
-      word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home)
-    )
-  );
-  return (
-    unsafeTarget(word, root) ||
-    ["", ".git", "*", ".*"].includes(inside) ||
-    inside.startsWith(".git/")
-  );
-};
-
-/** The word that makes one command a destructive delete, if any. */
-const doomedWord = (argv: string[], root: string): string | undefined => {
-  const starts = findStarts(argv);
-  const badStart = starts?.find((word) => unsafeTarget(word, root));
-  if (badStart !== undefined && argv.includes("-delete")) {
-    return badStart;
-  }
-  const at = argv.findIndex((word) => word === "rm" || word.endsWith("/rm"));
-  const args = at === -1 ? [] : argv.slice(at + 1);
-  if (!args.some((word) => RM_TARGET_FLAGS.test(word))) {
-    return undefined;
-  }
-  const operands = args.filter((arg) => !arg.startsWith("-"));
-  // `{}` or no operand at all (xargs-fed) is unresolved. Covered: a `find` whose start is outside the repo. Not covered: a start of `.git` or the repo root itself.
-  if (
-    (operands.length === 0 || operands.includes("{}")) &&
-    (starts === undefined || badStart !== undefined)
-  ) {
-    return badStart ?? "{}";
-  }
-  return operands.find((word) => word !== "{}" && badOperand(word, root));
-};
-
-/** A recursive `rm` aimed at the repo root, the home folder, `.git`, anything outside the repo, or a variable it cannot resolve. */
-const destructiveDelete = (
-  argvs: string[][],
-  cwd: string
-): string | undefined => {
-  const root = nodePath.resolve(cwd);
-  return argvs
-    .map((argv) => doomedWord(argv, root))
-    .find((word) => word !== undefined);
 };
 
 const APPROVE_DENIED =
@@ -326,7 +276,7 @@ const bashGate = (
   return (
     patchRefusal(gitRuns(command)) ??
     decisionsWrite(command, written, cwd) ??
-    kitRefusal(realPaths(written, cwd))
+    kitRefusal(realPaths(written, cwd), cwd)
   );
 };
 
@@ -358,21 +308,33 @@ const evalGate = (
       SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }
     ) ??
     decisionsWrite(code, written, cwd) ??
-    kitRefusal(realPaths(written, cwd))
+    kitRefusal(realPaths(written, cwd), cwd)
   );
 };
 
 // Timings differ between runs of the same failure: `time: 51.760ms`, `Finished in 24ms`, `Done in 8.14s`, `[took 1.2s]`, gitleaks `2:04PM INF` and `in 469ms`.
 const TIMING =
   /\b(?:time:|Finished in|Done in|took|in)\s*(?:\d+(?:\.\d+)?(?:ms|s|m|h)\s*)+/giu;
+
 const CLOCK = /\b\d{1,2}:\d{2}(?:AM|PM)\b/gu;
+
 const TAIL = 6000;
+
 // Strip first, then cut: stripping after the cut would let the window start shift with the timing's length.
 const failureKey = (output: string): string =>
   output.replaceAll(TIMING, "").replaceAll(CLOCK, "").slice(-TAIL);
 
 const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>
   event.toolName === "bash";
+
+// The tracked diff plus the untracked files' names and hashes: it changes whenever the working tree does.
+const tree = async (git: GitOut, cwd: string): Promise<string> => {
+  const listed = await git(cwd, ["ls-files", "--others", "--exclude-standard"]);
+  const untracked = listed.split("\n").filter((file) => file !== "");
+  const contents =
+    untracked.length === 0 ? "" : await git(cwd, ["hash-object", ...untracked]);
+  return (await git(cwd, ["diff", "HEAD"])) + untracked.join("\n") + contents;
+};
 
 export default function guard(
   pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessage">
@@ -389,20 +351,6 @@ export default function guard(
     const result = await pi.exec("git", args, { cwd, timeout: 10_000 });
     return result.code === 0 ? result.stdout : "";
   };
-  const tree = async (cwd: string): Promise<string> => {
-    const listed = await git(cwd, [
-      "ls-files",
-      "--others",
-      "--exclude-standard",
-    ]);
-    const untracked = listed.split("\n").filter((file) => file !== "");
-    const contents =
-      untracked.length === 0
-        ? ""
-        : await git(cwd, ["hash-object", ...untracked]);
-    return (await git(cwd, ["diff", "HEAD"])) + untracked.join("\n") + contents;
-  };
-
   pi.on("tool_call", (event, ctx): Block | undefined => {
     const input = toolInput(event.input);
     const { text, written, absolute } = writtenBy(
@@ -457,7 +405,10 @@ export default function guard(
       fixTurnSent = false;
       return;
     }
-    if (!changed && (!lastFailed || (await tree(ctx.cwd)) === failedTree)) {
+    if (
+      !changed &&
+      (!lastFailed || (await tree(git, ctx.cwd)) === failedTree)
+    ) {
       return;
     }
     changed = false;
@@ -479,7 +430,7 @@ export default function guard(
       return;
     }
     lastFailed = true;
-    failedTree = await tree(ctx.cwd);
+    failedTree = await tree(git, ctx.cwd);
     const raw = `${result.stdout}\n${result.stderr}`.trim();
     const key = failureKey(raw);
     if (key === reminded) {

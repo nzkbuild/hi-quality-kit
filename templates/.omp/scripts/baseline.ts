@@ -7,8 +7,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
-import { gitRenames, renamed } from "./gate-ratchet";
+import { renamed } from "./gate-ratchet";
 import { isObj as isRecord } from "./json";
+import { gitRenames } from "./ratchet-git";
 
 export type Counts = Record<string, Record<string, number>>;
 export type Diagnostic = {
