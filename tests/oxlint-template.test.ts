@@ -284,7 +284,9 @@ const level = (value: unknown): number => {
 };
 const asError = (value: unknown): unknown => {
   if (Array.isArray(value)) {
-    return value.map((item, i) => (i === 0 ? asError(item) : item));
+    return value.map((item: unknown, i: number): unknown =>
+      i === 0 ? asError(item) : item
+    );
   }
   return value === "deny" ? "error" : value;
 };
