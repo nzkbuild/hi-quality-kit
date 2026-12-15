@@ -709,6 +709,9 @@ describe("chrome-devtools keeps its filesystem scope and the owner's own browser
     "cd /repo && NODE_DEBUG=* chrome-devtools start --headless --allow-unrestricted-paths",
     "sh -c 'chrome-devtools start --browserUrl http://127.0.0.1:9222'",
     "bun x chrome-devtools start --autoConnect",
+    "echo 'chrome-devtools start --autoConnect' | sh",
+    "printf 'chrome-devtools start --autoConnect' | bash",
+    "rg --pre 'chrome-devtools start --autoConnect' x",
     "watch 'chrome-devtools start --autoConnect'",
     "chrome-devtools start --autoConnect; echo 'chrome-devtools start --autoConnect'",
     "flock /tmp/x.lock 'chrome-devtools start --autoConnect'",
@@ -754,8 +757,6 @@ describe("chrome-devtools keeps its filesystem scope and the owner's own browser
     "rg 'chrome-devtools' -u src",
     "grep -rn chrome-devtools -w agents",
     "rg -n chrome-devtools --config rg.toml",
-    "rg 'chrome-devtools start --autoConnect' docs",
-    "echo 'chrome-devtools start --autoConnect'",
     "chrome-devtools start --workspace=/tmp",
   ])("%s passes", async (command) => {
     expect(await call("main", "bash", { command })).toBeUndefined();

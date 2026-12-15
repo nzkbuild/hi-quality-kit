@@ -1,6 +1,5 @@
 import { homedir, tmpdir } from "node:os";
 import { commandIndex } from "./approve-run";
-import { executed } from "./run-argvs";
 import { isAbsolute, relative, resolve } from "node:path";
 
 // chrome-devtools starts a daemon that reads and writes files and drives a browser. The owner's own profile and
@@ -77,7 +76,7 @@ const toolAt = (argv: string[]): number => {
 
 /** The flag that makes a `chrome-devtools` command in the argvs leave the project folder or reach the owner's own browser, if any. */
 export const browserRefusal = (argvs: string[][], cwd: string): string | undefined => {
-  for (const argv of executed(argvs)) {
+  for (const argv of argvs) {
     const at = toolAt(argv);
     const flag = at === -1 ? undefined : refusal(argv.slice(at + 1), resolve(cwd));
     if (flag !== undefined) {
