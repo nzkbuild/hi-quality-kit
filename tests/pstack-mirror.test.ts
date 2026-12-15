@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   buildMirrorSkills,
@@ -44,12 +44,12 @@ const git = (args: string[], cwd?: string): string => {
 
 // A local bare repo with two commits: the first skill alone, then a second one. No network.
 const fixture = (): { remote: string; first: string; second: string } => {
-  const work = mkdtempSync(join(tmpdir(), "mirror-work-"));
+  const work = mkdtempSync(nodePath.join(tmpdir(), "mirror-work-"));
   git(["init", "-q", work]);
   const skill = (name: string): void => {
-    mkdirSync(join(work, "skills", name), { recursive: true });
+    mkdirSync(nodePath.join(work, "skills", name), { recursive: true });
     writeFileSync(
-      join(work, "skills", name, "SKILL.md"),
+      nodePath.join(work, "skills", name, "SKILL.md"),
       `---\nname: ${name}\n---\n`
     );
   };
@@ -61,8 +61,8 @@ const fixture = (): { remote: string; first: string; second: string } => {
   git(["add", "-A"], work);
   git(["commit", "-q", "-m", "two"], work);
   const second = git(["rev-parse", "HEAD"], work);
-  const remote = join(
-    mkdtempSync(join(tmpdir(), "mirror-remote-")),
+  const remote = nodePath.join(
+    mkdtempSync(nodePath.join(tmpdir(), "mirror-remote-")),
     "pstack.git"
   );
   git(["clone", "-q", "--bare", work, remote]);
@@ -71,7 +71,7 @@ const fixture = (): { remote: string; first: string; second: string } => {
 
 test("clones the pinned commit and keeps the checkout on a re-run without the remote", () => {
   const { remote, first } = fixture();
-  const root = mkdtempSync(join(tmpdir(), "mirror-root-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "mirror-root-"));
   const dir = ensureMirror(
     root,
     "pstack",
@@ -79,8 +79,10 @@ test("clones the pinned commit and keeps the checkout on a re-run without the re
     remote
   );
   expect(mirrorHead(dir)).toBe(first);
-  expect(existsSync(join(dir, "skills", "alpha", "SKILL.md"))).toBe(true);
-  expect(existsSync(join(dir, "skills", "beta"))).toBe(false);
+  expect(existsSync(nodePath.join(dir, "skills", "alpha", "SKILL.md"))).toBe(
+    true
+  );
+  expect(existsSync(nodePath.join(dir, "skills", "beta"))).toBe(false);
 
   // Moving the remote away proves the second run makes no network call.
   renameSync(remote, `${remote}.gone`);
@@ -91,7 +93,7 @@ test("clones the pinned commit and keeps the checkout on a re-run without the re
 
 test("a new pin gets its own folder and the old folder stays on disk", () => {
   const { remote, first, second } = fixture();
-  const root = mkdtempSync(join(tmpdir(), "mirror-root-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "mirror-root-"));
   const oldDir = ensureMirror(
     root,
     "pstack",
@@ -111,7 +113,7 @@ test("a new pin gets its own folder and the old folder stays on disk", () => {
 
 test("a folder at the wrong commit is renamed aside, not deleted", () => {
   const { remote, first, second } = fixture();
-  const root = mkdtempSync(join(tmpdir(), "mirror-root-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "mirror-root-"));
   const dir = mirrorDir(root, "pstack", second);
   git(["clone", "-q", remote, dir]);
   git(["checkout", "-q", first], dir);
@@ -136,32 +138,32 @@ test("withMirror keeps the owner's entries and swaps out an older pin of the mir
 });
 
 test("a skill in a pinned mirror counts as pinned, so a loose copy of it is a duplicate", () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-names-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "hqk-mirror-names-"));
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
-  const skill = join(mirrorSkills(root, "pstack", sha), "verify-x");
+  const skill = nodePath.join(mirrorSkills(root, "pstack", sha), "verify-x");
   mkdirSync(skill, { recursive: true });
   writeFileSync(
-    join(skill, "SKILL.md"),
+    nodePath.join(skill, "SKILL.md"),
     "---\nname: verify-x\ndescription: d\n---\n"
   );
   expect(pinnedSkillNames(root).has("verify-x")).toBe(true);
 });
 
 test("the mirror copy leaves out the kit-owned tdd and teach, keeps other skills", () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-build-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "hqk-mirror-build-"));
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
   for (const name of ["tdd", "teach", "verify-x"]) {
-    const dir = join(mirrorDir(root, "pstack", sha), "skills", name);
+    const dir = nodePath.join(mirrorDir(root, "pstack", sha), "skills", name);
     mkdirSync(dir, { recursive: true });
     writeFileSync(
-      join(dir, "SKILL.md"),
+      nodePath.join(dir, "SKILL.md"),
       `---\nname: ${name}\ndescription: d\n---\n`
     );
   }
   const built = buildMirrorSkills(root, "pstack", sha);
-  expect(existsSync(join(built, "verify-x", "SKILL.md"))).toBe(true);
-  expect(existsSync(join(built, "tdd"))).toBe(false);
-  expect(existsSync(join(built, "teach"))).toBe(false);
+  expect(existsSync(nodePath.join(built, "verify-x", "SKILL.md"))).toBe(true);
+  expect(existsSync(nodePath.join(built, "tdd"))).toBe(false);
+  expect(existsSync(nodePath.join(built, "teach"))).toBe(false);
 });
 
 test("the mirror check names the missing built folder, and says what passes", () => {
@@ -180,29 +182,34 @@ test("the mirror check names the missing built folder, and says what passes", ()
 });
 
 test("a built mirror copy is not rebuilt, so a later source change does not leak in", () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-skip-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "hqk-mirror-skip-"));
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
-  const src = join(mirrorDir(root, "pstack", sha), "skills");
-  mkdirSync(join(src, "verify-x"), { recursive: true });
+  const src = nodePath.join(mirrorDir(root, "pstack", sha), "skills");
+  mkdirSync(nodePath.join(src, "verify-x"), { recursive: true });
   writeFileSync(
-    join(src, "verify-x", "SKILL.md"),
+    nodePath.join(src, "verify-x", "SKILL.md"),
     "---\nname: verify-x\ndescription: d\n---\n"
   );
   buildMirrorSkills(root, "pstack", sha);
-  mkdirSync(join(src, "late"), { recursive: true });
+  mkdirSync(nodePath.join(src, "late"), { recursive: true });
   writeFileSync(
-    join(src, "late", "SKILL.md"),
+    nodePath.join(src, "late", "SKILL.md"),
     "---\nname: late\ndescription: d\n---\n"
   );
   const built = buildMirrorSkills(root, "pstack", sha);
-  expect(existsSync(join(built, "late"))).toBe(false);
+  expect(existsSync(nodePath.join(built, "late"))).toBe(false);
 });
 
 test("a failed clone leaves no staging folder behind", () => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-mirror-fail-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "hqk-mirror-fail-"));
   const sha = "58ed5ba6de650f1388de151375a9ba0b98ffba94";
   expect(() =>
-    ensureMirror(root, "pstack", { repo: "x", sha }, join(root, "no-such-repo"))
+    ensureMirror(
+      root,
+      "pstack",
+      { repo: "x", sha },
+      nodePath.join(root, "no-such-repo")
+    )
   ).toThrow();
   expect(
     readdirSync(root).filter((entry) => entry.includes("pstack-clone-"))

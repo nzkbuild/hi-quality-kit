@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import type { Exec } from "../templates/.omp/scripts/gates";
 
@@ -8,10 +8,10 @@ const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@t"];
 
 /** A fresh temp dir holding `files` (path → text). */
 export const tree = (files: Record<string, string> = {}): string => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-"));
+  const root = mkdtempSync(nodePath.join(tmpdir(), "hqk-"));
   for (const [path, text] of Object.entries(files)) {
-    mkdirSync(join(root, path, ".."), { recursive: true });
-    writeFileSync(join(root, path), text);
+    mkdirSync(nodePath.join(root, path, ".."), { recursive: true });
+    writeFileSync(nodePath.join(root, path), text);
   }
   return root;
 };

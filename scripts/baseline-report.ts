@@ -59,7 +59,7 @@ const namedRows = (
 };
 
 /** Markdown report: one table per day, per model, per tool, plus session stats. */
-export function renderMarkdown(s: Summary): string {
+export const renderMarkdown = (s: Summary): string => {
   const days = namedRows(s.byDay, COLUMNS);
   const models = namedRows(s.byModel, PARTIAL);
   const purposes = namedRows(s.byPurpose, PARTIAL);
@@ -114,4 +114,4 @@ export function renderMarkdown(s: Summary): string {
     ),
     "",
   ].join("\n");
-}
+};

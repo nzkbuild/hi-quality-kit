@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { KIT_ROOT } from "../scripts/lib";
 import {
@@ -126,7 +126,7 @@ describe("checkDecisionsAppendOnly", () => {
     const root = gitRepo({ "docs/DECISIONS.md": decisions(D1) });
     expect(checkProject(root)).toEqual([]);
     writeFileSync(
-      join(root, "docs/DECISIONS.md"),
+      nodePath.join(root, "docs/DECISIONS.md"),
       decisions(D1.replace("Fast", "Faster"))
     );
     expect(checkProject(root).map((v) => v.rule)).toEqual([
@@ -232,22 +232,29 @@ describe("checkProject", () => {
 
   test("passes the fresh templates", () => {
     const root = tree();
-    cpSync(join(KIT_ROOT, "templates", "docs"), join(root, "docs"), {
-      recursive: true,
-    });
-    cpSync(join(KIT_ROOT, "templates", "CLAUDE.md"), join(root, "CLAUDE.md"));
+    cpSync(
+      nodePath.join(KIT_ROOT, "templates", "docs"),
+      nodePath.join(root, "docs"),
+      {
+        recursive: true,
+      }
+    );
+    cpSync(
+      nodePath.join(KIT_ROOT, "templates", "CLAUDE.md"),
+      nodePath.join(root, "CLAUDE.md")
+    );
     expect(checkProject(root)).toEqual([]);
   });
 
   test("reads workspace package.json files", () => {
     const root = tree();
-    mkdirSync(join(root, "apps", "web"), { recursive: true });
+    mkdirSync(nodePath.join(root, "apps", "web"), { recursive: true });
     writeFileSync(
-      join(root, "package.json"),
+      nodePath.join(root, "package.json"),
       JSON.stringify({ dependencies: { a: "1.0.0" } })
     );
     writeFileSync(
-      join(root, "apps/web/package.json"),
+      nodePath.join(root, "apps/web/package.json"),
       JSON.stringify({ dependencies: { b: "^1.0.0" } })
     );
     expect(checkProject(root).map((v) => `${v.file}: ${v.message}`)).toEqual([

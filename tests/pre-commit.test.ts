@@ -6,7 +6,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import { KIT_ROOT } from "../scripts/lib";
 import { gitSync, tree } from "./helpers";
@@ -18,36 +18,38 @@ const exitOf = (
 ): number =>
   Bun.spawnSync(cmd, { cwd, env, stdout: "ignore", stderr: "ignore" }).exitCode;
 
-const BIN = join(KIT_ROOT, "node_modules", ".bin");
+const BIN = nodePath.join(KIT_ROOT, "node_modules", ".bin");
 
 /** A staged docs-only commit in a temp repo with the hook installed; `path` is the hook's PATH. */
 const hookRun = (withGitleaks: boolean) => {
   const root = tree({
     ".oxfmtrc.json": readFileSync(
-      join(KIT_ROOT, "templates", ".oxfmtrc.json"),
-      "utf8"
+      nodePath.join(KIT_ROOT, "templates", ".oxfmtrc.json"),
+      "utf-8"
     ),
     "docs/PRD.md": "# PRD\n",
   });
-  const hooks = join(root, ".githooks");
+  const hooks = nodePath.join(root, ".githooks");
   mkdirSync(hooks);
   copyFileSync(
-    join(KIT_ROOT, "templates", ".githooks", "pre-commit"),
-    join(hooks, "pre-commit")
+    nodePath.join(KIT_ROOT, "templates", ".githooks", "pre-commit"),
+    nodePath.join(hooks, "pre-commit")
   );
   const git = gitSync(root);
   git(["init", "-q"]);
   git(["add", "docs/PRD.md"]);
-  const stubs = join(root, "stubs");
+  const stubs = nodePath.join(root, "stubs");
   mkdirSync(stubs);
   if (withGitleaks) {
-    writeFileSync(join(stubs, "gitleaks"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(stubs, "gitleaks"), 0o755);
+    writeFileSync(nodePath.join(stubs, "gitleaks"), "#!/bin/sh\nexit 0\n");
+    chmodSync(nodePath.join(stubs, "gitleaks"), 0o755);
   }
   // git, bun and sh come from the dirs that hold them; gitleaks only from the stub dir (never the machine's).
   const system = [
     ...new Set(
-      ["git", "bun", "node", "sh"].map((name) => dirname(Bun.which(name) ?? ""))
+      ["git", "bun", "node", "sh"].map((name) =>
+        nodePath.dirname(Bun.which(name) ?? "")
+      )
     ),
   ];
   const env = { ...Bun.env, PATH: [stubs, BIN, ...system].join(":") };

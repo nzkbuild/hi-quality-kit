@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   approve,
@@ -67,7 +67,7 @@ const setup = (over: Partial<Deps> = {}, answer = "y") => {
     deps,
     runs,
     shown,
-    decisions: () => readFileSync(join(root, DECISIONS), "utf8"),
+    decisions: () => readFileSync(nodePath.join(root, DECISIONS), "utf-8"),
   };
 };
 
@@ -143,7 +143,7 @@ describe("approve", () => {
   test("y appends the row, commits only the DECISIONS file, and the re-run passes", () => {
     const { root, deps, decisions } = setup();
     const git = gitSync(root);
-    writeFileSync(join(root, "other.txt"), "x");
+    writeFileSync(nodePath.join(root, "other.txt"), "x");
     git(["add", "other.txt"]);
     expect(approve(deps)).toBe(0);
     expect(decisions()).toContain("| D8 | 2026-12-14 |");
@@ -211,10 +211,12 @@ describe("approve", () => {
     const { root, deps, shown, decisions } = setup();
     let runs = 0;
     deps.ratchet = () => {
-      if (runs++ === 0) {
+      const first = runs === 0;
+      runs += 1;
+      if (first) {
         return red(FINDINGS);
       }
-      writeFileSync(join(root, "other.txt"), "x");
+      writeFileSync(nodePath.join(root, "other.txt"), "x");
       gitSync(root)(["add", "other.txt"]);
       gitSync(root)(["commit", "-qm", "other"]);
       return red(output("knip.json: still"));
@@ -228,7 +230,10 @@ describe("approve", () => {
     const root = gitRepo({ ".omp/scripts/gate-ratchet.ts": stub("base") });
     const git = gitSync(root);
     const base = git(["rev-parse", "HEAD"])?.trim() ?? "";
-    writeFileSync(join(root, ".omp/scripts/gate-ratchet.ts"), stub("head"));
+    writeFileSync(
+      nodePath.join(root, ".omp/scripts/gate-ratchet.ts"),
+      stub("head")
+    );
     git(["commit", "-qam", "head"]);
     const result = baseRatchet(root, base);
     expect(result.code).toBe(1);
@@ -260,7 +265,7 @@ describe("approve", () => {
     const proc = Bun.spawnSync(
       [
         process.execPath,
-        join(import.meta.dir, "../templates/.omp/scripts/approve.ts"),
+        nodePath.join(import.meta.dir, "../templates/.omp/scripts/approve.ts"),
       ],
       {
         cwd: root,

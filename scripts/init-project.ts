@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -33,18 +33,18 @@ import {
   unignoreAndBuildRouteTrees,
 } from "./project-setup";
 
-const arg = process.argv[2];
-if (arg === undefined || !existsSync(join(arg, "package.json"))) {
+const arg = process.argv.at(2);
+if (arg === undefined || !existsSync(nodePath.join(arg, "package.json"))) {
   throw new Error(
     "usage: bun scripts/init-project.ts <project dir with package.json>"
   );
 }
-const target = resolve(arg);
-const templates = join(KIT_ROOT, "templates");
+const target = nodePath.resolve(arg);
+const templates = nodePath.join(KIT_ROOT, "templates");
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
-    const full = join(dir, name);
+    const full = nodePath.join(dir, name);
     return statSync(full).isDirectory() ? walk(full) : [full];
   });
 
@@ -60,7 +60,7 @@ const GATE_FILES: Record<string, true> = {
 };
 // The guard and the check scripts belong to the kit: always the kit's copy, pinned in .omp/kit-lock.json so
 // gate-ratchet fails when anything edits them.
-const KIT_MANAGED = /^\.omp[\\/](hooks|scripts)[\\/]/u;
+const KIT_MANAGED = /^\.omp[\\/](?:hooks|scripts)[\\/]/u;
 const locked: Record<string, string> = {};
 // Template files init newly creates: the lock records their final hash (`added`) so the ratchet accepts a
 // created file as the kit wrote it, and nothing edited afterwards.
@@ -70,13 +70,13 @@ const added: string[] = [];
 // before the kit's config replaces the old one.
 const CRUISER = ".dependency-cruiser.mjs";
 if (
-  existsSync(join(target, CRUISER)) &&
-  !existsSync(join(target, `${CRUISER}.bak`))
+  existsSync(nodePath.join(target, CRUISER)) &&
+  !existsSync(nodePath.join(target, `${CRUISER}.bak`))
 ) {
   for (const line of await adoptProjectRules(
-    join(target, CRUISER),
-    join(templates, CRUISER),
-    join(target, ".dependency-cruiser.project.mjs")
+    nodePath.join(target, CRUISER),
+    nodePath.join(templates, CRUISER),
+    nodePath.join(target, ".dependency-cruiser.project.mjs")
   )) {
     console.log(line);
   }
@@ -84,10 +84,10 @@ if (
 
 // Docs belong to METHOD step 2 and are sized to the project (METHOD §3); init never adds them.
 for (const file of walk(templates).filter(
-  (path) => !relative(templates, path).startsWith("docs")
+  (path) => !nodePath.relative(templates, path).startsWith("docs")
 )) {
-  const rel = relative(templates, file);
-  const dest = join(target, rel);
+  const rel = nodePath.relative(templates, file);
+  const dest = nodePath.join(target, rel);
   if (KIT_MANAGED.test(rel)) {
     cpSync(file, dest, { recursive: true });
     locked[rel.split("\\").join("/")] = sha256(readFileSync(dest));
@@ -104,8 +104,8 @@ for (const file of walk(templates).filter(
       `REPLACED ${rel} (old copy: ${rel}.bak; merge anything project-specific back in)`
     );
   } else if (rel === ".gitignore") {
-    const have = new Set(readFileSync(dest, "utf8").split(/\r?\n/u));
-    const add = readFileSync(file, "utf8")
+    const have = new Set(readFileSync(dest, "utf-8").split(/\r?\n/u));
+    const add = readFileSync(file, "utf-8")
       .split(/\r?\n/u)
       .filter((line) => line !== "" && !have.has(line));
     if (add.length > 0) {
@@ -117,7 +117,7 @@ for (const file of walk(templates).filter(
   }
 }
 // lefthook is retired: its file is kept as .bak to merge by hand, and its git hooks are removed when it is installed.
-const LEFTHOOK = join(target, "lefthook.yml");
+const LEFTHOOK = nodePath.join(target, "lefthook.yml");
 if (existsSync(LEFTHOOK) && !existsSync(`${LEFTHOOK}.bak`)) {
   renameSync(LEFTHOOK, `${LEFTHOOK}.bak`);
   console.log(
@@ -142,7 +142,7 @@ const Pkg = z.looseObject({
   scripts: z.record(z.string(), z.string()).optional(),
   devDependencies: z.record(z.string(), z.string()).optional(),
 });
-const pkgFile = join(target, "package.json");
+const pkgFile = nodePath.join(target, "package.json");
 const pkg = readJsonFile(pkgFile, Pkg);
 // .omp/scripts/release.ts checks and tags this version.
 pkg.version ??= "0.1.0";
@@ -151,7 +151,7 @@ pkg.devDependencies = { ...pkg.devDependencies, ...versions.devDependencies };
 delete pkg.devDependencies["lefthook"];
 // Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
 const roots = ["src", "apps", "packages"].filter((dir) =>
-  existsSync(join(target, dir))
+  existsSync(nodePath.join(target, dir))
 );
 if (roots.length === 0) {
   throw new Error(
@@ -183,7 +183,7 @@ mustRun(["bun", "install"], target);
 // oxfmt sorts package.json keys; formatting what init wrote with the pinned oxfmt keeps `check` green.
 formatWritten(target);
 unignoreAndBuildRouteTrees(target);
-if (!existsSync(join(target, JSCPD_BASELINE))) {
+if (!existsSync(nodePath.join(target, JSCPD_BASELINE))) {
   mustRun(["bun", "x", ...jscpd, "--update-baseline"], target);
   added.push(JSCPD_BASELINE);
   console.log(
@@ -193,11 +193,11 @@ if (!existsSync(join(target, JSCPD_BASELINE))) {
 // The lock's `added` hashes are of the final (formatted) content.
 const addedHashes = Object.fromEntries(
   added
-    .filter((rel) => existsSync(join(target, rel)))
-    .map((rel) => [rel, sha256(readFileSync(join(target, rel)))])
+    .filter((rel) => existsSync(nodePath.join(target, rel)))
+    .map((rel) => [rel, sha256(readFileSync(nodePath.join(target, rel)))])
 );
 writeFileSync(
-  join(target, ".omp", "kit-lock.json"),
+  nodePath.join(target, ".omp", "kit-lock.json"),
   kitLockText(kitSha, locked, addedHashes)
 );
 console.log(

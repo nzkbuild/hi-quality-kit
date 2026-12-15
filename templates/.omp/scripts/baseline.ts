@@ -5,7 +5,7 @@
 // Usage: oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts [--init]
 //   (--init once, when the kit is added to existing code)
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import nodePath from "node:path";
 import { gitRenames, renamed } from "./gate-ratchet";
 import { isObj as isRecord } from "./json";
 
@@ -23,7 +23,7 @@ export const toDiagnostic = (raw: unknown, root: string): Diagnostic | undefined
   const span = isRecord(label) ? label["span"] : undefined;
   const line = isRecord(span) ? span["line"] : undefined;
   return {
-    file: relative(root, resolve(root, raw["filename"])).split("\\").join("/"),
+    file: nodePath.relative(root, nodePath.resolve(root, raw["filename"])).split("\\").join("/"),
     rule: typeof raw["code"] === "string" ? raw["code"] : "unknown",
     line: typeof line === "number" ? line : 0,
     message: typeof raw["message"] === "string" ? raw["message"] : "",
@@ -129,7 +129,7 @@ const main = async (): Promise<void> => {
     console.log(`baseline: recorded ${total(now)} existing violations in ${FILE}`);
     return;
   }
-  const committed = toCounts(existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {});
+  const committed = toCounts(existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf-8")) : {});
   const allowed = toCounts(renamed(committed, gitRenames("HEAD")));
   const over = overBaseline(now, allowed);
   if (over.size > 0) {
@@ -143,7 +143,7 @@ const main = async (): Promise<void> => {
     return;
   }
   const staged = Bun.spawnSync(["git", "show", `:${FILE}`], { stdout: "pipe", stderr: "pipe" });
-  if (existsSync(FILE) && staged.stdout.toString() !== readFileSync(FILE, "utf8")) {
+  if (existsSync(FILE) && staged.stdout.toString() !== readFileSync(FILE, "utf-8")) {
     stale("differs from the staged copy");
     return;
   }

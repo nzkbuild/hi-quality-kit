@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { symlinkSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import * as fc from "fast-check";
 
@@ -53,7 +53,7 @@ const guardIn = (cwd = tree()): Call => {
   };
 };
 
-const draft = join(tree({ "draft.ts": "export {};\n" }), "draft.ts");
+const draft = nodePath.join(tree({ "draft.ts": "export {};\n" }), "draft.ts");
 describe("red team on the guard (code, kit files and git through every tool)", () => {
   const call = guardIn();
   test.each([
@@ -183,12 +183,12 @@ const swap = (pairs: Array<[string, string]>) => ({
 
 describe("owner rows in docs/DECISIONS.md", () => {
   const cwd = tree({ "docs/DECISIONS.md": "| D1 | x | y | z | agent |\n" });
-  const outside = join(
+  const outside = nodePath.join(
     tree({ "rows.md": "| D9 | 2026-12-13 | x | - | y | owner |\n" }),
     "rows.md"
   );
-  symlinkSync("DECISIONS.md", join(cwd, "docs/alias.md"));
-  symlinkSync("alias.md", join(cwd, "docs/alias2.md"));
+  symlinkSync("DECISIONS.md", nodePath.join(cwd, "docs/alias.md"));
+  symlinkSync("alias.md", nodePath.join(cwd, "docs/alias2.md"));
   const call = guardIn(cwd);
   const row = "'| D9 | x | - | y | owner |'";
   const blocked = async (

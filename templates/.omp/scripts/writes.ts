@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import nodePath from "node:path";
 
 /**
  * The string fields of a tool call. Fields nested in arrays of objects (`edits[].diff`, `edits[].new_string`,
@@ -10,10 +10,11 @@ export type ToolInput = Record<string, string | string[]>;
 
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "ast_edit"]);
 
-const REDIRECT = /(?:^|[^>=-])(?:&|\d*)>>?\|?\s*(["']?)([^\s"'`;&|<>()]+)\1/gu;
+const REDIRECT =
+  /(?:^|[^>=-])(?:&|\d*)>>?\|?\s*(?<quote>["']?)(?<target>[^\s"'`;&|<>()]+)\k<quote>/gu;
 // tee and sponge, at the start of a pipe stage or a group (past a wrapper and its arguments), write every file named.
 const TEE =
-  /(?:^|[|(&{])\s*(?:(?:sudo|env|xargs|nice|time|timeout|nohup|command|exec|stdbuf)\b[^|;&]*?\s)?(?:tee|sponge)((?:\s+[^\s`;&|<>()]+)+)/gmu;
+  /(?:^|[|(&{])\s*(?:(?:sudo|env|xargs|nice|time|timeout|nohup|command|exec|stdbuf)\b[^|;&]*?\s)?(?:tee|sponge)(?<args>(?:\s+[^\s`;&|<>()]+)+)/gmu;
 // A command that restores a whole tree, so a folder it writes may hold any file in it.
 const TREE_RESTORE = /\bgit\s+(?:checkout|restore)\b|(?<![\w-])(?:cp|mv|rsync)\s/u;
 // An interpreter running code from the command line or a heredoc, which may write any path the command names.
@@ -30,7 +31,7 @@ const LEADING_WRAPPER = new RegExp(
   String.raw`^(?:(?:${WRAPPER})(?:\s+(?:-\S+|\w+=\S*))*\s+)+`,
   "u",
 );
-const PKG_EDIT = /\b(npm|bun\s+pm)\s+pkg\s+(set|delete)\b/u;
+const PKG_EDIT = /\b(?:npm|bun\s+pm)\s+pkg\s+(?:set|delete)\b/u;
 const PATH_WRITE = new RegExp(
   String.raw`(?<![\w-])(mv|cp|rm|ln|truncate|dd|install|touch|mkdir|rsync)\s|\bgit\s+(checkout|restore|stash|mv|rm|update-index)\b|${PKG_EDIT.source}`,
   "u",
@@ -44,23 +45,24 @@ const EVAL_WRITE = new RegExp(
   String.raw`${FILE_API.source}|\b(?:write|write_text|write_bytes|copyFile(?:Sync)?|cpSync|renameSync|rmSync|unlinkSync)\s*\(|\bopen\([^)]*["'][x+]|\btool\.(?:edit|write|ast_edit)\b|\bshutil\.|\bos\.(?:remove|rename|replace|unlink)\b`,
   "u",
 );
-const CD = /^\s*cd\s+(["']?)([^\s"';&|<>]+)\1\s*$/u;
+const CD = /^\s*cd\s+(?<quote>["']?)(?<target>[^\s"';&|<>]+)\k<quote>\s*$/u;
 const TOKEN_SPLIT = /[\s'"`;|&<>()=,]+/u;
-const QUOTED_WORD = /(>\s*|--output[= ])?(?:'([^']*)'|"((?:[^"\\]|\\.)*)")/gu;
+const QUOTED_WORD =
+  /(?<redirect>>\s*|--output[= ])?(?:'(?<single>[^']*)'|"(?<double>(?:[^"\\]|\\.)*)")/gu;
 const SHELL_SYNTAX = /['"\\`(){}]/u;
 const PIPE_STAGE = /\|&?|(?<![<>])&(?!>)/u;
 const READER =
   /^(?:cd|grep|egrep|fgrep|rg|cat|head|tail|wc|ls|cut|nl|jq|git\s+(?:show|log|diff|status|blame|ls-files|rev-parse|cat-file))(?:\s|$)/u;
 const READER_RUNS = /\s--pre\b/u;
-const OUTPUT_FLAG = /--output[= ](["']?)([^\s"'`;&|<>()]+)\1/gu;
+const OUTPUT_FLAG = /--output[= ](?<quote>["']?)(?<target>[^\s"'`;&|<>()]+)\k<quote>/gu;
 // Download and sort commands that write the file named by their output flag (`curl -fsSLo f`, `wget -O f`, `sort -o f`).
 const OUTPUT_FILE =
-  /(?:^|[\s;&|(])(?:curl|wget|sort)(?:\s[^|;&]*?)?\s(?:-[A-Za-z]*[oO]|--output-document)(?:\s+|=)(["']?)([^\s"'`;&|<>()]+)\1/gu;
+  /(?:^|[\s;&|(])(?:curl|wget|sort)(?:\s[^|;&]*?)?\s(?:-[A-Za-z]*[oO]|--output-document)(?:\s+|=)(?<quote>["']?)(?<target>[^\s"'`;&|<>()]+)\k<quote>/gu;
 const HOME_WORD = /'[^']*'|"(?:[^"\\]|\\.)*"|\\.|\$\{HOME\}|\$HOME\b/gu;
 const HOME_VALUE = /\\.|\$\{HOME\}|\$HOME\b/gu;
 // A plain cat or tee command fed by a quoted heredoc, writing files or stdout with nothing piped after.
 const DATA_HEREDOC =
-  /(?:^|[;&|])\s*(?:cat|tee)\s([^|;&]*?)<<-?\s*(?:'([^']+)'|"([^"]+)"|\\(\w+))([^|;&]*)$/u;
+  /(?:^|[;&|])\s*(?:cat|tee)\s(?<command>[^|;&]*?)<<-?\s*(?:'(?<single>[^']+)'|"(?<double>[^"]+)"|\\(?<unquoted>\w+))(?<rest>[^|;&]*)$/u;
 // A command or process substitution on the opener line may run the body.
 const SUBSTITUTION = /[$<>]\(/u;
 
@@ -79,10 +81,10 @@ export const withoutDataHeredocs = (command: string): string => {
         end = line.replace(/^\t+/u, "") === end ? undefined : end;
         return false;
       }
-      const open = SUBSTITUTION.test(line) ? null : DATA_HEREDOC.exec(line);
-      end = open === null ? undefined : (open[2] ?? open[3] ?? open[4]);
-      for (const word of `${open?.[1] ?? ""} ${open?.[5] ?? ""}`.split(/[\s<>]+/u)) {
-        const file = basename(word.replaceAll(/["']/gu, ""));
+      const open = SUBSTITUTION.test(line) ? undefined : DATA_HEREDOC.exec(line)?.groups;
+      end = open?.["single"] ?? open?.["double"] ?? open?.["unquoted"];
+      for (const word of [open?.["command"], open?.["rest"]].join(" ").split(/[\s<>]+/u)) {
+        const file = nodePath.basename(word.replaceAll(/["']/gu, ""));
         if (file !== "" && !word.startsWith("-")) {
           files.push(file);
         }
@@ -126,7 +128,8 @@ export const tilde = (path: string): string => path.replace(/^~(?=\/|$)/u, homed
 
 /** Repo-relative `/` path, or undefined for internal URLs and paths outside the repo. */
 export const repoPath = (file: string, cwd: string): string | undefined => {
-  const rel = relative(cwd, resolve(cwd, tilde(file)))
+  const rel = nodePath
+    .relative(cwd, nodePath.resolve(cwd, tilde(file)))
     .split("\\")
     .join("/");
   return file.includes("://") || rel.startsWith("..") ? undefined : rel;
@@ -147,9 +150,13 @@ export const editTargets = (input: ToolInput): string[] => {
   const found = new Set(strings(input, ["path", "file_path", "paths", "rename"]));
   for (const text of strings(input, ["input"])) {
     for (const match of text.matchAll(
-      /^(?:\[([^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (.+)|@@:open (.+))$/gmu,
+      /^(?:\[(?<bracketPath>[^\]#]+)#[0-9A-F]{4}\]|\*\*\* (?:Add|Update|Delete) File: (?<filePath>.+)|@@:open (?<openHeader>.+))$/gmu,
     )) {
-      found.add(match[1] ?? match[2] ?? openPath(match[3] ?? ""));
+      found.add(
+        match.groups?.["bracketPath"] ??
+          match.groups?.["filePath"] ??
+          openPath(match.groups?.["openHeader"] ?? ""),
+      );
     }
   }
   found.delete("");
@@ -191,9 +198,9 @@ const segments = (command: string, cwd: string): Segment[] => {
   );
   let dir = cwd;
   const parts = expanded.split(/&&|\|\||;|\n/u).map((text) => {
-    const target = CD.exec(text)?.[2];
+    const target = CD.exec(text)?.groups?.["target"];
     if (target !== undefined && target !== "-") {
-      dir = resolve(dir, tilde(target));
+      dir = nodePath.resolve(dir, tilde(target));
     }
     return { text, dir };
   });
@@ -207,7 +214,7 @@ const segments = (command: string, cwd: string): Segment[] => {
 };
 
 const segmentPath = (token: string, dir: string): string | undefined =>
-  token === "" || token.includes("://") ? undefined : resolve(dir, tilde(token));
+  token === "" || token.includes("://") ? undefined : nodePath.resolve(dir, tilde(token));
 
 /** Keeps the paths inside the repo as repo-relative paths. */
 const inRepo = (paths: string[], cwd: string): string[] =>
@@ -225,9 +232,9 @@ const redirectTargets = (text: string, dir: string): string[] =>
       ...text.matchAll(REDIRECT),
       ...text.matchAll(OUTPUT_FLAG),
       ...text.matchAll(OUTPUT_FILE),
-    ].map((match) => match[2] ?? ""),
+    ].map((match) => match.groups?.["target"] ?? ""),
     ...[...text.matchAll(TEE)].flatMap((match) =>
-      (match[1] ?? "")
+      (match.groups?.["args"] ?? "")
         .split(/\s+/u)
         .filter((word) => !word.startsWith("-"))
         .map((word) => word.replaceAll(/["']/gu, "")),
@@ -307,10 +314,14 @@ export const colonSections = (text: string): Section[] | undefined => {
   }
   const sections: Section[] = [];
   for (const line of text.split("\n")) {
-    const header = /^@@:(\w+) ?(.*)$/u.exec(line);
+    const header = /^@@:(?<op>\w+) ?(?<arg>.*)$/u.exec(line);
     const last = sections.at(-1);
     if (header !== null) {
-      sections.push({ op: header[1] ?? "", arg: header[2] ?? "", body: "" });
+      sections.push({
+        op: header.groups?.["op"] ?? "",
+        arg: header.groups?.["arg"] ?? "",
+        body: "",
+      });
     } else if (last !== undefined) {
       // A body row equal to a header carries one extra leading backslash.
       last.body += `${last.body === "" ? "" : "\n"}${line.replace(/^\\(?=\\*@@:)/u, "")}`;
@@ -327,7 +338,11 @@ export const replacements = (input: ToolInput): Replacement[] => {
   const [path = ""] = strings(input, ["path", "file_path", "paths"]);
   const pairs = (olds: string, news: string): Replacement[] => {
     const now = strings(input, [news]);
-    return strings(input, [olds]).map((old, at) => ({ file: path, old, now: now[at] ?? "" }));
+    return strings(input, [olds]).map((old, at) => ({
+      file: path,
+      old,
+      now: now[at] ?? "",
+    }));
   };
   const found = [
     ...pairs("old_string", "new_string"),
@@ -354,14 +369,14 @@ export const replacements = (input: ToolInput): Replacement[] => {
 export const realPaths = (paths: string[], cwd: string): string[] =>
   paths.map((file) => {
     try {
-      const full = join(cwd, file);
+      const full = nodePath.join(cwd, file);
       const dangling =
         !existsSync(full) && lstatSync(full, { throwIfNoEntry: false }) !== undefined;
-      const target = dangling ? resolve(dirname(full), readlinkSync(full)) : full;
+      const target = dangling ? nodePath.resolve(nodePath.dirname(full), readlinkSync(full)) : full;
       const real = existsSync(target)
         ? realpathSync.native(target)
-        : join(realpathSync.native(dirname(target)), basename(target));
-      return relative(realpathSync.native(cwd), real).split("\\").join("/");
+        : nodePath.join(realpathSync.native(nodePath.dirname(target)), nodePath.basename(target));
+      return nodePath.relative(realpathSync.native(cwd), real).split("\\").join("/");
     } catch {
       return file;
     }

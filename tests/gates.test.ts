@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { mergeGate } from "../templates/.omp/hooks/pre/skills";
 import {
@@ -35,9 +35,9 @@ describe("CODE_FILE (suppressions and gates apply to code only)", () => {
 });
 
 const docs = (root: string, files: Record<string, string>): void => {
-  mkdirSync(join(root, "docs"), { recursive: true });
+  mkdirSync(nodePath.join(root, "docs"), { recursive: true });
   for (const [name, text] of Object.entries(files)) {
-    writeFileSync(join(root, "docs", name), text);
+    writeFileSync(nodePath.join(root, "docs", name), text);
   }
 };
 
@@ -119,9 +119,9 @@ beforeAll(async () => {
   template = gitRepo({ "README.md": "x\n" }, "staging");
   const git = gitIn(template);
   await git("switch", "-qc", "feat/login");
-  mkdirSync(join(template, "src", "auth"), { recursive: true });
+  mkdirSync(nodePath.join(template, "src", "auth"), { recursive: true });
   writeFileSync(
-    join(template, "src", "auth", "Login.tsx"),
+    nodePath.join(template, "src", "auth", "Login.tsx"),
     "// why\nexport const a = 1;\n"
   );
   await git("add", ".");
@@ -135,8 +135,8 @@ const repo = () => {
 };
 
 const record = (root: string, kind: Kind, reviewed: string): void => {
-  mkdirSync(join(root, ".omp", "evidence"), { recursive: true });
-  writeFileSync(join(root, evidenceFile(kind, reviewed)), "");
+  mkdirSync(nodePath.join(root, ".omp", "evidence"), { recursive: true });
+  writeFileSync(nodePath.join(root, evidenceFile(kind, reviewed)), "");
 };
 
 const kinds = (problems: string[]): string[] =>
@@ -168,8 +168,11 @@ describe("release needs a verifier verdict on the code it ships", () => {
       const lines = await prProblems(exec(root), release);
       return lines.filter((line) => line.startsWith("verify:"));
     };
-    mkdirSync(join(root, "src"), { recursive: true });
-    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    mkdirSync(nodePath.join(root, "src"), { recursive: true });
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     expect(await verifyProblems()).toHaveLength(1);
@@ -181,15 +184,21 @@ describe("release needs a verifier verdict on the code it ships", () => {
     await git("commit", "-qm", "verdict");
     expect(await verifyProblems()).toEqual([]);
 
-    writeFileSync(join(root, "src", "app.ts"), "export const a = 2;\n");
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 2;\n"
+    );
     await git("commit", "-qam", "change after verdict");
     expect(await verifyProblems()).toHaveLength(1);
   });
 
   test("a verdict on a short SHA does not clear the gate", async () => {
     const { root, git } = repo();
-    mkdirSync(join(root, "src"), { recursive: true });
-    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    mkdirSync(nodePath.join(root, "src"), { recursive: true });
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const shortOut = await git("rev-parse", "--short", "HEAD");
@@ -203,8 +212,11 @@ describe("release needs a verifier verdict on the code it ships", () => {
   test("docs committed after a verdict keep it", async () => {
     const { root, git } = repo();
     const verifyProblems = () => verifyLines(root);
-    mkdirSync(join(root, "src"), { recursive: true });
-    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    mkdirSync(nodePath.join(root, "src"), { recursive: true });
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const head = await git("rev-parse", "HEAD");
@@ -212,8 +224,8 @@ describe("release needs a verifier verdict on the code it ships", () => {
     record(root, "verify", reviewed);
     await git("add", ".");
     await git("commit", "-qm", "verdict");
-    mkdirSync(join(root, "docs"), { recursive: true });
-    writeFileSync(join(root, "docs", "notes.md"), "later notes\n");
+    mkdirSync(nodePath.join(root, "docs"), { recursive: true });
+    writeFileSync(nodePath.join(root, "docs", "notes.md"), "later notes\n");
     await git("add", ".");
     await git("commit", "-qm", "docs after verdict");
     expect(await verifyProblems()).toEqual([]);
@@ -222,8 +234,11 @@ describe("release needs a verifier verdict on the code it ships", () => {
   test("a deletion-only release needs a verdict", async () => {
     const { root, git } = repo();
     const verifyProblems = () => verifyLines(root);
-    mkdirSync(join(root, "src"), { recursive: true });
-    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    mkdirSync(nodePath.join(root, "src"), { recursive: true });
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const head = await git("rev-parse", "HEAD");
@@ -232,15 +247,18 @@ describe("release needs a verifier verdict on the code it ships", () => {
     await git("add", ".");
     await git("commit", "-qm", "verdict");
     expect(await verifyProblems()).toEqual([]);
-    await git("rm", "-q", join("src", "app.ts"));
+    await git("rm", "-q", nodePath.join("src", "app.ts"));
     await git("commit", "-qm", "drop app");
     expect(await verifyProblems()).toHaveLength(1);
   });
 
   test("moving code into docs/ still needs a verdict", async () => {
     const { root, git } = repo();
-    mkdirSync(join(root, "src"), { recursive: true });
-    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    mkdirSync(nodePath.join(root, "src"), { recursive: true });
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     const head = await git("rev-parse", "HEAD");
@@ -248,8 +266,12 @@ describe("release needs a verifier verdict on the code it ships", () => {
     await git("add", ".");
     await git("commit", "-qm", "verdict");
     await git("tag", "v0.0.1");
-    mkdirSync(join(root, "docs"), { recursive: true });
-    await git("mv", join("src", "app.ts"), join("docs", "app.ts"));
+    mkdirSync(nodePath.join(root, "docs"), { recursive: true });
+    await git(
+      "mv",
+      nodePath.join("src", "app.ts"),
+      nodePath.join("docs", "app.ts")
+    );
     await git("commit", "-qm", "move into docs");
     expect(await verifyLines(root)).toHaveLength(1);
   });
@@ -257,8 +279,11 @@ describe("release needs a verifier verdict on the code it ships", () => {
   test("a verdict for an unknown commit is ignored, not a crash", async () => {
     const { root, git } = repo();
     const verifyProblems = () => verifyLines(root);
-    mkdirSync(join(root, "src"), { recursive: true });
-    writeFileSync(join(root, "src", "app.ts"), "export const a = 1;\n");
+    mkdirSync(nodePath.join(root, "src"), { recursive: true });
+    writeFileSync(
+      nodePath.join(root, "src", "app.ts"),
+      "export const a = 1;\n"
+    );
     await git("add", ".");
     await git("commit", "-qm", "code");
     record(root, "verify", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
@@ -290,12 +315,12 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     for (const kind of ["review", "ui"] as const) {
       record(root, kind, reviewed);
     }
-    mkdirSync(join(root, ".omp", "evidence"), { recursive: true });
-    writeFileSync(join(root, ".omp", "evidence", "security-HEAD"), "");
+    mkdirSync(nodePath.join(root, ".omp", "evidence"), { recursive: true });
+    writeFileSync(nodePath.join(root, ".omp", "evidence", "security-HEAD"), "");
     await git("add", ".");
     await git("commit", "-qm", "evidence");
     writeFileSync(
-      join(root, "src", "auth", "Login.tsx"),
+      nodePath.join(root, "src", "auth", "Login.tsx"),
       "// why\nexport const a = 2;\n"
     );
     await git("commit", "-qam", "change");
@@ -304,7 +329,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("merge", "-q", "feat/login");
     await git("switch", "-qc", "feat/next");
     writeFileSync(
-      join(root, "src", "auth", "Login.tsx"),
+      nodePath.join(root, "src", "auth", "Login.tsx"),
       "export const a = 3;\n"
     );
     await git("commit", "-qam", "next");
@@ -325,8 +350,8 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
       record(root, kind, head);
     }
     docs(root, { "VERIFICATION.md": "| # | Gate |\n" });
-    mkdirSync(join(root, "evidence"), { recursive: true });
-    writeFileSync(join(root, "evidence", "drive.png"), "x");
+    mkdirSync(nodePath.join(root, "evidence"), { recursive: true });
+    writeFileSync(nodePath.join(root, "evidence", "drive.png"), "x");
     await git("add", ".");
     await git("commit", "-qm", "evidence and ledger");
     expect(await prProblems(exec(root), feature)).toEqual([]);
@@ -337,20 +362,20 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     for (const kind of KINDS) {
       record(root, kind, head);
     }
-    writeFileSync(join(root, "README.md"), "y\n");
+    writeFileSync(nodePath.join(root, "README.md"), "y\n");
     await git("add", ".");
     await git("commit", "-qm", "evidence and a doc");
     expect(await prProblems(exec(root), feature)).toEqual([]);
-    mkdirSync(join(root, "src", "cart"), { recursive: true });
+    mkdirSync(nodePath.join(root, "src", "cart"), { recursive: true });
     writeFileSync(
-      join(root, "src", "cart", "total.ts"),
+      nodePath.join(root, "src", "cart", "total.ts"),
       "export const t = 1;\n"
     );
     await git("add", ".");
     await git("commit", "-qm", "logic");
     expect(await prProblems(exec(root), feature)).toEqual([]);
     writeFileSync(
-      join(root, "src", "auth", "Login.tsx"),
+      nodePath.join(root, "src", "auth", "Login.tsx"),
       "// why\nexport const a = 2; // more\n"
     );
     await git("commit", "-qam", "screen");
@@ -361,7 +386,7 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("switch", "-q", "staging");
     await git("merge", "-q", "feat/login");
     await git("switch", "-qc", "feat/move");
-    mkdirSync(join(root, "src", "ui"), { recursive: true });
+    mkdirSync(nodePath.join(root, "src", "ui"), { recursive: true });
     await git("mv", "src/auth/Login.tsx", "src/ui/Panel.tsx");
     await git("commit", "-qm", "move");
     const diff = await branchDiff(exec(root), "staging", "HEAD");
@@ -387,9 +412,9 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
   test("adding or upgrading the kit's own files needs no review of kit code", async () => {
     const { root, git } = repo();
     await git("switch", "-qc", "chore/kit");
-    mkdirSync(join(root, ".omp", "scripts"), { recursive: true });
+    mkdirSync(nodePath.join(root, ".omp", "scripts"), { recursive: true });
     writeFileSync(
-      join(root, ".omp", "scripts", "gates.ts"),
+      nodePath.join(root, ".omp", "scripts", "gates.ts"),
       "// kit comment\nexport const a = 1;\n"
     );
     await git("add", ".");
@@ -407,7 +432,9 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     const failure = await prProblems(exec(root), {
       ...feature,
       base: "nope",
-    }).then(() => "", String);
+    })
+      .then(() => "")
+      .catch(String);
     expect(failure).toMatch(/git .*nope.* exited/u);
   });
 });
@@ -458,8 +485,8 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
       "VERIFICATION.md": VERIFICATION,
       "DECISIONS.md": "| D7 | 2026-12-01 | API only |\n",
     });
-    mkdirSync(join(root, "evidence"), { recursive: true });
-    writeFileSync(join(root, "evidence", "a.txt"), "evidence");
+    mkdirSync(nodePath.join(root, "evidence"), { recursive: true });
+    writeFileSync(nodePath.join(root, "evidence", "a.txt"), "evidence");
     await git("add", ".");
     await git("commit", "-qm", "phase 1 gates");
     const pr = {
@@ -478,7 +505,7 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     const row = (file: string): string =>
       `| 8 | Accessibility | 2 | ${tagged} | pass | none | \`${file}\` |\n`;
     writeFileSync(
-      join(root, "docs", "VERIFICATION.md"),
+      nodePath.join(root, "docs", "VERIFICATION.md"),
       `${VERIFICATION}${row("evidence/a.txt")}`
     );
     await git("commit", "-qam", "phase 2 row citing old evidence");
@@ -487,7 +514,7 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
       stale.filter((line) => line.startsWith("Accessibility"))
     ).toHaveLength(1);
     writeFileSync(
-      join(root, "docs", "VERIFICATION.md"),
+      nodePath.join(root, "docs", "VERIFICATION.md"),
       `${VERIFICATION}${row("docs/VERIFICATION.md")}`
     );
     await git("commit", "-qam", "row citing the ledger itself");
@@ -495,9 +522,9 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     expect(
       ledger.filter((line) => line.startsWith("Accessibility"))
     ).toHaveLength(1);
-    writeFileSync(join(root, "evidence", "b.txt"), "phase 2 evidence");
+    writeFileSync(nodePath.join(root, "evidence", "b.txt"), "phase 2 evidence");
     writeFileSync(
-      join(root, "docs", "VERIFICATION.md"),
+      nodePath.join(root, "docs", "VERIFICATION.md"),
       `${VERIFICATION}${row("evidence/b.txt")}`
     );
     await git("add", ".");
@@ -507,7 +534,7 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     expect(next.filter((line) => line.startsWith("Copy"))).toHaveLength(1);
     expect(next).toHaveLength(8);
     writeFileSync(
-      join(root, "docs", "PRD.md"),
+      nodePath.join(root, "docs", "PRD.md"),
       "## 6b. Edge cases (expected behaviour)\n| # | Case | Expected | Test |\n|---|---|---|---|\n| E1 | Empty cart | Pay is disabled | `<test file>` |\n"
     );
     await git("add", ".");
@@ -551,7 +578,7 @@ describe("docs after a clean review keep the verdict", () => {
     await git("commit", "-qm", "docs");
     expect(await prProblems(exec(root), feature)).toEqual([]);
     writeFileSync(
-      join(root, "src", "auth", "Login.tsx"),
+      nodePath.join(root, "src", "auth", "Login.tsx"),
       "export const a = 9;\n"
     );
     await git("commit", "-qam", "code");
@@ -563,14 +590,14 @@ describe("kit upgrade", () => {
   test("a PR of kit-managed files, the lock and package.json pins needs no review", async () => {
     const { root, git } = repo();
     await git("switch", "-qc", "chore/kit-upgrade");
-    mkdirSync(join(root, ".omp", "hooks", "pre"), { recursive: true });
+    mkdirSync(nodePath.join(root, ".omp", "hooks", "pre"), { recursive: true });
     writeFileSync(
-      join(root, ".omp", "hooks", "pre", "guard.ts"),
+      nodePath.join(root, ".omp", "hooks", "pre", "guard.ts"),
       "// c\nexport const g = 1;\n"
     );
-    writeFileSync(join(root, ".omp", "kit-lock.json"), "{}\n");
+    writeFileSync(nodePath.join(root, ".omp", "kit-lock.json"), "{}\n");
     writeFileSync(
-      join(root, "package.json"),
+      nodePath.join(root, "package.json"),
       '{"devDependencies":{"jscpd":"4.0.5"}}\n'
     );
     await git("add", ".");

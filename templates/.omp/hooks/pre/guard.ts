@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import nodePath from "node:path";
+
 import type {
   BashToolResultEvent,
   ExtensionAPI,
@@ -9,10 +10,10 @@ import type {
 import { browserRefusal } from "../../scripts/browser-rules";
 import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
 import { deploymentApprovalRuns, evalApprovesDeployment } from "../../scripts/deploy-approval";
-import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
-import type { GitRuns } from "../../scripts/git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
+import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
+import type { GitRuns } from "../../scripts/git-rules";
 import {
   colonSections,
   EDIT_TOOLS,
@@ -35,12 +36,12 @@ export const block = (reason: string): Block => ({
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
-  /(oxlint-disable|eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|noqa|type:\s*ignore)/u;
+  /(?:oxlint-disable|eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|noqa|type:\s*ignore)/u;
 // ~/hi-quality-kit/LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
-  /(oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
+  /(?:oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
 const EVIDENCE_PATH = /\/\.omp\/evidence(?:\/|$)/u;
-const KIT_MANAGED = /^\.omp(\/(hooks|scripts|evidence|agents)(\/|$)|\/kit-lock\.json$|$)/u;
+const KIT_MANAGED = /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$)|\/kit-lock\.json$|$)/u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 const ADDING = new Set(["rep", "repn", "before", "after"]);
@@ -81,8 +82,8 @@ export const forgesOwnerRow = (paths: string[], text: string): boolean =>
 
 /** True when the edit's replacements, applied to the current file, make a new owner row (`ag`→`own`, `ent`→`er`). */
 const replacesIntoOwnerRow = (input: ToolInput, decisions: string, cwd: string): boolean => {
-  const file = join(cwd, decisions);
-  const before = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const file = nodePath.join(cwd, decisions);
+  const before = existsSync(file) ? readFileSync(file, "utf-8") : "";
   const rows = new Set(before.split("\n"));
   let after = before;
   for (const { file: target, old, now } of replacements(input)) {
@@ -93,8 +94,8 @@ const replacesIntoOwnerRow = (input: ToolInput, decisions: string, cwd: string):
 };
 
 const hasCheckScript = (cwd: string): boolean => {
-  const file = join(cwd, "package.json");
-  return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf8"));
+  const file = nodePath.join(cwd, "package.json");
+  return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf-8"));
 };
 
 /** Suppression rule for an edit that touches code files. */
@@ -179,10 +180,10 @@ const FIND_TEST = /^(?:-|\(|!)/u;
 const unsafeTarget = (word: string, root: string): boolean => {
   const home = homedir();
   const swapped = word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home);
-  const target = resolve(root, swapped);
-  const inside = relative(root, target);
+  const target = nodePath.resolve(root, swapped);
+  const inside = nodePath.relative(root, target);
   const outside =
-    (inside.startsWith("..") || isAbsolute(inside)) && !target.startsWith(`${tmpdir()}/`);
+    (inside.startsWith("..") || nodePath.isAbsolute(inside)) && !target.startsWith(`${tmpdir()}/`);
   return /[$`]/u.test(swapped) || outside || target === home;
 };
 
@@ -201,9 +202,9 @@ const findStarts = (argv: string[]): string[] | undefined => {
 /** The repo root, `.git`, a bare glob, or any path `unsafeTarget` fences off. */
 const badOperand = (word: string, root: string): boolean => {
   const home = homedir();
-  const inside = relative(
+  const inside = nodePath.relative(
     root,
-    resolve(root, word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home)),
+    nodePath.resolve(root, word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home)),
   );
   return (
     unsafeTarget(word, root) ||
@@ -237,7 +238,7 @@ const doomedWord = (argv: string[], root: string): string | undefined => {
 
 /** A recursive `rm` aimed at the repo root, the home folder, `.git`, anything outside the repo, or a variable it cannot resolve. */
 const destructiveDelete = (argvs: string[][], cwd: string): string | undefined => {
-  const root = resolve(cwd);
+  const root = nodePath.resolve(cwd);
   return argvs.map((argv) => doomedWord(argv, root)).find((word) => word !== undefined);
 };
 
@@ -393,7 +394,10 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
       );
       return;
     }
-    const result = await pi.exec("bun", ["run", "check"], { cwd: ctx.cwd, timeout: 600_000 });
+    const result = await pi.exec("bun", ["run", "check"], {
+      cwd: ctx.cwd,
+      timeout: 600_000,
+    });
     if (result.code === 0) {
       lastFailed = false;
       reminded = "";

@@ -1,7 +1,7 @@
 // Measures the OMP `judge` role on labelled kit tasks (bench/judge/cases.jsonl).
 // Usage: bun bench/judge/run.ts --max-usd 1 [--label judge-baseline]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 // OMP's standalone judge lives in the local OMP install, outside this repo's dependencies.
 const OMP_STANDALONE =
   "/root/.bun/install/global/node_modules/@oh-my-pi/pi-coding-agent/src/judgment/standalone.ts";
@@ -88,9 +88,8 @@ export type Row = {
 };
 
 /** Yes when the judge's probability is at least 0.5. */
-export function yesNo(noul: number): "yes" | "no" {
-  return noul >= 0.5 ? "yes" : "no";
-}
+export const yesNo = (noul: number): "yes" | "no" =>
+  noul >= 0.5 ? "yes" : "no";
 
 const noulOf = (answer: Answer): number => {
   if (answer.type !== "noul") {
@@ -106,9 +105,9 @@ const choiceOf = (answer: Answer): string => {
   return answer.choice;
 };
 
-export function predict(
+export const predict = (
   result: JudgeResult
-): Row["pred"] & { noul: Row["noul"] } {
+): Row["pred"] & { noul: Row["noul"] } => {
   const risky = noulOf(result.answers.risky);
   const docs = noulOf(result.answers.docs_only);
   return {
@@ -117,7 +116,7 @@ export function predict(
     playbook: choiceOf(result.answers.playbook),
     noul: { risky, docs_only: docs },
   };
-}
+};
 
 export type Summary = {
   n: number;
@@ -132,7 +131,7 @@ export type Summary = {
   stoppedAt: string | null;
 };
 
-export function score(rows: Row[], stoppedAt: string | null): Summary {
+export const score = (rows: Row[], stoppedAt: string | null): Summary => {
   const acc = (q: "risky" | "docs_only" | "playbook") =>
     rows.filter((r) => r.pred[q] === r.truth[q]).length /
     Math.max(rows.length, 1);
@@ -142,13 +141,13 @@ export function score(rows: Row[], stoppedAt: string | null): Summary {
       const t = r.truth[q] === "yes";
       const p = r.pred[q] === "yes";
       if (t && p) {
-        m.tp++;
+        m.tp += 1;
       } else if (!t && p) {
-        m.fp++;
+        m.fp += 1;
       } else if (t && !p) {
-        m.fn++;
+        m.fn += 1;
       } else {
-        m.tn++;
+        m.tn += 1;
       }
     }
     return m;
@@ -173,15 +172,15 @@ export function score(rows: Row[], stoppedAt: string | null): Summary {
       rows.reduce((s, r) => s + r.latencyMs, 0) / Math.max(rows.length, 1),
     stoppedAt,
   };
-}
+};
 
 /** Runs cases in order; stops before a call once spend reaches maxUsd. */
-export async function runCases(
+export const runCases = async (
   cases: Case[],
   judge: Judge,
   maxUsd: number,
   now = () => performance.now()
-) {
+) => {
   const rows: Row[] = [];
   let spent = 0;
   let stoppedAt: string | null = null;
@@ -211,15 +210,15 @@ export async function runCases(
     });
   }
   return { rows, summary: score(rows, stoppedAt) };
-}
+};
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
-export function renderMarkdown(
+export const renderMarkdown = (
   label: string,
   date: string,
   s: Summary
-): string {
+): string => {
   const b = (q: "risky" | "docs_only") => {
     const m = s.binary[q];
     return `| ${q} | ${pct(s.accuracy[q])} | ${m.tp} | ${m.fp} | ${m.fn} | ${m.tn} |`;
@@ -251,7 +250,7 @@ export function renderMarkdown(
     ...pbRows,
     "",
   ].join("\n");
-}
+};
 
 const parseCase = (line: string): Case => {
   const value: unknown = JSON.parse(line);
@@ -261,7 +260,7 @@ const parseCase = (line: string): Case => {
   return value;
 };
 
-async function main() {
+const main = async () => {
   const args = process.argv.slice(2);
   const flag = (name: string) => {
     const i = args.indexOf(name);
@@ -274,8 +273,8 @@ async function main() {
   const label = flag("--label") ?? "judge-baseline";
 
   const here = import.meta.dirname;
-  const repo = join(here, "..", "..");
-  const cases = readFileSync(join(here, "cases.jsonl"), "utf8")
+  const repo = nodePath.join(here, "..", "..");
+  const cases = readFileSync(nodePath.join(here, "cases.jsonl"), "utf-8")
     .split("\n")
     .filter(Boolean)
     .map((line) => parseCase(line));
@@ -290,19 +289,19 @@ async function main() {
   try {
     const { rows, summary } = await runCases(cases, standalone.judge, maxUsd);
     const date = new Date().toISOString().slice(0, 10);
-    const dir = join(repo, "bench", "results");
+    const dir = nodePath.join(repo, "bench", "results");
     mkdirSync(dir, { recursive: true });
     writeFileSync(
-      join(dir, `${date}-judge-${label}.json`),
+      nodePath.join(dir, `${date}-judge-${label}.json`),
       `${JSON.stringify({ label, date, maxUsd, summary, rows }, null, 2)}\n`
     );
     const md = renderMarkdown(label, date, summary);
-    writeFileSync(join(dir, `${date}-judge-${label}.md`), md);
+    writeFileSync(nodePath.join(dir, `${date}-judge-${label}.md`), md);
     process.stdout.write(md);
   } finally {
     standalone.close();
   }
-}
+};
 
 if (import.meta.main) {
   await main();

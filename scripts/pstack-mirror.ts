@@ -8,7 +8,7 @@ import {
   renameSync,
   rmSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -19,7 +19,7 @@ export type Mirror = { repo: string; sha: string };
 
 /** One folder per pin: the first 7 characters of the commit, so a pin change makes a new folder beside the old one. */
 export const mirrorDir = (root: string, name: string, sha: string): string =>
-  join(root, `${name}-${sha.slice(0, 7)}`);
+  nodePath.join(root, `${name}-${sha.slice(0, 7)}`);
 
 /** HEAD of the checkout at `dir`, or undefined when there is none. */
 export const mirrorHead = (dir: string): string | undefined => {
@@ -45,7 +45,7 @@ export const ensureMirror = (
     return dir;
   }
   mkdirSync(root, { recursive: true });
-  const staging = mkdtempSync(join(root, `.${name}-clone-`));
+  const staging = mkdtempSync(nodePath.join(root, `.${name}-clone-`));
   try {
     mustRun(["git", "clone", "--quiet", remote, staging]);
     mustRun(["git", "checkout", "--quiet", pin.sha], staging);
@@ -65,7 +65,7 @@ const KIT_OWNED_SKILLS = new Set(["tdd", "teach"]);
 
 /** The folder `skills.customDirectories` reads for a pin, built by `buildMirrorSkills`. */
 export const mirrorSkills = (root: string, name: string, sha: string): string =>
-  join(root, `${name}-${sha.slice(0, 7)}-skills`);
+  nodePath.join(root, `${name}-${sha.slice(0, 7)}-skills`);
 
 /** Copies a pin's `skills/` without the kit-owned names: customDirectories load over plugins, so a shadowing name would replace the owner's copy. */
 export const buildMirrorSkills = (
@@ -77,15 +77,19 @@ export const buildMirrorSkills = (
   if (existsSync(dst)) {
     return dst;
   }
-  const src = join(mirrorDir(root, name, sha), "skills");
+  const src = nodePath.join(mirrorDir(root, name, sha), "skills");
   const staging = `${dst}.building`;
   rmSync(staging, { recursive: true, force: true });
   mkdirSync(staging, { recursive: true });
   for (const entry of readdirSync(src, { withFileTypes: true })) {
     if (entry.isDirectory() && !KIT_OWNED_SKILLS.has(entry.name)) {
-      cpSync(join(src, entry.name), join(staging, entry.name), {
-        recursive: true,
-      });
+      cpSync(
+        nodePath.join(src, entry.name),
+        nodePath.join(staging, entry.name),
+        {
+          recursive: true,
+        }
+      );
     }
   }
   renameSync(staging, dst);
@@ -144,7 +148,11 @@ export const withMirror = (
 ): string => {
   const kitBuilt = new RegExp(`^${name}-[0-9a-f]{7}-skills$`, "u");
   const owner = customDirsOf(current).filter(
-    (entry) => !(dirname(entry) === root && kitBuilt.test(basename(entry)))
+    (entry) =>
+      !(
+        nodePath.dirname(entry) === root &&
+        kitBuilt.test(nodePath.basename(entry))
+      )
   );
   return JSON.stringify([
     ...new Set([...owner, mirrorSkills(root, name, sha)]),

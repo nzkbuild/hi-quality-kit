@@ -1,12 +1,14 @@
 // Skill automation for the hi-quality-kit method. Loaded by OMP from <project>/.omp/hooks/pre/.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
+
 import type {
   HookAPI,
   ToolCallEventResult,
   ToolResultEventResult,
 } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+
 import {
   CODE_FILE,
   EVIDENCE_DIR,
@@ -31,15 +33,15 @@ export const HOOK_SKILLS = {
 } as const;
 
 // OMP's plugin cache: every pinned plugin, one version each.
-const PLUGIN_CACHE = join(homedir(), ".omp", "plugins", "cache", "plugins");
+const PLUGIN_CACHE = nodePath.join(homedir(), ".omp", "plugins", "cache", "plugins");
 // pstack ships a `tdd` too; the kit's copy is the mattpocock one.
 const SKILL_OWNER = new Map([["tdd", "*___mattpocock-skills___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
-const PR_MERGE = /\bgh\s+pr\s+merge\b(.*)$/mu;
+const PR_MERGE = /\bgh\s+pr\s+merge\b(?<checks>.*)$/mu;
 
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
-    ? /^skill:\/\/([\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.[1]
+    ? /^skill:\/\/(?<skill>[\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.groups?.["skill"]
     : undefined;
 
 const COMMIT_ALL =
@@ -72,7 +74,7 @@ const requiredChecks = async (viewArgs: string[], exec: Exec): Promise<string[]>
     '.baseRefName + " " + .url',
   ]);
   const [base = "", url = ""] = view.stdout.trim().split(" ");
-  const repo = /github\.com\/([^/]+\/[^/]+)\/pull\//u.exec(url)?.[1];
+  const repo = /github\.com\/(?<repo>[^/]+\/[^/]+)\/pull\//u.exec(url)?.groups?.["repo"];
   if (view.code !== 0 || base === "" || repo === undefined) {
     return [];
   }
@@ -97,7 +99,7 @@ export const mergeGate = async (command: string, exec: Exec): Promise<string | u
   if (merge === null) {
     return undefined;
   }
-  const checksCommand = checksArgs(merge[1] ?? "");
+  const checksCommand = checksArgs(merge.groups?.["checks"] ?? "");
   const required = await requiredChecks(["pr", "view", ...checksCommand.slice(2)], exec);
   if (required.length === 0) {
     const checks = await exec("gh", checksCommand);
@@ -154,7 +156,7 @@ export const skillBody = (name: string, root = PLUGIN_CACHE): string | undefined
   }
   const plugin = SKILL_OWNER.get(name) ?? "*";
   const first = new Bun.Glob(`${plugin}/skills/**/${name}/SKILL.md`).scanSync(root).next();
-  return first.done === true ? undefined : readFileSync(join(root, first.value), "utf8");
+  return first.done === true ? undefined : readFileSync(nodePath.join(root, first.value), "utf-8");
 };
 
 const skillBlock = (name: string): string =>

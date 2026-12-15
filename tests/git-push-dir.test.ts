@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { gitViolation } from "../templates/.omp/scripts/git-rules";
 import { gitSync } from "./helpers";
@@ -20,9 +20,9 @@ const oracle = (opts: string[]): string | undefined => {
 
 /** A root with `main` on main and a linked worktree `wt` on feat/x; `root` is not a repo. */
 const repos = (): { root: string; main: string; wt: string } => {
-  const root = mkdtempSync(join(tmpdir(), "hqk-push-"));
-  const main = join(root, "main");
-  const wt = join(root, "wt");
+  const root = mkdtempSync(nodePath.join(tmpdir(), "hqk-push-"));
+  const main = nodePath.join(root, "main");
+  const wt = nodePath.join(root, "wt");
   mkdirSync(main);
   const git = gitSync(main);
   git(["init", "-q", "-b", "main"]);
@@ -94,7 +94,7 @@ describe("a session on main blocks every push, wherever it runs", () => {
     ],
   ])("%s is blocked", (_name, build) => {
     const { main, wt } = repos();
-    symlinkSync(join(main, ".git"), join(wt, "l"));
+    symlinkSync(nodePath.join(main, ".git"), nodePath.join(wt, "l"));
     expect(verdict(build(main, wt), main)).toBeDefined();
   });
 });

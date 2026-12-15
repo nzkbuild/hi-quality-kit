@@ -1,6 +1,6 @@
 // Finds and loads OMP session transcripts for scripts/baseline.ts.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 export type Rec = Record<string, unknown>;
 /** One transcript file, loaded in full. */
@@ -23,25 +23,24 @@ const isRec = (v: unknown): v is Rec =>
 export const asRec = (v: unknown): Rec => (isRec(v) ? v : {});
 export const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
-function jsonlFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = join(dir, e.name);
+const jsonlFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = nodePath.join(dir, e.name);
     if (e.isDirectory()) {
       return jsonlFiles(p);
     }
     return e.name.endsWith(".jsonl") ? [p] : [];
   });
-}
 
 /** Lists sessions under every project directory of `root`. Reads no transcript. */
-export function readSessions(root: string): Session[] {
+export const readSessions = (root: string): Session[] => {
   if (!existsSync(root)) {
     return [];
   }
   return readdirSync(root)
     .toSorted()
     .flatMap((project) => {
-      const dir = join(root, project);
+      const dir = nodePath.join(root, project);
       if (!statSync(dir).isDirectory()) {
         return [];
       }
@@ -50,20 +49,20 @@ export function readSessions(root: string): Session[] {
         .toSorted()
         .map((name) => {
           const id = name.slice(0, -".jsonl".length);
-          const sub = join(dir, id);
+          const sub = nodePath.join(dir, id);
           const subagents =
             existsSync(sub) && statSync(sub).isDirectory()
               ? jsonlFiles(sub)
               : [];
-          return { id, project, main: join(dir, name), subagents };
+          return { id, project, main: nodePath.join(dir, name), subagents };
         });
     });
-}
+};
 
-function readTrace(file: string, subagent: boolean): Trace {
+const readTrace = (file: string, subagent: boolean): Trace => {
   const records: Rec[] = [];
   let badLines = 0;
-  for (const line of readFileSync(file, "utf8").split("\n")) {
+  for (const line of readFileSync(file, "utf-8").split("\n")) {
     if (line.trim() === "") {
       continue;
     }
@@ -74,10 +73,10 @@ function readTrace(file: string, subagent: boolean): Trace {
     }
   }
   return { file, subagent, records, badLines };
-}
+};
 
 /** Keeps records whose id no earlier session already counted: a continued session replays its parent's history. */
-export function freshRecords(records: Rec[], seen: Set<string>): Rec[] {
+export const freshRecords = (records: Rec[], seen: Set<string>): Rec[] => {
   const fresh: Rec[] = [];
   for (const rec of records) {
     const id = typeof rec["id"] === "string" ? rec["id"] : "";
@@ -89,11 +88,9 @@ export function freshRecords(records: Rec[], seen: Set<string>): Rec[] {
     }
   }
   return fresh;
-}
+};
 
-export function loadTraces(s: Session): Trace[] {
-  return [
-    readTrace(s.main, false),
-    ...s.subagents.map((f) => readTrace(f, true)),
-  ];
-}
+export const loadTraces = (s: Session): Trace[] => [
+  readTrace(s.main, false),
+  ...s.subagents.map((f) => readTrace(f, true)),
+];

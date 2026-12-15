@@ -1,7 +1,7 @@
 /** Property tests for the CI gates: the ratchet, the size cap, required reviews, verdict lines and upgrade cleanup. */
 import { describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
-import { basename, join } from "node:path";
+import nodePath from "node:path";
 
 import * as fc from "fast-check";
 
@@ -427,7 +427,7 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
   const outside = tree();
   // Climbing out, absolute, through a symlinked folder, a folder, or below a file.
   const hostile = [
-    `../${basename(outside)}/victim`,
+    `../${nodePath.basename(outside)}/victim`,
     `${outside}/victim`,
     ".omp/scripts/../../../victim",
     ".agents/rules/link/victim",
@@ -440,7 +440,7 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
       fc.subarray([...KIT, ...OTHER, ...hostile]),
       fc.subarray(KIT),
       (inTree, lock, shipped) => {
-        fs.writeFileSync(join(outside, "victim"), "x");
+        fs.writeFileSync(nodePath.join(outside, "victim"), "x");
         const root = tree(files([...inTree, ".omp/scripts/dir/x"]));
         const kit = tree(
           files(
@@ -449,10 +449,15 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
             )
           )
         );
-        fs.mkdirSync(join(root, ".agents", "rules"), { recursive: true });
-        fs.symlinkSync(outside, join(root, ".agents", "rules", "link"));
+        fs.mkdirSync(nodePath.join(root, ".agents", "rules"), {
+          recursive: true,
+        });
+        fs.symlinkSync(
+          outside,
+          nodePath.join(root, ".agents", "rules", "link")
+        );
         fs.writeFileSync(
-          join(root, ".omp", "kit-lock.json"),
+          nodePath.join(root, ".omp", "kit-lock.json"),
           json({ files: Object.fromEntries(lock.map((key) => [key, "0"])) })
         );
         const gone = lock.filter(
@@ -463,7 +468,9 @@ test("removeRetired deletes only regular files under the kit prefixes, listed in
           gone.map((key) => `gone ${key} (no longer in the kit)`)
         );
         expect(
-          inTree.filter((file) => !fs.existsSync(join(root, file))).toSorted()
+          inTree
+            .filter((file) => !fs.existsSync(nodePath.join(root, file)))
+            .toSorted()
         ).toEqual(gone.toSorted());
         expect(fs.readdirSync(outside)).toEqual(["victim"]);
         for (const dir of [root, kit]) {

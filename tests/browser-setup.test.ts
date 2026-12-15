@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import {
   browserConfig,
@@ -13,8 +13,8 @@ import { KIT_ROOT, versions } from "../scripts/lib";
 import { tree } from "./helpers";
 
 const cache = (home: string, rel: string): string => {
-  const file = join(home, ".cache", "ms-playwright", rel);
-  mkdirSync(join(file, ".."), { recursive: true });
+  const file = nodePath.join(home, ".cache", "ms-playwright", rel);
+  mkdirSync(nodePath.join(file, ".."), { recursive: true });
   writeFileSync(file, "");
   return file;
 };
@@ -74,14 +74,14 @@ describe("browserConfig: headless, isolated, files only under the OS temp folder
   });
   test("writing keeps the owner's other keys and replaces the kit's", () => {
     const home = tree();
-    const file = join(home, "cd4a", "config.json");
-    mkdirSync(join(home, "cd4a"));
+    const file = nodePath.join(home, "cd4a", "config.json");
+    mkdirSync(nodePath.join(home, "cd4a"));
     writeFileSync(
       file,
       '{"viewport":"1280x720","allowUnrestrictedPaths":true}'
     );
     writeBrowserConfig(file, "/usr/bin/chromium", false);
-    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+    expect(JSON.parse(readFileSync(file, "utf-8"))).toMatchObject({
       viewport: "1280x720",
       allowUnrestrictedPaths: false,
       executablePath: "/usr/bin/chromium",
@@ -99,7 +99,7 @@ describe("the pin", () => {
   });
   test("a project's knip does not flag the CLI, which only the browser agent runs", () => {
     expect(
-      readFileSync(join(KIT_ROOT, "templates", "knip.json"), "utf8")
+      readFileSync(nodePath.join(KIT_ROOT, "templates", "knip.json"), "utf-8")
     ).toContain("chrome-devtools-mcp");
   });
 });
@@ -108,14 +108,17 @@ describe("the accessibility gate keeps axe and adds Lighthouse", () => {
   test("axe-core is an exact devDependency (init-project copies every one) that knip leaves alone", () => {
     expect(versions.devDependencies["axe-core"]).toMatch(/^\d+\.\d+\.\d+$/u);
     expect(
-      readFileSync(join(KIT_ROOT, "templates", "knip.json"), "utf8")
+      readFileSync(nodePath.join(KIT_ROOT, "templates", "knip.json"), "utf-8")
     ).toContain("axe-core");
     expect(
-      readFileSync(join(KIT_ROOT, "scripts", "init-project.ts"), "utf8")
+      readFileSync(
+        nodePath.join(KIT_ROOT, "scripts", "init-project.ts"),
+        "utf-8"
+      )
     ).toContain("...versions.devDependencies");
   });
   test("METHOD §5 lists better-interface, axe, Lighthouse 100 and keyboard-only together", () => {
-    const row = readFileSync(join(KIT_ROOT, "METHOD.md"), "utf8")
+    const row = readFileSync(nodePath.join(KIT_ROOT, "METHOD.md"), "utf-8")
       .split("\n")
       .find((line) => line.startsWith("| Accessibility |"));
     for (const part of [
@@ -130,10 +133,14 @@ describe("the accessibility gate keeps axe and adds Lighthouse", () => {
 });
 
 describe("agents/browser.md", () => {
-  const text = readFileSync(join(KIT_ROOT, "agents", "browser.md"), "utf8");
+  const text = readFileSync(
+    nodePath.join(KIT_ROOT, "agents", "browser.md"),
+    "utf-8"
+  );
   const head = text.split("\n---\n")[0] ?? "";
   test("is read-only for code: no edit, write or ast_edit tool; never writes evidence markers", () => {
-    const tools = /^tools:(.*(?:\n {2}- .*)*)/mu.exec(head)?.[1] ?? "";
+    const tools =
+      /^tools:(?<list>.*(?:\n {2}- .*)*)/mu.exec(head)?.groups?.["list"] ?? "";
     expect(tools).toContain("eval");
     expect(tools).not.toMatch(/\b(?:edit|write|ast_edit)\b/u);
     expect(text).toContain("Never write `.omp/evidence/`");
@@ -161,6 +168,8 @@ describe("agents/browser.md", () => {
     expect(text).not.toMatch(/LCP ≤ 2\.5 s, CLS ≤ 0\.1, INP ≤ 200 ms/u);
   });
   test("exists on disk", () => {
-    expect(existsSync(join(KIT_ROOT, "agents", "browser.md"))).toBe(true);
+    expect(existsSync(nodePath.join(KIT_ROOT, "agents", "browser.md"))).toBe(
+      true
+    );
   });
 });
