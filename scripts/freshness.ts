@@ -42,7 +42,7 @@ const ghLatest = (repo: string): string =>
     .replace(/^v/u, "");
 /** Newest stable release whose tag starts like the pinned ref (`skill-v4.13.2` -> `skill-v*`). */
 const ghLatestLike = (repo: string, ref: string): string => {
-  const prefix = /^(?<g1>.*?)\d/u.exec(ref)?.[1] ?? "";
+  const prefix = /^(?<prefix>.*?)\d/u.exec(ref)?.groups?.["prefix"] ?? "";
   const tags = mustRun([
     "gh",
     "api",
@@ -97,7 +97,7 @@ export const pinRow = (
 };
 
 const repoOf = (url: string): string =>
-  /github\.com\/(?<g1>[^/]+\/[^/]+)\//u.exec(url)?.[1] ?? "";
+  /github\.com\/(?<repo>[^/]+\/[^/]+)\//u.exec(url)?.groups?.["repo"] ?? "";
 
 const collect = (): Row[] => [
   pinRow("omp", versions.omp.version, () => npmLatest(versions.omp.package)),

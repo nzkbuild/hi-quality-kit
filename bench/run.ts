@@ -131,12 +131,12 @@ const runTask = async (task: Task): Promise<Result> => {
     work
   );
   const check = await sh(["bun", "run", "check"], work);
-  const perf = /dedupe_ms=(?<g1>[\d.]+)/u.exec(hidden.out);
+  const perf = /dedupe_ms=(?<dedupeMs>[\d.]+)/u.exec(hidden.out);
   return {
     id: task.id,
     hiddenPass: hidden.ok,
     checkPass: check.ok,
-    perfMs: perf === null ? null : Number(perf[1]),
+    perfMs: perf === null ? null : Number(perf.groups?.["dedupeMs"]),
     wallSec,
     omp,
     stopped: stopReason(code),

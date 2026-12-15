@@ -1,17 +1,25 @@
 import { existsSync } from "node:fs";
 import nodePath from "node:path";
+
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
+
 import { KIND_OF_AGENT, evidenceFile, writeEvidence } from "./gates";
 import type { Exec } from "./gates";
 
 export const TRACKED_AGENTS: ReadonlySet<string> = new Set(KIND_OF_AGENT.keys());
 const HOST_TRAILER = /^(?:<\/output>|<\/system-notice>|```)$/u;
-const REVIEWED = /^Reviewed: (?<g1>[0-9a-f]{40})$/u;
+const REVIEWED = /^Reviewed: (?<sha>[0-9a-f]{40})$/u;
 
 export const textOf = (content: string | ReadonlyArray<{ type: string; text?: string }>): string =>
   typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
 
-type Run = { id: string; jobId: string; agent: string; output: string; resultText: string };
+type Run = {
+  id: string;
+  jobId: string;
+  agent: string;
+  output: string;
+  resultText: string;
+};
 
 const toRun = (item: unknown): Run => {
   const fields = new Map(typeof item === "object" && item !== null ? Object.entries(item) : []);
@@ -49,8 +57,8 @@ export const verdictSha = (
   output: string,
 ): { verdict: "clean" | "blocked"; sha: string } | undefined => {
   const [reviewed = "", line] = linesBeforeHostNotes(output).slice(-2);
-  const verdict = /^Verdict: (?<g1>clean|blocked)$/u.exec(line ?? "")?.[1];
-  const sha = REVIEWED.exec(reviewed)?.[1];
+  const verdict = /^Verdict: (?<verdict>clean|blocked)$/u.exec(line ?? "")?.groups?.["verdict"];
+  const sha = REVIEWED.exec(reviewed)?.groups?.["sha"];
   if ((verdict !== "clean" && verdict !== "blocked") || sha === undefined) {
     return undefined;
   }

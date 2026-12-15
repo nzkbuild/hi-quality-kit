@@ -1,4 +1,5 @@
 import nodePath from "node:path";
+
 import { withoutDataHeredocs } from "./writes";
 
 const LEFTHOOK_OFF = /\bLEFTHOOK\w*=/u;
@@ -17,8 +18,7 @@ const SHELL_TEXT = /[\s;&|]/u;
 const UNREADABLE = /[$`~]/u;
 // One shell token: a quoted or escaped piece of a word, an operator that ends a command, a word break, a bare piece.
 const SHELL_TOKEN =
-  /'(?<g1>[^']*)'?|"(?<g2>(?:[^"\\]|\\.)*)"?|\\(?<g3>.?)|(?<g4>[;&|()`\n])|(?<g6>[\s<>])|(?<g7>[^\s'"\\;&|()`<>]+)/gsu;
-
+  /'(?<single>[^']*)'?|"(?<double>(?:[^"\\]|\\.)*)"?|\\(?<escaped>.?)|(?<operator>[;&|()`\n])|(?<space>[\s<>])|(?<bare>[^\s'"\\;&|()`<>]+)/gsu;
 /**
  * The argv lists of the simple commands in shell text. A word that still holds shell text (`sh -c '…'`, `eval "…"`)
  * is split again by `commands`.
@@ -31,7 +31,7 @@ const tokenText = (
   double: string | undefined,
   escaped: string | undefined,
   bare: string | undefined,
-): string => single ?? double?.replaceAll(/\\(?<g2>.)/gsu, "$1") ?? escaped ?? bare ?? "";
+): string => single ?? double?.replaceAll(/\\(?<char>.)/gsu, "$<char>") ?? escaped ?? bare ?? "";
 
 /**
  * The simple commands of shell text with the operators written just before each (`&&`, `;`, `|`, `(`, `` ` ``, …).
@@ -43,7 +43,10 @@ const simples = (text: string): Simple[] => {
   let word: string | undefined;
   let joiner = "";
   let current = "";
-  for (const [, single, double, escaped, operator, space, bare] of text.matchAll(SHELL_TOKEN)) {
+  for (const match of text.matchAll(SHELL_TOKEN)) {
+    const { single, double, escaped, operator, space, bare } = {
+      ...match.groups,
+    };
     if (escaped === "\n") {
       continue;
     }
@@ -112,25 +115,23 @@ type GitOptions = {
 };
 
 /** The repo or folder a global option names: `-C` dir, `--git-dir` or `--work-tree`. */
-const placeOption = (
-  option: string,
-  value: string,
-): { kind: "dir" | "gitDir" | "workTree"; path: string } | undefined => {
-  const joined = /^--(?<g1>git-dir|work-tree)=(?<g2>.*)$/u.exec(option);
+type Place = { kind: "dir" | "gitDir" | "workTree"; path: string };
+const placeOption = (option: string, value: string): Place | undefined => {
+  const joined = /^--(?<place>git-dir|work-tree)=(?<path>.*)$/u.exec(option)?.groups;
   if (option === "-C") {
     return { kind: "dir", path: value };
   }
-  if (option === "--git-dir" || joined?.[1] === "git-dir") {
-    return { kind: "gitDir", path: joined?.[2] ?? value };
+  if (option === "--git-dir" || joined?.["place"] === "git-dir") {
+    return { kind: "gitDir", path: joined?.["path"] ?? value };
   }
-  if (option === "--work-tree" || joined?.[1] === "work-tree") {
-    return { kind: "workTree", path: joined?.[2] ?? value };
+  if (option === "--work-tree" || joined?.["place"] === "work-tree") {
+    return { kind: "workTree", path: joined?.["path"] ?? value };
   }
   return undefined;
 };
 
 /** Directory and git-dir places, last one wins for the git dir and work tree. */
-const placeFields = (places: Array<{ kind: "dir" | "gitDir" | "workTree"; path: string }>) => ({
+const placeFields = (places: Place[]) => ({
   dirs: places.flatMap((place) => (place.kind === "dir" ? [place.path] : [])),
   gitDir: places.findLast((place) => place.kind === "gitDir")?.path,
   workTree: places.findLast((place) => place.kind === "workTree")?.path,
@@ -143,7 +144,7 @@ const gitOptions = (argv: string[], from: number): GitOptions => {
   let at = from;
   for (; argv[at]?.startsWith("-") === true; at += 1) {
     const option = argv[at] ?? "";
-    const attached = /^(?:-c|--config-env=)(?<g1>.+)$/u.exec(option)?.[1];
+    const attached = /^(?:-c|--config-env=)(?<attached>.+)$/u.exec(option)?.groups?.["attached"];
     const takesValue = attached === undefined && GIT_VALUE_OPTION.test(option);
     if (takesValue) {
       at += 1;

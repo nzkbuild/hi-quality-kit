@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
+
 import { baseRef } from "./gate-ratchet";
 
 const DECISIONS = "docs/DECISIONS.md";
@@ -67,7 +68,7 @@ export const findings = (output: string): Findings => {
     if (text.startsWith("gate config may only get stricter")) {
       continue;
     }
-    let key = /^(?<g1>\S+): /u.exec(text)?.[1];
+    let key = /^(?<key>\S+): /u.exec(text)?.groups?.["key"];
     if (text.startsWith(`${LOCK} changed: `)) {
       key = LOCK;
     } else if (text.includes(`: ${ALLOW} added: `)) {
@@ -84,7 +85,7 @@ export const findings = (output: string): Findings => {
 
 /** The next free `D<number>` after the highest id in the table. */
 export const nextId = (decisions: string): string =>
-  `D${Math.max(0, ...[...decisions.matchAll(/^\|\s*D(?<g3>\d+)\s*\|/gmu)].map((m) => Number(m[1]))) + 1}`;
+  `D${Math.max(0, ...[...decisions.matchAll(/^\|\s*D(?<n>\d+)\s*\|/gmu)].map((m) => Number(m.groups?.["n"]))) + 1}`;
 
 /** One DECISIONS table row; its last cell is `owner`, so the ratchet's owner rows accept it. */
 export const buildRow = (id: string, date: string, keys: string[]): string =>
@@ -177,8 +178,16 @@ export const approve = (deps: Deps): number => {
 type GitResult = { code: number; stdout: string; stderr: string };
 
 const git = (root: string, args: string[]): GitResult => {
-  const proc = Bun.spawnSync(["git", ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
-  return { code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() };
+  const proc = Bun.spawnSync(["git", ...args], {
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return {
+    code: proc.exitCode,
+    stdout: proc.stdout.toString(),
+    stderr: proc.stderr.toString(),
+  };
 };
 
 /** Moves HEAD back over the approval commit `sha` and unstages its DECISIONS change; `update-ref` fails, so false, when HEAD is no longer `sha`. */
@@ -209,7 +218,10 @@ export const baseRatchet = (root: string, base: string): Ratchet => {
       stderr: "pipe",
     });
     if (archive.exitCode !== 0 || untar.exitCode !== 0) {
-      return { code: 1, output: `${archive.stderr.toString()}${untar.stderr.toString()}` };
+      return {
+        code: 1,
+        output: `${archive.stderr.toString()}${untar.stderr.toString()}`,
+      };
     }
     const proc = Bun.spawnSync(
       [process.execPath, nodePath.join(dir, ".omp/scripts/gate-ratchet.ts")],
@@ -220,7 +232,10 @@ export const baseRatchet = (root: string, base: string): Ratchet => {
         stderr: "pipe",
       },
     );
-    return { code: proc.exitCode, output: `${proc.stdout.toString()}\n${proc.stderr.toString()}` };
+    return {
+      code: proc.exitCode,
+      output: `${proc.stdout.toString()}\n${proc.stderr.toString()}`,
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

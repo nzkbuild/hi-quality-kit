@@ -194,7 +194,9 @@ const retiredEvidence = (root: string): string[] => {
     })
     .filter((name) => {
       // Evidence an agent wrote for HEAD or its history is not yet committed: keep it.
-      const sha = /^comments-(?<g1>[0-9a-f]{7,40})$/u.exec(name)?.[1];
+      const sha = /^comments-(?<sha>[0-9a-f]{7,40})$/u.exec(name)?.groups?.[
+        "sha"
+      ];
       return (
         sha === undefined ||
         run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], root).code !==

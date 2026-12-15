@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
+
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
@@ -108,7 +109,7 @@ const productCode = (file: string): boolean =>
   shipped(file) && PRODUCT_ROOT.test(file) && !DESIGN_DRAFT.test(file);
 
 const sensitive = (file: string): boolean =>
-  [file, file.replaceAll(/(?<g2>[a-z0-9])(?<g3>[A-Z])/gu, "$1 $2")]
+  [file, file.replaceAll(/(?<lower>[a-z0-9])(?<upper>[A-Z])/gu, "$<lower> $<upper>")]
     .flatMap((text) => text.toLowerCase().split(/[^a-z0-9]+/u))
     .some((word) => SENSITIVE_WORDS.has(word) || /^(?:authenticat|authoriz)/u.test(word));
 

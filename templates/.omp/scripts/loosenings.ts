@@ -225,9 +225,10 @@ const scriptsLoosened = (base: Obj, now: Obj): string[] => {
   const kept = new Set(checkSteps(now));
   const before = objectAt(base, "scripts");
   const after = objectAt(now, "scripts");
-  const named = [...checkSteps(base), ...checkSteps(now)].flatMap(
-    (step) => /^bun run (?<g2>\S+)/u.exec(step)?.slice(1) ?? [],
-  );
+  const named = [...checkSteps(base), ...checkSteps(now)].flatMap((step) => {
+    const script = /^bun run (?<script>\S+)/u.exec(step)?.groups?.["script"];
+    return script === undefined ? [] : [script];
+  });
   const watched = [...new Set([...CI_SCRIPTS, ...named])].filter((key) => key in before);
   return [
     ...checkSteps(base)
@@ -285,7 +286,7 @@ const leaves = (obj: Obj, prefix = ""): Array<[string, Json]> =>
 const ignoresGrown = (base: Obj, now: Obj): string[] => {
   const before = new Map(leaves(base));
   return leaves(now)
-    .filter(([key]) => /(?<g3>^|\.)ignore\w*$/u.test(key))
+    .filter(([key]) => /(?:^|\.)ignore\w*$/u.test(key))
     .flatMap(([key, value]) => grown(before.get(key), value, key));
 };
 
@@ -299,10 +300,10 @@ const knipLoosened = (base: Obj, now: Obj): string[] => {
     ...rulesLowered([objectAt(base, "rules"), objectAt(now, "rules")], () => "error"),
     ...grown(base["exclude"], now["exclude"], "exclude"),
     ...[...before]
-      .filter(([key]) => /(?<g3>^|\.)project$/u.test(key))
+      .filter(([key]) => /(?:^|\.)project$/u.test(key))
       .flatMap(([key, value]) => grown(after.get(key), value, `${key} dropped; was`)),
     ...[...after]
-      .filter(([key]) => /(?<g3>^|\.)entry$/u.test(key))
+      .filter(([key]) => /(?:^|\.)entry$/u.test(key))
       .flatMap(([key, value]) => grown(before.get(key), value, key)),
   ];
 };

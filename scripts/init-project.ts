@@ -60,7 +60,7 @@ const GATE_FILES: Record<string, true> = {
 };
 // The guard and the check scripts belong to the kit: always the kit's copy, pinned in .omp/kit-lock.json so
 // gate-ratchet fails when anything edits them.
-const KIT_MANAGED = /^\.omp[\\/](?<g1>hooks|scripts)[\\/]/u;
+const KIT_MANAGED = /^\.omp[\\/](?:hooks|scripts)[\\/]/u;
 const locked: Record<string, string> = {};
 // Template files init newly creates: the lock records their final hash (`added`) so the ratchet accepts a
 // created file as the kit wrote it, and nothing edited afterwards.

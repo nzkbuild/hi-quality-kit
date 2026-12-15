@@ -2,11 +2,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import nodePath from "node:path";
+
 import type {
   HookAPI,
   ToolCallEventResult,
   ToolResultEventResult,
 } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
+
 import {
   CODE_FILE,
   EVIDENCE_DIR,
@@ -35,11 +37,11 @@ const PLUGIN_CACHE = nodePath.join(homedir(), ".omp", "plugins", "cache", "plugi
 // pstack ships a `tdd` too; the kit's copy is the mattpocock one.
 const SKILL_OWNER = new Map([["tdd", "*___mattpocock-skills___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
-const PR_MERGE = /\bgh\s+pr\s+merge\b(?<g1>.*)$/mu;
+const PR_MERGE = /\bgh\s+pr\s+merge\b(?<checks>.*)$/mu;
 
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
-    ? /^skill:\/\/(?<g1>[\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.[1]
+    ? /^skill:\/\/(?<skill>[\w-]+)/u.exec(strings(input, ["path"])[0] ?? "")?.groups?.["skill"]
     : undefined;
 
 const COMMIT_ALL =
@@ -72,7 +74,7 @@ const requiredChecks = async (viewArgs: string[], exec: Exec): Promise<string[]>
     '.baseRefName + " " + .url',
   ]);
   const [base = "", url = ""] = view.stdout.trim().split(" ");
-  const repo = /github\.com\/(?<g1>[^/]+\/[^/]+)\/pull\//u.exec(url)?.[1];
+  const repo = /github\.com\/(?<repo>[^/]+\/[^/]+)\/pull\//u.exec(url)?.groups?.["repo"];
   if (view.code !== 0 || base === "" || repo === undefined) {
     return [];
   }
@@ -97,7 +99,7 @@ export const mergeGate = async (command: string, exec: Exec): Promise<string | u
   if (merge === null) {
     return undefined;
   }
-  const checksCommand = checksArgs(merge[1] ?? "");
+  const checksCommand = checksArgs(merge.groups?.["checks"] ?? "");
   const required = await requiredChecks(["pr", "view", ...checksCommand.slice(2)], exec);
   if (required.length === 0) {
     const checks = await exec("gh", checksCommand);

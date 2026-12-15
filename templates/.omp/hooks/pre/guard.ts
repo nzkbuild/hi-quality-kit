@@ -1,17 +1,19 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import nodePath from "node:path";
+
 import type {
   BashToolResultEvent,
   ExtensionAPI,
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
+
 import { commandIndex, evalRunsApprove, runsApprove, SPAWNS } from "../../scripts/approve-run";
 import { deploymentApprovalRuns, evalApprovesDeployment } from "../../scripts/deploy-approval";
-import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
-import type { GitRuns } from "../../scripts/git-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
 import { CODE_FILE } from "../../scripts/gates";
+import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
+import type { GitRuns } from "../../scripts/git-rules";
 import {
   colonSections,
   EDIT_TOOLS,
@@ -34,13 +36,12 @@ export const block = (reason: string): Block => ({
 
 // Any suppression marker; allowed ones are filtered out by ALLOWED_SUPPRESSION first.
 const SUPPRESSION =
-  /(?<g1>oxlint-disable|eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|noqa|type:\s*ignore)/u;
+  /(?:oxlint-disable|eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error|noqa|type:\s*ignore)/u;
 // ~/hi-quality-kit/LINT.md §6: one line, one named rule, a reason. `@ts-expect-error` needs a description.
 const ALLOWED_SUPPRESSION =
-  /(?<g1>oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
+  /(?:oxlint-disable-next-line\s+[\w/@-]+(?:\s*,\s*[\w/@-]+)*\s+--\s+\S.*|@ts-expect-error\s+\S.*|noqa:\s*[A-Z]+\d+.*)$/u;
 const EVIDENCE_PATH = /\/\.omp\/evidence(?:\/|$)/u;
-const KIT_MANAGED =
-  /^\.omp(?<g1>\/(?<g2>hooks|scripts|evidence|agents)(?<g3>\/|$)|\/kit-lock\.json$|$)/u;
+const KIT_MANAGED = /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$)|\/kit-lock\.json$|$)/u;
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
 const ADDING = new Set(["rep", "repn", "before", "after"]);
@@ -382,7 +383,10 @@ export default function guard(pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessag
       );
       return;
     }
-    const result = await pi.exec("bun", ["run", "check"], { cwd: ctx.cwd, timeout: 600_000 });
+    const result = await pi.exec("bun", ["run", "check"], {
+      cwd: ctx.cwd,
+      timeout: 600_000,
+    });
     if (result.code === 0) {
       lastFailed = false;
       reminded = "";
