@@ -271,8 +271,30 @@ test.each([
   `echo x > \`printf .omp/evidence\`/review-${SHA}`,
   `d=.omp/evidence; : > "$d/review-${SHA}"`,
   `cp /tmp/x "$H/security-${SHA}"`,
+  `cd /root/hqk-p3b && touch .omp/evidence/review-$(git rev-parse HEAD)`,
+  `touch /root/hqk-p3b/.omp/evidence/review-$(git -C /root/hqk-p3b rev-parse HEAD)`,
+  `cd /root/hqk-p3b && s=$(git rev-parse HEAD) && : > .omp/evidence/verify-$s`,
 ])("bash never writes a verdict file: %s", (command) => {
   expect(call("main", "bash", { command })).toEqual(evidenceBlocked);
+});
+test.each([
+  `const fs = require("node:fs"); fs.closeSync(fs.openSync(".omp/evidence/review-${SHA}", "w"));`,
+  `await Bun.file(".omp/evidence/review-${SHA}").writer().end();`,
+  `const s = await Bun.file("docs/DECISIONS.md").text(); print(s.length);`,
+])("eval never names a verdict file or DECISIONS: %s", (code) => {
+  expect(call("main", "eval", { code })).toBeDefined();
+});
+test.each([
+  "sed -n 1,5p docs/DECISIONS.md",
+  "cat docs/DECISIONS.md",
+  `rg review-${SHA} src`,
+  "ls .omp/evidence",
+  "git log -- .omp/evidence",
+  "cat docs/DECISIONS.md > /tmp/d",
+  "cp docs/DECISIONS.md /tmp/d.md",
+  "git diff origin/main -- .omp/evidence 2>&1 | head",
+])("reading a verdict or DECISIONS file stays allowed: %s", (command) => {
+  expect(call("main", "bash", { command })).toBeUndefined();
 });
 test("unresolved targets with no verdict, DECISIONS or evidence name stay allowed", () => {
   expect(call("main", "bash", { command: "sed -i '$d' src/a.ts" })).toBeUndefined();

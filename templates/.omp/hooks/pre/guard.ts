@@ -83,11 +83,48 @@ const EVIDENCE_NAME = /^(?:(?:review|security|ui|verify)-[0-9a-f]{7,40}|decision
 /** The same names, or the evidence folder, as they appear in command text. */
 const EVIDENCE_TEXT =
   /(?:review|security|ui|verify)-[0-9a-f]{7,40}|decisions\.md|\.omp\/evidence/iu;
-/** Command text that may write: a redirect, a copy, move or link, an in-place edit, a tree restore. */
-const WRITE_HINT =
-  /[>]|\b(?:tee|cp|mv|install|ln|touch|dd|truncate|sponge|rsync|sed|perl)\b|git\s+(?:checkout|restore)/u;
+/** A write target name that starts with a verdict prefix and is unresolved (`review-$(git rev-parse HEAD)`). */
+const NAME_START = /^(?:review|security|ui|verify)-(?:[0-9a-f]|[$`*?[])/iu;
 /** A write target that cannot be resolved to one literal path: a variable, command substitution or glob. */
 const UNRESOLVED = /[$`*?[]/u;
+/**
+ * Write targets read from the command text, before any path is resolved: redirect targets, the destination of
+ * cp/mv/install/ln/rsync (last word), and every word of touch/tee/truncate/dd/sponge or an in-place sed/perl.
+ * A `cd` into a sibling worktree drops its targets from `written`; this list keeps them.
+ */
+const writeTargets = (text: string): string[] => {
+  const redirects = [...text.matchAll(/(?<!&)>{1,2}\s*([^\s;&|)]+)/gu)].map((m) => m[1] ?? "");
+  const words = text.split(/&&|\|\||[;&|\n]/u).flatMap((segment) => {
+    const list = segment
+      .trim()
+      .split(/\s+/u)
+      .map((word) => word.replaceAll(/["']/gu, ""))
+      .filter(Boolean);
+    const [head = ""] = list;
+    if (["cp", "mv", "install", "ln", "rsync"].includes(head)) {
+      return list.slice(-1);
+    }
+    if (["touch", "tee", "truncate", "dd", "sponge"].includes(head)) {
+      return list.slice(1);
+    }
+    if ((head === "sed" || head === "perl") && list.some((word) => /^-\S*i/u.test(word))) {
+      return list.slice(1);
+    }
+    return [];
+  });
+  return [...redirects.map((target) => target.replaceAll(/["']/gu, "")), ...words];
+};
+
+/** The source words of cp/install/rsync: read, except where the same command also writes them. */
+const copySources = (text: string): string[] =>
+  text.split(/&&|\|\||[;&|\n]/u).flatMap((segment) => {
+    const list = segment
+      .trim()
+      .split(/\s+/u)
+      .map((word) => word.replaceAll(/["']/gu, ""))
+      .filter(Boolean);
+    return ["cp", "install", "rsync"].includes(list[0] ?? "") ? list.slice(1, -1) : [];
+  });
 
 /** True when text an agent adds would write an owner-signed DECISIONS row. */
 export const forgesOwnerRow = (paths: string[], text: string): boolean =>
@@ -153,19 +190,24 @@ const writeGate = (
 
 /**
  * Bash and eval never write a verdict or DECISIONS file, by base name in any folder (a `cd` into a sibling worktree
- * does not help), nor anything in .omp/evidence/. A write target that cannot be resolved (a variable, substitution or
- * glob) is blocked only when the same command names a verdict, DECISIONS or .omp/evidence. A folder that holds them
- * is blocked when a command restores a whole tree (`git checkout <ref> -- docs`, `cp -r`).
+ * does not help), nor anything in .omp/evidence/. Targets are read from the command text, so a target outside the repo
+ * counts too. A write target that cannot be resolved (a variable, substitution or glob) is blocked only when the same
+ * command names a verdict, DECISIONS or .omp/evidence. A folder that holds them is blocked when a command restores a
+ * whole tree (`git checkout <ref> -- docs`, `cp -r`).
  */
 const protectedWrite = (text: string, written: string[], cwd: string): Block | undefined => {
-  const real = realPaths(written, cwd);
-  const unresolved = written.find((file) => UNRESOLVED.test(file));
-  // A target outside the repo (after `cd` into a sibling) is dropped from `written`, so the names are read from the text too.
-  const named =
-    WRITE_HINT.test(text) &&
-    text.split(/[\s"'`;&|()<>=]+/u).some((token) => EVIDENCE_NAME.test(basename(token)));
+  const targets = writeTargets(text);
+  const unresolved = targets.find((target) => UNRESOLVED.test(target));
+  const named = targets.some(
+    (target) => EVIDENCE_NAME.test(basename(target)) || NAME_START.test(basename(target)),
+  );
+  // A `cp`/`mv` source is read, not written: it is dropped unless the same command also writes that path.
+  const writes = new Set(realPaths(targets, cwd));
+  const reads = new Set(realPaths(copySources(text), cwd).filter((file) => !writes.has(file)));
   const path =
-    real.find((file) => EVIDENCE_NAME.test(basename(file)) || isProtected(file)) ??
+    realPaths(written, cwd)
+      .filter((file) => !reads.has(file))
+      .find((file) => EVIDENCE_NAME.test(basename(file)) || isProtected(file)) ??
     (named || (unresolved !== undefined && EVIDENCE_TEXT.test(text))
       ? (unresolved ?? "")
       : undefined) ??
@@ -299,6 +341,12 @@ const evalGate = (code: string, written: string[], cwd: string): Block | undefin
   }
   if (evalRunsApprove(code)) {
     return block(APPROVE_DENIED);
+  }
+  // Eval never needs a verdict name, DECISIONS or the evidence folder: fail closed on any mention, read or write.
+  if (EVIDENCE_TEXT.test(code)) {
+    return block(
+      "eval never names a verdict file, DECISIONS.md or .omp/evidence/. Read them with bash.",
+    );
   }
   return (
     patchRefusal(SPAWNS.test(code) ? gitRuns(code) : { ...gitRuns(code), argvs: [] }) ??
