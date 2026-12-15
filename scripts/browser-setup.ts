@@ -1,7 +1,7 @@
 // Headless browser setup for a VPS: the kit runs `chrome-devtools` (measurement) against the machine's own Chromium.
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import nodePath from "node:path";
 
 import { z } from "zod";
 
@@ -34,7 +34,8 @@ export const findChromium = (
     return onPath;
   }
   const root =
-    env["PLAYWRIGHT_BROWSERS_PATH"] ?? join(home, ".cache", "ms-playwright");
+    env["PLAYWRIGHT_BROWSERS_PATH"] ??
+    nodePath.join(home, ".cache", "ms-playwright");
   if (!existsSync(root)) {
     return undefined;
   }
@@ -44,7 +45,7 @@ export const findChromium = (
   return builds
     .flatMap((build) =>
       ["chrome-linux64", "chrome-linux"].map((dir) =>
-        join(root, build, dir, "chrome")
+        nodePath.join(root, build, dir, "chrome")
       )
     )
     .find((path) => existsSync(path));
@@ -55,7 +56,11 @@ export const cd4aConfigFile = (
   env: Record<string, string | undefined> = process.env,
   home: string = homedir()
 ): string =>
-  join(env["XDG_CONFIG_HOME"] ?? join(home, ".config"), "cd4a", "config.json");
+  nodePath.join(
+    env["XDG_CONFIG_HOME"] ?? nodePath.join(home, ".config"),
+    "cd4a",
+    "config.json"
+  );
 
 /** Kit-owned keys: no display, a throwaway profile, file tools limited to the OS temp folder. Chrome refuses to run as root without --no-sandbox. */
 export const browserConfig = (

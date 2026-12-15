@@ -383,7 +383,9 @@ const browserSet = z
     executablePath: z.string().optional(),
   })
   .parse(
-    existsSync(browserFile) ? JSON.parse(readFileSync(browserFile, "utf8")) : {}
+    existsSync(browserFile)
+      ? JSON.parse(readFileSync(browserFile, "utf-8"))
+      : {}
   );
 const chromium = findChromium();
 check(
