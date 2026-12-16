@@ -41,6 +41,21 @@ const fakePi = (
   };
 };
 
+// The stop hands the check off (omp caps a handler at 30 s); one macrotask lets a fake check settle.
+const settle = async (): Promise<void> => {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  setImmediate(resolve);
+  await promise;
+};
+
+const endRun = async (
+  handlers: Map<string, Handler>,
+  ctx: unknown
+): Promise<void> => {
+  await handlers.get("agent_end")?.({}, ctx);
+  await settle();
+};
+
 const writesSrc = async (
   handlers: Map<string, Handler>,
   ctx: unknown
@@ -74,7 +89,7 @@ const run = async (
       ctx
     );
   }
-  await handlers.get("agent_end")?.({}, ctx);
+  await endRun(handlers, ctx);
   return checks;
 };
 
@@ -111,13 +126,133 @@ describe("end-of-run check (agent_end)", () => {
     guard(pi);
     const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
     await writesSrc(handlers, ctx);
-    await handlers.get("agent_end")?.({}, ctx);
-    await handlers.get("agent_end")?.({}, ctx);
-    await handlers.get("agent_end")?.({}, ctx);
+    await endRun(handlers, ctx);
+    await endRun(handlers, ctx);
+    await endRun(handlers, ctx);
     expect(checks).toBe(1);
     hash = "bbb\n";
-    await handlers.get("agent_end")?.({}, ctx);
+    await endRun(handlers, ctx);
     expect(checks).toBe(2);
+  });
+  test("the stop returns before a slow check ends; one check at a time; its failure still gets a fix turn", async () => {
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "false" } }\n',
+    });
+    const done = { code: 0, stdout: "", stderr: "", killed: false };
+    const slow = Promise.withResolvers<typeof done>();
+    let checks = 0;
+    let sent = 0;
+    const { handlers, pi } = fakePi((cmd) => {
+      if (cmd !== "bun") {
+        return Promise.resolve(done);
+      }
+      checks += 1;
+      return slow.promise;
+    });
+    pi.sendMessage = () => {
+      sent += 1;
+    };
+    guard(pi);
+    const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
+    await writesSrc(handlers, ctx);
+    // Resolves only when the stop does not wait for the check, which is still running.
+    await endRun(handlers, ctx);
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    expect(checks).toBe(1);
+    slow.resolve({ ...done, code: 1, stderr: "FAIL src/a.ts" });
+    await settle();
+    expect(sent).toBe(1);
+    // The stop after the fix turn is not re-checked, though a stop was queued during the check.
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    expect(checks).toBe(1);
+    expect(sent).toBe(1);
+  });
+  test("a check that cannot run warns, and the next stop still checks", async () => {
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "true" } }\n',
+    });
+    const done = { code: 0, stdout: "", stderr: "", killed: false };
+    let checks = 0;
+    const notes: string[] = [];
+    const { handlers, pi } = fakePi((cmd) => {
+      if (cmd !== "bun") {
+        return Promise.resolve(done);
+      }
+      checks += 1;
+      return checks === 1
+        ? Promise.reject(new Error("spawn bun ENOENT"))
+        : Promise.resolve(done);
+    });
+    guard(pi);
+    const ctx = {
+      cwd,
+      ui: { notify: (note: string) => notes.push(note) },
+      agent: { kind: "main" },
+    };
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    expect(notes.filter((note) => note.includes("could not run"))).toHaveLength(
+      1
+    );
+    expect(checks).toBe(2);
+  });
+  test("writes during a passing check get their own check once it ends", async () => {
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "true" } }\n',
+    });
+    const done = { code: 0, stdout: "", stderr: "", killed: false };
+    const slow = Promise.withResolvers<typeof done>();
+    let checks = 0;
+    const { handlers, pi } = fakePi((cmd) => {
+      if (cmd !== "bun") {
+        return Promise.resolve(done);
+      }
+      checks += 1;
+      return checks === 1 ? slow.promise : Promise.resolve(done);
+    });
+    guard(pi);
+    const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    slow.resolve(done);
+    await settle();
+    expect(checks).toBe(2);
+  });
+  test("a check that ends after the agent's own green check sends no fix turn", async () => {
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "false" } }\n',
+    });
+    const done = { code: 0, stdout: "", stderr: "", killed: false };
+    const slow = Promise.withResolvers<typeof done>();
+    let sent = 0;
+    const { handlers, pi } = fakePi((cmd) =>
+      cmd === "bun" ? slow.promise : Promise.resolve(done)
+    );
+    pi.sendMessage = () => {
+      sent += 1;
+    };
+    guard(pi);
+    const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    await handlers.get("tool_result")?.(
+      {
+        toolName: "bash",
+        input: { command: "bun run check" },
+        isError: false,
+        details: { wallTimeMs: 5 },
+      },
+      ctx
+    );
+    slow.resolve({ ...done, code: 1, stderr: "FAIL src/a.ts" });
+    await settle();
+    expect(sent).toBe(0);
   });
   test("a failed, timed-out or backgrounded check does not count", async () => {
     expect(await run({ isError: true, details: { exitCode: 1 } })).toBe(1);
@@ -542,8 +677,8 @@ const remindersFor = async (stderrs: string[]): Promise<number> => {
   for (const stderr of stderrs) {
     current = stderr;
     await writesSrc(handlers, ctx);
-    await handlers.get("agent_end")?.({}, ctx);
-    await handlers.get("agent_end")?.({}, ctx);
+    await endRun(handlers, ctx);
+    await endRun(handlers, ctx);
   }
   return sent;
 };
@@ -577,8 +712,8 @@ describe("end-of-run check that needs the owner", () => {
     };
     for (let turn = 0; turn < 3; turn += 1) {
       await writesSrc(handlers, ctx);
-      await handlers.get("agent_end")?.({}, ctx);
-      await handlers.get("agent_end")?.({}, ctx);
+      await endRun(handlers, ctx);
+      await endRun(handlers, ctx);
     }
     expect(sent).toBe(1);
     expect(notes.filter((note) => note.includes("owner"))).toHaveLength(1);
@@ -632,7 +767,7 @@ describe("end-of-run check that needs the owner", () => {
     guard(pi);
     const ctx = { cwd, ui: { notify: () => true }, agent: { kind: "main" } };
     await writesSrc(handlers, ctx);
-    await handlers.get("agent_end")?.({}, ctx);
+    await endRun(handlers, ctx);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('Expected: "2:05PM"');
     expect(sent[0]).toContain("retry in 5s");
