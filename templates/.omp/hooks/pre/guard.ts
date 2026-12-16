@@ -21,6 +21,8 @@ import {
 } from "../../scripts/deploy-approval";
 import { exposesDevServer } from "../../scripts/dev-server-rules";
 import { OWNER_ROW } from "../../scripts/docs-check";
+import { endOfRunCheck } from "../../scripts/end-check";
+import type { GitOut } from "../../scripts/end-check";
 import { CODE_FILE } from "../../scripts/gates";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
@@ -141,11 +143,6 @@ const replacesIntoOwnerRow = (
   return after.split("\n").some((row) => !rows.has(row) && OWNER_ROW.test(row));
 };
 
-const hasCheckScript = (cwd: string): boolean => {
-  const file = nodePath.join(cwd, "package.json");
-  return existsSync(file) && /"check"\s*:/u.test(readFileSync(file, "utf-8"));
-};
-
 /** Suppression rule for an edit that touches code files. */
 const codeGate = (paths: string[], input: ToolInput): Block | undefined => {
   if (!paths.some((file) => CODE_FILE.test(file))) {
@@ -169,8 +166,6 @@ const kitGate = (
         `${file} is kit-managed. Never edit it; re-run the kit's init-project.ts to update it.`
       )
     : undefined;
-
-type GitOut = (cwd: string, args: string[]) => Promise<string>;
 
 const kitRefusal = (paths: string[], cwd: string): Block | undefined => {
   const locked = lockedFiles(cwd);
@@ -322,45 +317,17 @@ const evalGate = (
   );
 };
 
-// Timings differ between runs of the same failure: `time: 51.760ms`, `Finished in 24ms`, `Done in 8.14s`, `[took 1.2s]`, gitleaks `2:04PM INF` and `in 469ms`.
-const TIMING =
-  /\b(?:time:|Finished in|Done in|took|in)\s*(?:\d+(?:\.\d+)?(?:ms|s|m|h)\s*)+/giu;
-
-const CLOCK = /\b\d{1,2}:\d{2}(?:AM|PM)\b/gu;
-
-const TAIL = 6000;
-
-// Strip first, then cut: stripping after the cut would let the window start shift with the timing's length.
-const failureKey = (output: string): string =>
-  output.replaceAll(TIMING, "").replaceAll(CLOCK, "").slice(-TAIL);
-
 const isBashResult = (event: ToolResultEvent): event is BashToolResultEvent =>
   event.toolName === "bash";
-
-// The tracked diff plus the untracked files' names and hashes: it changes whenever the working tree does.
-const tree = async (git: GitOut, cwd: string): Promise<string> => {
-  const listed = await git(cwd, ["ls-files", "--others", "--exclude-standard"]);
-  const untracked = listed.split("\n").filter((file) => file !== "");
-  const contents =
-    untracked.length === 0 ? "" : await git(cwd, ["hash-object", ...untracked]);
-  return (await git(cwd, ["diff", "HEAD"])) + untracked.join("\n") + contents;
-};
 
 export default function guard(
   pi: Pick<ExtensionAPI, "on" | "exec" | "sendMessage">
 ): void {
-  let fixTurnSent = false;
-  let changed = false;
-  let lastFailed = false;
-  let failedTree = "";
-  // The last failure the agent was told about; the same one again needs the owner, not another fix turn.
-  let reminded = "";
-  let ownerNoted = false;
-
   const git: GitOut = async (cwd, args) => {
     const result = await pi.exec("git", args, { cwd, timeout: 10_000 });
     return result.code === 0 ? result.stdout : "";
   };
+  const end = endOfRunCheck(pi, git);
   pi.on("tool_call", (event, ctx): Block | undefined => {
     const input = toolInput(event.input);
     const { text, written, absolute } = writtenBy(
@@ -368,7 +335,9 @@ export default function guard(
       input,
       ctx.cwd
     );
-    changed ||= written.length > 0;
+    if (written.length > 0) {
+      end.wrote();
+    }
     if (absolute.some((file) => EVIDENCE_PATH.test(file))) {
       return block(
         "hi-quality-kit: bash and eval may not write into .omp/evidence, wherever the path resolves. Verdict files come from the reviewers and the verifier through their own runs."
@@ -398,70 +367,15 @@ export default function guard(
       details.async === undefined &&
       OWN_CHECK.test(strings(toolInput(event.input), ["command"])[0] ?? "")
     ) {
-      changed = false;
-      lastFailed = false;
-      fixTurnSent = false;
+      end.green();
     }
   };
 
   pi.on("tool_result", clearAfterOwnGreenCheck);
 
-  pi.on("agent_end", async (_event, ctx) => {
-    if (ctx.agent.kind === "sub") {
-      return;
+  pi.on("agent_end", (_event, ctx) => {
+    if (ctx.agent.kind !== "sub") {
+      end.stop(ctx.cwd, ctx.ui.notify.bind(ctx.ui));
     }
-    // The stop after the one fix turn is not re-checked.
-    if (fixTurnSent) {
-      fixTurnSent = false;
-      return;
-    }
-    if (
-      !changed &&
-      (!lastFailed || (await tree(git, ctx.cwd)) === failedTree)
-    ) {
-      return;
-    }
-    changed = false;
-    if (!hasCheckScript(ctx.cwd)) {
-      ctx.ui.notify(
-        "hi-quality-kit: no `check` script in package.json, so `bun run check` did not run. A branch cut from `staging` before the kit commit merged lacks it: merge the kit PR into `staging` and branch again (METHOD §6). A project the kit never set up: run init-project.ts.",
-        "warning"
-      );
-      return;
-    }
-    const result = await pi.exec("bun", ["run", "check"], {
-      cwd: ctx.cwd,
-      timeout: 600_000,
-    });
-    if (result.code === 0) {
-      lastFailed = false;
-      reminded = "";
-      ownerNoted = false;
-      return;
-    }
-    lastFailed = true;
-    failedTree = await tree(git, ctx.cwd);
-    const raw = `${result.stdout}\n${result.stderr}`.trim();
-    const key = failureKey(raw);
-    if (key === reminded) {
-      if (!ownerNoted) {
-        ownerNoted = true;
-        ctx.ui.notify(
-          "hi-quality-kit: `bun run check` fails with the same output after another change. A fix the agent cannot make (an owner row, a setting only the owner holds) needs the owner; no further reminder follows.",
-          "warning"
-        );
-      }
-      return;
-    }
-    reminded = key;
-    fixTurnSent = true;
-    pi.sendMessage(
-      {
-        customType: "hi-quality-kit-check",
-        content: `\`bun run check\` failed. You get this one fix turn; no re-check follows. Fix the root cause; never suppress. The work is done only when \`bun run check\` exits 0; report its result, not partial checks.\n\n\`\`\`\n${raw.slice(-TAIL)}\n\`\`\``,
-        display: true,
-      },
-      { triggerTurn: true, deliverAs: "followUp" }
-    );
   });
 }
