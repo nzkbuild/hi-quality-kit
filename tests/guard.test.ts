@@ -169,6 +169,37 @@ describe("end-of-run check (agent_end)", () => {
     expect(checks).toBe(1);
     expect(sent).toBe(1);
   });
+  test("a check that cannot run warns, and the next stop still checks", async () => {
+    const cwd = tree({
+      "package.json": '{ "scripts": { "check": "true" } }\n',
+    });
+    const done = { code: 0, stdout: "", stderr: "", killed: false };
+    let checks = 0;
+    const notes: string[] = [];
+    const { handlers, pi } = fakePi((cmd) => {
+      if (cmd !== "bun") {
+        return Promise.resolve(done);
+      }
+      checks += 1;
+      return checks === 1
+        ? Promise.reject(new Error("spawn bun ENOENT"))
+        : Promise.resolve(done);
+    });
+    guard(pi);
+    const ctx = {
+      cwd,
+      ui: { notify: (note: string) => notes.push(note) },
+      agent: { kind: "main" },
+    };
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    await writesSrc(handlers, ctx);
+    await endRun(handlers, ctx);
+    expect(notes.filter((note) => note.includes("could not run"))).toHaveLength(
+      1
+    );
+    expect(checks).toBe(2);
+  });
   test("writes during a passing check get their own check once it ends", async () => {
     const cwd = tree({
       "package.json": '{ "scripts": { "check": "true" } }\n',
