@@ -1000,28 +1000,39 @@ describe("the kit's lint and format configs are managed only where the kit lock 
   });
 });
 
+const KEY = "dpk_0123456789abcdef0123456789abcdef";
 describe("a Doop key never appears in a command", () => {
   test.each([
-    "export DOOP_API_KEY=dpk_abcdef123456",
-    "DOOP_API_KEY=abcdef123456 bun run x",
-    "DOOP_API_KEY='abcdef123456' o2ctl mcp mount doop",
-    "o2ctl mcp mount doop --token dpk_abcdef123456",
-    'curl -H "Authorization: Bearer dpk_abcdef123456" https://doop.design/mcp',
+    `export DOOP_API_KEY=${KEY}`,
+    `o2ctl mcp mount doop --token ${KEY}`,
+    `curl -H "Authorization: Bearer ${KEY}" https://doop.design/mcp`,
+    "cat ~/.config/doop/key",
+    "echo $(cat ~/.config/doop/key) | o2ctl x",
+    "cp ~/.config/doop/key /tmp/k",
   ])("%s is blocked", async (command) => {
     expect(await call("main", "bash", { command })).toMatchObject({
       block: true,
       reason: expect.stringContaining("~/.config/doop/key"),
     });
   });
-  test("the same key in an eval cell is blocked", async () => {
+  test("an eval cell and the read and search tools are blocked too", async () => {
     expect(
-      await call("main", "eval", { code: "const k = 'dpk_abcdef123456'" })
+      await call("main", "eval", { code: `const k = '${KEY}'` })
+    ).toMatchObject({ block: true });
+    expect(
+      await call("main", "read", { path: "~/.config/doop/key" })
+    ).toMatchObject({ block: true });
+    expect(
+      await call("main", "grep", {
+        pattern: ".",
+        path: "/root/.config/doop/key",
+      })
     ).toMatchObject({ block: true });
   });
   test.each([
-    'o2ctl mcp mount doop --replace --url https://doop.design/mcp --token "$(cat ~/.config/doop/key)"',
-    'DOOP_API_KEY="$(cat ~/.config/doop/key)" bun run x',
-    "echo DOOP_API_KEY=",
+    `jq -n --rawfile k ~/.config/doop/key '{headers:{Authorization:("Bearer "+$k)}}' | o2ctl mcp mount doop --replace -`,
+    "echo DOOP_API_KEY=your-key-here",
+    "echo dpk_abc",
     "grep -rn dpk_ docs",
   ])("%s passes", async (command) => {
     expect(await call("main", "bash", { command })).toBeUndefined();

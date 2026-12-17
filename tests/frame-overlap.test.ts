@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { frameDefects } from "../templates/.omp/scripts/frame-overlap";
+import {
+  frameDefects,
+  parseInput,
+} from "../templates/.omp/scripts/frame-overlap";
 
 const frame = { w: 390, h: 800 };
 
@@ -36,5 +39,17 @@ describe("frameDefects", () => {
         { id: "b", x: 0, y: 19.5, w: 100, h: 20 },
       ])
     ).toEqual([]);
+  });
+});
+
+describe("parseInput", () => {
+  test("empty boxes and a malformed box fail instead of passing", () => {
+    expect(() => parseInput({ frame, boxes: [] })).toThrow();
+    expect(() => parseInput({ frame, boxes: [{ id: "a", x: 1 }] })).toThrow();
+    expect(() => parseInput(null)).toThrow();
+  });
+  test("a well-formed input parses", () => {
+    const boxes = [{ id: "a", x: 0, y: 0, w: 10, h: 10 }];
+    expect(parseInput({ frame, boxes }).boxes).toEqual(boxes);
   });
 });
