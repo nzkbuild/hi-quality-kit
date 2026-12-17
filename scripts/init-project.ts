@@ -21,7 +21,6 @@ import {
   ignoreNextOutput,
   sourceRoots,
 } from "./init-config";
-import { adoptProjectKnip } from "./knip-merge";
 import {
   KIT_ROOT,
   mustRun,
@@ -114,18 +113,6 @@ for (const file of walk(templates).filter(
     cpSync(file, dest, { recursive: true });
     added.push(rel.split("\\").join("/"));
     console.log(`add  ${rel}`);
-  } else if (rel === "knip.json") {
-    // Every run re-merges: the kit's template updates arrive, the project's entries stay.
-    const previous = readFileSync(dest, "utf-8");
-    const rerun = existsSync(`${dest}.bak`);
-    if (!rerun) {
-      writeFileSync(`${dest}.bak`, previous);
-    }
-    cpSync(file, dest);
-    for (const line of adoptProjectKnip(previous, file, dest, rerun)) {
-      console.log(line);
-    }
-    console.log(`kit  ${rel} (project entries kept; old copy: ${rel}.bak)`);
   } else if (GATE_FILES[rel] === true && !existsSync(`${dest}.bak`)) {
     // A .bak means an earlier run already replaced this file: never overwrite the owner's original.
     renameSync(dest, `${dest}.bak`);

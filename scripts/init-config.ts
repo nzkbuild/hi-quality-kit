@@ -12,7 +12,7 @@ export const sourceRoots = (root: string): string[] =>
   );
 
 // Files the gates depend on: a scaffold's own copy would silently drop the kit's checks, so the kit's version
-// wins and the old one is kept beside it as <name>.bak. knip.json is merged (the project's entries stay).
+// wins and the old one is kept beside it as <name>.bak.
 export const GATE_FILES: Record<string, true> = {
   "knip.json": true,
   ".dependency-cruiser.mjs": true,
