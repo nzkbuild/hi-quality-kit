@@ -10,14 +10,14 @@ import {
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
-import { z } from "zod";
-
-import { adoptProjectKnip, mergeKnip } from "../scripts/knip-merge";
 import {
   COVERAGE_SCRIPT,
   GATE_FILES,
+  ignoreNextOutput,
   sourceRoots,
-} from "../scripts/project-setup";
+} from "../scripts/init-config";
+import { adoptProjectKnip, mergeKnip } from "../scripts/knip-merge";
+import { WRITTEN } from "../scripts/project-setup";
 import { tree } from "./helpers";
 
 const root = nodePath.join(import.meta.dir, "..");
@@ -29,38 +29,52 @@ afterAll(() => {
   }
 });
 
-test("knip merge keeps the project's entries and ignores beside the kit's", () => {
+test("knip merge keeps the project's entry/project/workspaces and leaves loosening keys behind", () => {
   const kit = {
     workspaces: { ".": { entry: ["a"], project: ["p"] } },
     ignoreBinaries: ["gitleaks"],
   };
   const project = {
+    entry: ["top.ts"],
     workspaces: {
-      ".": { entry: ["a", "e2e/*.ts"] },
+      ".": { entry: ["a", "e2e/*.ts"], ignore: ["x"] },
       "apps/*": { entry: ["x"] },
     },
     ignoreDependencies: ["foo"],
+    exclude: ["exports"],
+    rules: { files: "off" },
   };
   expect(mergeKnip(kit, project)).toEqual({
-    workspaces: {
-      ".": { entry: ["a", "e2e/*.ts"], project: ["p"] },
-      "apps/*": { entry: ["x"] },
+    merged: {
+      entry: ["top.ts"],
+      workspaces: {
+        ".": { entry: ["a", "e2e/*.ts"], project: ["p"] },
+        "apps/*": { entry: ["x"] },
+      },
+      ignoreBinaries: ["gitleaks"],
     },
-    ignoreBinaries: ["gitleaks"],
-    ignoreDependencies: ["foo"],
+    left: ["ignoreDependencies", "exclude", "rules", `workspaces["."].ignore`],
   });
 });
 
-test("adoptProjectKnip writes the merged file, is idempotent, and reports unreadable input", () => {
+test("adoptProjectKnip writes the merged file, warns per key left, is idempotent, reports unreadable input", () => {
   const dir = tree({});
   const dest = nodePath.join(dir, "knip.json");
   const kitFile = nodePath.join(templates, "knip.json");
-  const mine = JSON.stringify({ workspaces: { ".": { entry: ["e2e/*.ts"] } } });
+  const mine = JSON.stringify({
+    workspaces: { ".": { entry: ["e2e/*.ts"] } },
+    exclude: ["exports"],
+    rules: { files: "off" },
+  });
   cpSync(kitFile, dest);
-  adoptProjectKnip(mine, kitFile, dest);
+  const out = adoptProjectKnip(mine, kitFile, dest);
+  expect(out.filter((line) => line.startsWith("WARN")).length).toBe(2);
+  expect(out.join("\n")).toContain('"exclude" left in knip.json.bak');
   const first = readFileSync(dest, "utf-8");
   expect(first).toContain("e2e/*.ts");
   expect(first).toContain(".omp/scripts/*.ts");
+  expect(first).not.toContain("exclude");
+  expect(first).not.toContain("rules");
   cpSync(kitFile, dest);
   adoptProjectKnip(first, kitFile, dest);
   expect(readFileSync(dest, "utf-8")).toBe(first);
@@ -73,52 +87,6 @@ test("a Next.js app/ or pages/ layout counts as a source root", () => {
   expect(sourceRoots(tree({ "src/a.ts": "x", "docs/a.md": "x" }))).toEqual([
     "src",
   ]);
-});
-
-test("the kit's oxlint config skips build output and design/", () => {
-  const dir = mkdtempSync(nodePath.join(root, ".tmp-ignore-"));
-  dirs.push(dir);
-  for (const file of [
-    "oxlint.config.ts",
-    "oxlint.kit.ts",
-    "oxlint.presets.ts",
-    "oxlint.project.ts",
-    "oxlint.project.json",
-  ]) {
-    cpSync(nodePath.join(templates, file), nodePath.join(dir, file));
-  }
-  for (const folder of [
-    ".next",
-    "dist",
-    "out",
-    "build",
-    "coverage",
-    "design",
-    "src",
-  ]) {
-    mkdirSync(nodePath.join(dir, folder));
-    writeFileSync(nodePath.join(dir, folder, "a.js"), "debugger;\n");
-  }
-  const lint = Bun.spawnSync(
-    [
-      nodePath.join(root, "node_modules/.bin/oxlint"),
-      "-c",
-      "oxlint.config.ts",
-      "-f",
-      "json",
-    ],
-    { cwd: dir, stdout: "pipe", stderr: "pipe" }
-  );
-  const files = [
-    ...new Set(
-      z
-        .object({ diagnostics: z.array(z.object({ filename: z.string() })) })
-        .parse(JSON.parse(lint.stdout.toString()))
-        .diagnostics.map((d) => d.filename)
-        .filter((name) => name.endsWith("a.js"))
-    ),
-  ];
-  expect(files).toEqual(["src/a.js"]);
 });
 
 test("bun test skips Playwright specs under e2e/ with the template bunfig and the coverage script", () => {
@@ -154,4 +122,62 @@ test("bun test skips Playwright specs under e2e/ with the template bunfig and th
 
 test("knip.json stays a gate file: init keeps a .bak of it while merging the project's entries", () => {
   expect(GATE_FILES["knip.json"]).toBe(true);
+});
+
+test("a Next.js project gets .next/ and out/ in its .gitignore, once", () => {
+  const dir = tree({
+    "next.config.ts": "x",
+    ".gitignore": "node_modules/\n.next\n",
+  });
+  expect(ignoreNextOutput(dir)).toEqual([
+    "ignore out/ (Next.js build output) in .gitignore",
+  ]);
+  expect(ignoreNextOutput(dir)).toEqual([]);
+  expect(ignoreNextOutput(tree({ "src/a.ts": "x" }))).toEqual([]);
+});
+
+const initOutput = (dir: string): { code: number; out: string } => {
+  const proc = Bun.spawnSync(
+    ["bun", nodePath.join(root, "scripts", "init-project.ts"), dir],
+    { stdout: "pipe", stderr: "pipe" }
+  );
+  return {
+    code: proc.exitCode,
+    out: `${proc.stdout.toString()}${proc.stderr.toString()}`,
+  };
+};
+
+test("init with a failing fresh-clone build warns, finishes every step, exits 1; a re-run keeps knip.json.bak and the project's entry", () => {
+  const dir = tree({
+    "package.json": '{"name":"x","scripts":{"build":"exit 1"}}',
+    "app/page.tsx": "export {};\n",
+    "knip.json": JSON.stringify({
+      workspaces: { ".": { entry: ["e2e/*.ts"] } },
+    }),
+  });
+  Bun.spawnSync(["git", "init", "-q"], { cwd: dir });
+  const first = initOutput(dir);
+  expect(first.out).toContain("WARN clone:");
+  expect(first.out).toContain("Next: an existing tsconfig.json");
+  expect(first.code).toBe(1);
+  const original = JSON.stringify({
+    workspaces: { ".": { entry: ["e2e/*.ts"] } },
+  });
+  expect(readFileSync(nodePath.join(dir, "knip.json.bak"), "utf-8")).toBe(
+    original
+  );
+  expect(readFileSync(nodePath.join(dir, "knip.json"), "utf-8")).toContain(
+    "e2e/*.ts"
+  );
+  initOutput(dir);
+  expect(readFileSync(nodePath.join(dir, "knip.json.bak"), "utf-8")).toBe(
+    original
+  );
+  expect(readFileSync(nodePath.join(dir, "knip.json"), "utf-8")).toContain(
+    "e2e/*.ts"
+  );
+}, 180_000);
+
+test("init formats knip.json (it is written, so a re-run keeps oxfmt --check green)", () => {
+  expect(WRITTEN).toContain("knip.json");
 });

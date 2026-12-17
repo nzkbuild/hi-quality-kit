@@ -23,7 +23,7 @@ const KNOWN = ".omp/depcruise-known.json";
 const roots = ["apps", "packages"].filter((dir) => existsSync(dir));
 const workspaces =
   roots.length === 0
-    ? ["src"]
+    ? ["src", "app", "pages"].filter((dir) => existsSync(dir))
     : roots.flatMap((dir) =>
         readdirSync(dir)
           .map((name) => nodePath.join(dir, name))

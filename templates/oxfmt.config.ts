@@ -7,12 +7,6 @@ export default defineConfig({
   ignorePatterns: [
     ".agents/",
     ".claude/",
-    ".next/",
-    "dist/",
-    "out/",
-    "build/",
-    "coverage/",
-    "design/",
     "docs/",
     "*.md",
     "bun.lock",

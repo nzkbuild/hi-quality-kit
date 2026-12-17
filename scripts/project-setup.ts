@@ -343,8 +343,9 @@ export const kitLockText = (
 ): string =>
   `${JSON.stringify({ kit: kitSha === "" ? "unknown" : kitSha, files, added, devDependencies: versions.devDependencies }, null, 2)}\n`;
 
-const WRITTEN = [
+export const WRITTEN = [
   "package.json",
+  "knip.json",
   ".omp/config.yml",
   ".omp/kit-lock.json",
   ".dependency-cruiser.project.mjs",
@@ -412,23 +413,4 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
       );
     }
   }
-};
-
-/** Tests plus the line-coverage floor; CI runs it. Playwright specs under e2e/ are not bun tests. */
-export const COVERAGE_SCRIPT =
-  "bun test --pass-with-no-tests --path-ignore-patterns='**/e2e/**' --coverage --coverage-reporter=lcov --coverage-dir=coverage && bun .omp/scripts/coverage.ts";
-
-/** The folders init lints and scans for clones: a single app has src/ (Next.js: app/ or pages/), a monorepo apps/ and packages/. */
-export const sourceRoots = (root: string): string[] =>
-  ["src", "apps", "packages", "app", "pages"].filter((dir) =>
-    existsSync(nodePath.join(root, dir))
-  );
-
-// Files the gates depend on: a scaffold's own copy would silently drop the kit's checks, so the kit's version
-// wins and the old one is kept beside it as <name>.bak. knip.json is merged (the project's entries stay).
-export const GATE_FILES: Record<string, true> = {
-  "knip.json": true,
-  ".dependency-cruiser.mjs": true,
-  ".gitleaks.toml": true,
-  ".jscpd.json": true,
 };

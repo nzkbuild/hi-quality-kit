@@ -15,6 +15,12 @@ import nodePath from "node:path";
 import { z } from "zod";
 
 import { KIT_CONFIGS } from "../templates/.omp/scripts/gates";
+import {
+  COVERAGE_SCRIPT,
+  GATE_FILES,
+  ignoreNextOutput,
+  sourceRoots,
+} from "./init-config";
 import { adoptProjectKnip } from "./knip-merge";
 import {
   KIT_ROOT,
@@ -27,14 +33,11 @@ import {
 } from "./lib";
 import { freshCloneBuilds, installStackPlugins } from "./project-plugins";
 import {
-  COVERAGE_SCRIPT,
-  GATE_FILES,
   formatWritten,
   adoptProjectRules,
   kitLockText,
   removeRetired,
   showStackSkills,
-  sourceRoots,
   stackDevDependencies,
   unignoreAndBuildRouteTrees,
 } from "./project-setup";
@@ -141,6 +144,9 @@ for (const file of walk(templates).filter(
   } else {
     console.log(`skip ${rel} (exists; merge by hand)`);
   }
+}
+for (const line of ignoreNextOutput(target)) {
+  console.log(line);
 }
 // lefthook is retired: its file is kept as .bak to merge by hand, and its git hooks are removed when it is installed.
 const LEFTHOOK = nodePath.join(target, "lefthook.yml");
