@@ -174,6 +174,49 @@ type Run = {
 
 const VERDICT = `.omp/evidence/review-${"a".repeat(40)}`;
 
+// Builds the run that `passed` names in `dir` and returns its head sha (what the stub `gh` lists) and the
+// folder the step runs in: a fresh clone for the deleted-branch case, else `dir` itself.
+const passedRun = ({
+  dir,
+  git,
+  put,
+  passed,
+}: {
+  dir: string;
+  git: (...args: string[]) => string;
+  put: (name: string, body: string) => void;
+  passed: Run["passed"];
+}): { shas: string; work: string } => {
+  if (passed === undefined) {
+    return { shas: "", work: dir };
+  }
+  if (passed === "head") {
+    return { shas: git("rev-parse", "HEAD"), work: dir };
+  }
+  if (passed === "missing") {
+    return { shas: `${"0".repeat(39)}1`, work: dir };
+  }
+  git("switch", "-qc", "side");
+  if (passed === "deleted-branch") {
+    git("commit", "-q", "--allow-empty", "-m", "pr head");
+  } else {
+    const name = passed === "edited-workflow" ? "check.yml" : "x.yml";
+    put(`.github/workflows/${name}`, "jobs: {}\n");
+    git("add", "-A");
+    git("commit", "-qm", "other workflow");
+  }
+  const sha = git("rev-parse", "HEAD");
+  git("switch", "-q", "-");
+  if (passed !== "deleted-branch") {
+    return { shas: sha, work: dir };
+  }
+  git("update-ref", "refs/pull/1/head", sha);
+  git("branch", "-q", "-D", "side");
+  const work = `${dir}-clone`;
+  Bun.spawnSync(["git", "clone", "-q", `file://${dir}`, work]);
+  return { shas: sha, work };
+};
+
 // Runs the check job's "what this run must check" script in a scratch repo, with a stub `gh` that lists
 // the head shas of the runs that uploaded a pass for the key.
 const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
@@ -220,36 +263,7 @@ const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
       git("add", "-A");
       git("commit", "-qm", "change");
     }
-    const head = git("rev-parse", "HEAD");
-    let shas = "";
-    // the run's checkout: a fresh clone of `dir` for the deleted-branch case, else `dir` itself
-    let work = dir;
-    if (passed === "head") {
-      shas = head;
-    } else if (passed === "missing") {
-      shas = "0".repeat(39) + "1";
-    } else if (passed === "deleted-branch") {
-      git("switch", "-qc", "feat");
-      git("commit", "-q", "--allow-empty", "-m", "pr head");
-      shas = git("rev-parse", "HEAD");
-      git("update-ref", "refs/pull/1/head", shas);
-      git("switch", "-q", "-");
-      git("branch", "-q", "-D", "feat");
-      work = `${dir}-clone`;
-      Bun.spawnSync(["git", "clone", "-q", `file://${dir}`, work]);
-    } else if (passed !== undefined) {
-      git("switch", "-qc", "side");
-      put(
-        passed === "edited-workflow"
-          ? ".github/workflows/check.yml"
-          : ".github/workflows/x.yml",
-        "jobs: {}\n"
-      );
-      git("add", "-A");
-      git("commit", "-qm", "other workflow");
-      shas = git("rev-parse", "HEAD");
-      git("switch", "-q", "-");
-    }
+    const { shas, work } = passedRun({ dir, git, put, passed });
     if (event === "pr") {
       git("update-ref", "refs/remotes/origin/staging", first);
     }
