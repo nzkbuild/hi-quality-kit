@@ -13,7 +13,11 @@ import nodePath from "node:path";
 import { z } from "zod";
 
 import { adoptProjectKnip, mergeKnip } from "../scripts/knip-merge";
-import { COVERAGE_SCRIPT, sourceRoots } from "../scripts/project-setup";
+import {
+  COVERAGE_SCRIPT,
+  GATE_FILES,
+  sourceRoots,
+} from "../scripts/project-setup";
 import { tree } from "./helpers";
 
 const root = nodePath.join(import.meta.dir, "..");
@@ -146,4 +150,8 @@ test("bun test skips Playwright specs under e2e/ with the template bunfig and th
       stderr: "pipe",
     }).exitCode
   ).toBe(0);
+});
+
+test("knip.json stays a gate file: init keeps a .bak of it while merging the project's entries", () => {
+  expect(GATE_FILES["knip.json"]).toBe(true);
 });

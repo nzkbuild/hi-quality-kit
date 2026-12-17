@@ -28,6 +28,7 @@ import {
 import { freshCloneBuilds, installStackPlugins } from "./project-plugins";
 import {
   COVERAGE_SCRIPT,
+  GATE_FILES,
   formatWritten,
   adoptProjectRules,
   kitLockText,
@@ -59,13 +60,6 @@ const walk = (dir: string): string[] =>
     return statSync(full).isDirectory() ? walk(full) : [full];
   });
 
-// Files the gates depend on: a scaffold's own copy would silently drop
-// the kit's checks, so the kit's version wins and the old one is kept beside it as <name>.bak to merge by hand.
-const GATE_FILES: Record<string, true> = {
-  ".dependency-cruiser.mjs": true,
-  ".gitleaks.toml": true,
-  ".jscpd.json": true,
-};
 // The guard and the check scripts belong to the kit: always the kit's copy, pinned in .omp/kit-lock.json so
 // gate-ratchet fails when anything edits them.
 const KIT_MANAGED = /^\.omp[\\/](?:hooks|scripts)[\\/]/u;
