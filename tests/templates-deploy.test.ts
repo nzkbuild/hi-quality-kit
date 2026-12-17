@@ -162,8 +162,14 @@ type Run = {
   // push: BEFORE is the first commit; root: no BEFORE; pr: base `staging` at the first commit; pr-nobase: no origin ref
   event: "push" | "root" | "pr" | "pr-nobase";
   // which runs report a pass for the code key: one at HEAD, one from an edited check.yml or an added
-  // workflow, or none
-  passed?: "head" | "edited-workflow" | "added-workflow";
+  // workflow, one whose branch was deleted after a squash merge (only on origin, under refs/pull/), one
+  // nowhere to be found, or none
+  passed?:
+    | "head"
+    | "edited-workflow"
+    | "added-workflow"
+    | "deleted-branch"
+    | "missing";
 };
 
 const VERDICT = `.omp/evidence/review-${"a".repeat(40)}`;
@@ -216,8 +222,21 @@ const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
     }
     const head = git("rev-parse", "HEAD");
     let shas = "";
+    // the run's checkout: a fresh clone of `dir` for the deleted-branch case, else `dir` itself
+    let work = dir;
     if (passed === "head") {
       shas = head;
+    } else if (passed === "missing") {
+      shas = "0".repeat(39) + "1";
+    } else if (passed === "deleted-branch") {
+      git("switch", "-qc", "feat");
+      git("commit", "-q", "--allow-empty", "-m", "pr head");
+      shas = git("rev-parse", "HEAD");
+      git("update-ref", "refs/pull/1/head", shas);
+      git("switch", "-q", "-");
+      git("branch", "-q", "-D", "feat");
+      work = `${dir}-clone`;
+      Bun.spawnSync(["git", "clone", "-q", `file://${dir}`, work]);
     } else if (passed !== undefined) {
       git("switch", "-qc", "side");
       put(
@@ -239,7 +258,7 @@ const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
       mode: 0o755,
     });
     Bun.spawnSync(["bash", "-e", "-c", step?.run ?? "exit 9"], {
-      cwd: dir,
+      cwd: work,
       env: {
         GITHUB_OUTPUT: out,
         GITHUB_REPOSITORY: "o/r",
@@ -259,6 +278,7 @@ const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(`${dir}-clone`, { recursive: true, force: true });
   }
 };
 
@@ -275,6 +295,15 @@ test("a push skips code a run with the same workflows passed; a PR run never ski
   expect(
     mode({ commits: [code], event: "push", passed: "added-workflow" })
   ).toBe("full");
+});
+
+test("a passed run whose branch was deleted is fetched from origin; one that cannot be fetched runs everything", () => {
+  expect(
+    mode({ commits: [code], event: "push", passed: "deleted-branch" })
+  ).toBe("skip");
+  expect(mode({ commits: [code], event: "push", passed: "missing" })).toBe(
+    "full"
+  );
 });
 
 test("docs-only pushes and PRs run lint and docs only; code, moves into docs/ and MDX run everything", () => {
