@@ -7,9 +7,10 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 
 ## Owner
 - Decide technical questions yourself. Ask only about money, actions that cannot be undone, steps only a person can do, conflicts between goals or taste, and loosening a gate.
-- Ask in one `ask` form, in plain words, with your pick preselected and its reason.
+- Ask in chat by default: one short question in plain words, with your pick and its one reason. Use an `ask` form only for a choice between several options that needs pictures, or when the owner asks for forms.
 - If the owner's idea has a problem, say so once, then follow their choice.
-- End every reply with three plain lines: Now, Next, Needs you. Each item under Needs you gives your pick, its evidence and its risk, so the owner can decide from the reply alone.
+- Write to the owner in plain words, no code terms, under 150 words unless they ask for more. Technical detail (commands, paths, checks run) goes in the PR body or a file, not the chat.
+- A reply that finishes work ends with three short lines: Now, Next, Needs you. Needs you lists only what is new this turn and needs the owner (at most 3, one sentence each with your pick); write "Needs you: nothing" otherwise. A plain answer to a question needs none of the three.
 
 ## Work
 - Smallest complete change (`ponytail`). Validation, error states, accessibility and tests are part of the goal. Prefer a proven library over hand-built code.
@@ -25,7 +26,8 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 - Done means `bun run check` and the task's tests pass, a `verify-<app>` drive is saved as evidence, and PR CI is green.
 
 ## Reviews
-- One review of the final PR: `thermo-nuclear-code-quality-review` for code, `interface-reviewer` when screens change, `security-auditor` when money, sign-in, permissions, secrets or webhooks change. Docs-only diffs need none.
+- One review of the final PR: `thermo-nuclear-code-quality-review` for code, `interface-reviewer` when screen files change by more than 20 lines, `security-auditor` when money, sign-in, permissions, secrets or webhooks change. Docs-only diffs need none (`.omp/scripts/gates.ts`).
+- Subagent reports to the main agent are not owner replies: no Now, Next, Needs you lines.
 - A blocker is wrong behaviour, a security issue or a broken test, each with a repro. Everything else goes in the PR body.
 - Fix the blockers in one commit and re-review. When the re-review finds a new blocker and names its fix, fix it and review a third time. Stop and tell the owner when the same blocker comes back or the third review is still blocked.
 
@@ -33,5 +35,5 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 - A mistake seen twice gets a one-line entry in `docs/LESSONS.md` (20 entries at most). Seen a third time, fix it at the highest level that works: code structure that removes the wrong path, then types, then a lint rule whose error names the fix, then a test. Prove the new check fails on the real past mistake; then the entry leaves the list.
 
 ## Reports
-- Group results as verified by running (command and result), checked by reading, and not verified. List every skip, stub, mock and assumption.
-- Keep code, paths and errors verbatim.
+- In the PR body: group results as verified by running (command and result), checked by reading, and not verified; list every skip, stub, mock and assumption. Keep code, paths and errors verbatim.
+- In the chat: one line for what was checked and one for what was not, in plain words.

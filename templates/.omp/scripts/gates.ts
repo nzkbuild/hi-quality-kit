@@ -4,6 +4,7 @@ import nodePath from "node:path";
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
 import { carryRule } from "./gate-carry";
 import { SENSITIVE_WORDS } from "./sensitive-words";
+import { showAt, smallScreenChange } from "./small-diff";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 
@@ -200,7 +201,14 @@ export const evidenceProblems = async (
   const reviewed = new Set(
     lines(listed).flatMap((file) => EVIDENCE_NAME.exec(file)?.[1] ?? [])
   );
+  const small = await smallScreenChange(
+    exec,
+    `${base}...${head}`,
+    diff,
+    (file) => productCode(file) && UI_FILE.test(file)
+  );
   return requiredKinds(diff)
+    .filter((kind) => !(kind === "ui" && small))
     .filter((kind) => !reviewed.has(kind))
     .map(
       (kind) =>
@@ -319,15 +327,6 @@ const verifyProblems = async (
     : [
         `verify: no clean verifier verdict on this release's code; spawn verifier on the release head, then commit ${EVIDENCE_DIR}/`,
       ];
-
-const showAt = async (
-  exec: Exec,
-  head: string,
-  file: string
-): Promise<string> => {
-  const shown = await exec("git", ["show", `${head}:${file}`]);
-  return shown.code === 0 ? shown.stdout : "";
-};
 
 /**
  * Every phase gate recorded since the newest tag (a row dated on or after it whose evidence changed since it),

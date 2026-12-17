@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
@@ -141,31 +147,35 @@ test("the tree check counts only live artifacts from this repo's own runs", () =
   expect(result.stdout.toString().trim()).toBe("1");
 });
 
-// Runs the check job's "same tree already passed" script in a fresh repo, with a stub `gh` that reports
-// how many live, non-fork check-pass artifacts exist for the tree.
-const runTested = (found: number): string => {
+// Runs the check job's "what this run must check" script as a push of one commit on top of a first one,
+// with a stub `gh` that reports how many live, non-fork check-pass artifacts exist for the code key.
+const runTested = (
+  found: number,
+  files: Record<string, string>
+): Map<string, string> => {
   const step = workflow.jobs["check"]?.steps.find((s) => s.id === "tested");
   const dir = mkdtempSync(nodePath.join(tmpdir(), "tested-"));
   const out = nodePath.join(dir, "out.txt");
   const bin = nodePath.join(dir, "bin");
-  try {
-    Bun.spawnSync(["git", "init", "-q", dir]);
+  const git = (...args: string[]) =>
     Bun.spawnSync(
-      [
-        "git",
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@t",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "x",
-      ],
+      ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args],
       { cwd: dir }
     );
-    Bun.spawnSync(["mkdir", "-p", bin]);
+  try {
+    git("init", "-q");
+    writeFileSync(nodePath.join(dir, "app.ts"), "export const a = 1;\n");
+    git("add", "app.ts");
+    git("commit", "-qm", "first");
+    for (const [name, body] of Object.entries(files)) {
+      mkdirSync(nodePath.dirname(nodePath.join(dir, name)), {
+        recursive: true,
+      });
+      writeFileSync(nodePath.join(dir, name), body);
+    }
+    git("add", "-A");
+    git("commit", "-qm", "second");
+    mkdirSync(bin, { recursive: true });
     writeFileSync(nodePath.join(bin, "gh"), `#!/bin/sh\necho ${found}\n`, {
       mode: 0o755,
     });
@@ -174,27 +184,68 @@ const runTested = (found: number): string => {
       env: {
         GITHUB_OUTPUT: out,
         GITHUB_REPOSITORY: "o/r",
+        BASE_REF: "",
         PATH: `${bin}:/usr/bin:/bin`,
       },
     });
-    return Bun.file(out).size > 0 ? readFileSync(out, "utf-8") : "";
+    return new Map(
+      readFileSync(out, "utf-8")
+        .trim()
+        .split("\n")
+        .map((line): [string, string] => [
+          line.slice(0, line.indexOf("=")),
+          line.slice(line.indexOf("=") + 1),
+        ])
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
 
-test("a push whose tree already passed check skips the repeat run; any other tree runs it", () => {
-  expect(runTested(1)).toBe("skip=true\n");
-  expect(runTested(0)).toBe("");
+test("code that already passed check skips the run; docs-only changes run lint and docs; code runs it all", () => {
+  expect(runTested(1, { "app.ts": "export const a = 2;\n" }).get("mode")).toBe(
+    "skip"
+  );
+  expect(
+    runTested(0, { "docs/PRD.md": "# PRD\n", "README.md": "hi\n" }).get("mode")
+  ).toBe("docs");
+  expect(runTested(0, { ".omp/evidence/review-abc": "" }).get("mode")).toBe(
+    "docs"
+  );
+  expect(runTested(0, { "app.ts": "export const a = 2;\n" }).get("mode")).toBe(
+    "full"
+  );
+  expect(
+    runTested(0, { "docs/PRD.md": "x\n", "src/x.ts": "x\n" }).get("mode")
+  ).toBe("full");
 });
 
-test("after the tree check, every check step is skipped on a passed tree, and a pass records its tree", () => {
+test("a commit that only records a review verdict keeps the code key, so a passed run is not repeated", () => {
+  const plain = runTested(0, { "app.ts": "export const a = 2;\n" }).get("key");
+  const withVerdict = runTested(0, {
+    "app.ts": "export const a = 2;\n",
+    ".omp/evidence/review-abc": "",
+  }).get("key");
+  expect(withVerdict).toBe(plain);
+  expect(
+    runTested(0, { "app.ts": "export const a = 3;\n" }).get("key")
+  ).not.toBe(plain);
+});
+
+test("lint and the docs check run unless skipped; build, tests, journeys and the pass record only in a full run", () => {
   const steps = workflow.jobs["check"]?.steps ?? [];
   const after = steps.slice(steps.findIndex((s) => s.id === "tested") + 1);
-  expect(after.length).toBeGreaterThan(5);
+  const full = new Set(["bun run coverage", "bun run build"]);
   for (const step of after) {
+    const heavy =
+      full.has(step.run ?? "") ||
+      (step.run ?? "").includes("journeys") ||
+      (step.uses ?? "").startsWith("actions/upload-artifact@") ||
+      step.name === "code that passed";
     expect(step.if, step.name ?? step.run ?? step.uses).toBe(
-      "steps.tested.outputs.skip != 'true'"
+      heavy
+        ? "steps.tested.outputs.mode == 'full'"
+        : "steps.tested.outputs.mode != 'skip'"
     );
   }
   expect(steps.at(-1)?.uses).toStartWith("actions/upload-artifact@");

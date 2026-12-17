@@ -9,6 +9,8 @@ export default defineConfig({
     ".claude/",
     "docs/",
     "*.md",
+    // gate reports copied from tools (Lighthouse JSON, axe output) as they were produced
+    "evidence/",
     "bun.lock",
     "**/routeTree.gen.ts",
   ],
