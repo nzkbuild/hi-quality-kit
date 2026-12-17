@@ -3,6 +3,7 @@ import nodePath from "node:path";
 
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
 import { carryRule } from "./gate-carry";
+import { resolveRef } from "./git-base";
 import { SENSITIVE_WORDS } from "./sensitive-words";
 import { namesIn, showAt, smallScreenChange } from "./small-diff";
 
@@ -388,30 +389,6 @@ export const releaseProblems = async (
     ...untestedSpecRows(prd).map((row) => `PRD rule or edge case ${row}`),
   ];
 };
-
-/** `origin/<name>` when the remote branch exists (what a PR merges into), else a local `<name>`, else undefined. */
-export const resolveRef = async (
-  exec: Exec,
-  name: string
-): Promise<string | undefined> => {
-  const [remote, local] = await Promise.all([
-    exec("git", [
-      "rev-parse",
-      "--verify",
-      "--quiet",
-      `refs/remotes/origin/${name}`,
-    ]),
-    exec("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${name}`]),
-  ]);
-  if (remote.code === 0) {
-    return `origin/${name}`;
-  }
-  return local.code === 0 ? name : undefined;
-};
-
-/** The ref task branches are measured against: staging, else main; undefined when neither exists. */
-export const baseRef = async (exec: Exec): Promise<string | undefined> =>
-  (await resolveRef(exec, "staging")) ?? (await resolveRef(exec, "main"));
 
 /** Into main: staging is a release and fix/ a hotfix; any other branch goes to staging first, when it exists. */
 export const prKind = async (

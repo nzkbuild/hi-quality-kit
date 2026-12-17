@@ -24,4 +24,4 @@ Steps:
 
 Report each criterion as pass or fail, and cite its evidence path in the verdict. Report no other findings: style and design belong to the review agents.
 
-The second-to-last line is exactly `Reviewed: <sha>`, the HEAD you verified; the last line is exactly `Verdict: clean` when every criterion passed, else `Verdict: blocked`.
+The second-to-last line is exactly `Reviewed: <sha>`, the HEAD you verified; the last line is exactly `Verdict: clean` when every criterion passed, else `Verdict: blocked`. When you reviewed a repo other than the session folder's, the line before `Reviewed:` is exactly `Repo: <absolute path of that repo>`; the hook records the verdict there.

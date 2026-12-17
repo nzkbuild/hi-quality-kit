@@ -65,7 +65,15 @@ export const baseRef = (): string | undefined => {
     return merge;
   }
   const head = git(["rev-parse", "HEAD"])?.trim();
-  const merge = git(["merge-base", "HEAD", "origin/staging"])?.trim() ?? head;
+  const merge =
+    [
+      "origin/staging",
+      "origin/main",
+      git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])?.trim(),
+    ]
+      .flatMap((ref) => (ref === undefined || ref === "" ? [] : [ref]))
+      .map((ref) => git(["merge-base", "HEAD", ref])?.trim())
+      .find((found) => found !== undefined) ?? head;
   const clean = treeClean(git);
   return merge === head && clean
     ? (git(["rev-parse", "HEAD^"])?.trim() ?? head)

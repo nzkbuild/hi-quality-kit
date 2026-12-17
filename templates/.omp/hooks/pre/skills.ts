@@ -17,9 +17,9 @@ import {
   lines,
   prKind,
   prProblems,
-  resolveRef,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
+import { baseBranch, resolveRef } from "../../scripts/git-base";
 import { leadingFolder } from "../../scripts/git-cwd";
 import { cleanVerdicts, recordEvidence } from "../../scripts/reviews";
 import {
@@ -49,7 +49,20 @@ const PLUGIN_CACHE = nodePath.join(
 // pstack ships a `tdd` too; the kit's copy is the mattpocock one.
 const SKILL_OWNER = new Map([["tdd", "*___mattpocock-skills___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
+
 const PR_MERGE = /\bgh\s+pr\s+merge\b(?<checks>.*)$/mu;
+
+/** True when other work than a `cd` runs before the match in a command. */
+const chainedBefore = (command: string, at: number): boolean =>
+  command
+    .slice(0, at)
+    .replaceAll(/\bcd\s+\S+\s*(?:&&|;|\n)/gu, "")
+    .trim() !== "";
+
+const ownCall = (chained: boolean, what: string): string =>
+  chained
+    ? `\nRun \`gh pr ${what}\` as its own call, not chained after other commands.`
+    : "";
 
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
@@ -112,8 +125,8 @@ const requiredChecks = async (
   return rules.code === 0 ? lines(rules.stdout) : [];
 };
 
-const notGreen = (detail: string, out: string): string =>
-  `hi-quality-kit: CI is not green on this PR (${detail}). Wait for every check to pass, fix any failure, then merge.\n\n${out.slice(-1500)}`;
+const notGreen = (detail: string, out: string, own: string): string =>
+  `hi-quality-kit: CI is not green on this PR (${detail}). Wait for every check to pass, fix any failure, then merge.${own}\n\n${out.slice(-1500)}`;
 
 /**
  * Blocks `gh pr merge` until the checks the base branch's ruleset requires passed (`gh api .../rules/branches`);
@@ -127,6 +140,7 @@ export const mergeGate = async (
   if (merge === null) {
     return undefined;
   }
+  const own = ownCall(chainedBefore(command, merge.index), "merge");
   const checksCommand = checksArgs(merge.groups?.["checks"] ?? "");
   const required = await requiredChecks(
     ["pr", "view", ...checksCommand.slice(2)],
@@ -136,7 +150,7 @@ export const mergeGate = async (
     const checks = await exec("gh", checksCommand);
     return checks.code === 0
       ? undefined
-      : notGreen(`\`gh pr checks\` exit ${checks.code}`, checks.stdout);
+      : notGreen(`\`gh pr checks\` exit ${checks.code}`, checks.stdout, own);
   }
   const checks = await exec("gh", [
     ...checksCommand,
@@ -154,7 +168,11 @@ export const mergeGate = async (
   const open = required.filter((name) => !passed.has(name));
   return open.length === 0
     ? undefined
-    : notGreen(`required checks not passed: ${open.join(", ")}`, checks.stdout);
+    : notGreen(
+        `required checks not passed: ${open.join(", ")}`,
+        checks.stdout,
+        own
+      );
 };
 
 /** The value of a `gh pr create` flag (`--base x`, `--base=x`, `-B x`), unquoted, without an `owner:` prefix. */
@@ -176,10 +194,6 @@ export const prFlag = (
     ? undefined
     : raw.replaceAll(/^["']|["']$/gu, "").replace(/^[^:]*:/u, "");
 };
-
-/** The PR base: `--base`/`-B` of the `gh pr create` command, else staging. */
-export const prBase = (command: string): string =>
-  prFlag(command, ["--base", "-B"]) ?? "staging";
 
 /** The lead skill of the job a file edit belongs to. */
 export const leadSkill = (file: string): string | undefined => {
@@ -223,7 +237,7 @@ export const createGate = async (
   if (!PR_CREATE.test(command)) {
     return undefined;
   }
-  const named = prBase(command);
+  const named = prFlag(command, ["--base", "-B"]) ?? (await baseBranch(exec));
   const [current, clean, base] = await Promise.all([
     git(exec, ["rev-parse", "--abbrev-ref", "HEAD"]),
     committed(exec),
@@ -245,12 +259,24 @@ export const createGate = async (
   if (problems.length === 0) {
     return undefined;
   }
+  const others = await exec("git", [
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "--",
+    EVIDENCE_DIR,
+  ]);
+  const untracked = lines(others.stdout);
+  const spawn =
+    untracked.length > 0
+      ? `The verdicts are recorded but not committed (${untracked.join(", ")}). Commit ${EVIDENCE_DIR}/ in its own call, then run \`gh pr create\` alone.`
+      : `Spawn each named agent once; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
   const fix: Record<PrKind, string> = {
     release: `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock(HOOK_SKILLS.audit)}\n\n${skillBlock(HOOK_SKILLS.burnDown)}`,
-    feature: `Spawn each named agent once; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`,
+    feature: spawn,
     "wrong-base": "Retarget the PR with `--base staging`.",
   };
-  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}`;
+  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}${ownCall(chainedBefore(command, command.search(PR_CREATE)), "create")}`;
 };
 
 export default function skills(pi: HookAPI): void {
@@ -285,9 +311,23 @@ export default function skills(pi: HookAPI): void {
       const where = leadingFolder(command, ctx.cwd);
       const exec: Exec = async (cmd, args) =>
         pi.exec(cmd, args, { cwd: where, timeout: 30_000 });
-      const reason =
-        (await mergeGate(command, exec)) ?? (await createGate(command, exec));
-      return reason === undefined ? undefined : { block: true, reason };
+      try {
+        const reason =
+          (await mergeGate(command, exec)) ?? (await createGate(command, exec));
+        return reason === undefined ? undefined : { block: true, reason };
+      } catch (error) {
+        // A failed `cd` leaves no folder to run the gates in; exec throws ENOENT (or ENOTDIR).
+        const folder =
+          error instanceof Error &&
+          "code" in error &&
+          (error.code === "ENOENT" || error.code === "ENOTDIR");
+        return {
+          block: true,
+          reason: folder
+            ? `hi-quality-kit: cannot judge \`gh pr\` in \`${where}\`: the folder does not exist or cannot be entered. Check the \`cd\` path, then run it again.`
+            : "hi-quality-kit: cannot judge this `gh pr` command: the gate check failed to run. Run it again as its own call.",
+        };
+      }
     }
   );
 
