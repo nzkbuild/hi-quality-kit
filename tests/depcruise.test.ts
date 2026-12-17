@@ -72,3 +72,12 @@ test("an app/-only (Next.js) project is cruised through app/ and pages/, not src
     "app\npages\n"
   );
 });
+
+test("a project with none of src/, app/ or pages/ fails instead of passing with nothing cruised", () => {
+  const root = fixture();
+  rmSync(nodePath.join(root, "src"), { recursive: true });
+  mkdirSync(nodePath.join(root, "lib"));
+  const proc = Bun.spawnSync(["bun", SCRIPT], { cwd: root, stderr: "pipe" });
+  expect(proc.exitCode).not.toBe(0);
+  expect(proc.stderr.toString()).toContain("no src/, app/ or pages/ to cruise");
+});

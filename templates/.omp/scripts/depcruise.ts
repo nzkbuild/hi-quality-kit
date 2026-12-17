@@ -30,6 +30,10 @@ const workspaces =
           .filter((path) => existsSync(nodePath.join(path, "package.json")))
       );
 
+if (workspaces.length === 0) {
+  throw new Error("depcruise: no src/, app/ or pages/ to cruise");
+}
+
 const thisRunsParts = mkdtempSync(nodePath.join(tmpdir(), "depcruise-"));
 const current: unknown[] = [];
 try {
