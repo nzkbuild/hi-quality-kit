@@ -49,7 +49,7 @@ Done when users, stack, data model, roles, integrations, jobs and conventions ar
 Done when every PRD §3c row holds an R-id or a Q-id with a default, every hard-to-reverse decision has a DECISIONS row, and every remaining open decision is cheap to change later.
 
 1. Finish Step 0 first. Ask nothing the code, docs or conversation answers.
-2. Fill every PRD §3c row (`rules/hqk-core.md` Scope; proceed on each default): devices and screen sizes, languages, accessibility, sign-in and roles, personal data and the privacy law where users live, payments and refunds, emails and notifications, admin and support, traffic at launch and in a year, monthly running cost, backups and failure behaviour, analytics, legal pages, app-store rules.
+2. Fill every PRD §3c row (`rules/hqk-core.md` "Owner"; proceed on each default): devices and screen sizes, languages, accessibility, sign-in and roles, personal data and the privacy law where users live, payments and refunds, emails and notifications, admin and support, traffic at launch and in a year, monthly running cost, backups and failure behaviour, analytics, legal pages, app-store rules.
 3. Cover every area:
    - **Goal:** the problem, who has it, success in numbers, what happens if never built.
    - **Users and scale:** who and how many now and in two years, frequency, records per day, peak moment.
@@ -62,7 +62,7 @@ Done when every PRD §3c row holds an R-id or a Q-id with a default, every hard-
    - **Risk:** what must never go wrong (lost sale, wrong amount, leaked data, month-end downtime).
    - **Look and feel:** brand, liked and disliked apps, the feeling in two or three words (for `ux-ui`, `ux-motion`).
 4. Settle every time: stack, core data model, hosting, sign-in, money handling, one company or many, offline or online.
-5. Ask the owner only the topics in `rules/hqk-core.md` "Working with the owner". Decide the rest, write a DECISIONS row, report it. "Just build it", "you decide" or nobody answering: take your recommendations and list them as assumptions.
+5. Ask the owner only the topics in `rules/hqk-core.md` "Owner". Decide the rest, write a DECISIONS row, report it. "Just build it", "you decide" or nobody answering: take your recommendations and list them as assumptions.
 6. Each question: the decision and why it matters, in one line; 2–4 options with effort, cost, risk and what each enables or rules out; your recommendation first and preselected, with its reason; the default used if skipped. Use the `ask` form; without one, number the questions so the owner can answer "1a, 2c, 3 your pick" or "go with your recommendations".
 7. At most five questions per round, most consequential first. Run a follow-up round only when an answer opens a new decision.
 8. Push back: name a conflict with the goal, budget or team; when the ask is heavier than needed, name the simpler option and what it saves; for a requested feature, ask what problem it solves.

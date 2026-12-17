@@ -273,6 +273,7 @@ const listDir = (root: string, dir: string): string[] =>
 const BUDGET = new Map([
   ["small", 4000],
   ["medium", 12_000],
+  ["large", 24_000],
 ]);
 
 export const checkDocsSize = (

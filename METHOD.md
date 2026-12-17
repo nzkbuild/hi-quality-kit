@@ -5,7 +5,7 @@ The owner states goals and steers. The agent does the rest and proves quality wi
 ## 1. Pipeline
 1. **Spec.** `product-spec` writes the docs (§3) and a plain summary for the owner.
 2. **Stack.** Pick from `STACKS.md`. Verify the versions and pin them in TRD §3; `package.json` holds the same exact pins.
-3. **Design** (screens only). Use Doop (§4). No screen code before the design gate passes.
+3. **Design** (screens only). `ux-ui`, then Doop (§4), before any scaffold or screen code. No screen code before the design gate passes.
 4. **Scaffold.** Run `bun <kit>/scripts/init-project.ts .`. Do IPD tasks 0.x until `bun run check` passes and a `verify-<app>` skill exists (`create-verification-skill`).
 5. **Build.** Run the task loop (§2) for each IPD task, and the phase-end gates (§5) at the end of each phase.
 6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale, and while the verifier has no clean verdict on the release's code. Merging tags `vX.Y.Z` and starts the `deploy` job in `check.yml` (see Autonomy levels): it deploys, drives the live app with `verify-<app>`, and at L3 rolls back on a failed drive. The `package.json` needs `deploy`, `verify:live` and `rollback` scripts (TRD §5e); the job's preflight fails before any deploy when one is missing. A failed drive at L1 or L2 is the owner's call; the fix then goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
@@ -41,15 +41,17 @@ Templates are in `templates/docs/`. `Size:` near the top of the PRD sets the doc
 | small | One user or a small trusted group; no money, no sign-in for others, no other people's personal data | CLAUDE.md, PRD (flows, screens, risks, privacy), TRD (architecture, operations), DBD, IPD, VERIFICATION, DECISIONS, LESSONS |
 | medium/large | Sign-in, roles, money or other people's personal data | small + SECURITY |
 
-Delete empty sections. Change order: PRD, then a DECISIONS row, then code.
+Word budget for `docs/*.md` (`bun run check`): small 4,000, medium 12,000, large 24,000. DECISIONS and LESSONS are not counted; every other `docs/*.md`, IPD and VERIFICATION included, is. Delete empty sections. Change order: PRD, then a DECISIONS row, then code.
 
 ## 4. Design
+Lead skill is `ux-ui`; the `better-*` skills own their domains (`better-colors` tokens, `better-typography` type, `better-layout` structure, `better-accessibility` contrast and focus, `better-writing` copy, `better-ui` surfaces).
 1. **Turn on the tools:** `o2ctl mcp mount doop` and `o2ctl mcp mount mobbin`. They are off by default.
-2. **References:** Mobbin screens and flows, Doop inspiration.
-3. **Tokens and components** come before screens.
-4. **Every state is a frame:** empty, loading, error, disabled, phone and desktop.
-5. **Check:** run `get_frame_screenshot` after every significant edit. When the design gate passes, frames are `ready_for_dev` and the owner sees the main screens. The owner may veto a frame; no answer means proceed.
-6. **Doop not signed in:** draw static HTML in `design/`, screenshot it at 390 and 1440, and run the gate on those.
+2. **API keys:** never type an API key into a command or a file the agent writes; ask the owner to set it up (Doop login on a headless VPS is an open kit task).
+3. **References:** Mobbin screens and flows, Doop inspiration. When Mobbin returns an image URL, download it (`curl -o /tmp/ref.png <url>`) and `read` the local file; never write a decoder.
+4. **Tokens first, then one sample screen.** Draw the colour and type tokens and ONE main screen. The owner approves both before the agent draws any other frame. No answer: stop design and ask again; an unattended run records the pick as a DECISIONS row and continues only with the tokens, never the other frames.
+5. **Every state is a frame:** empty, loading, error, disabled, phone and desktop. Run `get_frame_screenshot` once per batch of frames and fix what it shows before the next batch.
+6. **Check:** when the design gate passes, frames are `ready_for_dev` and the owner sees the main screens. The owner may veto a frame; no answer means proceed.
+7. **Doop not signed in:** draw static HTML in `design/`, screenshot it at 390 and 1440, and run the gate on those.
 
 ## 5. Phase-end gates
 A fresh agent is a `task` subagent given only what the gate names. Record each run in `VERIFICATION.md`, with its evidence under `evidence/`. The gate agents are independent: the ones that read (Docs audit, Copy, Honesty and trust, the audit in Phase exit) run beside one browser gate at a time, and Performance runs alone, last, so no load skews its timings.
@@ -60,7 +62,7 @@ Release scope: since the last tag, a gate covers the screens and flows the diff 
 
 | Gate | Passes when |
 |---|---|
-| Design gate (before `ready_for_dev`) | A fresh agent with the PRD goal and the frames in order names its next step at each frame without getting stuck |
+| Design gate (before `ready_for_dev`) | A fresh agent with the PRD goal and the frames in order names its next step at each frame without getting stuck; AND `interface-reviewer` (design-frames mode: the frame screenshots in order plus the PRD goal) ends `Verdict: clean`; AND `bun ~/hi-quality-kit/templates/.omp/scripts/frame-overlap.ts < frame.json` exits 0 for every frame (no two leaf text boxes overlap, none is cut by its frame; boxes come from the Doop node tree, or `getBoundingClientRect()` of the leaf text elements for static HTML; run from the kit copy, no project `.omp` exists yet). The design-stage rubric scores are advisory |
 | Usability | For each PRD persona, the `browser` agent completes every main flow in headless Chromium at 390 and 1440 and reports console errors |
 | Accessibility | `better-interface` reports no blocker; an axe scan finds zero serious or critical issues; the `browser` agent's Lighthouse accessibility score is 100; every main flow works keyboard-only |
 | Performance | The `browser` agent's check 4 (`agents/browser.md`), on the routes TRD §6 names, the same each release: Lighthouse CLI with simulated mobile throttling, 5 runs per route, and the median meets the TRD targets for LCP and CLS; INP is the median of 5 taps traced under CPU 4x. The report also gives the last release's medians and the machine's load average |

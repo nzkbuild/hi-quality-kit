@@ -14,6 +14,6 @@ The core rules (`rules/hqk-core.md`) load in every session. This file adds what 
 2. Code lives in `src/modules/<name>/` (front door `index.ts`, tests beside the code), `src/shared/` and `src/app/`. `.dependency-cruiser.mjs` enforces this.
 3. Nothing builds on an Assumed row in `VERIFICATION.md`.
 4. Product and stack choices get a `docs/DECISIONS.md` row. The latest row on a topic wins.
-5. Design tools (Doop, Mobbin) are off by default. For design work, turn them on for the session with `o2ctl mcp mount doop` and `o2ctl mcp mount mobbin`.
+5. Design tools (Doop, Mobbin) are off by default. For design work, turn them on for the session with `o2ctl mcp mount doop` and `o2ctl mcp mount mobbin`. Never type an API key into a command or a file the agent writes; ask the owner to set it up (Doop login on a headless VPS is an open kit task).
 
 Stacks: `STACKS.md`. Pins: `versions.json`.
