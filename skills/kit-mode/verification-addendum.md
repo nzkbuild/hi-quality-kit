@@ -9,6 +9,7 @@ Read after `create-verification-skill`, `maintain-verification-skill`, `create-f
 - `.omp/evidence/<kind>-<sha>` review verdicts are separate and unchanged.
 - The feature map is part of the change sweep (`METHOD.md` §2): a PR that changes a user-facing feature updates its feature file and drives it before merge.
 - Journeys: add a `journeys` script to `package.json` that runs every scripted drive headless and exits non-zero on failure. CI runs `bun run journeys` after the build.
+- Playwright: set `fullyParallel: true` in `playwright.config.ts`, so tests inside one file share the workers. A test that loops over many screen sizes or routes is one test per size or route, never one long loop.
 - Record each proving run in `docs/VERIFICATION.md` with its evidence path.
 
 ## Proof standards

@@ -27,7 +27,7 @@ Each task runs through `kit-mode`, which picks one pstack playbook and ends at t
 2. **Branch** from `staging`: `feat/<task>` or `fix/<thing>`.
 3. **Test first.** Write the test from "Done when" and watch it fail, then write the smallest code that passes. For a risky task (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a short threat model first, and turn each item into a failing test. When the promise depends on the order of events (retries, concurrency, sync across devices, a payment or sign-in state machine), also run that area's formal `verify-<area>` skill, or `create-formal-verification-skill` when the area has none; each counterexample becomes a failing test.
 4. **Prove.** Run `bun run check` and the task's tests, then drive every feature the task touched with `verify-<app>` and save the evidence under `evidence/`. Screens: compare against the frame at 390 and 1440 px wide. Then tick the IPD task.
-5. **Review** once, at the end (`rules/hqk-core.md` "Reviews"). Fix blockers in one commit, with a failing test for each behaviour bug. If it is still blocked after the second review, stop and tell the owner.
+5. **Review** once, at the end (`rules/hqk-core.md` "Reviews"). Fix blockers in one commit, with a failing test for each behaviour bug. A new blocker in the second review that comes with a named fix gets one more fix and a third review; stop and tell the owner when the same blocker returns or the third review is still blocked.
 6. **PR** into `staging` (`pr` skill): task id, checks run, evidence paths, and the review's non-blocking findings. When CI is green, merge and delete the branch.
 7. **Tell** the owner in one plain line what changed for them.
 
@@ -52,14 +52,16 @@ Delete empty sections. Change order: PRD, then a DECISIONS row, then code.
 6. **Doop not signed in:** draw static HTML in `design/`, screenshot it at 390 and 1440, and run the gate on those.
 
 ## 5. Phase-end gates
-A fresh agent is a `task` subagent given only what the gate names. Record each run in `VERIFICATION.md`, with its evidence under `evidence/`.
+A fresh agent is a `task` subagent given only what the gate names. Record each run in `VERIFICATION.md`, with its evidence under `evidence/`. The gate agents are independent: the ones that read (Docs audit, Copy, Honesty and trust, the audit in Phase exit) run beside one browser gate at a time, and Performance runs alone, last, so no load skews its timings.
+
+Release scope: since the last tag, a gate covers the screens and flows the diff touches in full, plus a smoke pass of the rest (each page loads at 390 and 1440 with no console error). Its report names both lists. A release that ships nothing a visitor gets (no shipped code, assets, content or dependencies changed) records the browser and content gates as `carried`, citing the last report; the Docs audit and the Phase exit always run (`.omp/scripts/gates.ts`).
 
 | Gate | Passes when |
 |---|---|
 | Design gate (before `ready_for_dev`) | A fresh agent with the PRD goal and the frames in order names its next step at each frame without getting stuck |
 | Usability | For each PRD persona, the `browser` agent completes every main flow in headless Chromium at 390 and 1440 and reports console errors |
 | Accessibility | `better-interface` reports no blocker; an axe scan finds zero serious or critical issues; the `browser` agent's Lighthouse accessibility score is 100; every main flow works keyboard-only |
-| Performance | The `browser` agent's trace (CPU 4x, Slow 4G, mobile) meets the TRD targets for LCP, CLS and INP |
+| Performance | The `browser` agent's check 4 (`agents/browser.md`), on the routes TRD §6 names, the same each release: Lighthouse CLI with simulated mobile throttling, 5 runs per route, and the median meets the TRD targets for LCP and CLS; INP is the median of 5 taps traced under CPU 4x. The report also gives the last release's medians and the machine's load average |
 | Phase exit | `ponytail-audit` is clean; `burn-down` shrank `.omp/baseline.json`; `maintain-verification-skill` ends clean or changed; `maintain-formal-verification-skill` ends every formal check in sync, updated or with its bugs reported; IPD progress is recorded |
 
 ## 6. Starting

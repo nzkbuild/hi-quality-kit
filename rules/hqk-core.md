@@ -14,7 +14,8 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 ## Work
 - Smallest complete change (`ponytail`). Validation, error states, accessibility and tests are part of the goal. Prefer a proven library over hand-built code.
 - Write the failing test first, then the code (`tdd`). For risky changes (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a threat model and failing tests before any code.
-- Work inline. Use a subagent only for parallel independent parts or a fresh-context review, and run one at a time.
+- Work inline. Use a subagent only for parallel independent parts or a fresh-context review. Independent agents may run together when at most one of them drives a browser or runs tests (release gates: METHOD §5).
+- Commit messages are Conventional Commits (commitlint): `type: subject` (`feat`, `fix`, `chore`, `docs`, `test`), the subject starting with a lower-case word, body lines at most 100 characters.
 - Run one heavy command at a time (check, tests or e2e).
 - Find code with `rg`, `read` and `lsp`. Read line ranges, not whole files.
 
@@ -26,7 +27,7 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 ## Reviews
 - One review of the final PR: `thermo-nuclear-code-quality-review` for code, `interface-reviewer` when screens change, `security-auditor` when money, sign-in, permissions, secrets or webhooks change. Docs-only diffs need none.
 - A blocker is wrong behaviour, a security issue or a broken test, each with a repro. Everything else goes in the PR body.
-- Fix the blockers in one commit and re-review once. If it is still blocked, stop and tell the owner.
+- Fix the blockers in one commit and re-review. When the re-review finds a new blocker and names its fix, fix it and review a third time. Stop and tell the owner when the same blocker comes back or the third review is still blocked.
 
 ## Lessons
 - A mistake seen twice gets a one-line entry in `docs/LESSONS.md` (20 entries at most). Seen a third time, fix it at the highest level that works: code structure that removes the wrong path, then types, then a lint rule whose error names the fix, then a test. Prove the new check fails on the real past mistake; then the entry leaves the list.

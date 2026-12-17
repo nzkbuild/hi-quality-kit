@@ -457,6 +457,7 @@ const VERIFICATION = `| # | Claim | Status | Evidence |
 
 const sources = {
   evidence: (path: string): boolean => path === "evidence/a.txt",
+  carried: (): boolean => false,
   decisions: new Set(["D7"]),
   since: "",
 };
@@ -542,6 +543,101 @@ describe("phase gates (a pass row with counted evidence, or n/a backed by a DECI
     expect(await prProblems(exec(root), pr)).toContain(
       "PRD rule or edge case E1 has no test file"
     );
+  });
+});
+
+const carriedRows = (date: string): string =>
+  [
+    "| # | Gate | Phase | Date | Result | Defects | Evidence |",
+    "|---|---|---|---|---|---|---|",
+    ...[
+      "Persona usability",
+      "Accessibility",
+      "Performance",
+      "Copy",
+      "Visual judge",
+      "Honesty and trust",
+      "Docs audit",
+      "Phase exit",
+    ].map(
+      (gate, i) =>
+        `| ${i + 1} | ${gate} | 2 | ${date} | carried | none | \`evidence/old.md\` |`
+    ),
+    "",
+  ].join("\n");
+
+const gateLines = (found: string[]): string[] =>
+  found.filter((line) => line.includes("row recorded since the last release"));
+
+// A tagged release whose gate rows all say `carried`, citing a report that is in the tree.
+const carriedRelease = async () => {
+  const { root, git } = repo();
+  mkdirSync(nodePath.join(root, "evidence"), { recursive: true });
+  mkdirSync(nodePath.join(root, "src"), { recursive: true });
+  writeFileSync(nodePath.join(root, "evidence", "old.md"), "last report");
+  writeFileSync(nodePath.join(root, "src", "app.tsx"), "export const a = 1;\n");
+  await git("add", ".");
+  await git("commit", "-qm", "v1");
+  await git("tag", "v1.0.0");
+  const tagged = await git("log", "-1", "--format=%cs");
+  docs(root, { "VERIFICATION.md": carriedRows(tagged.trim()) });
+  await git("add", ".");
+  await git("commit", "-qm", "carried rows");
+  return { root, git };
+};
+
+describe("carried gates (a release that ships nothing visitors see reuses the last report)", () => {
+  const release = {
+    kind: "release",
+    base: "origin/main",
+    branch: "staging",
+    head: "HEAD",
+  } as const;
+
+  test("a tests-and-docs release carries every browser and content gate, never the docs audit or phase exit", async () => {
+    const { root, git } = await carriedRelease();
+    mkdirSync(nodePath.join(root, "e2e"), { recursive: true });
+    writeFileSync(nodePath.join(root, "e2e", "flow.journey.ts"), "// drive\n");
+    await git("add", ".");
+    await git("commit", "-qm", "test only");
+    const lines = gateLines(await prProblems(exec(root), release));
+    expect(new Set(lines.map((line) => line.split(":")[0]))).toEqual(
+      new Set(["Docs audit", "Phase exit"])
+    );
+    expect(lines).toHaveLength(2);
+  });
+
+  test("a release that changes shipped code or public assets carries nothing", async () => {
+    for (const [file, body] of [
+      ["src/app.tsx", "export const a = 2;\n"],
+      ["public/logo.svg", "<svg/>"],
+      ["package.json", '{"dependencies":{"x":"1.0.0"}}'],
+      ["src/data/projects.json", '{"title":"New copy"}'],
+      ["src/app/blog/hello/page.mdx", "# New post\n"],
+      ["vercel.json", "{}"],
+      ["src/app/tests/page.tsx", "export default function P() {}\n"],
+      ["public/test/hero.png", "png"],
+      ["docs/TRD.md", "LCP budget 2 s\n"],
+    ] as const) {
+      const { root, git } = await carriedRelease();
+      mkdirSync(nodePath.dirname(nodePath.join(root, file)), {
+        recursive: true,
+      });
+      writeFileSync(nodePath.join(root, file), body);
+      await git("add", ".");
+      await git("commit", "-qm", `change ${file}`);
+      expect(
+        gateLines(await prProblems(exec(root), release)),
+        file
+      ).toHaveLength(8);
+    }
+  });
+
+  test("a carried row must cite a gate report that exists at the release head", async () => {
+    const { root, git } = await carriedRelease();
+    await git("rm", "-q", "evidence/old.md");
+    await git("commit", "-qm", "drop the report");
+    expect(gateLines(await prProblems(exec(root), release))).toHaveLength(8);
   });
 });
 

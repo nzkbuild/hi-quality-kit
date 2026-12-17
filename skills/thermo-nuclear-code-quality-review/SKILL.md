@@ -10,7 +10,7 @@ Adapted from [cursor/plugins `cursor-team-kit/skills/thermo-nuclear-code-quality
 ## Run
 1. Once, at the end of the PR: spawn the reviewer on the committed branch, passing the base ref (`staging`, or `main`) and the changed files. The PR gate needs one clean verdict on the branch, any commit of it.
 2. Blocked: fix every blocker in one commit, run `bun run check`, spawn the reviewer once more (round 2). Its clean verdict is recorded.
-3. Blocked after round 2: stop. Tell the owner in one line; do not spawn a third round.
+3. Blocked after round 2 by a new blocker that names its fix: fix it in one commit and spawn round 3. Stop and tell the owner in one line when round 2 repeats a round-1 blocker or round 3 is still blocked; never spawn a fourth round.
 4. Everything the reviewer did not block on goes in the PR body, unfixed.
 
 ## Rubric (the agent applies it)

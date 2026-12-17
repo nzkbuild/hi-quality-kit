@@ -45,7 +45,7 @@ Entities and fields, relations, endpoints (request, response, refusal codes), pe
 - Secrets: names only, in the host's secret store.
 
 ## 6. Non-functional
-Performance budgets for the performance gate (METHOD §5), measured under throttled mobile network and CPU. Defaults are Google's "good" Core Web Vitals thresholds; change them only with a DECISIONS row.
+Performance budgets for the performance gate (METHOD §5), measured under throttled mobile network and CPU. Defaults are Google's "good" Core Web Vitals thresholds; change them only with a DECISIONS row. Method: Lighthouse CLI mobile preset, 5 runs per route, median; routes: `/` and <the heaviest screen>. Keep the method and routes fixed between releases so each result compares with the last.
 | Measure | Budget |
 |---|---|
 | Largest Contentful Paint | ≤ 2.5 s |
