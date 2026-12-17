@@ -161,8 +161,9 @@ type Run = {
   commits: Array<Record<string, Change>>;
   // push: BEFORE is the first commit; root: no BEFORE; pr: base `staging` at the first commit; pr-nobase: no origin ref
   event: "push" | "root" | "pr" | "pr-nobase";
-  // which runs report a pass for the code key: one at HEAD, one from an edited check.yml, or none
-  passed?: "head" | "edited-workflow";
+  // which runs report a pass for the code key: one at HEAD, one from an edited check.yml or an added
+  // workflow, or none
+  passed?: "head" | "edited-workflow" | "added-workflow";
 };
 
 const VERDICT = `.omp/evidence/review-${"a".repeat(40)}`;
@@ -217,10 +218,16 @@ const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
     let shas = "";
     if (passed === "head") {
       shas = head;
-    } else if (passed === "edited-workflow") {
+    } else if (passed !== undefined) {
       git("switch", "-qc", "side");
-      put(".github/workflows/check.yml", "jobs: {}\n");
-      git("commit", "-qam", "edited workflow");
+      put(
+        passed === "edited-workflow"
+          ? ".github/workflows/check.yml"
+          : ".github/workflows/x.yml",
+        "jobs: {}\n"
+      );
+      git("add", "-A");
+      git("commit", "-qm", "other workflow");
       shas = git("rev-parse", "HEAD");
       git("switch", "-q", "-");
     }
@@ -259,11 +266,14 @@ const mode = (run: Run): string | undefined => runTested(run).get("mode");
 const code = { "app.ts": "export const a = 2;\n" };
 const docs = { "docs/PRD.md": "# PRD\n", "README.md": "hi\n" };
 
-test("code a run of this same check.yml already passed is skipped; a pass from an edited check.yml is not trusted", () => {
+test("a push skips code a run with the same workflows passed; a PR run never skips; other workflows are not trusted", () => {
   expect(mode({ commits: [code], event: "push", passed: "head" })).toBe("skip");
-  expect(mode({ commits: [code], event: "pr", passed: "head" })).toBe("skip");
+  expect(mode({ commits: [code], event: "pr", passed: "head" })).toBe("full");
   expect(
-    mode({ commits: [code], event: "pr", passed: "edited-workflow" })
+    mode({ commits: [code], event: "push", passed: "edited-workflow" })
+  ).toBe("full");
+  expect(
+    mode({ commits: [code], event: "push", passed: "added-workflow" })
   ).toBe("full");
 });
 

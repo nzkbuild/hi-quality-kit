@@ -18,9 +18,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # mode: skip when a same-repo run of this same check.yml already passed this code (the tree without
-      # review verdict files, so a merge or a verdict-only commit does not re-run it); docs when every file
-      # the run adds is a Markdown or text doc (lint and docs check only); full otherwise, and on any doubt.
+      # mode: skip on a push whose code (the tree without review verdict files) a same-repo run with the same
+      # workflows already passed: its PR run checked that code, and a PR run never skips. docs when every file
+      # the run adds is a Markdown or text doc (lint and docs check only). full otherwise, and on any doubt.
       - id: tested
         name: what this run must check
         env:
@@ -32,13 +32,16 @@ jobs:
           verdict='\.omp/evidence/(review|ui|security|verify)-[0-9a-f]{40}$'
           key="$(git ls-tree -r HEAD | grep -vE "${tab}${verdict}" | git hash-object --stdin)"
           echo "key=$key" >> "$GITHUB_OUTPUT"
-          workflow="$(git rev-parse HEAD:.github/workflows/check.yml 2>/dev/null || echo none)"
+          workflows="$(git rev-parse HEAD:.github/workflows 2>/dev/null || echo none)"
           mode=full
-          # A run only counts when it ran this check.yml: a PR could otherwise upload a pass from an edited one.
-          for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$key" \
-            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.head_sha'); do
-            if [ "$(git rev-parse "$sha:.github/workflows/check.yml" 2>/dev/null)" = "$workflow" ]; then mode=skip; fi
-          done
+          # A pass counts only from a run whose workflows folder matches this one: another or an edited
+          # workflow could upload a pass without running the tests.
+          if [ -z "$BASE_REF" ]; then
+            for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$key" \
+              --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.head_sha'); do
+              if [ "$(git rev-parse "$sha:.github/workflows" 2>/dev/null)" = "$workflows" ]; then mode=skip; fi
+            done
+          fi
           if [ "$mode" = full ]; then
             if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF...HEAD"
             elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then range="$BEFORE..HEAD"
