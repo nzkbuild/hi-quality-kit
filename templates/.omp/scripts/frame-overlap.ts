@@ -76,9 +76,13 @@ export const parseInput = (input: unknown): Input => {
         !isNumber(x) ||
         !isNumber(y) ||
         !isNumber(bw) ||
-        !isNumber(bh)
+        !isNumber(bh) ||
+        bw <= 0 ||
+        bh <= 0
       ) {
-        throw new Error("each box needs a string id and numeric x, y, w, h");
+        throw new Error(
+          "each box needs a string id and numeric x, y and positive w, h"
+        );
       }
       return { id, x, y, w: bw, h: bh };
     }),

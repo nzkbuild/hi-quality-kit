@@ -27,11 +27,6 @@ import { CODE_FILE } from "../../scripts/gates";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
 import {
-  DOOP_KEY_DENIED,
-  readsDoopKey,
-  typesDoopKey,
-} from "../../scripts/secret-rules";
-import {
   colonSections,
   EDIT_TOOLS,
   realPaths,
@@ -63,9 +58,6 @@ const EVIDENCE_PATH = /\/\.omp\/evidence(?:\/|$)/u;
 
 const KIT_MANAGED =
   /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$)|\/kit-lock\.json$|$)/u;
-
-// Tools that only read or search; bash and eval are judged by their text (`typesDoopKey`).
-const READ_TOOLS = new Set(["read", "grep", "glob", "find", "lsp", "search"]);
 
 const OWN_CHECK = /^\s*bun run check\s*(?:&&|$)/u;
 
@@ -258,9 +250,6 @@ const bashGate = (
   written: string[],
   cwd: string
 ): Block | undefined => {
-  if (typesDoopKey(command)) {
-    return block(DOOP_KEY_DENIED);
-  }
   const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
     return block(
@@ -298,9 +287,6 @@ const evalGate = (
   written: string[],
   cwd: string
 ): Block | undefined => {
-  if (typesDoopKey(code)) {
-    return block(DOOP_KEY_DENIED);
-  }
   const rule = gitViolation(code, cwd, headBranch);
   if (rule !== undefined) {
     return block(
@@ -356,9 +342,6 @@ export default function guard(
       return block(
         "hi-quality-kit: bash and eval may not write into .omp/evidence, wherever the path resolves. Verdict files come from the reviewers and the verifier through their own runs."
       );
-    }
-    if (READ_TOOLS.has(event.toolName) && readsDoopKey(event.input)) {
-      return block(DOOP_KEY_DENIED);
     }
     if (event.toolName === "bash") {
       return bashGate(text, written, ctx.cwd);

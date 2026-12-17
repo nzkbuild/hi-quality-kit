@@ -47,6 +47,16 @@ describe("parseInput", () => {
     expect(() => parseInput({ frame, boxes: [] })).toThrow();
     expect(() => parseInput({ frame, boxes: [{ id: "a", x: 1 }] })).toThrow();
     expect(() => parseInput(null)).toThrow();
+    for (const [w, h] of [
+      [0, 10],
+      [10, 0],
+      [-5, 10],
+      [10, -5],
+    ]) {
+      expect(() =>
+        parseInput({ frame, boxes: [{ id: "a", x: 0, y: 0, w, h }] })
+      ).toThrow();
+    }
   });
   test("a well-formed input parses", () => {
     const boxes = [{ id: "a", x: 0, y: 0, w: 10, h: 10 }];
