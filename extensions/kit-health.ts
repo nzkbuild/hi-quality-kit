@@ -97,6 +97,29 @@ export const pluginGaps = (
     ];
   });
 
+/** Plain warning (one line, or none) when the installed kit's version is not the checkout's, naming the command. */
+export const staleKit = (
+  installedVersion: string | undefined,
+  repoVersion: string,
+  source: string
+): string[] =>
+  installedVersion === repoVersion
+    ? []
+    : [
+        `installed kit ${installedVersion ?? "missing"} is not the checkout's ${repoVersion}; sessions keep the old rules until you run: bun ${nodePath.join(source, "scripts", "install.ts")}`,
+      ];
+
+/** The checkout's `.omp-plugin/plugin.json` version, or undefined when unreadable. */
+export const repoVersion = (source: string): string | undefined => {
+  const plugin = readJson(nodePath.join(source, ".omp-plugin", "plugin.json"));
+  return typeof plugin === "object" &&
+    plugin !== null &&
+    "version" in plugin &&
+    typeof plugin.version === "string"
+    ? plugin.version
+    : undefined;
+};
+
 /** The pins every machine installs: plugins no stack owns (stack plugins install per project). */
 export const corePins = (): Record<string, { version: string }> => {
   const stack = new Set(Object.values(pinned.stackPlugins).flat());
@@ -104,6 +127,20 @@ export const corePins = (): Record<string, { version: string }> => {
     Object.entries(pinned.plugins).filter(([name]) => !stack.has(name))
   );
 };
+
+/** Every plugin gap for this machine: a stale kit install first, then the core pins. */
+export const kitGaps = (
+  registry: InstalledPluginsRegistry | undefined,
+  repoKitVersion: string,
+  source: string
+): string[] => [
+  ...staleKit(
+    registry?.plugins[`hi-quality-kit@${MARKETPLACE}`]?.[0]?.version,
+    repoKitVersion,
+    source
+  ),
+  ...pluginGaps(corePins(), registry),
+];
 
 const problems = (
   installed: string
@@ -127,6 +164,9 @@ const problems = (
       behind: 0,
     };
   }
+  issues.push(
+    ...staleKit(kit.version, repoVersion(source) ?? kit.version, source)
+  );
   const drift = driftedFiles(source, installed);
   if (drift.length > 0) {
     const more = drift.length > 5 ? ` and ${drift.length - 5} more` : "";

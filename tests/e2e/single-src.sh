@@ -35,7 +35,7 @@ expect init 0 bun "$KIT/scripts/init-project.ts" .
 expect init-rerun 0 bun "$KIT/scripts/init-project.ts" .
 grep -q scaffold-hook lefthook.yml.bak && echo "ok   rerun keeps scaffold .bak" || { echo "FAIL rerun overwrote the .bak"; fail=1; }
 # init writes package.json in oxfmt form, so a kit upgrade (init re-run) never starts with a red check.
-expect init-rerun-formatted 0 bun x oxfmt --check package.json
+expect init-rerun-formatted 0 bun x oxfmt --check package.json knip.json
 # A project's own vitest stays in its devDependencies (its tests need it); the scaffold's lefthook goes.
 rm -rf /tmp/hqk-init-vitest && mkdir -p /tmp/hqk-init-vitest/src && printf '{"name":"x","devDependencies":{"vitest":"3.2.4","@vitest/coverage-v8":"3.2.4","lefthook":"1.0.0"}}' > /tmp/hqk-init-vitest/package.json && bun "$KIT/scripts/init-project.ts" /tmp/hqk-init-vitest > /dev/null 2>&1; [ "$(jq -r '.devDependencies | [has("vitest"), has("@vitest/coverage-v8"), has("lefthook")] | @csv' /tmp/hqk-init-vitest/package.json)" = "true,true,false" ] && echo "ok   init keeps project vitest" || { echo "FAIL init dropped project vitest"; fail=1; }; rm -rf /tmp/hqk-init-vitest
 rm -rf /tmp/hqk-init-docs && mkdir -p /tmp/hqk-init-docs && printf '{"name":"x"}' > /tmp/hqk-init-docs/package.json && mkdir /tmp/hqk-init-docs/src && bun "$KIT/scripts/init-project.ts" /tmp/hqk-init-docs > /dev/null 2>&1; [ ! -e /tmp/hqk-init-docs/docs ] && echo "ok   init adds no docs" || { echo "FAIL init added docs"; fail=1; }; rm -rf /tmp/hqk-init-docs

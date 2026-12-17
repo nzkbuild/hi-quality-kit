@@ -52,7 +52,7 @@ const config = {
       comment:
         "Shipped code must not import devDependencies (build configs and tests may).",
       from: {
-        path: "^(src|apps|packages)/",
+        path: "^(src|app|pages|apps|packages)/",
         pathNot: ["[.]test[.]tsx?$", "[.]config[.](?:js|cjs|mjs|ts|cts|mts)$"],
       },
       to: { dependencyTypes: ["npm-dev"], dependencyTypesNot: ["type-only"] },
