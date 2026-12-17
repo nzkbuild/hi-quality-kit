@@ -1009,6 +1009,13 @@ describe("a Doop key never appears in a command", () => {
     "cat ~/.config/doop/key",
     "echo $(cat ~/.config/doop/key) | o2ctl x",
     "cp ~/.config/doop/key /tmp/k",
+    "jq -n --rawfile k ~/.config/doop/key '{a:$k}'",
+    "jq -n --rawfile k ~/.config/doop/key '{a:$k}' > /tmp/cfg.json && cat /tmp/cfg.json",
+    "jq -n --rawfile k ~/.config/doop/key '{a:$k}' | tee /tmp/cfg.json",
+    "ls ~/.config/doop",
+    "grep -rn dpk_ ~/.config",
+    "grep -rn dpk_ ~",
+    "rg dpk_ $HOME",
   ])("%s is blocked", async (command) => {
     expect(await call("main", "bash", { command })).toMatchObject({
       block: true,

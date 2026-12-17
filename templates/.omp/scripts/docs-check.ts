@@ -268,7 +268,7 @@ const listDir = (root: string, dir: string): string[] =>
     : [];
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
-// docs/*.md, with DECISIONS.md and LESSONS.md aside, and only the prose of IPD.md and VERIFICATION.md counted (their tables are ledgers). A placeholder size is a
+// docs/*.md, DECISIONS.md and LESSONS.md aside (an append-only log and a capped list). A placeholder size is a
 // fresh template: skipped.
 const BUDGET = new Map([
   ["small", 4000],
@@ -346,16 +346,6 @@ export const checkProject = (root: string): Violation[] => {
   const budgeted = docs.filter(
     (path) => path !== DECISIONS && path !== LESSONS
   );
-  // IPD and VERIFICATION grow by process: their table rows are ledgers; only the prose counts.
-  const proseOnly = new Set(["docs/IPD.md", "docs/VERIFICATION.md"]);
-  const countWords = (path: string): number =>
-    lines(read(path) ?? "")
-      .filter(
-        (line) => !proseOnly.has(path) || !line.trimStart().startsWith("|")
-      )
-      .join(" ")
-      .split(/\s+/u)
-      .filter(Boolean).length;
   const ids = decisionIds(read(DECISIONS) ?? "");
   return [
     ...packages.flatMap((path) =>
@@ -374,7 +364,12 @@ export const checkProject = (root: string): Violation[] => {
         ? []
         : checkDocsSize(
             prd,
-            Object.fromEntries(budgeted.map((path) => [path, countWords(path)]))
+            Object.fromEntries(
+              budgeted.map((path) => [
+                path,
+                (read(path) ?? "").split(/\s+/u).filter(Boolean).length,
+              ])
+            )
           )
     ),
     ...on("docs/IPD.md", checkIpd),

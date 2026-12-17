@@ -284,11 +284,6 @@ describe("checkLessons (a capped list)", () => {
   });
 });
 
-const sizeRows = (files: Record<string, string>): string[] =>
-  at(checkProject(tree({ "docs/PRD.md": "Size: small\n", ...files }))).filter(
-    (row) => row.endsWith("docs-size")
-  );
-
 describe("checkDocsSize", () => {
   test("a small project over 4000 words fails", () => {
     expect(
@@ -307,14 +302,5 @@ describe("checkDocsSize", () => {
       checkDocsSize("Size: large", { "docs/PRD.md": 24_001 })[0]?.rule
     ).toBe("docs-size");
     expect(checkDocsSize("# PRD", {})[0]?.rule).toBe("docs-size");
-  });
-  test("IPD and VERIFICATION table rows are ledgers; their prose counts", () => {
-    const rows = `| # | Task |\n|---|---|\n${"| 1 | word word word |\n".repeat(3000)}`;
-    expect(
-      sizeRows({ "docs/IPD.md": rows, "docs/VERIFICATION.md": rows })
-    ).toEqual([]);
-    expect(sizeRows({ "docs/IPD.md": `${"word ".repeat(4100)}\n` })).toEqual([
-      "docs:0 docs-size",
-    ]);
   });
 });

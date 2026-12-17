@@ -13,7 +13,7 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 - A reply that finishes work ends with three short lines: Now, Next, Needs you. Needs you lists only what is new this turn and needs the owner (at most 3, one sentence each with your pick); write "Needs you: nothing" otherwise. A plain answer to a question needs none of the three.
 
 ## Work
-- Screens are designed in Doop first (METHOD §4; static HTML only by its step 7 fallback). A folder with no `CLAUDE.md` follows `AGENTS.md`, then METHOD §1 for a new project or §6 for an existing repo.
+- Screens are designed in Doop first (METHOD §4; static HTML only by its step 7 fallback). A folder with no `CLAUDE.md` follows `~/hi-quality-kit/AGENTS.md`, then METHOD §1 for a new project or §6 for an existing repo.
 - Smallest complete change (`ponytail`). Validation, error states, accessibility and tests are part of the goal. Prefer a proven library over hand-built code.
 - Write the failing test first, then the code (`tdd`). For risky changes (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a threat model and failing tests before any code.
 - Work inline. Use a subagent only for parallel independent parts or a fresh-context review. Independent agents may run together when at most one of them drives a browser or runs tests (release gates: METHOD §5).
