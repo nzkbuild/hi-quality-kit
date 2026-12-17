@@ -185,7 +185,7 @@ const writeGate = (
   return forgesOwnerRow(real, text) ||
     (decisions !== undefined && replacesIntoOwnerRow(input, decisions, cwd))
     ? block(
-        "only the owner writes a DECISIONS row with Who = owner. Record your own decisions with Who = agent."
+        "only the owner writes a DECISIONS row with Who = owner. For a decision the owner gave you in chat or a form, write Who = `agent, from the owner's instruction` and quote their words in Why; record your own decisions with Who = agent. A gate loosening still needs the owner's own row."
       )
     : kitRefusal(real, cwd);
 };

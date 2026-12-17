@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
+import { carryRule } from "./gate-carry";
 import { SENSITIVE_WORDS } from "./sensitive-words";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
@@ -203,7 +204,7 @@ export const evidenceProblems = async (
     .filter((kind) => !reviewed.has(kind))
     .map(
       (kind) =>
-        `${kind}: no clean ${REVIEW_AGENT[kind]} verdict on this branch; spawn ${REVIEW_AGENT[kind]}, then commit ${EVIDENCE_DIR}/`
+        `${kind}: no clean ${REVIEW_AGENT[kind]} verdict on this branch; spawn ${REVIEW_AGENT[kind]}, then commit its file: git add ${EVIDENCE_DIR} && git commit -m "chore: record ${kind} verdict"`
     );
 };
 
@@ -227,9 +228,10 @@ const gateRows = (verification: string): GateRow[] =>
       })
     );
 
-/** What a gate row may cite: evidence files that count, the DECISIONS ids, and the earliest date that counts. */
+/** What a gate row may cite: evidence files that count, the reports a `carried` row may reuse, the DECISIONS ids, and the earliest date that counts. */
 export type GateSources = {
   evidence: (path: string) => boolean;
+  carried: (gate: string, path: string) => boolean;
   decisions: Set<string>;
   since: string;
 };
@@ -245,6 +247,7 @@ export const gatePassed = (
       ISO_DATE.test(row.date) &&
       row.date >= sources.since &&
       ((row.result === "pass" && sources.evidence(row.evidence)) ||
+        (row.result === "carried" && sources.carried(row.gate, row.evidence)) ||
         (row.result === "n/a" && sources.decisions.has(row.evidence)))
   );
 
@@ -342,30 +345,39 @@ export const releaseProblems = async (
     "refs/tags/v*",
   ]);
   const [tag = "", since = ""] = newest.trim().split(" ");
-  const [verification, decisions, prd, counted, touched] = await Promise.all([
-    showAt(exec, head, VERIFICATION),
-    showAt(exec, head, DECISIONS),
-    showAt(exec, head, PRD),
-    tag === ""
-      ? git(exec, ["ls-tree", "-r", "--name-only", head])
-      : git(exec, [
-          "diff",
-          "--name-only",
-          "--no-renames",
-          "--diff-filter=d",
-          tag,
-          head,
-        ]),
-    tag === ""
-      ? git(exec, ["ls-tree", "-r", "--name-only", head])
-      : git(exec, ["diff", "--name-only", "--no-renames", tag, head]),
-  ]);
+  const [verification, decisions, prd, counted, touched, present] =
+    await Promise.all([
+      showAt(exec, head, VERIFICATION),
+      showAt(exec, head, DECISIONS),
+      showAt(exec, head, PRD),
+      tag === ""
+        ? git(exec, ["ls-tree", "-r", "--name-only", head])
+        : git(exec, [
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=d",
+            tag,
+            head,
+          ]),
+      tag === ""
+        ? git(exec, ["ls-tree", "-r", "--name-only", head])
+        : git(exec, ["diff", "--name-only", "--no-renames", tag, head]),
+      git(exec, ["ls-tree", "-r", "--name-only", head]),
+    ]);
   const files = new Set(lines(counted));
   // Deleted files count as change: a deletion-only release ships different code.
   const changed = lines(touched).filter((file) => !recorded(file));
   const verify = await verifyProblems(exec, head, files, changed);
   const sources: GateSources = {
     evidence: (path) => gateEvidence(path) && files.has(path),
+    carried: carryRule({
+      tagged: tag !== "",
+      changed,
+      atHead: new Set(lines(present)),
+      shipped,
+      gateEvidence,
+    }),
     decisions: decisionIds(decisions),
     since,
   };

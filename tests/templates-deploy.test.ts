@@ -15,6 +15,8 @@ const Workflow = z.object({
       environment: z.string().optional(),
       steps: z.array(
         z.object({
+          id: z.string().optional(),
+          uses: z.string().optional(),
           name: z.string().optional(),
           run: z.string().optional(),
           if: z.string().optional(),
@@ -117,6 +119,65 @@ test("the preflight refuses to deploy with an empty DEPLOY_TOKEN", () => {
   const result = runPreflight(complete, "");
   expect(result.exitCode).not.toBe(0);
   expect(result.output).toContain("DEPLOY_TOKEN");
+});
+
+// Runs the check job's "same tree already passed" script in a fresh repo, with a stub `gh` that reports
+// how many live, non-fork check-pass artifacts exist for the tree.
+const runTested = (found: number): string => {
+  const step = workflow.jobs["check"]?.steps.find((s) => s.id === "tested");
+  const dir = mkdtempSync(nodePath.join(tmpdir(), "tested-"));
+  const out = nodePath.join(dir, "out.txt");
+  const bin = nodePath.join(dir, "bin");
+  try {
+    Bun.spawnSync(["git", "init", "-q", dir]);
+    Bun.spawnSync(
+      [
+        "git",
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "x",
+      ],
+      { cwd: dir }
+    );
+    Bun.spawnSync(["mkdir", "-p", bin]);
+    writeFileSync(nodePath.join(bin, "gh"), `#!/bin/sh\necho ${found}\n`, {
+      mode: 0o755,
+    });
+    Bun.spawnSync(["bash", "-c", step?.run ?? "exit 9"], {
+      cwd: dir,
+      env: {
+        GITHUB_OUTPUT: out,
+        GITHUB_REPOSITORY: "o/r",
+        PATH: `${bin}:/usr/bin:/bin`,
+      },
+    });
+    return Bun.file(out).size > 0 ? readFileSync(out, "utf-8") : "";
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("a push whose tree already passed check skips the repeat run; any other tree runs it", () => {
+  expect(runTested(1)).toBe("skip=true\n");
+  expect(runTested(0)).toBe("");
+});
+
+test("after the tree check, every check step is skipped on a passed tree, and a pass records its tree", () => {
+  const steps = workflow.jobs["check"]?.steps ?? [];
+  const after = steps.slice(steps.findIndex((s) => s.id === "tested") + 1);
+  expect(after.length).toBeGreaterThan(5);
+  for (const step of after) {
+    expect(step.if, step.name ?? step.run ?? step.uses).toBe(
+      "steps.tested.outputs.skip != 'true'"
+    );
+  }
+  expect(steps.at(-1)?.uses).toStartWith("actions/upload-artifact@");
 });
 
 test("the deploy and rollback steps get the DEPLOY_TOKEN secret, and nothing else", () => {

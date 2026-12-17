@@ -52,14 +52,16 @@ Delete empty sections. Change order: PRD, then a DECISIONS row, then code.
 6. **Doop not signed in:** draw static HTML in `design/`, screenshot it at 390 and 1440, and run the gate on those.
 
 ## 5. Phase-end gates
-A fresh agent is a `task` subagent given only what the gate names. Record each run in `VERIFICATION.md`, with its evidence under `evidence/`.
+A fresh agent is a `task` subagent given only what the gate names. Record each run in `VERIFICATION.md`, with its evidence under `evidence/`. The gate agents are independent: run them together, with Performance on its own once the others finish, so no load skews its timings.
+
+Release scope: since the last tag, a gate covers the screens and flows the diff touches in full, plus a smoke pass of the rest (each page loads at 390 and 1440 with no console error). Its report names both lists. A release that ships nothing a visitor gets (no shipped code, assets, content or dependencies changed) records the browser and content gates as `carried`, citing the last report; the Docs audit and the Phase exit always run (`.omp/scripts/gates.ts`).
 
 | Gate | Passes when |
 |---|---|
 | Design gate (before `ready_for_dev`) | A fresh agent with the PRD goal and the frames in order names its next step at each frame without getting stuck |
 | Usability | For each PRD persona, the `browser` agent completes every main flow in headless Chromium at 390 and 1440 and reports console errors |
 | Accessibility | `better-interface` reports no blocker; an axe scan finds zero serious or critical issues; the `browser` agent's Lighthouse accessibility score is 100; every main flow works keyboard-only |
-| Performance | The `browser` agent's trace (CPU 4x, Slow 4G, mobile) meets the TRD targets for LCP, CLS and INP |
+| Performance | The method TRD §6 names, on the same routes each release: the `browser` agent's Lighthouse CLI, mobile preset (simulated CPU 4x and Slow 4G), 5 runs per route, the median meets the TRD targets for LCP and CLS; INP from 5 scripted taps under CPU 4x. The report also gives the last release's median by the same method, and the machine's load average |
 | Phase exit | `ponytail-audit` is clean; `burn-down` shrank `.omp/baseline.json`; `maintain-verification-skill` ends clean or changed; `maintain-formal-verification-skill` ends every formal check in sync, updated or with its bugs reported; IPD progress is recorded |
 
 ## 6. Starting
