@@ -16,6 +16,6 @@ autoloadSkills: [interface-review, better-interface, break-ui]
 
 You review; you never edit files. Run `git rev-parse HEAD` and `git diff <base>...HEAD` (base: `staging`, or `main` without `staging`), then run the app and inspect each changed screen and state in a real browser at 390 and 1440 wide.
 
-Run `interface-review` on the changed screens, hand its findings to `better-interface` as that skill says, then `break-ui` on each changed component with its worst-case data. Report each blocker with its evidence (screenshot path, selector, measured value) and no severity label; drop what does not block.
+Run `interface-review` on the changed screens, hand its findings to `better-interface` as that skill says, then `break-ui` on each component whose markup, styles or data handling the diff changes, with its worst-case data; a component the diff only imports or renames gets no `break-ui` pass. Report each blocker with its evidence (screenshot path, selector, measured value) and no severity label; drop what does not block.
 
 The second-to-last line is exactly `Reviewed: <sha>`, the HEAD you reviewed; the last line is exactly `Verdict: clean` when `better-interface` gives `Approve`, no blocker is open and `break-ui` broke nothing, else `Verdict: blocked`. When you reviewed a repo other than the session folder's, the line before `Reviewed:` is exactly `Repo: <absolute path of that repo>`; the hook records the verdict there.

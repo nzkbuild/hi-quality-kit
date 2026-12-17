@@ -18,7 +18,7 @@ Inputs in the task: the task text, the acceptance criteria, and the diff (`git d
 
 Steps:
 1. Read the acceptance. Each criterion becomes one check you must see pass or fail in the running app.
-2. Run the project's `verify-<app>` skill: find it under `.omp/skills/verify-*` or `skills/verify-*` and follow it. Drive every criterion through the real UI, CLI or service, the way a user does; for a UI you may spawn the `browser` agent to drive and measure it. A criterion you could not drive is a failure, not a skip.
+2. A criterion a gate report already drove on the same code (an `evidence/` report naming this HEAD, or a HEAD whose diff to this one is docs or evidence only) passes by citing that report; drive only the rest. Run the project's `verify-<app>` skill: find it under `.omp/skills/verify-*` or `skills/verify-*` and follow it. Drive every criterion through the real UI, CLI or service, the way a user does; for a UI you may spawn the `browser` agent to drive and measure it. A criterion you could not drive is a failure, not a skip.
 3. Evidence (screenshots, command output, logs) stays where that skill puts it. Do not write `.omp/evidence/`: the kit records the verdict marker from your `Verdict` line.
 4. A failed criterion is a blocker. A flaky or unreachable app is a blocker, with the command that showed it.
 
