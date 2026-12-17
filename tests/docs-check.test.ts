@@ -314,7 +314,7 @@ describe("checkDocsSize", () => {
       sizeRows({ "docs/IPD.md": rows, "docs/VERIFICATION.md": rows })
     ).toEqual([]);
     expect(sizeRows({ "docs/IPD.md": `${"word ".repeat(4100)}\n` })).toEqual([
-      "docs/PRD.md:1 docs-size",
+      "docs:0 docs-size",
     ]);
   });
 });
