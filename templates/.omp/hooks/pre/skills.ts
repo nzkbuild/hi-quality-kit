@@ -20,6 +20,7 @@ import {
   resolveRef,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
+import { leadingFolder } from "../../scripts/git-cwd";
 import { cleanVerdicts, recordEvidence } from "../../scripts/reviews";
 import {
   EDIT_TOOLS,
@@ -276,12 +277,14 @@ export default function skills(pi: HookAPI): void {
         readSkills.add(`${session}:${read}`);
         return undefined;
       }
-      const exec: Exec = async (cmd, args) =>
-        pi.exec(cmd, args, { cwd: ctx.cwd, timeout: 30_000 });
       const command = event.toolName === "bash" ? input["command"] : undefined;
       if (typeof command !== "string") {
         return undefined;
       }
+      // `cd ~/other-repo && gh pr create` is judged in that repo, not the session's
+      const where = leadingFolder(command, ctx.cwd);
+      const exec: Exec = async (cmd, args) =>
+        pi.exec(cmd, args, { cwd: where, timeout: 30_000 });
       const reason =
         (await mergeGate(command, exec)) ?? (await createGate(command, exec));
       return reason === undefined ? undefined : { block: true, reason };

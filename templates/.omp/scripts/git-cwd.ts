@@ -1,4 +1,7 @@
-import { UNREADABLE } from "./shell-split";
+import { homedir } from "node:os";
+import nodePath from "node:path";
+
+import { UNREADABLE, simples } from "./shell-split";
 import type { Simple } from "./shell-split";
 
 // Words that start no command of their own: grouping, builtin prefixes and `then`-style keywords.
@@ -79,4 +82,32 @@ export const cdFolder = (
     return undefined;
   }
   return plainCd(simple);
+};
+
+/**
+ * The folder a command's leading chain of literal `cd`s moves to (`cd ~/kit && gh pr create`), `~` expanded as the
+ * shell does; the session folder when it has none or a move the guard cannot read.
+ */
+export const leadingFolder = (text: string, session: string): string => {
+  const chain = simples(text);
+  let base = session;
+  for (const [index, simple] of chain.entries()) {
+    const [head, target = ""] = simple.argv;
+    const home = /^~(?:\/|$)/u.test(target)
+      ? homedir() + target.slice(1)
+      : target;
+    const next = chain[index + 1];
+    if (
+      head !== "cd" ||
+      !isPlain(simple) ||
+      simple.argv.length !== 2 ||
+      home.startsWith("-") ||
+      UNREADABLE.test(home) ||
+      (next !== undefined && next.joiner !== "&&" && next.joiner !== ";")
+    ) {
+      return base;
+    }
+    base = nodePath.resolve(base, home);
+  }
+  return base;
 };

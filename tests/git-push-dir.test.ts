@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import nodePath from "node:path";
 
+import { leadingFolder } from "../templates/.omp/scripts/git-cwd";
 import { gitViolation } from "../templates/.omp/scripts/git-rules";
 import { gitSync } from "./helpers";
 
@@ -241,5 +242,28 @@ describe("a literal cd chain judges the push at its folder", () => {
   test("a cd chain then a push to a protected branch is still blocked", () => {
     const { main, wt } = repos();
     expect(verdict(`cd ${wt} && git push origin main`, main)).toBeDefined();
+  });
+});
+
+describe("leadingFolder (where a `cd <dir> && gh …` command runs, for the PR gates)", () => {
+  test("a literal cd chain moves the folder, with ~ expanded the way the shell does", () => {
+    expect(
+      leadingFolder("cd /repo/kit && gh pr create --base main", "/work")
+    ).toBe("/repo/kit");
+    expect(leadingFolder("cd ~/kit && gh pr create", "/work")).toBe(
+      nodePath.join(homedir(), "kit")
+    );
+    expect(leadingFolder("cd kit; cd sub && gh pr view 3", "/work")).toBe(
+      "/work/kit/sub"
+    );
+  });
+
+  test("anything the shell could take elsewhere keeps the session folder", () => {
+    expect(leadingFolder("gh pr create --base main", "/work")).toBe("/work");
+    expect(leadingFolder("cd $HOME/kit && gh pr create", "/work")).toBe(
+      "/work"
+    );
+    expect(leadingFolder("cd /repo || gh pr create", "/work")).toBe("/work");
+    expect(leadingFolder("cd /repo | gh pr create", "/work")).toBe("/work");
   });
 });
