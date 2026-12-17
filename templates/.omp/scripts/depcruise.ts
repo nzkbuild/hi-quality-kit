@@ -23,12 +23,16 @@ const KNOWN = ".omp/depcruise-known.json";
 const roots = ["apps", "packages"].filter((dir) => existsSync(dir));
 const workspaces =
   roots.length === 0
-    ? ["src"]
+    ? ["src", "app", "pages"].filter((dir) => existsSync(dir))
     : roots.flatMap((dir) =>
         readdirSync(dir)
           .map((name) => nodePath.join(dir, name))
           .filter((path) => existsSync(nodePath.join(path, "package.json")))
       );
+
+if (workspaces.length === 0) {
+  throw new Error("depcruise: no src/, app/ or pages/ to cruise");
+}
 
 const thisRunsParts = mkdtempSync(nodePath.join(tmpdir(), "depcruise-"));
 const current: unknown[] = [];

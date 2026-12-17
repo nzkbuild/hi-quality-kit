@@ -1,0 +1,3 @@
+[test]
+# Playwright specs under e2e/ are not bun tests.
+pathIgnorePatterns = ["e2e/**"]

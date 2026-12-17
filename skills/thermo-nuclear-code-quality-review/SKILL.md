@@ -24,4 +24,4 @@ Each blocker comes with a repro: a call, input or test that shows it. No repro, 
 Naming, style, structure, file size, duplication and wording never block; list them under `Notes` for the PR body.
 
 ## Output
-Blockers first: file and line, the problem in one sentence, the repro, the fix in one sentence. Then `Notes`. The second-to-last line is exactly `Reviewed: <sha>` (`git rev-parse HEAD` at review time); the last line is exactly `Verdict: blocked` (any blocker) or `Verdict: clean`.
+Blockers first: file and line, the problem in one sentence, the repro, the fix in one sentence. Then `Notes`. The second-to-last line is exactly `Reviewed: <sha>` (`git rev-parse HEAD` at review time); the last line is exactly `Verdict: blocked` (any blocker) or `Verdict: clean`. When you reviewed a repo other than the session folder's, the line before `Reviewed:` is exactly `Repo: <absolute path of that repo>`; the hook records the verdict there.

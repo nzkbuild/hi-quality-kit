@@ -10,10 +10,9 @@ import nodePath from "node:path";
 import { z } from "zod";
 
 import {
-  corePins,
   driftedFiles,
   installedPlugins,
-  pluginGaps,
+  kitGaps,
 } from "../extensions/kit-health";
 import { HOOK_SKILLS, skillBody } from "../templates/.omp/hooks/pre/skills";
 import { CHROMIUM_ADVICE, cd4aConfigFile, findChromium } from "./browser-setup";
@@ -126,10 +125,7 @@ check(
   `${Bun.which("bun") ?? "missing"} (git hooks run \`bun x\` in non-interactive shells)`,
   { fix: "ln -s ~/.bun/bin/bun ~/.bun/bin/bunx ~/.local/bin/" }
 );
-const gaps = pluginGaps(
-  { "hi-quality-kit": { version: kitPlugin.version }, ...corePins() },
-  installedPlugins(pluginsDir)
-);
+const gaps = kitGaps(installedPlugins(pluginsDir), kitPlugin.version, KIT_ROOT);
 check(
   "plugins",
   gaps.length === 0,

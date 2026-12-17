@@ -10,7 +10,6 @@ import {
   mergeGate,
   createGate,
   committed,
-  prBase,
   prFlag,
   skillBody,
 } from "../templates/.omp/hooks/pre/skills";
@@ -289,15 +288,19 @@ describe("mergeGate (merge waits for green CI)", () => {
   });
 });
 
-describe("prBase and prFlag (gh pr create flags)", () => {
-  test("base from --base, -B or staging; quotes, owner prefixes and look-alikes in values", () => {
-    expect(prBase("gh pr create --fill --base main")).toBe("main");
-    expect(prBase("gh pr create -B release --fill")).toBe("release");
-    expect(prBase("gh pr create --fill")).toBe("staging");
-    expect(prBase('gh pr create --base "main" --title "Fix-B bug"')).toBe(
+const BASE = ["--base", "-B"];
+
+describe("prFlag (gh pr create flags)", () => {
+  test("base from --base or -B; quotes, owner prefixes and look-alikes in values", () => {
+    expect(prFlag("gh pr create --fill --base main", BASE)).toBe("main");
+    expect(prFlag("gh pr create -B release --fill", BASE)).toBe("release");
+    expect(prFlag("gh pr create --fill", BASE)).toBeUndefined();
+    expect(prFlag('gh pr create --base "main" --title "Fix-B bug"', BASE)).toBe(
       "main"
     );
-    expect(prBase('gh pr create --body "see -B 2" --fill')).toBe("staging");
+    expect(
+      prFlag('gh pr create --body "see -B 2" --fill', BASE)
+    ).toBeUndefined();
     expect(prFlag("gh pr create --head owner:feat/x", ["--head", "-H"])).toBe(
       "feat/x"
     );
