@@ -364,6 +364,25 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     await git("commit", "-qam", "one line more");
     expect(kinds(await prProblems(exec(root), feature))).toContain("ui");
   });
+  test("a screen file with a non-ASCII name or a binary screen asset still counts its size", async () => {
+    for (const [name, body] of [
+      ["src/app/café/page.tsx", constants(SMALL_UI_LINES + 1)],
+      ["src/app/logo.css", "a{}\0binary\0"],
+    ] as const) {
+      const { root, git } = repo();
+      const screen = nodePath.join(root, name);
+      mkdirSync(nodePath.dirname(screen), { recursive: true });
+      writeFileSync(screen, body);
+      await git("add", ".");
+      await git("commit", "-qm", "screen");
+      expect(await branchDiff(exec(root), "staging", "HEAD"), name).toContain(
+        name
+      );
+      expect(kinds(await prProblems(exec(root), feature)), name).toContain(
+        "ui"
+      );
+    }
+  });
   test("recording gate evidence or the gate ledger after a review keeps its verdict fresh", async () => {
     const { root, git } = repo();
     const head = await git("rev-parse", "HEAD");

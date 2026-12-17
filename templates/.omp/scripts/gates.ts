@@ -4,7 +4,7 @@ import nodePath from "node:path";
 import { decisionIds, tables, untestedSpecRows } from "./docs-check";
 import { carryRule } from "./gate-carry";
 import { SENSITIVE_WORDS } from "./sensitive-words";
-import { showAt, smallScreenChange } from "./small-diff";
+import { namesIn, showAt, smallScreenChange } from "./small-diff";
 
 export const CODE_FILE = /\.(?:[cm]?[jt]sx?|py)$/u;
 
@@ -149,16 +149,7 @@ export const lines = (text: string): string[] =>
 
 // Both paths of a move: a file moved out of a sensitive folder still needs that folder's review.
 const diffOf = async (exec: Exec, range: string): Promise<string[]> =>
-  lines(
-    await git(exec, [
-      "diff",
-      "--name-only",
-      "--no-renames",
-      range,
-      "--",
-      ...REVIEWED_PATHS,
-    ])
-  );
+  namesIn(exec, range, REVIEWED_PATHS);
 
 export const branchDiff = async (
   exec: Exec,

@@ -129,7 +129,11 @@ test("the preflight refuses to deploy with an empty DEPLOY_TOKEN", () => {
 
 const artifact = (repo: number, head: number, expired: boolean) => ({
   expired,
-  workflow_run: { repository_id: repo, head_repository_id: head },
+  workflow_run: {
+    repository_id: repo,
+    head_repository_id: head,
+    head_sha: `sha-${repo}-${head}-${expired}`,
+  },
 });
 
 test("the tree check counts only live artifacts from this repo's own runs", () => {
@@ -143,48 +147,97 @@ test("the tree check counts only live artifacts from this repo's own runs", () =
       artifact(1, 1, true),
     ],
   });
-  const result = Bun.spawnSync(["jq", filter], { stdin: Buffer.from(sample) });
-  expect(result.stdout.toString().trim()).toBe("1");
+  const result = Bun.spawnSync(["jq", "-r", filter], {
+    stdin: Buffer.from(sample),
+  });
+  expect(result.stdout.toString().trim()).toBe("sha-1-1-false");
 });
 
-// Runs the check job's "what this run must check" script as a push of one commit on top of a first one,
-// with a stub `gh` that reports how many live, non-fork check-pass artifacts exist for the code key.
-const runTested = (
-  found: number,
-  files: Record<string, string>
-): Map<string, string> => {
+// A change to apply in one commit: a file body, `null` to delete, or `{ from }` to move a file here.
+type Change = string | null | { from: string };
+
+type Run = {
+  // commits on top of the first one (app.ts, src/page.tsx, the real check.yml)
+  commits: Array<Record<string, Change>>;
+  // push: BEFORE is the first commit; root: no BEFORE; pr: base `staging` at the first commit; pr-nobase: no origin ref
+  event: "push" | "root" | "pr" | "pr-nobase";
+  // which runs report a pass for the code key: one at HEAD, one from an edited check.yml, or none
+  passed?: "head" | "edited-workflow";
+};
+
+const VERDICT = `.omp/evidence/review-${"a".repeat(40)}`;
+
+// Runs the check job's "what this run must check" script in a scratch repo, with a stub `gh` that lists
+// the head shas of the runs that uploaded a pass for the key.
+const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
   const step = workflow.jobs["check"]?.steps.find((s) => s.id === "tested");
   const dir = mkdtempSync(nodePath.join(tmpdir(), "tested-"));
-  const out = nodePath.join(dir, "out.txt");
-  const bin = nodePath.join(dir, "bin");
-  const git = (...args: string[]) =>
+  const out = nodePath.join(dir, ".out");
+  const bin = nodePath.join(dir, ".bin");
+  const git = (...args: string[]): string =>
     Bun.spawnSync(
       ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args],
       { cwd: dir }
-    );
+    )
+      .stdout.toString()
+      .trim();
+  const put = (name: string, body: string): void => {
+    mkdirSync(nodePath.dirname(nodePath.join(dir, name)), { recursive: true });
+    writeFileSync(nodePath.join(dir, name), body);
+  };
   try {
     git("init", "-q");
-    writeFileSync(nodePath.join(dir, "app.ts"), "export const a = 1;\n");
-    git("add", "app.ts");
-    git("commit", "-qm", "first");
-    for (const [name, body] of Object.entries(files)) {
-      mkdirSync(nodePath.dirname(nodePath.join(dir, name)), {
-        recursive: true,
-      });
-      writeFileSync(nodePath.join(dir, name), body);
-    }
+    writeFileSync(
+      nodePath.join(dir, ".git", "info", "exclude"),
+      ".out\n.bin/\n"
+    );
+    put("app.ts", "export const a = 1;\n");
+    put("src/page.tsx", "export const Page = 1;\n");
+    put(".github/workflows/check.yml", readFileSync(file, "utf-8"));
     git("add", "-A");
-    git("commit", "-qm", "second");
+    git("commit", "-qm", "first");
+    const first = git("rev-parse", "HEAD");
+    for (const changes of commits) {
+      for (const [name, change] of Object.entries(changes)) {
+        if (change === null) {
+          git("rm", "-q", name);
+        } else if (typeof change === "object") {
+          mkdirSync(nodePath.dirname(nodePath.join(dir, name)), {
+            recursive: true,
+          });
+          git("mv", change.from, name);
+        } else {
+          put(name, change);
+        }
+      }
+      git("add", "-A");
+      git("commit", "-qm", "change");
+    }
+    const head = git("rev-parse", "HEAD");
+    let shas = "";
+    if (passed === "head") {
+      shas = head;
+    } else if (passed === "edited-workflow") {
+      git("switch", "-qc", "side");
+      put(".github/workflows/check.yml", "jobs: {}\n");
+      git("commit", "-qam", "edited workflow");
+      shas = git("rev-parse", "HEAD");
+      git("switch", "-q", "-");
+    }
+    if (event === "pr") {
+      git("update-ref", "refs/remotes/origin/staging", first);
+    }
     mkdirSync(bin, { recursive: true });
-    writeFileSync(nodePath.join(bin, "gh"), `#!/bin/sh\necho ${found}\n`, {
+    writeFileSync(nodePath.join(bin, "gh"), `#!/bin/sh\necho "${shas}"\n`, {
       mode: 0o755,
     });
-    Bun.spawnSync(["bash", "-c", step?.run ?? "exit 9"], {
+    Bun.spawnSync(["bash", "-e", "-c", step?.run ?? "exit 9"], {
       cwd: dir,
       env: {
         GITHUB_OUTPUT: out,
         GITHUB_REPOSITORY: "o/r",
-        BASE_REF: "",
+        BASE_REF: event === "pr" || event === "pr-nobase" ? "staging" : "",
+        BEFORE: event === "push" ? first : "",
         PATH: `${bin}:/usr/bin:/bin`,
       },
     });
@@ -202,34 +255,50 @@ const runTested = (
   }
 };
 
-test("code that already passed check skips the run; docs-only changes run lint and docs; code runs it all", () => {
-  expect(runTested(1, { "app.ts": "export const a = 2;\n" }).get("mode")).toBe(
-    "skip"
-  );
+const mode = (run: Run): string | undefined => runTested(run).get("mode");
+const code = { "app.ts": "export const a = 2;\n" };
+const docs = { "docs/PRD.md": "# PRD\n", "README.md": "hi\n" };
+
+test("code a run of this same check.yml already passed is skipped; a pass from an edited check.yml is not trusted", () => {
+  expect(mode({ commits: [code], event: "push", passed: "head" })).toBe("skip");
+  expect(mode({ commits: [code], event: "pr", passed: "head" })).toBe("skip");
   expect(
-    runTested(0, { "docs/PRD.md": "# PRD\n", "README.md": "hi\n" }).get("mode")
-  ).toBe("docs");
-  expect(runTested(0, { ".omp/evidence/review-abc": "" }).get("mode")).toBe(
-    "docs"
-  );
-  expect(runTested(0, { "app.ts": "export const a = 2;\n" }).get("mode")).toBe(
-    "full"
-  );
-  expect(
-    runTested(0, { "docs/PRD.md": "x\n", "src/x.ts": "x\n" }).get("mode")
+    mode({ commits: [code], event: "pr", passed: "edited-workflow" })
   ).toBe("full");
 });
 
-test("a commit that only records a review verdict keeps the code key, so a passed run is not repeated", () => {
-  const plain = runTested(0, { "app.ts": "export const a = 2;\n" }).get("key");
-  const withVerdict = runTested(0, {
-    "app.ts": "export const a = 2;\n",
-    ".omp/evidence/review-abc": "",
-  }).get("key");
-  expect(withVerdict).toBe(plain);
+test("docs-only pushes and PRs run lint and docs only; code, moves into docs/ and MDX run everything", () => {
+  expect(mode({ commits: [docs], event: "push" })).toBe("docs");
+  expect(mode({ commits: [{ [VERDICT]: "" }], event: "push" })).toBe("docs");
+  expect(mode({ commits: [docs], event: "pr" })).toBe("docs");
+  expect(mode({ commits: [code], event: "push" })).toBe("full");
+  expect(mode({ commits: [code], event: "pr" })).toBe("full");
   expect(
-    runTested(0, { "app.ts": "export const a = 3;\n" }).get("key")
-  ).not.toBe(plain);
+    mode({ commits: [{ ...docs, "src/x.ts": "x\n" }], event: "push" })
+  ).toBe("full");
+  expect(
+    mode({
+      commits: [{ "docs/page.md": { from: "src/page.tsx" } }],
+      event: "push",
+    })
+  ).toBe("full");
+  expect(
+    mode({ commits: [{ "docs/intro.mdx": "# Hi\n" }], event: "push" })
+  ).toBe("full");
+});
+
+test("any doubt about the range runs everything: code then docs in one push, a first push, a missing base", () => {
+  expect(mode({ commits: [code, docs], event: "push" })).toBe("full");
+  expect(mode({ commits: [docs], event: "root" })).toBe("full");
+  expect(mode({ commits: [docs], event: "pr-nobase" })).toBe("full");
+});
+
+test("only a review verdict file leaves the code key unchanged; any other file under .omp/evidence/ changes it", () => {
+  const key = (changes: Record<string, Change>): string | undefined =>
+    runTested({ commits: [code, changes], event: "push" }).get("key");
+  const plain = runTested({ commits: [code], event: "push" }).get("key");
+  expect(key({ [VERDICT]: "" })).toBe(plain);
+  expect(key({ ".omp/evidence/notes.ts": "export {};\n" })).not.toBe(plain);
 });
 
 test("lint and the docs check run unless skipped; build, tests, journeys and the pass record only in a full run", () => {

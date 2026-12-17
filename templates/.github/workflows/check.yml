@@ -18,30 +18,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # mode: skip when a non-fork run already passed this code (the tree without .omp/evidence/, so a merge
-      # or a commit that only records a review verdict does not re-run it); docs when every changed file is
-      # docs (lint and docs check only); full otherwise.
+      # mode: skip when a same-repo run of this same check.yml already passed this code (the tree without
+      # review verdict files, so a merge or a verdict-only commit does not re-run it); docs when every file
+      # the run adds is a Markdown or text doc (lint and docs check only); full otherwise, and on any doubt.
       - id: tested
         name: what this run must check
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          key="$(git ls-tree -r HEAD | grep -v "$(printf '\t').omp/evidence/" | git hash-object --stdin)"
+          tab="$(printf '\t')"
+          verdict='\.omp/evidence/(review|ui|security|verify)-[0-9a-f]{40}$'
+          key="$(git ls-tree -r HEAD | grep -vE "${tab}${verdict}" | git hash-object --stdin)"
           echo "key=$key" >> "$GITHUB_OUTPUT"
-          found="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$key" \
-            --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')"
-          if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF...HEAD"; else range="HEAD^1..HEAD"; fi
-          code="$(git diff --name-only "$range" | grep -vE '^(docs/.*\.(md|mdx|txt)|[^/]+\.md|\.omp/evidence/.*)$' || true)"
-          if [ "$found" -gt 0 ]; then
-            echo "this code already passed check; skipping the repeat run"
-            echo "mode=skip" >> "$GITHUB_OUTPUT"
-          elif [ -z "$code" ]; then
-            echo "docs-only change: lint and docs check only"
-            echo "mode=docs" >> "$GITHUB_OUTPUT"
-          else
-            echo "mode=full" >> "$GITHUB_OUTPUT"
+          workflow="$(git rev-parse HEAD:.github/workflows/check.yml 2>/dev/null || echo none)"
+          mode=full
+          # A run only counts when it ran this check.yml: a PR could otherwise upload a pass from an edited one.
+          for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$key" \
+            --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.head_sha'); do
+            if [ "$(git rev-parse "$sha:.github/workflows/check.yml" 2>/dev/null)" = "$workflow" ]; then mode=skip; fi
+          done
+          if [ "$mode" = full ]; then
+            if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF...HEAD"
+            elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then range="$BEFORE..HEAD"
+            else range=""; fi
+            if [ -n "$range" ] && names="$(git -c core.quotePath=false diff --name-only --no-renames "$range")"; then
+              if ! printf '%s\n' "$names" | grep -vE '^$|^(docs/.*\.(md|txt)|[^/]+\.md)$' | grep -vE "^${verdict}" >/dev/null; then mode=docs; fi
+            fi
           fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "check mode: $mode"
       - if: steps.tested.outputs.mode != 'skip'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

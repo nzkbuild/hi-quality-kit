@@ -4,6 +4,24 @@ import type { Exec } from "./gates";
 // interface review is for changes a visitor would see as a new look, not a renamed class or a moved prop.
 export const SMALL_UI_LINES = 20;
 
+// NUL-separated output: git quotes a path with non-ASCII or special characters in line output, and a
+// quoted path would match no file pattern.
+const diffRecords = async (exec: Exec, args: string[]): Promise<string[]> => {
+  const result = await exec("git", ["diff", "-z", "--no-renames", ...args]);
+  if (result.code !== 0) {
+    throw new Error(`git diff ${args.join(" ")} exited ${result.code}`);
+  }
+  return result.stdout.split("\0").filter((record) => record !== "");
+};
+
+/** The paths `range` changes under `paths`, both sides of a move. */
+export const namesIn = async (
+  exec: Exec,
+  range: string,
+  paths: string[]
+): Promise<string[]> =>
+  diffRecords(exec, ["--name-only", range, "--", ...paths]);
+
 const linesOf = (row: string): number => {
   const [added = "-", removed = "-"] = row.split("\t");
   // git prints "-" for a binary file: count it as large
@@ -32,13 +50,14 @@ export const smallScreenChange = async (
   if (!diff.some((file) => isScreen(file))) {
     return true;
   }
-  const stat = await exec("git", ["diff", "--numstat", "--no-renames", range]);
-  if (stat.code !== 0) {
-    return false;
-  }
-  const total = stat.stdout
-    .split("\n")
-    .filter((row) => isScreen(row.split("\t").at(-1) ?? ""))
-    .reduce((sum, row) => sum + linesOf(row), 0);
-  return total <= SMALL_UI_LINES;
+  // a failed diff counts as a large change: the interface review stays
+  const rows = await diffRecords(exec, ["--numstat", range]).catch(
+    (): string[] | undefined => undefined
+  );
+  return (
+    rows !== undefined &&
+    rows
+      .filter((row) => isScreen(row.split("\t").at(-1) ?? ""))
+      .reduce((sum, row) => sum + linesOf(row), 0) <= SMALL_UI_LINES
+  );
 };

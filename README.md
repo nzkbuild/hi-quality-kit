@@ -10,7 +10,7 @@ A coding agent writes code fast and says "done" early. The kit turns quality int
 
 - **Process:** `METHOD.md`. Spec, design, then a short task loop: test first, prove, one review, PR.
 - **Kit skills:** `kit-mode` (routes each task to a pstack playbook), `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review`. Verification skills (`create-verification-skill` and the three others) come from pstack; `skills/kit-mode/verification-addendum.md` holds the kit's rules on top.
-- **Review agents:** `thermo-nuclear-code-quality-review` checks code, `interface-reviewer` checks screens, `security-auditor` checks money, sign-in, permissions, secrets and webhooks. Each runs once per PR.
+- **Review agents:** `thermo-nuclear-code-quality-review` checks code, `interface-reviewer` checks screens (changes over 20 lines), `security-auditor` checks money, sign-in, permissions, secrets and webhooks. Each runs once per PR.
 - **Plugins**, pinned to exact commits:
   - Core (always installed): ponytail, caveman, mattpocock skills, taste-skill, anti-slop, security-audit, interfaces, emil, web-quality, pstack.
   - Stack plugins (Stripe, Expo, Docker, Hono, Vercel, Supabase, Playwright and more) install into a project only when `init-project.ts` detects that stack.
