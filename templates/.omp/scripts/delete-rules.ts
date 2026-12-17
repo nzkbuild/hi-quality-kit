@@ -5,7 +5,7 @@ import nodePath from "node:path";
 const RM_TARGET_FLAGS = /^-[a-zA-Z]*[rR]|^--recursive$/u;
 
 // The kit's own folders (`.omp`, and its hooks, scripts, evidence and agents) of any repo.
-const KIT_DIR = /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$))?$/u;
+const KIT_DIR = /^\.omp(?:$|\/(?:hooks|scripts|evidence|agents)(?:\/|$))/u;
 
 const FIND_TEST = /^(?:-|\(|!)/u;
 
@@ -75,7 +75,8 @@ const badOperand = (word: string, session: string, dir: string): boolean => {
     unsafeTarget(word, session, dir) ||
     ["", ".git", "*", ".*"].includes(inside) ||
     inside.startsWith(".git/") ||
-    KIT_DIR.test(inside)
+    KIT_DIR.test(inside) ||
+    (fenceOf(target, session) !== session && /[*?[{]/u.test(word))
   );
 };
 

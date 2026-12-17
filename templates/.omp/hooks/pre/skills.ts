@@ -9,7 +9,6 @@ import type {
   ToolResultEventResult,
 } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 
-import { commandIndex } from "../../scripts/approve-run";
 import {
   CODE_FILE,
   EVIDENCE_DIR,
@@ -59,18 +58,21 @@ type GhRun = { args: string[]; chained: boolean };
  * string), and whether other work than a `cd` runs before it.
  */
 const ghPr = (command: string, subcommand: string): GhRun | undefined => {
-  const argvs = executed(command).map((argv) => argv.slice(commandIndex(argv)));
+  const argvs = executed(command);
   for (const [at, argv] of argvs.entries()) {
-    const pr = argv.indexOf("pr");
-    if (
-      (argv[0]?.split("/").at(-1) ?? "") === "gh" &&
-      pr !== -1 &&
-      argv[pr + 1] === subcommand
-    ) {
-      return {
-        args: argv.slice(pr + 2),
-        chained: argvs.slice(0, at).some((before) => before[0] !== "cd"),
-      };
+    // Any position: `tmux new gh pr merge 3` or a wrapper the guard does not know still reaches the gate.
+    for (const [place, word] of argv.entries()) {
+      const pr = argv.indexOf("pr", place);
+      if (
+        (word.split("/").at(-1) ?? "") === "gh" &&
+        pr !== -1 &&
+        argv[pr + 1] === subcommand
+      ) {
+        return {
+          args: argv.slice(pr + 2),
+          chained: argvs.slice(0, at).some((before) => before[0] !== "cd"),
+        };
+      }
     }
   }
   return undefined;

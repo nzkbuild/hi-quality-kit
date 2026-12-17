@@ -378,3 +378,104 @@ describe("the gate failure message names the folder only when it is the cause", 
     });
   });
 });
+
+const wrap = (run: string): string[] => [
+  `tmux new '${run}'`,
+  `screen -dm sh -c '${run}'`,
+  `trap '${run}' EXIT`,
+  `ssh host '${run}'`,
+  `nodemon --exec '${run}'`,
+  `watchexec -- '${run}'`,
+  `echo '${run}' | sh`,
+  `echo '${run}' | bash`,
+  `echo '${run}' | xargs -0 sh -c`,
+  `source /dev/stdin <<< '${run}'`,
+  `sh <<EOF\n${run}\nEOF`,
+  `ksh -c '${run}'`,
+  `fish -c '${run}'`,
+  `busybox sh -c '${run}'`,
+  `env -S '${run}'`,
+  `builtin eval '${run}'`,
+  `setsid sh -c '${run}'`,
+  `stdbuf -oL sh -c '${run}'`,
+  `exec -a x sh -c '${run}'`,
+  `python3 -c"import os; os.system('${run}')"`,
+  `awk 'BEGIN{system("${run}")}'`,
+  `node -p 'require("child_process").execSync("${run}")'`,
+  `node --eval='require("child_process").execSync("${run}")'`,
+  `perl -E 'system("${run}")'`,
+  `ruby -e 'system("${run}")'`,
+];
+
+describe("fail closed: a string any command is handed may run", () => {
+  const APPROVE = "bun .omp/scripts/approve.ts";
+  const MERGE = "gh pr merge 5 --squash";
+  test.each(wrap(APPROVE))("bash %s is blocked", async (command) => {
+    expect(await guardCall("bash", { command })).toMatchObject({ block: true });
+  });
+  test.each(wrap(MERGE))("%s waits for green CI", async (command) => {
+    const { exec } = spy();
+    expect(await mergeGate(command, exec)).toContain("not green");
+  });
+  test.each([
+    `if true; then ${MERGE}; fi`,
+    `{ ${MERGE}; }`,
+    `! ${MERGE}`,
+    `builtin ${MERGE}`,
+    `setsid ${MERGE}`,
+    `stdbuf -oL ${MERGE}`,
+    `tmux new ${MERGE}`,
+  ])("%s still reaches the merge gate", async (command) => {
+    const { exec } = spy();
+    expect(await mergeGate(command, exec)).toContain("not green");
+  });
+  test.each([
+    `if true; then ${APPROVE}; fi`,
+    `builtin ${APPROVE}`,
+    `setsid ${APPROVE}`,
+    `stdbuf -oL ${APPROVE}`,
+    `exec -a x ${APPROVE}`,
+  ])("bash %s is blocked", async (command) => {
+    expect(await guardCall("bash", { command })).toMatchObject({ block: true });
+  });
+  test.each([
+    `git commit -m "docs: ${APPROVE}, then ${MERGE}"`,
+    `git commit -F msg.txt -m 'mentions ${MERGE}'`,
+    `git tag -m "release: ${APPROVE}" v1`,
+    `gh pr comment 5 --body "run ${MERGE} and ${APPROVE}"`,
+    `gh issue create --title "${APPROVE}" --body "${MERGE}"`,
+    `echo "${APPROVE} and ${MERGE}"`,
+    `printf '%s\\n' '${APPROVE}'`,
+    `cat > f.md <<'EOF'\n${APPROVE}\n${MERGE}\nEOF`,
+  ])("%s starts no gate and is not blocked", async (command) => {
+    const { exec, calls } = spy();
+    expect(await mergeGate(command, exec)).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(await guardCall("bash", { command })).toBeUndefined();
+  });
+  test.each([
+    `import os\nos.system("echo hi\\n${APPROVE}")`,
+    `import subprocess\nsubprocess.run("true\\t&&\\n${APPROVE}", shell=True)`,
+    `import subprocess\nsubprocess.run('${APPROVE}\\'', shell=True)`,
+  ])("an eval cell with escapes in its string is blocked", async (code) => {
+    expect(await guardCall("eval", { code })).toMatchObject({ block: true });
+  });
+  test("an eval cell whose string only mentions the file passes", async () => {
+    const code = `import subprocess\nsubprocess.run(["git", "commit", "-m", "docs: ${APPROVE}"])`;
+    expect(await guardCall("eval", { code })).toBeUndefined();
+  });
+});
+
+describe("another repo: kit folders at any depth, globs and braces", () => {
+  const other = nodePath.join(outside, "laman");
+  test.each([
+    `rm -rf ${nodePath.join(other, ".omp", "hooks", "pre")}`,
+    `rm -rf ${nodePath.join(other, ".omp", "hooks", "pre", "guard.ts")}`,
+    `rm -rf ${other}/{.git,src}`,
+    `rm -rf ${other}/.g*`,
+    `rm -rf ${other}/.[!.]*`,
+    `rm -rf ${other}/ev*`,
+  ])("%s is blocked", async (command) => {
+    expect(await guardCall("bash", { command })).toMatchObject({ block: true });
+  });
+});
