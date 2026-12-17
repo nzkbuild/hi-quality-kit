@@ -26,6 +26,7 @@ import type { GitOut } from "../../scripts/end-check";
 import { CODE_FILE } from "../../scripts/gates";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
+import { DOOP_KEY_DENIED, typesDoopKey } from "../../scripts/secret-rules";
 import {
   colonSections,
   EDIT_TOOLS,
@@ -250,6 +251,9 @@ const bashGate = (
   written: string[],
   cwd: string
 ): Block | undefined => {
+  if (typesDoopKey(command)) {
+    return block(DOOP_KEY_DENIED);
+  }
   const rule = gitViolation(command, cwd, headBranch);
   if (rule !== undefined) {
     return block(
@@ -287,6 +291,9 @@ const evalGate = (
   written: string[],
   cwd: string
 ): Block | undefined => {
+  if (typesDoopKey(code)) {
+    return block(DOOP_KEY_DENIED);
+  }
   const rule = gitViolation(code, cwd, headBranch);
   if (rule !== undefined) {
     return block(

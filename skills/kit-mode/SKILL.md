@@ -18,6 +18,7 @@ Read each as `skill://poteto-mode/playbooks/<name>.md`.
 | Fix slowness | `perf-issue` | `trace-forensics` for traces |
 | Improve a measured number | `hillclimb` | |
 | Build a feature | `feature` | |
+| New product or screens from an idea | `feature` | `product-spec` first (docs), then `ux-ui`, then design in Doop per `METHOD.md` §4, all before any scaffold or screen code |
 | Restructure without behaviour change | `refactoring` | |
 | Test a fork by running it | `prototype` | |
 | Match a design or screenshot | `visual-parity` | |

@@ -8,7 +8,7 @@ Every claim the design depends on, with how it was checked. Status: **Verified**
 ## Stand-in gates
 Gates and their pass rules: `~/hi-quality-kit/METHOD.md` §5 (design gate, usability, accessibility, performance, phase exit). They are run by machines and fresh agents; none waits for a person. A result is Verified only with its evidence saved (report, screenshots, scan output, scores). A failed run lists its defects; each is fixed or gets a DECISIONS row, then the gate runs again.
 
-Visual judge rubric (score 1–5 each, judged as the persona would see it, not as a designer):
+Visual judge rubric (advisory: the Design gate is `interface-reviewer` plus the overlap check; scores guide fixes and block nothing. Score 1–5 each, judged as the persona would see it, not as a designer):
 1. I can tell what this screen is for within five seconds.
 2. The one next step is obvious.
 3. Text is easy to read at this size, and nothing is cut off or overlapping.

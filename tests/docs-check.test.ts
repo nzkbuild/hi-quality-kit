@@ -296,8 +296,21 @@ describe("checkDocsSize", () => {
       checkDocsSize("Size: small", { "docs/PRD.md": 3000, "docs/TRD.md": 1000 })
     ).toEqual([]);
   });
-  test("large has no budget; a missing size fails", () => {
-    expect(checkDocsSize("Size: large", { "docs/PRD.md": 50_000 })).toEqual([]);
+  test("large has a 24000-word budget; a missing size fails", () => {
+    expect(checkDocsSize("Size: large", { "docs/PRD.md": 24_000 })).toEqual([]);
+    expect(
+      checkDocsSize("Size: large", { "docs/PRD.md": 24_001 })[0]?.rule
+    ).toBe("docs-size");
     expect(checkDocsSize("# PRD", {})[0]?.rule).toBe("docs-size");
+  });
+  test("IPD and VERIFICATION ledgers grow by process and stay out of the count", () => {
+    const root = tree({
+      "docs/PRD.md": "Size: small\n",
+      "docs/IPD.md": `${"word ".repeat(9000)}\n`,
+      "docs/VERIFICATION.md": `${"word ".repeat(9000)}\n`,
+    });
+    expect(
+      at(checkProject(root)).filter((row) => row.endsWith("docs-size"))
+    ).toEqual([]);
   });
 });

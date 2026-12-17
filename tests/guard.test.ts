@@ -999,3 +999,31 @@ describe("the kit's lint and format configs are managed only where the kit lock 
     expect(editAt(tree(), "oxlint.config.ts")).toBeUndefined();
   });
 });
+
+describe("a Doop key never appears in a command", () => {
+  test.each([
+    "export DOOP_API_KEY=dpk_abcdef123456",
+    "DOOP_API_KEY=abcdef123456 bun run x",
+    "DOOP_API_KEY='abcdef123456' o2ctl mcp mount doop",
+    "o2ctl mcp mount doop --token dpk_abcdef123456",
+    'curl -H "Authorization: Bearer dpk_abcdef123456" https://doop.design/mcp',
+  ])("%s is blocked", async (command) => {
+    expect(await call("main", "bash", { command })).toMatchObject({
+      block: true,
+      reason: expect.stringContaining("~/.config/doop/key"),
+    });
+  });
+  test("the same key in an eval cell is blocked", async () => {
+    expect(
+      await call("main", "eval", { code: "const k = 'dpk_abcdef123456'" })
+    ).toMatchObject({ block: true });
+  });
+  test.each([
+    'o2ctl mcp mount doop --replace --url https://doop.design/mcp --token "$(cat ~/.config/doop/key)"',
+    'DOOP_API_KEY="$(cat ~/.config/doop/key)" bun run x',
+    "echo DOOP_API_KEY=",
+    "grep -rn dpk_ docs",
+  ])("%s passes", async (command) => {
+    expect(await call("main", "bash", { command })).toBeUndefined();
+  });
+});

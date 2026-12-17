@@ -268,11 +268,12 @@ const listDir = (root: string, dir: string): string[] =>
     : [];
 
 // Docs are sized to the project's risk (METHOD §3): `Size: small|medium|large` in PRD.md sets a word budget for
-// docs/*.md, DECISIONS.md and LESSONS.md aside (an append-only log and a capped list). A placeholder size is a
+// docs/*.md, with DECISIONS.md, LESSONS.md, IPD.md and VERIFICATION.md aside (ledgers that grow by process). A placeholder size is a
 // fresh template: skipped.
 const BUDGET = new Map([
   ["small", 4000],
   ["medium", 12_000],
+  ["large", 24_000],
 ]);
 
 export const checkDocsSize = (
@@ -342,9 +343,13 @@ export const checkProject = (root: string): Violation[] => {
   const docs = listDir(root, "docs")
     .filter((name) => name.endsWith(".md"))
     .map((name) => `docs/${name}`);
-  const budgeted = docs.filter(
-    (path) => path !== DECISIONS && path !== LESSONS
-  );
+  const ledgers = new Set([
+    DECISIONS,
+    LESSONS,
+    "docs/IPD.md",
+    "docs/VERIFICATION.md",
+  ]);
+  const budgeted = docs.filter((path) => !ledgers.has(path));
   const ids = decisionIds(read(DECISIONS) ?? "");
   return [
     ...packages.flatMap((path) =>
