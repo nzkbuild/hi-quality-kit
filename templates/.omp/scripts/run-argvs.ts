@@ -1,4 +1,4 @@
-import { commandIndex } from "./approve-run";
+import { commandIndex, runsApprove, SPAWNS } from "./approve-run";
 import { gitRuns } from "./git-rules";
 
 // Commands that run a string handed to them as a command; any other command only receives it as text.
@@ -29,3 +29,21 @@ export const executed = (argvs: string[][]): string[][] => {
     return left <= 0;
   });
 };
+
+// A string literal of eval code (Python, JS, template); an escaped quote stays inside it.
+const LITERAL = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`]*`/gu;
+
+/**
+ * True when an eval cell starts a process and a string it holds runs `approve.ts`: as a whole argument
+ * (`["bun", ".omp/scripts/approve.ts"]`) or as a shell command (`sh("bun approve.ts")`). A string that only
+ * mentions the file, such as a commit message, does not.
+ */
+export const evalRunsApprove = (code: string): boolean =>
+  SPAWNS.test(code) &&
+  (code.match(LITERAL) ?? []).some((literal) => {
+    const text = literal.slice(1, -1);
+    return (
+      text.includes("approve.ts") &&
+      (runsApprove([[text]]) || runsApprove(executed(gitRuns(text).argvs)))
+    );
+  });

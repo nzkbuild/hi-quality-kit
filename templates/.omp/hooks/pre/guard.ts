@@ -7,12 +7,7 @@ import type {
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 
-import {
-  commandIndex,
-  evalRunsApprove,
-  runsApprove,
-  SPAWNS,
-} from "../../scripts/approve-run";
+import { commandIndex, runsApprove, SPAWNS } from "../../scripts/approve-run";
 import { browserRefusal } from "../../scripts/browser-rules";
 import { destructiveDelete } from "../../scripts/delete-rules";
 import {
@@ -24,8 +19,10 @@ import { OWNER_ROW } from "../../scripts/docs-check";
 import { endOfRunCheck } from "../../scripts/end-check";
 import type { GitOut } from "../../scripts/end-check";
 import { CODE_FILE } from "../../scripts/gates";
+import { leadingFolder } from "../../scripts/git-cwd";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
+import { evalRunsApprove, executed } from "../../scripts/run-argvs";
 import {
   colonSections,
   EDIT_TOOLS,
@@ -256,7 +253,7 @@ const bashGate = (
       `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`
     );
   }
-  if (runsApprove(gitRuns(command).argvs)) {
+  if (runsApprove(executed(gitRuns(command).argvs))) {
     return block(APPROVE_DENIED);
   }
   if (deploymentApprovalRuns(gitRuns(command).argvs)) {
@@ -269,7 +266,11 @@ const bashGate = (
   if (exposesDevServer(gitRuns(command).argvs)) {
     return block(DEV_SERVER_DENIED);
   }
-  const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
+  const doomed = destructiveDelete(
+    gitRuns(command).argvs,
+    cwd,
+    leadingFolder(command, cwd)
+  );
   if (doomed !== undefined) {
     return block(
       `\`rm -r ${doomed}\` would delete the repo root, .git, your home folder or files outside the repo. Name the files inside the repo to remove.`

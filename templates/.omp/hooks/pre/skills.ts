@@ -9,6 +9,7 @@ import type {
   ToolResultEventResult,
 } from "@oh-my-pi/pi-coding-agent/extensibility/hooks";
 
+import { commandIndex } from "../../scripts/approve-run";
 import {
   CODE_FILE,
   EVIDENCE_DIR,
@@ -17,11 +18,13 @@ import {
   lines,
   prKind,
   prProblems,
-  resolveRef,
 } from "../../scripts/gates";
 import type { Exec, PrKind } from "../../scripts/gates";
+import { baseBranch, resolveRef } from "../../scripts/git-base";
 import { leadingFolder } from "../../scripts/git-cwd";
+import { gitRuns } from "../../scripts/git-rules";
 import { cleanVerdicts, recordEvidence } from "../../scripts/reviews";
+import { executed } from "../../scripts/run-argvs";
 import {
   EDIT_TOOLS,
   strings,
@@ -49,7 +52,37 @@ const PLUGIN_CACHE = nodePath.join(
 // pstack ships a `tdd` too; the kit's copy is the mattpocock one.
 const SKILL_OWNER = new Map([["tdd", "*___mattpocock-skills___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
-const PR_MERGE = /\bgh\s+pr\s+merge\b(?<checks>.*)$/mu;
+
+type GhRun = { args: string[]; chained: boolean };
+
+/**
+ * The arguments of the `gh pr <sub>` command a bash command really runs (not one named in a heredoc body or a quoted
+ * string), and whether other work than a `cd` runs before it.
+ */
+const ghPr = (command: string, subcommand: string): GhRun | undefined => {
+  const argvs = executed(gitRuns(command).argvs).map((argv) =>
+    argv.slice(commandIndex(argv))
+  );
+  for (const [at, argv] of argvs.entries()) {
+    const pr = argv.indexOf("pr");
+    if (
+      (argv[0]?.split("/").at(-1) ?? "") === "gh" &&
+      pr !== -1 &&
+      argv[pr + 1] === subcommand
+    ) {
+      return {
+        args: argv.slice(pr + 2),
+        chained: argvs.slice(0, at).some((before) => before[0] !== "cd"),
+      };
+    }
+  }
+  return undefined;
+};
+
+const ownCall = (run: GhRun, what: string): string =>
+  run.chained
+    ? `\nRun \`gh pr ${what}\` as its own call, not chained after other commands.`
+    : "";
 
 const skillRead = (toolName: string, input: ToolInput): string | undefined =>
   toolName === "read"
@@ -112,8 +145,8 @@ const requiredChecks = async (
   return rules.code === 0 ? lines(rules.stdout) : [];
 };
 
-const notGreen = (detail: string, out: string): string =>
-  `hi-quality-kit: CI is not green on this PR (${detail}). Wait for every check to pass, fix any failure, then merge.\n\n${out.slice(-1500)}`;
+const notGreen = (detail: string, out: string, own: string): string =>
+  `hi-quality-kit: CI is not green on this PR (${detail}). Wait for every check to pass, fix any failure, then merge.${own}\n\n${out.slice(-1500)}`;
 
 /**
  * Blocks `gh pr merge` until the checks the base branch's ruleset requires passed (`gh api .../rules/branches`);
@@ -123,11 +156,12 @@ export const mergeGate = async (
   command: string,
   exec: Exec
 ): Promise<string | undefined> => {
-  const merge = PR_MERGE.exec(command);
-  if (merge === null) {
+  const merge = ghPr(command, "merge");
+  if (merge === undefined) {
     return undefined;
   }
-  const checksCommand = checksArgs(merge.groups?.["checks"] ?? "");
+  const own = ownCall(merge, "merge");
+  const checksCommand = checksArgs(merge.args.join(" "));
   const required = await requiredChecks(
     ["pr", "view", ...checksCommand.slice(2)],
     exec
@@ -136,7 +170,7 @@ export const mergeGate = async (
     const checks = await exec("gh", checksCommand);
     return checks.code === 0
       ? undefined
-      : notGreen(`\`gh pr checks\` exit ${checks.code}`, checks.stdout);
+      : notGreen(`\`gh pr checks\` exit ${checks.code}`, checks.stdout, own);
   }
   const checks = await exec("gh", [
     ...checksCommand,
@@ -154,7 +188,11 @@ export const mergeGate = async (
   const open = required.filter((name) => !passed.has(name));
   return open.length === 0
     ? undefined
-    : notGreen(`required checks not passed: ${open.join(", ")}`, checks.stdout);
+    : notGreen(
+        `required checks not passed: ${open.join(", ")}`,
+        checks.stdout,
+        own
+      );
 };
 
 /** The value of a `gh pr create` flag (`--base x`, `--base=x`, `-B x`), unquoted, without an `owner:` prefix. */
@@ -176,10 +214,6 @@ export const prFlag = (
     ? undefined
     : raw.replaceAll(/^["']|["']$/gu, "").replace(/^[^:]*:/u, "");
 };
-
-/** The PR base: `--base`/`-B` of the `gh pr create` command, else staging. */
-export const prBase = (command: string): string =>
-  prFlag(command, ["--base", "-B"]) ?? "staging";
 
 /** The lead skill of the job a file edit belongs to. */
 export const leadSkill = (file: string): string | undefined => {
@@ -220,10 +254,11 @@ export const createGate = async (
   command: string,
   exec: Exec
 ): Promise<string | undefined> => {
-  if (!PR_CREATE.test(command)) {
+  const create = ghPr(command, "create");
+  if (create === undefined) {
     return undefined;
   }
-  const named = prBase(command);
+  const named = prFlag(command, ["--base", "-B"]) ?? (await baseBranch(exec));
   const [current, clean, base] = await Promise.all([
     git(exec, ["rev-parse", "--abbrev-ref", "HEAD"]),
     committed(exec),
@@ -245,12 +280,24 @@ export const createGate = async (
   if (problems.length === 0) {
     return undefined;
   }
+  const others = await exec("git", [
+    "ls-files",
+    "--others",
+    "--exclude-standard",
+    "--",
+    EVIDENCE_DIR,
+  ]);
+  const untracked = lines(others.stdout);
+  const spawn =
+    untracked.length > 0
+      ? `The verdicts are recorded but not committed (${untracked.join(", ")}). Commit ${EVIDENCE_DIR}/ in its own call, then run \`gh pr create\` alone.`
+      : `Spawn each named agent once; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`;
   const fix: Record<PrKind, string> = {
     release: `Run each gate (METHOD §5), record it in docs/VERIFICATION.md with its evidence, and close every Assumed claim.\n\n${skillBlock(HOOK_SKILLS.audit)}\n\n${skillBlock(HOOK_SKILLS.burnDown)}`,
-    feature: `Spawn each named agent once; the hook adds its clean verdict to ${EVIDENCE_DIR}/. Commit that folder, then create the PR.`,
+    feature: spawn,
     "wrong-base": "Retarget the PR with `--base staging`.",
   };
-  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}`;
+  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}${ownCall(create, "create")}`;
 };
 
 export default function skills(pi: HookAPI): void {
@@ -285,9 +332,17 @@ export default function skills(pi: HookAPI): void {
       const where = leadingFolder(command, ctx.cwd);
       const exec: Exec = async (cmd, args) =>
         pi.exec(cmd, args, { cwd: where, timeout: 30_000 });
-      const reason =
-        (await mergeGate(command, exec)) ?? (await createGate(command, exec));
-      return reason === undefined ? undefined : { block: true, reason };
+      try {
+        const reason =
+          (await mergeGate(command, exec)) ?? (await createGate(command, exec));
+        return reason === undefined ? undefined : { block: true, reason };
+      } catch {
+        // A failed `cd` leaves no folder to run the gates in; exec throws ENOENT.
+        return {
+          block: true,
+          reason: `hi-quality-kit: cannot judge \`gh pr\` in \`${where}\`: the folder does not exist or cannot be entered. Check the \`cd\` path, then run it again.`,
+        };
+      }
     }
   );
 
