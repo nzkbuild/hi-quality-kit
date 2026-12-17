@@ -10,20 +10,21 @@ const CARRYABLE = new Set([
   "honesty and trust",
 ]);
 
-// Static assets, content and the dependencies that build them; shipped code is the caller's predicate.
-const VISITOR_FACING =
-  /(?:^|\/)(?:public|static|assets|content)\/|^(?:package\.json|bun\.lockb?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/u;
+// Files no visitor gets: kit and CI config, gate reports, design drafts, and docs other than the specs the
+// gates judge against (PRD flows, TRD budgets, DBD looks). Anything else, data and config included, counts.
+const BEHIND_THE_SCENES =
+  /^(?:\.omp|\.github|evidence|design)\/|^docs\/(?!(?:PRD|TRD|DBD)\.md$).*\.(?:md|mdx|txt)$|^[^/]+\.md$/u;
 
 /**
- * Whether a `carried` row for `gate` citing `path` counts: there is an earlier release, nothing a visitor
- * gets changed since it, and the cited report is a gate report still in the tree at the release head.
+ * Whether a `carried` row for `gate` citing `path` counts: there is an earlier release, every file changed
+ * since it is a test or behind the scenes, and the cited report is a gate report still in the tree.
  */
 export const carryRule =
   (opts: {
     tagged: boolean;
     changed: string[];
     atHead: Set<string>;
-    shipped: (file: string) => boolean;
+    test: (file: string) => boolean;
     gateEvidence: (path: string) => boolean;
   }) =>
   (gate: string, path: string): boolean =>
@@ -31,6 +32,6 @@ export const carryRule =
     CARRYABLE.has(gate) &&
     opts.gateEvidence(path) &&
     opts.atHead.has(path) &&
-    !opts.changed.some(
-      (file) => opts.shipped(file) || VISITOR_FACING.test(file)
+    opts.changed.every(
+      (file) => opts.test(file) || BEHIND_THE_SCENES.test(file)
     );

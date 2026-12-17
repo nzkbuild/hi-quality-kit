@@ -14,8 +14,8 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 ## Work
 - Smallest complete change (`ponytail`). Validation, error states, accessibility and tests are part of the goal. Prefer a proven library over hand-built code.
 - Write the failing test first, then the code (`tdd`). For risky changes (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a threat model and failing tests before any code.
-- Work inline. Use a subagent only for parallel independent parts or a fresh-context review. Independent agents run together (the release gates, a review beside a gate); keep one heavy browser measurement or test run at a time.
-- Commit messages are Conventional Commits (commitlint): `type: lower-case subject` (`feat`, `fix`, `chore`, `docs`, `test`), body lines at most 100 characters.
+- Work inline. Use a subagent only for parallel independent parts or a fresh-context review. Independent agents may run together when at most one of them drives a browser or runs tests (release gates: METHOD §5).
+- Commit messages are Conventional Commits (commitlint): `type: subject` (`feat`, `fix`, `chore`, `docs`, `test`), the subject starting with a lower-case word, body lines at most 100 characters.
 - Run one heavy command at a time (check, tests or e2e).
 - Find code with `rg`, `read` and `lsp`. Read line ranges, not whole files.
 

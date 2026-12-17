@@ -375,7 +375,7 @@ export const releaseProblems = async (
       tagged: tag !== "",
       changed,
       atHead: new Set(lines(present)),
-      shipped,
+      test: (file) => TEST_FILE.test(file),
       gateEvidence,
     }),
     decisions: decisionIds(decisions),
@@ -387,7 +387,7 @@ export const releaseProblems = async (
       gatePassed(verification, gate, sources)
         ? []
         : [
-            `${gate}: no \`pass\` (or DECISIONS-backed \`n/a\`) row recorded since the last release`,
+            `${gate}: no \`pass\` (\`carried\`, or DECISIONS-backed \`n/a\`) row recorded since the last release`,
           ]
     ),
     ...assumedClaims(verification).map((claim) => `Assumed claim: ${claim}`),

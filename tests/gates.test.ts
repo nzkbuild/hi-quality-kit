@@ -612,6 +612,10 @@ describe("carried gates (a release that ships nothing visitors see reuses the la
       ["src/app.tsx", "export const a = 2;\n"],
       ["public/logo.svg", "<svg/>"],
       ["package.json", '{"dependencies":{"x":"1.0.0"}}'],
+      ["src/data/projects.json", '{"title":"New copy"}'],
+      ["src/app/blog/hello/page.mdx", "# New post\n"],
+      ["vercel.json", "{}"],
+      ["docs/TRD.md", "LCP budget 2 s\n"],
     ] as const) {
       const { root, git } = await carriedRelease();
       mkdirSync(nodePath.dirname(nodePath.join(root, file)), {
