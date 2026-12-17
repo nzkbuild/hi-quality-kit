@@ -375,7 +375,11 @@ export const releaseProblems = async (
       tagged: tag !== "",
       changed,
       atHead: new Set(lines(present)),
-      test: (file) => TEST_FILE.test(file),
+      // stricter than TEST_FILE: a `tests/` folder inside src/ or public/ can be a real page
+      test: (file) =>
+        /\.(?:test|spec)\.[cm]?[jt]sx?$|^(?:tests?|__tests__|e2e)\//u.test(
+          file
+        ),
       gateEvidence,
     }),
     decisions: decisionIds(decisions),

@@ -615,6 +615,8 @@ describe("carried gates (a release that ships nothing visitors see reuses the la
       ["src/data/projects.json", '{"title":"New copy"}'],
       ["src/app/blog/hello/page.mdx", "# New post\n"],
       ["vercel.json", "{}"],
+      ["src/app/tests/page.tsx", "export default function P() {}\n"],
+      ["public/test/hero.png", "png"],
       ["docs/TRD.md", "LCP budget 2 s\n"],
     ] as const) {
       const { root, git } = await carriedRelease();

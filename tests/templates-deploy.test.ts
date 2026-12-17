@@ -121,6 +121,26 @@ test("the preflight refuses to deploy with an empty DEPLOY_TOKEN", () => {
   expect(result.output).toContain("DEPLOY_TOKEN");
 });
 
+const artifact = (repo: number, head: number, expired: boolean) => ({
+  expired,
+  workflow_run: { repository_id: repo, head_repository_id: head },
+});
+
+test("the tree check counts only live artifacts from this repo's own runs", () => {
+  const step = workflow.jobs["check"]?.steps.find((s) => s.id === "tested");
+  const filter =
+    /--jq '(?<filter>[^']+)'/u.exec(step?.run ?? "")?.groups?.["filter"] ?? "";
+  const sample = JSON.stringify({
+    artifacts: [
+      artifact(1, 1, false),
+      artifact(1, 2, false),
+      artifact(1, 1, true),
+    ],
+  });
+  const result = Bun.spawnSync(["jq", filter], { stdin: Buffer.from(sample) });
+  expect(result.stdout.toString().trim()).toBe("1");
+});
+
 // Runs the check job's "same tree already passed" script in a fresh repo, with a stub `gh` that reports
 // how many live, non-fork check-pass artifacts exist for the tree.
 const runTested = (found: number): string => {

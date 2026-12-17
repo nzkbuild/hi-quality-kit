@@ -253,7 +253,7 @@ describe("leadingFolder (where a `cd <dir> && gh …` command runs, for the PR g
     expect(leadingFolder("cd ~/kit && gh pr create", "/work")).toBe(
       nodePath.join(homedir(), "kit")
     );
-    expect(leadingFolder("cd kit; cd sub && gh pr view 3", "/work")).toBe(
+    expect(leadingFolder("cd kit && cd sub && gh pr view 3", "/work")).toBe(
       "/work/kit/sub"
     );
   });
@@ -265,5 +265,13 @@ describe("leadingFolder (where a `cd <dir> && gh …` command runs, for the PR g
     );
     expect(leadingFolder("cd /repo || gh pr create", "/work")).toBe("/work");
     expect(leadingFolder("cd /repo | gh pr create", "/work")).toBe("/work");
+    // a failed cd before `;` lets gh run here; `cd -` and `cd "$X"` after a readable cd go elsewhere
+    expect(leadingFolder("cd /repo; gh pr create", "/work")).toBe("/work");
+    expect(leadingFolder("cd /clean && cd - && gh pr create", "/work")).toBe(
+      "/work"
+    );
+    expect(leadingFolder('cd /clean && cd "$R" && gh pr create', "/work")).toBe(
+      "/work"
+    );
   });
 });

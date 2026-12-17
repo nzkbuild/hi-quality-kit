@@ -97,15 +97,18 @@ export const leadingFolder = (text: string, session: string): string => {
       ? homedir() + target.slice(1)
       : target;
     const next = chain[index + 1];
+    if (head !== "cd") {
+      return base;
+    }
+    // Only `&&` stops the next command when the cd fails; `cd -`, `cd "$X"` and the like are unknown moves.
     if (
-      head !== "cd" ||
       !isPlain(simple) ||
       simple.argv.length !== 2 ||
       home.startsWith("-") ||
       UNREADABLE.test(home) ||
-      (next !== undefined && next.joiner !== "&&" && next.joiner !== ";")
+      (next !== undefined && next.joiner !== "&&")
     ) {
-      return base;
+      return session;
     }
     base = nodePath.resolve(base, home);
   }
