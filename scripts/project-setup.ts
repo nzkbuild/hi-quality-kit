@@ -343,8 +343,9 @@ export const kitLockText = (
 ): string =>
   `${JSON.stringify({ kit: kitSha === "" ? "unknown" : kitSha, files, added, devDependencies: versions.devDependencies }, null, 2)}\n`;
 
-const WRITTEN = [
+export const WRITTEN = [
   "package.json",
+  "knip.json",
   ".omp/config.yml",
   ".omp/kit-lock.json",
   ".dependency-cruiser.project.mjs",
