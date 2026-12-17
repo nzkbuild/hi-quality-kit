@@ -12,6 +12,7 @@ Adapted from [cursor/plugins `cursor-team-kit/skills/thermo-nuclear-code-quality
 2. Blocked: fix every blocker in one commit, run `bun run check`, spawn the reviewer once more (round 2). Its clean verdict is recorded.
 3. Blocked after round 2 by a new blocker that names its fix: fix it in one commit and spawn round 3. Stop and tell the owner in one line when round 2 repeats a round-1 blocker or round 3 is still blocked; never spawn a fourth round.
 4. Everything the reviewer did not block on goes in the PR body, unfixed.
+5. A clean verdict stays valid through a conflict-free merge of the base branch and a version bump: never re-review for those.
 
 ## Rubric (the agent applies it)
 Block only on:

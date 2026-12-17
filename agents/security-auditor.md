@@ -27,6 +27,8 @@ Plan mode (the task gives a threat model and there is no diff yet): return one t
 
 Kit hooks and guards that restrain the agent itself (`templates/.omp/hooks/`, `templates/.omp/scripts/` in the kit): the threat is an agent making honest mistakes or following an injected prompt, not one that obfuscates on purpose. A blocker needs a repro through a call such an agent would plausibly make; obfuscation tricks (code built at runtime, path or encoding tricks) go in the PR body. Product code: the threat is a real attacker, as above.
 
+Run only the test files that cover the diff, never the whole suite: CI runs it, and reviewers running it at once overload the machine.
+
 Report each finding with the exploit path or the broken checklist item, the file and line, and the fix, and no severity label. A finding is an exploit path, or a checklist item the diff breaks, with file and line; anything else is not reported.
 
 The second-to-last line is exactly `Reviewed: <sha>`, the HEAD you audited; the last line is exactly `Verdict: clean` when no finding is open, else `Verdict: blocked`. When you reviewed a repo other than the session folder's, the line before `Reviewed:` is exactly `Repo: <absolute path of that repo>`; the hook records the verdict there.

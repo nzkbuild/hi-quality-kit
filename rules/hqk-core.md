@@ -19,6 +19,7 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 - Work inline. Use a subagent only for parallel independent parts or a fresh-context review. Independent agents may run together when at most one of them drives a browser or runs tests (release gates: METHOD §5).
 - Commit messages are Conventional Commits (commitlint): `type: subject` (`feat`, `fix`, `chore`, `docs`, `test`), the subject starting with a lower-case word, body lines at most 100 characters.
 - Run one heavy command at a time (check, tests or e2e).
+- Related fixes go in one PR: one review and one CI run, not one per fix.
 - Find code with `rg`, `read` and `lsp`. Read line ranges, not whole files.
 
 ## Checks
