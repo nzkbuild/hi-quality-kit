@@ -41,3 +41,7 @@ export const runsApprove = (argvs: string[][]): boolean =>
     const head = (argv[first] ?? "").split("/").at(-1) ?? "";
     return first >= at || RUNNER.test(head);
   });
+
+/** True when an eval cell names `approve.ts` and starts a process. */
+export const evalRunsApprove = (code: string): boolean =>
+  /approve\.ts/u.test(code) && SPAWNS.test(code);

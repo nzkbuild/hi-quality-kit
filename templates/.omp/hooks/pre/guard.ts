@@ -7,7 +7,12 @@ import type {
   ToolResultEvent,
 } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 
-import { commandIndex, runsApprove, SPAWNS } from "../../scripts/approve-run";
+import {
+  commandIndex,
+  evalRunsApprove,
+  runsApprove,
+  SPAWNS,
+} from "../../scripts/approve-run";
 import { browserRefusal } from "../../scripts/browser-rules";
 import { destructiveDelete } from "../../scripts/delete-rules";
 import {
@@ -19,10 +24,8 @@ import { OWNER_ROW } from "../../scripts/docs-check";
 import { endOfRunCheck } from "../../scripts/end-check";
 import type { GitOut } from "../../scripts/end-check";
 import { CODE_FILE } from "../../scripts/gates";
-import { leadingFolder } from "../../scripts/git-cwd";
 import { gitRuns, gitViolation, headBranch } from "../../scripts/git-rules";
 import type { GitRuns } from "../../scripts/git-rules";
-import { evalRunsApprove, executed } from "../../scripts/run-argvs";
 import {
   colonSections,
   EDIT_TOOLS,
@@ -253,7 +256,7 @@ const bashGate = (
       `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`
     );
   }
-  if (runsApprove(executed(command))) {
+  if (runsApprove(gitRuns(command).argvs)) {
     return block(APPROVE_DENIED);
   }
   if (deploymentApprovalRuns(gitRuns(command).argvs)) {
@@ -263,14 +266,10 @@ const bashGate = (
   if (browser !== undefined) {
     return block(browserDenied(browser));
   }
-  if (exposesDevServer(command)) {
+  if (exposesDevServer(gitRuns(command).argvs)) {
     return block(DEV_SERVER_DENIED);
   }
-  const doomed = destructiveDelete(
-    gitRuns(command).argvs,
-    cwd,
-    leadingFolder(command, cwd)
-  );
+  const doomed = destructiveDelete(gitRuns(command).argvs, cwd);
   if (doomed !== undefined) {
     return block(
       `\`rm -r ${doomed}\` would delete the repo root, .git, your home folder or files outside the repo. Name the files inside the repo to remove.`
@@ -306,7 +305,7 @@ const evalGate = (
   if (browser !== undefined) {
     return block(browserDenied(browser));
   }
-  if (SPAWNS.test(code) && exposesDevServer(code)) {
+  if (SPAWNS.test(code) && exposesDevServer(gitRuns(code).argvs)) {
     return block(DEV_SERVER_DENIED);
   }
   return (

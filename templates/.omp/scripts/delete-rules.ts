@@ -1,56 +1,20 @@
-import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import nodePath from "node:path";
 
 const RM_TARGET_FLAGS = /^-[a-zA-Z]*[rR]|^--recursive$/u;
 
-// The kit's own folders (`.omp`, and its hooks, scripts, evidence and agents) of any repo.
-const KIT_DIR = /^\.omp(?:$|\/(?:hooks|scripts|evidence|agents)(?:\/|$))/u;
-
 const FIND_TEST = /^(?:-|\(|!)/u;
 
-const swap = (word: string): string => {
+/** True for a path the delete rules fence off: outside the repo, the home folder, or one a variable may name. */
+const unsafeTarget = (word: string, root: string): boolean => {
   const home = homedir();
-  return word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home);
-};
-
-const within = (root: string, target: string): boolean => {
-  const rel = nodePath.relative(root, target);
-  return !rel.startsWith("..") && !nodePath.isAbsolute(rel);
-};
-
-/** The nearest git repo root above a path under the home folder or /srv, never the home folder itself. */
-const repoOf = (path: string): string | undefined => {
-  const home = homedir();
-  if (!within(home, path) && !within("/srv", path)) {
-    return undefined;
-  }
-  for (
-    let dir = path;
-    dir !== nodePath.dirname(dir) && dir !== home;
-    dir = nodePath.dirname(dir)
-  ) {
-    if (existsSync(nodePath.join(dir, ".git"))) {
-      return dir;
-    }
-  }
-  return undefined;
-};
-
-/** The repo a target belongs to: the session's, else the other repo it sits in, else the session's (so it is fenced off). */
-const fenceOf = (target: string, session: string): string =>
-  within(session, target) || target.startsWith(`${tmpdir()}/`)
-    ? session
-    : (repoOf(target) ?? session);
-
-/** True for a path the delete rules fence off: outside its repo, the home folder, or one a variable may name. */
-const unsafeTarget = (word: string, session: string, dir: string): boolean => {
-  const swapped = swap(word);
-  const target = nodePath.resolve(dir, swapped);
+  const swapped = word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home);
+  const target = nodePath.resolve(root, swapped);
+  const inside = nodePath.relative(root, target);
   const outside =
-    !within(fenceOf(target, session), target) &&
+    (inside.startsWith("..") || nodePath.isAbsolute(inside)) &&
     !target.startsWith(`${tmpdir()}/`);
-  return /[$`]/u.test(swapped) || outside || target === homedir();
+  return /[$`]/u.test(swapped) || outside || target === home;
 };
 
 /** The paths a `find` starts from (the words before its first test); none means the current folder. */
@@ -68,31 +32,26 @@ const findStarts = (argv: string[]): string[] | undefined => {
 };
 
 /** The repo root, `.git`, a bare glob, or any path `unsafeTarget` fences off. */
-const badOperand = (word: string, session: string, dir: string): boolean => {
-  const target = nodePath.resolve(dir, swap(word));
-  const inside = nodePath.relative(fenceOf(target, session), target);
+const badOperand = (word: string, root: string): boolean => {
+  const home = homedir();
+  const inside = nodePath.relative(
+    root,
+    nodePath.resolve(
+      root,
+      word.replace(/^~(?=\/|$)/u, home).replace(/^\$HOME\b/u, home)
+    )
+  );
   return (
-    unsafeTarget(word, session, dir) ||
+    unsafeTarget(word, root) ||
     ["", ".git", "*", ".*"].includes(inside) ||
-    inside.startsWith(".git/") ||
-    KIT_DIR.test(inside) ||
-    (fenceOf(target, session) !== session && /[*?[{]/u.test(word))
+    inside.startsWith(".git/")
   );
 };
 
 /** The word that makes one command a destructive delete, if any. */
-const doomedWord = (
-  argv: string[],
-  session: string,
-  dir: string
-): string | undefined => {
+const doomedWord = (argv: string[], root: string): string | undefined => {
   const starts = findStarts(argv);
-  const badStart = starts?.find(
-    (word) =>
-      unsafeTarget(word, session, dir) ||
-      (fenceOf(nodePath.resolve(dir, swap(word)), session) !== session &&
-        badOperand(word, session, dir))
-  );
+  const badStart = starts?.find((word) => unsafeTarget(word, root));
   if (badStart !== undefined && argv.includes("-delete")) {
     return badStart;
   }
@@ -109,24 +68,16 @@ const doomedWord = (
   ) {
     return badStart ?? "{}";
   }
-  return operands.find(
-    (word) => word !== "{}" && badOperand(word, session, dir)
-  );
+  return operands.find((word) => word !== "{}" && badOperand(word, root));
 };
 
-/**
- * A recursive delete aimed at the repo root, the home folder, `.git`, anything outside the repo, or a variable it
- * cannot resolve. `dir` is where the command runs (after a leading `cd`); a path inside another git repo is judged
- * against that repo: its subfolders may go, its root and `.git` may not.
- */
+/** A recursive `rm` aimed at the repo root, the home folder, `.git`, anything outside the repo, or a variable it cannot resolve. */
 export const destructiveDelete = (
   argvs: string[][],
-  cwd: string,
-  dir = cwd
+  cwd: string
 ): string | undefined => {
-  const session = nodePath.resolve(cwd);
-  const where = nodePath.resolve(dir);
+  const root = nodePath.resolve(cwd);
   return argvs
-    .map((argv) => doomedWord(argv, session, where))
+    .map((argv) => doomedWord(argv, root))
     .find((word) => word !== undefined);
 };

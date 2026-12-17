@@ -21,8 +21,8 @@ const hostValues = (words: string[]): string[] =>
   });
 
 /** True when a vite run, or a package script that starts one, binds beyond localhost (`--host` bare, 0.0.0.0, ::, an address). */
-export const exposesDevServer = (text: string): boolean =>
-  executed(text, true).some((argv) => {
+export const exposesDevServer = (argvs: string[][]): boolean =>
+  executed(argvs).some((argv) => {
     const at = commandIndex(argv);
     const head = base(argv[at] ?? "");
     const rest = argv.slice(at + 1);

@@ -22,7 +22,6 @@ import type { Exec, PrKind } from "../../scripts/gates";
 import { baseBranch, resolveRef } from "../../scripts/git-base";
 import { leadingFolder } from "../../scripts/git-cwd";
 import { cleanVerdicts, recordEvidence } from "../../scripts/reviews";
-import { executed } from "../../scripts/run-argvs";
 import {
   EDIT_TOOLS,
   strings,
@@ -51,35 +50,17 @@ const PLUGIN_CACHE = nodePath.join(
 const SKILL_OWNER = new Map([["tdd", "*___mattpocock-skills___*"]]);
 const PR_CREATE = /\bgh\s+pr\s+create\b/u;
 
-type GhRun = { args: string[]; chained: boolean };
+const PR_MERGE = /\bgh\s+pr\s+merge\b(?<checks>.*)$/mu;
 
-/**
- * The arguments of the `gh pr <sub>` command a bash command really runs (not one named in a heredoc body or a quoted
- * string), and whether other work than a `cd` runs before it.
- */
-const ghPr = (command: string, subcommand: string): GhRun | undefined => {
-  const argvs = executed(command);
-  for (const [at, argv] of argvs.entries()) {
-    // Any position: `tmux new gh pr merge 3` or a wrapper the guard does not know still reaches the gate.
-    for (const [place, word] of argv.entries()) {
-      const pr = argv.indexOf("pr", place);
-      if (
-        (word.split("/").at(-1) ?? "") === "gh" &&
-        pr !== -1 &&
-        argv[pr + 1] === subcommand
-      ) {
-        return {
-          args: argv.slice(pr + 2),
-          chained: argvs.slice(0, at).some((before) => before[0] !== "cd"),
-        };
-      }
-    }
-  }
-  return undefined;
-};
+/** True when other work than a `cd` runs before the match in a command. */
+const chainedBefore = (command: string, at: number): boolean =>
+  command
+    .slice(0, at)
+    .replaceAll(/\bcd\s+\S+\s*(?:&&|;|\n)/gu, "")
+    .trim() !== "";
 
-const ownCall = (run: GhRun, what: string): string =>
-  run.chained
+const ownCall = (chained: boolean, what: string): string =>
+  chained
     ? `\nRun \`gh pr ${what}\` as its own call, not chained after other commands.`
     : "";
 
@@ -155,12 +136,12 @@ export const mergeGate = async (
   command: string,
   exec: Exec
 ): Promise<string | undefined> => {
-  const merge = ghPr(command, "merge");
-  if (merge === undefined) {
+  const merge = PR_MERGE.exec(command);
+  if (merge === null) {
     return undefined;
   }
-  const own = ownCall(merge, "merge");
-  const checksCommand = checksArgs(merge.args.join(" "));
+  const own = ownCall(chainedBefore(command, merge.index), "merge");
+  const checksCommand = checksArgs(merge.groups?.["checks"] ?? "");
   const required = await requiredChecks(
     ["pr", "view", ...checksCommand.slice(2)],
     exec
@@ -253,8 +234,7 @@ export const createGate = async (
   command: string,
   exec: Exec
 ): Promise<string | undefined> => {
-  const create = ghPr(command, "create");
-  if (create === undefined) {
+  if (!PR_CREATE.test(command)) {
     return undefined;
   }
   const named = prFlag(command, ["--base", "-B"]) ?? (await baseBranch(exec));
@@ -296,7 +276,7 @@ export const createGate = async (
     feature: spawn,
     "wrong-base": "Retarget the PR with `--base staging`.",
   };
-  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}${ownCall(create, "create")}`;
+  return `hi-quality-kit: \`gh pr create\` into \`${named}\` is held:\n- ${problems.join("\n- ")}\n${fix[kind]}${ownCall(chainedBefore(command, command.search(PR_CREATE)), "create")}`;
 };
 
 export default function skills(pi: HookAPI): void {
