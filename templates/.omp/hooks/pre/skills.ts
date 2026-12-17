@@ -22,7 +22,6 @@ import {
 import type { Exec, PrKind } from "../../scripts/gates";
 import { baseBranch, resolveRef } from "../../scripts/git-base";
 import { leadingFolder } from "../../scripts/git-cwd";
-import { gitRuns } from "../../scripts/git-rules";
 import { cleanVerdicts, recordEvidence } from "../../scripts/reviews";
 import { executed } from "../../scripts/run-argvs";
 import {
@@ -60,9 +59,7 @@ type GhRun = { args: string[]; chained: boolean };
  * string), and whether other work than a `cd` runs before it.
  */
 const ghPr = (command: string, subcommand: string): GhRun | undefined => {
-  const argvs = executed(gitRuns(command).argvs).map((argv) =>
-    argv.slice(commandIndex(argv))
-  );
+  const argvs = executed(command).map((argv) => argv.slice(commandIndex(argv)));
   for (const [at, argv] of argvs.entries()) {
     const pr = argv.indexOf("pr");
     if (
@@ -336,11 +333,17 @@ export default function skills(pi: HookAPI): void {
         const reason =
           (await mergeGate(command, exec)) ?? (await createGate(command, exec));
         return reason === undefined ? undefined : { block: true, reason };
-      } catch {
-        // A failed `cd` leaves no folder to run the gates in; exec throws ENOENT.
+      } catch (error) {
+        // A failed `cd` leaves no folder to run the gates in; exec throws ENOENT (or ENOTDIR).
+        const folder =
+          error instanceof Error &&
+          "code" in error &&
+          (error.code === "ENOENT" || error.code === "ENOTDIR");
         return {
           block: true,
-          reason: `hi-quality-kit: cannot judge \`gh pr\` in \`${where}\`: the folder does not exist or cannot be entered. Check the \`cd\` path, then run it again.`,
+          reason: folder
+            ? `hi-quality-kit: cannot judge \`gh pr\` in \`${where}\`: the folder does not exist or cannot be entered. Check the \`cd\` path, then run it again.`
+            : "hi-quality-kit: cannot judge this `gh pr` command: the gate check failed to run. Run it again as its own call.",
         };
       }
     }

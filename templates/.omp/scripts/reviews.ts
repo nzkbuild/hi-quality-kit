@@ -168,8 +168,8 @@ const toplevel = async (
 };
 
 /**
- * Adds an evidence file for each new clean verdict on a commit of a checked-out branch: the session repo's, or the
- * repo the verdict names with `Repo: <path>` when the session repo does not have the commit.
+ * Adds an evidence file for each new clean verdict whose commit is the HEAD-ancestor of a checked-out branch: in the
+ * repo the verdict names with `Repo: <path>` when that path resolves to a git repo (preferred), else the session's.
  */
 export const recordEvidence = async (
   exec: Exec,

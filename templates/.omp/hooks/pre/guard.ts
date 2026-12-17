@@ -253,7 +253,7 @@ const bashGate = (
       `blocked git command (${rule}). Work on a branch from staging; main takes release PRs only; no force push, no history rewrite, no hook bypass.`
     );
   }
-  if (runsApprove(executed(gitRuns(command).argvs))) {
+  if (runsApprove(executed(command))) {
     return block(APPROVE_DENIED);
   }
   if (deploymentApprovalRuns(gitRuns(command).argvs)) {
@@ -263,7 +263,7 @@ const bashGate = (
   if (browser !== undefined) {
     return block(browserDenied(browser));
   }
-  if (exposesDevServer(gitRuns(command).argvs)) {
+  if (exposesDevServer(command)) {
     return block(DEV_SERVER_DENIED);
   }
   const doomed = destructiveDelete(
@@ -306,7 +306,7 @@ const evalGate = (
   if (browser !== undefined) {
     return block(browserDenied(browser));
   }
-  if (SPAWNS.test(code) && exposesDevServer(gitRuns(code).argvs)) {
+  if (SPAWNS.test(code) && exposesDevServer(code)) {
     return block(DEV_SERVER_DENIED);
   }
   return (

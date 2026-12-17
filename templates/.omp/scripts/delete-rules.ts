@@ -4,6 +4,9 @@ import nodePath from "node:path";
 
 const RM_TARGET_FLAGS = /^-[a-zA-Z]*[rR]|^--recursive$/u;
 
+// The kit's own folders (`.omp`, and its hooks, scripts, evidence and agents) of any repo.
+const KIT_DIR = /^\.omp(?:\/(?:hooks|scripts|evidence|agents)(?:\/|$))?$/u;
+
 const FIND_TEST = /^(?:-|\(|!)/u;
 
 const swap = (word: string): string => {
@@ -16,9 +19,12 @@ const within = (root: string, target: string): boolean => {
   return !rel.startsWith("..") && !nodePath.isAbsolute(rel);
 };
 
-/** The nearest git repo root above a path, never the home folder or `/`; undefined when there is none. */
+/** The nearest git repo root above a path under the home folder or /srv, never the home folder itself. */
 const repoOf = (path: string): string | undefined => {
   const home = homedir();
+  if (!within(home, path) && !within("/srv", path)) {
+    return undefined;
+  }
   for (
     let dir = path;
     dir !== nodePath.dirname(dir) && dir !== home;
@@ -68,7 +74,8 @@ const badOperand = (word: string, session: string, dir: string): boolean => {
   return (
     unsafeTarget(word, session, dir) ||
     ["", ".git", "*", ".*"].includes(inside) ||
-    inside.startsWith(".git/")
+    inside.startsWith(".git/") ||
+    KIT_DIR.test(inside)
   );
 };
 
@@ -79,7 +86,12 @@ const doomedWord = (
   dir: string
 ): string | undefined => {
   const starts = findStarts(argv);
-  const badStart = starts?.find((word) => unsafeTarget(word, session, dir));
+  const badStart = starts?.find(
+    (word) =>
+      unsafeTarget(word, session, dir) ||
+      (fenceOf(nodePath.resolve(dir, swap(word)), session) !== session &&
+        badOperand(word, session, dir))
+  );
   if (badStart !== undefined && argv.includes("-delete")) {
     return badStart;
   }

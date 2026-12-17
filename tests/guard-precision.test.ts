@@ -303,3 +303,78 @@ describe("a failed cd before gh pr create is a plain block, not an ENOENT", () =
     });
   });
 });
+
+describe("a quoted mention never hides a real run or a substitution", () => {
+  const APPROVE = "bun .omp/scripts/approve.ts";
+  test.each([
+    `gh pr comment 5 --body "Merging now with 'gh pr merge 5 --squash'" && gh pr merge 5 --squash`,
+    'echo "$(gh pr merge 5 --squash)"',
+    "echo `gh pr merge 5 --squash`",
+  ])("%s waits for green CI", async (command) => {
+    const { exec } = spy();
+    expect(await mergeGate(command, exec)).toContain("not green");
+  });
+  test('echo "$(gh pr create --fill)" is gated', async () => {
+    const { run } = await feature();
+    expect(await createGate('echo "$(gh pr create --fill)"', run)).toContain(
+      "Spawn each named agent"
+    );
+  });
+  test.each([
+    `git commit -m "docs: the owner runs '${APPROVE}'" && ${APPROVE}`,
+    `echo "$(${APPROVE})"`,
+    `git commit -m "log: $(${APPROVE} --yes)"`,
+    `python3 -c 'import os; os.system("${APPROVE}")'`,
+    `find . -maxdepth 0 -exec sh -c '${APPROVE}' \\;`,
+    `find . -maxdepth 0 -exec ${APPROVE} \\;`,
+    `node -e 'require("child_process").execSync("${APPROVE}")'`,
+  ])("bash %s is blocked", async (command) => {
+    expect(await guardCall("bash", { command })).toMatchObject({ block: true });
+  });
+  test("a heredoc quoted inside a commit message stays data", async () => {
+    const command = `git commit -m "$(cat <<'EOF'\ndocs: ${APPROVE}\nEOF\n)"`;
+    expect(await guardCall("bash", { command })).toBeUndefined();
+  });
+  test.each([
+    `import subprocess\nsubprocess.run("""\n${APPROVE}\n""", shell=True)`,
+    `import subprocess\nsubprocess.run('''\n${APPROVE}\n''', shell=True)`,
+  ])("an eval cell with a triple-quoted command is blocked", async (code) => {
+    expect(await guardCall("eval", { code })).toMatchObject({ block: true });
+  });
+});
+
+describe("another repo's root, .git and kit folders are fenced off", () => {
+  const other = nodePath.join(outside, "laman");
+  test.each([
+    `find ${other} -delete`,
+    `find ${nodePath.join(other, ".git")} -delete`,
+    `find ${other} -exec rm -rf {} +`,
+    `find ${other} -name .git -exec rm -rf {} +`,
+    `rm -rf ${nodePath.join(other, ".omp")}`,
+    `rm -rf ${nodePath.join(other, ".omp", "hooks")}`,
+    "rm -rf /etc/nginx",
+  ])("%s is blocked", async (command) => {
+    expect(await guardCall("bash", { command })).toMatchObject({ block: true });
+  });
+  test("find inside another repo's own subfolder passes", async () => {
+    const command = `find ${nodePath.join(other, "evidence")} -delete`;
+    expect(await guardCall("bash", { command })).toBeUndefined();
+  });
+});
+
+describe("the gate failure message names the folder only when it is the cause", () => {
+  test("a non-filesystem failure gets the generic message", async () => {
+    const handlers = hooks(skills, () => Promise.reject(new Error("boom")));
+    const result = await handlers.get("tool_call")?.(
+      { toolName: "bash", input: { command: "gh pr create --fill" } },
+      { cwd: tree(), sessionManager: { getSessionId: () => "s" } }
+    );
+    expect(result).toMatchObject({
+      block: true,
+      reason: expect.stringContaining("cannot judge"),
+    });
+    expect(result).not.toMatchObject({
+      reason: expect.stringContaining("does not exist"),
+    });
+  });
+});
