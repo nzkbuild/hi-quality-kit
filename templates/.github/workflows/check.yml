@@ -37,8 +37,10 @@ jobs:
           # A pass counts only from a run whose workflows folder matches this one: another or an edited
           # workflow could upload a pass without running the tests.
           if [ -z "$BASE_REF" ]; then
-            for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$key" \
+            for sha in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$key" \
               --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.head_sha'); do
+              # a merged PR's head commit stays fetchable through refs/pull/*/head after its branch is deleted
+              git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$sha" 2>/dev/null || true
               if [ "$(git rev-parse "$sha:.github/workflows" 2>/dev/null)" = "$workflows" ]; then mode=skip; fi
             done
           fi
