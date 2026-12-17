@@ -35,7 +35,7 @@ export const ignoreNextOutput = (root: string): string[] => {
   const have = new Set(
     lines.map((line) => line.replace(/^\//u, "").replace(/\/$/u, ""))
   );
-  const add = [".next/", "out/"].filter((dir) => !have.has(dir.slice(0, -1)));
+  const add = ["/.next/", "/out/"].filter((dir) => !have.has(dir.slice(1, -1)));
   if (add.length > 0) {
     appendFileSync(
       file,

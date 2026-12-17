@@ -117,11 +117,12 @@ for (const file of walk(templates).filter(
   } else if (rel === "knip.json") {
     // Every run re-merges: the kit's template updates arrive, the project's entries stay.
     const previous = readFileSync(dest, "utf-8");
-    if (!existsSync(`${dest}.bak`)) {
+    const rerun = existsSync(`${dest}.bak`);
+    if (!rerun) {
       writeFileSync(`${dest}.bak`, previous);
     }
     cpSync(file, dest);
-    for (const line of adoptProjectKnip(previous, file, dest)) {
+    for (const line of adoptProjectKnip(previous, file, dest, rerun)) {
       console.log(line);
     }
     console.log(`kit  ${rel} (project entries kept; old copy: ${rel}.bak)`);

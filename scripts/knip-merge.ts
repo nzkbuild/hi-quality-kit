@@ -24,38 +24,82 @@ const union = (kit: Json, project: Json): Json => {
   });
 };
 
+/** Scope keys are merged; any other key is carried on a re-run (committed, already judged) and otherwise left. */
 const mergeScope = (
   kit: Obj,
   project: Obj,
-  prefix: string
+  prefix: string,
+  rerun: boolean
 ): { merged: Obj; left: string[] } => {
   const merged: Obj = { ...kit };
   const left: string[] = [];
   for (const [key, value] of Object.entries(project)) {
+    if (key === "workspaces" && prefix === "") {
+      continue;
+    }
     if (key === "paths" && isObject(value)) {
       merged[key] = { ...(isObject(kit[key]) ? kit[key] : {}), ...value };
-    } else if (SCOPE.has(key) && key !== "paths") {
+    } else if (SCOPE.has(key)) {
       merged[key] = union(kit[key], value);
-    } else if (key !== "workspaces" || prefix !== "") {
+    } else if (rerun) {
+      merged[key] = value;
+    } else if (
+      key !== "$schema" &&
+      JSON.stringify(kit[key]) !== JSON.stringify(value)
+    ) {
       left.push(`${prefix}${key}`);
     }
   }
   return { merged, left };
 };
 
-/** The kit's config plus the project's entry/project/paths/workspaces; `left` names every key not carried. */
+const pickScope = (project: Obj): Obj =>
+  Object.fromEntries(Object.entries(project).filter(([key]) => SCOPE.has(key)));
+
+/**
+ * The kit's config plus the project's entry/project/paths/workspaces; `left` names every key not carried.
+ * With a kit workspace ".", knip ignores the top level, so the project's top-level scope moves into it.
+ */
 export const mergeKnip = (
   kit: Obj,
-  project: Obj
+  project: Obj,
+  rerun = false
 ): { merged: Obj; left: string[] } => {
-  const { merged, left } = mergeScope(kit, project, "");
   const kitSpaces = isObject(kit["workspaces"]) ? kit["workspaces"] : {};
-  const mySpaces = isObject(project["workspaces"]) ? project["workspaces"] : {};
+  const mySpaces = isObject(project["workspaces"])
+    ? { ...project["workspaces"] }
+    : {};
+  const top = pickScope(project);
+  const intoRoot = isObject(kitSpaces["."]) && Object.keys(top).length > 0;
+  if (intoRoot) {
+    const mine = isObject(mySpaces["."]) ? mySpaces["."] : {};
+    mySpaces["."] = {
+      ...mine,
+      ...Object.fromEntries(
+        Object.entries(top).map(([key, value]) => [
+          key,
+          key === "paths" && isObject(value)
+            ? { ...value, ...(isObject(mine[key]) ? mine[key] : {}) }
+            : union(value, mine[key]),
+        ])
+      ),
+    };
+  }
+  const { merged, left } = mergeScope(
+    kit,
+    intoRoot
+      ? Object.fromEntries(
+          Object.entries(project).filter(([key]) => !SCOPE.has(key))
+        )
+      : project,
+    "",
+    rerun
+  );
   const spaces: Obj = { ...kitSpaces };
   for (const [name, value] of Object.entries(mySpaces)) {
     const mine = isObject(value) ? value : {};
     const base = isObject(kitSpaces[name]) ? kitSpaces[name] : {};
-    const result = mergeScope(base, mine, `workspaces["${name}"].`);
+    const result = mergeScope(base, mine, `workspaces["${name}"].`, rerun);
     spaces[name] = result.merged;
     left.push(...result.left);
   }
@@ -72,7 +116,8 @@ export const mergeKnip = (
 export const adoptProjectKnip = (
   previous: string,
   kitFile: string,
-  dest: string
+  dest: string,
+  rerun = false
 ): string[] => {
   try {
     const kit: Json = JSON.parse(readFileSync(kitFile, "utf-8"));
@@ -80,7 +125,7 @@ export const adoptProjectKnip = (
     if (!isObject(kit) || !isObject(mine)) {
       throw new Error("not a JSON object");
     }
-    const { merged, left } = mergeKnip(kit, mine);
+    const { merged, left } = mergeKnip(kit, mine, rerun);
     writeFileSync(dest, `${JSON.stringify(merged, null, 2)}\n`);
     return [
       "merged the project's knip entry/project/paths/workspaces into the kit's",
