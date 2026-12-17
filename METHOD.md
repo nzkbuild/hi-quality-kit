@@ -26,7 +26,7 @@ Each task runs through `kit-mode`, which picks one pstack playbook and ends at t
 1. **Read** the task and the doc sections and frames it names.
 2. **Branch** from `staging`: `feat/<task>` or `fix/<thing>`.
 3. **Test first.** Write the test from "Done when" and watch it fail, then write the smallest code that passes. For a risky task (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a short threat model first, and turn each item into a failing test. When the promise depends on the order of events (retries, concurrency, sync across devices, a payment or sign-in state machine), also run that area's formal `verify-<area>` skill, or `create-formal-verification-skill` when the area has none; each counterexample becomes a failing test.
-4. **Prove.** Run `bun run check` and the task's tests, then drive every feature the task touched with `verify-<app>` and save the evidence under `evidence/`. Screens: compare against the frame at 390 and 1440 px wide. Then tick the IPD task.
+4. **Prove.** Run `bun run check`, the task's tests and the journeys for the routes the change touches (CI runs them all), then drive every feature the task touched with `verify-<app>` and save the evidence under `evidence/`. Screens: compare against the frame at 390 and 1440 px wide. Then tick the IPD task.
 5. **Review** once, at the end (`rules/hqk-core.md` "Reviews"). Fix blockers in one commit, with a failing test for each behaviour bug. A new blocker in the second review that comes with a named fix gets one more fix and a third review; stop and tell the owner when the same blocker returns or the third review is still blocked.
 6. **PR** into `staging` (`pr` skill): task id, checks run, evidence paths, and the review's non-blocking findings. When CI is green, merge and delete the branch.
 7. **Tell** the owner in one plain line what changed for them.
@@ -53,6 +53,8 @@ Delete empty sections. Change order: PRD, then a DECISIONS row, then code.
 
 ## 5. Phase-end gates
 A fresh agent is a `task` subagent given only what the gate names. Record each run in `VERIFICATION.md`, with its evidence under `evidence/`. The gate agents are independent: the ones that read (Docs audit, Copy, Honesty and trust, the audit in Phase exit) run beside one browser gate at a time, and Performance runs alone, last, so no load skews its timings.
+
+Gate agents work in their own worktree at the release sha (`git worktree add /tmp/gates-<short sha> <sha>`), so a branch switch in the main session never changes what they judge. Fix what a gate finds on the release-prep branch itself; one review covers those fixes with the rest of the prep. Before opening the release PR, `bun .omp/scripts/gates.ts origin/main staging HEAD` lists every missing gate row, and `git log --format=%s origin/main..HEAD | bun .omp/scripts/release.ts check origin/main` the version CI wants.
 
 Release scope: since the last tag, a gate covers the screens and flows the diff touches in full, plus a smoke pass of the rest (each page loads at 390 and 1440 with no console error). Its report names both lists. A release that ships nothing a visitor gets (no shipped code, assets, content or dependencies changed) records the browser and content gates as `carried`, citing the last report; the Docs audit and the Phase exit always run (`.omp/scripts/gates.ts`).
 

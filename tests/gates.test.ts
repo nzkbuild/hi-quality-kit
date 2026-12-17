@@ -17,6 +17,7 @@ import {
   risky,
 } from "../templates/.omp/scripts/gates";
 import type { Exec, Kind } from "../templates/.omp/scripts/gates";
+import { SMALL_UI_LINES } from "../templates/.omp/scripts/small-diff";
 import { execIn as exec, gitIn, gitRepo, tree } from "./helpers";
 
 describe("CODE_FILE (suppressions and gates apply to code only)", () => {
@@ -138,6 +139,10 @@ const record = (root: string, kind: Kind, reviewed: string): void => {
   mkdirSync(nodePath.join(root, ".omp", "evidence"), { recursive: true });
   writeFileSync(nodePath.join(root, evidenceFile(kind, reviewed)), "");
 };
+
+// A screen file of `n` one-line exports, to size a diff in lines.
+const constants = (n: number): string =>
+  Array.from({ length: n }, (_, i) => `export const a${i} = ${i};\n`).join("");
 
 const kinds = (problems: string[]): string[] =>
   problems.map((line) => line.split(":")[0] ?? "");
@@ -299,12 +304,16 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     expect(await branchDiff(exec(root), "staging", "HEAD")).toEqual([
       "src/auth/Login.tsx",
     ]);
-    expect(await prProblems(exec(root), feature)).toHaveLength(3);
+    // a one-line screen change: code and security review, no interface review
+    expect(kinds(await prProblems(exec(root), feature))).toEqual([
+      "review",
+      "security",
+    ]);
     const head = await git("rev-parse", "HEAD");
     for (const kind of KINDS) {
       record(root, kind, head);
     }
-    expect(await prProblems(exec(root), feature)).toHaveLength(3);
+    expect(await prProblems(exec(root), feature)).toHaveLength(2);
     await git("add", ".");
     await git("commit", "-qm", "evidence");
     expect(await prProblems(exec(root), feature)).toEqual([]);
@@ -339,9 +348,40 @@ describe("prProblems on a feature PR (a clean verdict per required kind, added o
     });
     expect(next.map((line) => line.split(":")[0])).toEqual([
       "review",
-      "ui",
       "security",
     ]);
+  });
+  test(`a screen change over ${SMALL_UI_LINES} lines also needs the interface review; a few lines do not`, async () => {
+    const { root, git } = repo();
+    const screen = nodePath.join(root, "src", "app", "Page.tsx");
+    mkdirSync(nodePath.dirname(screen), { recursive: true });
+    writeFileSync(screen, constants(SMALL_UI_LINES - 5));
+    await git("add", ".");
+    await git("commit", "-qm", "small screen");
+    const small = kinds(await prProblems(exec(root), feature));
+    expect(small).not.toContain("ui");
+    writeFileSync(screen, constants(SMALL_UI_LINES + 1));
+    await git("commit", "-qam", "one line more");
+    expect(kinds(await prProblems(exec(root), feature))).toContain("ui");
+  });
+  test("a screen file with a non-ASCII name or a binary screen asset still counts its size", async () => {
+    for (const [name, body] of [
+      ["src/app/café/page.tsx", constants(SMALL_UI_LINES + 1)],
+      ["src/app/logo.css", "a{}\0binary\0"],
+    ] as const) {
+      const { root, git } = repo();
+      const screen = nodePath.join(root, name);
+      mkdirSync(nodePath.dirname(screen), { recursive: true });
+      writeFileSync(screen, body);
+      await git("add", ".");
+      await git("commit", "-qm", "screen");
+      expect(await branchDiff(exec(root), "staging", "HEAD"), name).toContain(
+        name
+      );
+      expect(kinds(await prProblems(exec(root), feature)), name).toContain(
+        "ui"
+      );
+    }
   });
   test("recording gate evidence or the gate ledger after a review keeps its verdict fresh", async () => {
     const { root, git } = repo();

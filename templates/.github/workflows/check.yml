@@ -18,60 +18,78 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # A merge pushes the tree its PR run already checked (the PR run tests the merge result). Skip the
-      # second full run when a non-fork run of this workflow passed on the same tree; any other tree runs.
+      # mode: skip on a push whose code (the tree without review verdict files) a same-repo run with the same
+      # workflows already passed: its PR run checked that code, and a PR run never skips. docs when every file
+      # the run adds is a Markdown or text doc (lint and docs check only). full otherwise, and on any doubt.
       - id: tested
-        name: same tree already passed
-        if: github.event_name == 'push'
+        name: what this run must check
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          tree="$(git rev-parse 'HEAD^{tree}')"
-          found="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$tree" \
-            --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')"
-          if [ "$found" -gt 0 ]; then
-            echo "tree $tree already passed check; skipping the repeat run"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+          tab="$(printf '\t')"
+          verdict='\.omp/evidence/(review|ui|security|verify)-[0-9a-f]{40}$'
+          key="$(git ls-tree -r HEAD | grep -vE "${tab}${verdict}" | git hash-object --stdin)"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          workflows="$(git rev-parse HEAD:.github/workflows 2>/dev/null || echo none)"
+          mode=full
+          # A pass counts only from a run whose workflows folder matches this one: another or an edited
+          # workflow could upload a pass without running the tests.
+          if [ -z "$BASE_REF" ]; then
+            for sha in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?name=check-pass-$key" \
+              --jq '.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id) | .workflow_run.head_sha'); do
+              # a merged PR's head commit stays fetchable through refs/pull/*/head after its branch is deleted
+              git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$sha" 2>/dev/null || true
+              if [ "$(git rev-parse "$sha:.github/workflows" 2>/dev/null)" = "$workflows" ]; then mode=skip; fi
+            done
           fi
-      - if: steps.tested.outputs.skip != 'true'
+          if [ "$mode" = full ]; then
+            if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF...HEAD"
+            elif [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then range="$BEFORE..HEAD"
+            else range=""; fi
+            if [ -n "$range" ] && names="$(git -c core.quotePath=false diff --name-only --no-renames "$range")"; then
+              if ! printf '%s\n' "$names" | grep -vE '^$|^(docs/.*\.(md|txt)|[^/]+\.md)$' | grep -vE "^${verdict}" >/dev/null; then mode=docs; fi
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "check mode: $mode"
+      - if: steps.tested.outputs.mode != 'skip'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - name: gitleaks 8.30.1
-        if: steps.tested.outputs.skip != 'true'
+        if: steps.tested.outputs.mode != 'skip'
         run: |
           curl -fsSLo gl.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tgz" | sha256sum -c -
           tar -xzf gl.tgz gitleaks && sudo mv gitleaks /usr/local/bin/
-      - if: steps.tested.outputs.skip != 'true'
+      - if: steps.tested.outputs.mode != 'skip'
         run: bun install --frozen-lockfile
-      - if: steps.tested.outputs.skip != 'true'
+      - if: steps.tested.outputs.mode != 'skip'
         run: bun run check
       # The gates from the base tree run in gates.yml, where no PR code runs first.
-      - if: steps.tested.outputs.skip != 'true'
+      - if: steps.tested.outputs.mode != 'skip'
         run: bun audit
       - name: tests and coverage floor
-        if: steps.tested.outputs.skip != 'true'
+        if: steps.tested.outputs.mode == 'full'
         run: bun run coverage
-      - if: steps.tested.outputs.skip != 'true'
+      - if: steps.tested.outputs.mode == 'full'
         run: bun run build
       - name: journeys (verify-<app> drives, headless)
-        if: steps.tested.outputs.skip != 'true'
+        if: steps.tested.outputs.mode == 'full'
         run: |
           if jq -e '.devDependencies["@playwright/test"]' package.json >/dev/null; then
             bunx playwright install --with-deps chromium
           fi
           bun run --if-present journeys
-      - id: tree
-        name: tree that passed
-        if: steps.tested.outputs.skip != 'true'
-        run: |
-          git rev-parse HEAD > tested.txt
-          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
-      - if: steps.tested.outputs.skip != 'true'
+      - name: code that passed
+        if: steps.tested.outputs.mode == 'full'
+        run: git rev-parse HEAD > tested.txt
+      - if: steps.tested.outputs.mode == 'full'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: check-pass-${{ steps.tree.outputs.tree }}
+          name: check-pass-${{ steps.tested.outputs.key }}
           path: tested.txt
           retention-days: 14
 

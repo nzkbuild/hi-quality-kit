@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
@@ -123,7 +129,11 @@ test("the preflight refuses to deploy with an empty DEPLOY_TOKEN", () => {
 
 const artifact = (repo: number, head: number, expired: boolean) => ({
   expired,
-  workflow_run: { repository_id: repo, head_repository_id: head },
+  workflow_run: {
+    repository_id: repo,
+    head_repository_id: head,
+    head_sha: `sha-${repo}-${head}-${expired}`,
+  },
 });
 
 test("the tree check counts only live artifacts from this repo's own runs", () => {
@@ -137,64 +147,227 @@ test("the tree check counts only live artifacts from this repo's own runs", () =
       artifact(1, 1, true),
     ],
   });
-  const result = Bun.spawnSync(["jq", filter], { stdin: Buffer.from(sample) });
-  expect(result.stdout.toString().trim()).toBe("1");
+  const result = Bun.spawnSync(["jq", "-r", filter], {
+    stdin: Buffer.from(sample),
+  });
+  expect(result.stdout.toString().trim()).toBe("sha-1-1-false");
 });
 
-// Runs the check job's "same tree already passed" script in a fresh repo, with a stub `gh` that reports
-// how many live, non-fork check-pass artifacts exist for the tree.
-const runTested = (found: number): string => {
+// A change to apply in one commit: a file body, `null` to delete, or `{ from }` to move a file here.
+type Change = string | null | { from: string };
+
+type Run = {
+  // commits on top of the first one (app.ts, src/page.tsx, the real check.yml)
+  commits: Array<Record<string, Change>>;
+  // push: BEFORE is the first commit; root: no BEFORE; pr: base `staging` at the first commit; pr-nobase: no origin ref
+  event: "push" | "root" | "pr" | "pr-nobase";
+  // which runs report a pass for the code key: one at HEAD, one from an edited check.yml or an added
+  // workflow, one whose branch was deleted after a squash merge (only on origin, under refs/pull/), one
+  // nowhere to be found, or none
+  passed?:
+    | "head"
+    | "edited-workflow"
+    | "added-workflow"
+    | "deleted-branch"
+    | "missing";
+};
+
+const VERDICT = `.omp/evidence/review-${"a".repeat(40)}`;
+
+// Builds the run that `passed` names in `dir` and returns its head sha (what the stub `gh` lists) and the
+// folder the step runs in: a fresh clone for the deleted-branch case, else `dir` itself.
+const passedRun = ({
+  dir,
+  git,
+  put,
+  passed,
+}: {
+  dir: string;
+  git: (...args: string[]) => string;
+  put: (name: string, body: string) => void;
+  passed: Run["passed"];
+}): { shas: string; work: string } => {
+  if (passed === undefined) {
+    return { shas: "", work: dir };
+  }
+  if (passed === "head") {
+    return { shas: git("rev-parse", "HEAD"), work: dir };
+  }
+  if (passed === "missing") {
+    return { shas: `${"0".repeat(39)}1`, work: dir };
+  }
+  git("switch", "-qc", "side");
+  if (passed === "deleted-branch") {
+    git("commit", "-q", "--allow-empty", "-m", "pr head");
+  } else {
+    const name = passed === "edited-workflow" ? "check.yml" : "x.yml";
+    put(`.github/workflows/${name}`, "jobs: {}\n");
+    git("add", "-A");
+    git("commit", "-qm", "other workflow");
+  }
+  const sha = git("rev-parse", "HEAD");
+  git("switch", "-q", "-");
+  if (passed !== "deleted-branch") {
+    return { shas: sha, work: dir };
+  }
+  git("update-ref", "refs/pull/1/head", sha);
+  git("branch", "-q", "-D", "side");
+  const work = `${dir}-clone`;
+  Bun.spawnSync(["git", "clone", "-q", `file://${dir}`, work]);
+  return { shas: sha, work };
+};
+
+// Runs the check job's "what this run must check" script in a scratch repo, with a stub `gh` that lists
+// the head shas of the runs that uploaded a pass for the key.
+const runTested = ({ commits, event, passed }: Run): Map<string, string> => {
   const step = workflow.jobs["check"]?.steps.find((s) => s.id === "tested");
   const dir = mkdtempSync(nodePath.join(tmpdir(), "tested-"));
-  const out = nodePath.join(dir, "out.txt");
-  const bin = nodePath.join(dir, "bin");
-  try {
-    Bun.spawnSync(["git", "init", "-q", dir]);
+  const out = nodePath.join(dir, ".out");
+  const bin = nodePath.join(dir, ".bin");
+  const git = (...args: string[]): string =>
     Bun.spawnSync(
-      [
-        "git",
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@t",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "x",
-      ],
+      ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args],
       { cwd: dir }
+    )
+      .stdout.toString()
+      .trim();
+  const put = (name: string, body: string): void => {
+    mkdirSync(nodePath.dirname(nodePath.join(dir, name)), { recursive: true });
+    writeFileSync(nodePath.join(dir, name), body);
+  };
+  try {
+    git("init", "-q");
+    writeFileSync(
+      nodePath.join(dir, ".git", "info", "exclude"),
+      ".out\n.bin/\n"
     );
-    Bun.spawnSync(["mkdir", "-p", bin]);
-    writeFileSync(nodePath.join(bin, "gh"), `#!/bin/sh\necho ${found}\n`, {
+    put("app.ts", "export const a = 1;\n");
+    put("src/page.tsx", "export const Page = 1;\n");
+    put(".github/workflows/check.yml", readFileSync(file, "utf-8"));
+    git("add", "-A");
+    git("commit", "-qm", "first");
+    const first = git("rev-parse", "HEAD");
+    for (const changes of commits) {
+      for (const [name, change] of Object.entries(changes)) {
+        if (change === null) {
+          git("rm", "-q", name);
+        } else if (typeof change === "object") {
+          mkdirSync(nodePath.dirname(nodePath.join(dir, name)), {
+            recursive: true,
+          });
+          git("mv", change.from, name);
+        } else {
+          put(name, change);
+        }
+      }
+      git("add", "-A");
+      git("commit", "-qm", "change");
+    }
+    const { shas, work } = passedRun({ dir, git, put, passed });
+    if (event === "pr") {
+      git("update-ref", "refs/remotes/origin/staging", first);
+    }
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(nodePath.join(bin, "gh"), `#!/bin/sh\necho "${shas}"\n`, {
       mode: 0o755,
     });
-    Bun.spawnSync(["bash", "-c", step?.run ?? "exit 9"], {
-      cwd: dir,
+    Bun.spawnSync(["bash", "-e", "-c", step?.run ?? "exit 9"], {
+      cwd: work,
       env: {
         GITHUB_OUTPUT: out,
         GITHUB_REPOSITORY: "o/r",
+        BASE_REF: event === "pr" || event === "pr-nobase" ? "staging" : "",
+        BEFORE: event === "push" ? first : "",
         PATH: `${bin}:/usr/bin:/bin`,
       },
     });
-    return Bun.file(out).size > 0 ? readFileSync(out, "utf-8") : "";
+    return new Map(
+      readFileSync(out, "utf-8")
+        .trim()
+        .split("\n")
+        .map((line): [string, string] => [
+          line.slice(0, line.indexOf("=")),
+          line.slice(line.indexOf("=") + 1),
+        ])
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(`${dir}-clone`, { recursive: true, force: true });
   }
 };
 
-test("a push whose tree already passed check skips the repeat run; any other tree runs it", () => {
-  expect(runTested(1)).toBe("skip=true\n");
-  expect(runTested(0)).toBe("");
+const mode = (run: Run): string | undefined => runTested(run).get("mode");
+const code = { "app.ts": "export const a = 2;\n" };
+const docs = { "docs/PRD.md": "# PRD\n", "README.md": "hi\n" };
+
+test("a push skips code a run with the same workflows passed; a PR run never skips; other workflows are not trusted", () => {
+  expect(mode({ commits: [code], event: "push", passed: "head" })).toBe("skip");
+  expect(mode({ commits: [code], event: "pr", passed: "head" })).toBe("full");
+  expect(
+    mode({ commits: [code], event: "push", passed: "edited-workflow" })
+  ).toBe("full");
+  expect(
+    mode({ commits: [code], event: "push", passed: "added-workflow" })
+  ).toBe("full");
 });
 
-test("after the tree check, every check step is skipped on a passed tree, and a pass records its tree", () => {
+test("a passed run whose branch was deleted is fetched from origin; one that cannot be fetched runs everything", () => {
+  expect(
+    mode({ commits: [code], event: "push", passed: "deleted-branch" })
+  ).toBe("skip");
+  expect(mode({ commits: [code], event: "push", passed: "missing" })).toBe(
+    "full"
+  );
+});
+
+test("docs-only pushes and PRs run lint and docs only; code, moves into docs/ and MDX run everything", () => {
+  expect(mode({ commits: [docs], event: "push" })).toBe("docs");
+  expect(mode({ commits: [{ [VERDICT]: "" }], event: "push" })).toBe("docs");
+  expect(mode({ commits: [docs], event: "pr" })).toBe("docs");
+  expect(mode({ commits: [code], event: "push" })).toBe("full");
+  expect(mode({ commits: [code], event: "pr" })).toBe("full");
+  expect(
+    mode({ commits: [{ ...docs, "src/x.ts": "x\n" }], event: "push" })
+  ).toBe("full");
+  expect(
+    mode({
+      commits: [{ "docs/page.md": { from: "src/page.tsx" } }],
+      event: "push",
+    })
+  ).toBe("full");
+  expect(
+    mode({ commits: [{ "docs/intro.mdx": "# Hi\n" }], event: "push" })
+  ).toBe("full");
+});
+
+test("any doubt about the range runs everything: code then docs in one push, a first push, a missing base", () => {
+  expect(mode({ commits: [code, docs], event: "push" })).toBe("full");
+  expect(mode({ commits: [docs], event: "root" })).toBe("full");
+  expect(mode({ commits: [docs], event: "pr-nobase" })).toBe("full");
+});
+
+test("only a review verdict file leaves the code key unchanged; any other file under .omp/evidence/ changes it", () => {
+  const key = (changes: Record<string, Change>): string | undefined =>
+    runTested({ commits: [code, changes], event: "push" }).get("key");
+  const plain = runTested({ commits: [code], event: "push" }).get("key");
+  expect(key({ [VERDICT]: "" })).toBe(plain);
+  expect(key({ ".omp/evidence/notes.ts": "export {};\n" })).not.toBe(plain);
+});
+
+test("lint and the docs check run unless skipped; build, tests, journeys and the pass record only in a full run", () => {
   const steps = workflow.jobs["check"]?.steps ?? [];
   const after = steps.slice(steps.findIndex((s) => s.id === "tested") + 1);
-  expect(after.length).toBeGreaterThan(5);
+  const full = new Set(["bun run coverage", "bun run build"]);
   for (const step of after) {
+    const heavy =
+      full.has(step.run ?? "") ||
+      (step.run ?? "").includes("journeys") ||
+      (step.uses ?? "").startsWith("actions/upload-artifact@") ||
+      step.name === "code that passed";
     expect(step.if, step.name ?? step.run ?? step.uses).toBe(
-      "steps.tested.outputs.skip != 'true'"
+      heavy
+        ? "steps.tested.outputs.mode == 'full'"
+        : "steps.tested.outputs.mode != 'skip'"
     );
   }
   expect(steps.at(-1)?.uses).toStartWith("actions/upload-artifact@");
