@@ -9,6 +9,8 @@ import {
   driftedFiles,
   corePins,
   pluginGaps,
+  repoVersion,
+  staleKit,
 } from "../extensions/kit-health";
 import { KIT_ROOT } from "../scripts/lib";
 import { gitIn, gitRepo, tree } from "./helpers";
@@ -181,5 +183,26 @@ describe("commitsBehind (checkout against its upstream branch)", () => {
     expect(commitsBehind(mine)).toBe(0);
     await gitIn(mine)("switch", "-q", "-c", "local-only");
     expect(commitsBehind(mine)).toBe(0);
+  });
+});
+
+describe("staleKit (installed kit version against the checkout)", () => {
+  test("same version: no warning", () => {
+    expect(staleKit("1.2.3", "1.2.3", "/kit")).toEqual([]);
+  });
+
+  test("an older or missing install names the one command to run", () => {
+    expect(staleKit("1.2.2", "1.2.3", "/kit")[0]).toContain(
+      "run: bun /kit/scripts/install.ts"
+    );
+    expect(staleKit(undefined, "1.2.3", "/kit")[0]).toContain("missing");
+  });
+
+  test("repoVersion reads the checkout's plugin.json", () => {
+    const root = tree({
+      ".omp-plugin/plugin.json": '{"version":"9.9.9"}',
+    });
+    expect(repoVersion(root)).toBe("9.9.9");
+    expect(repoVersion(tree())).toBeUndefined();
   });
 });

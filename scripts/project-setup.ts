@@ -413,3 +413,13 @@ export const unignoreAndBuildRouteTrees = (root: string): void => {
     }
   }
 };
+
+/** Tests plus the line-coverage floor; CI runs it. Playwright specs under e2e/ are not bun tests. */
+export const COVERAGE_SCRIPT =
+  "bun test --pass-with-no-tests --path-ignore-patterns='**/e2e/**' --coverage --coverage-reporter=lcov --coverage-dir=coverage && bun .omp/scripts/coverage.ts";
+
+/** The folders init lints and scans for clones: a single app has src/ (Next.js: app/ or pages/), a monorepo apps/ and packages/. */
+export const sourceRoots = (root: string): string[] =>
+  ["src", "apps", "packages", "app", "pages"].filter((dir) =>
+    existsSync(nodePath.join(root, dir))
+  );

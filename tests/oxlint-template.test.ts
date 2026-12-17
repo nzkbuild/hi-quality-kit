@@ -215,11 +215,7 @@ describe("the template flags in every path what the old template flagged", () =>
     "src/codegen/a.ts",
     "src/generated/a.ts",
     "src/__generated__/a.ts",
-    "build/a.ts",
-    "out/a.ts",
-    "coverage/a.ts",
-    "dist/a.ts",
-    "public/build/a.ts",
+    // Build output (build/, out/, coverage/, dist/) is ignored on purpose: see tests/setup-fixes.test.ts.
     "e2e/a.ts",
     "scripts/a.ts",
     "src/routes/a.tsx",

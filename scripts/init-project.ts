@@ -15,6 +15,7 @@ import nodePath from "node:path";
 import { z } from "zod";
 
 import { KIT_CONFIGS } from "../templates/.omp/scripts/gates";
+import { adoptProjectKnip } from "./knip-merge";
 import {
   KIT_ROOT,
   mustRun,
@@ -26,11 +27,13 @@ import {
 } from "./lib";
 import { freshCloneBuilds, installStackPlugins } from "./project-plugins";
 import {
+  COVERAGE_SCRIPT,
   formatWritten,
   adoptProjectRules,
   kitLockText,
   removeRetired,
   showStackSkills,
+  sourceRoots,
   stackDevDependencies,
   unignoreAndBuildRouteTrees,
 } from "./project-setup";
@@ -59,7 +62,6 @@ const walk = (dir: string): string[] =>
 // Files the gates depend on: a scaffold's own copy would silently drop
 // the kit's checks, so the kit's version wins and the old one is kept beside it as <name>.bak to merge by hand.
 const GATE_FILES: Record<string, true> = {
-  "knip.json": true,
   ".dependency-cruiser.mjs": true,
   ".gitleaks.toml": true,
   ".jscpd.json": true,
@@ -115,6 +117,17 @@ for (const file of walk(templates).filter(
     cpSync(file, dest, { recursive: true });
     added.push(rel.split("\\").join("/"));
     console.log(`add  ${rel}`);
+  } else if (rel === "knip.json") {
+    // Every run re-merges: the kit's template updates arrive, the project's entries stay.
+    const previous = readFileSync(dest, "utf-8");
+    if (!existsSync(`${dest}.bak`)) {
+      writeFileSync(`${dest}.bak`, previous);
+    }
+    cpSync(file, dest);
+    for (const line of adoptProjectKnip(previous, file, dest)) {
+      console.log(line);
+    }
+    console.log(`kit  ${rel} (project entries kept; old copy: ${rel}.bak)`);
   } else if (GATE_FILES[rel] === true && !existsSync(`${dest}.bak`)) {
     // A .bak means an earlier run already replaced this file: never overwrite the owner's original.
     renameSync(dest, `${dest}.bak`);
@@ -172,13 +185,11 @@ pkg.devDependencies = {
   ...stackDevDependencies(stacks),
 };
 delete pkg.devDependencies["lefthook"];
-// Source roots: a single app has src/, a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
-const roots = ["src", "apps", "packages"].filter((dir) =>
-  existsSync(nodePath.join(target, dir))
-);
+// Source roots: a single app has src/ (Next.js: app/ or pages/), a monorepo (Better-T-Stack, turborepo) has apps/ and packages/.
+const roots = sourceRoots(target);
 if (roots.length === 0) {
   throw new Error(
-    "no src/, apps/ or packages/ found: scaffold the project first (METHOD §1 step 4)"
+    "no src/, app/, pages/, apps/ or packages/ found: scaffold the project first (METHOD §1 step 4)"
   );
 }
 // The baseline step runs oxlint with TypeScript diagnostics, so plain tsc is not needed; a scaffold's own
@@ -191,8 +202,7 @@ pkg.scripts = {
   ...pkg.scripts,
   check: `oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts && oxfmt --check && ${typecheck}tsc -p .omp && bun .omp/scripts/depcruise.ts && ${jscpd.join(" ")} --fail-on-new-clones && bun .omp/scripts/docs-check.ts && bun .omp/scripts/gate-ratchet.ts && knip && gitleaks git --redact --no-banner`,
   // Tests plus the line-coverage floor; CI runs it.
-  coverage:
-    "bun test --pass-with-no-tests --coverage --coverage-reporter=lcov --coverage-dir=coverage && bun .omp/scripts/coverage.ts",
+  coverage: COVERAGE_SCRIPT,
   // The commit-msg hook runs this; knip counts a script's binary as the dependency's use.
   commitlint: "commitlint",
   prepare: "git config core.hooksPath .githooks",
@@ -261,10 +271,15 @@ if (
     `add  modern-web-guidance ${mwg} (.agents/skills, skills-lock.json)`
   );
 }
-console.log(`clone: ${freshCloneBuilds(target)}`);
+const clone = freshCloneBuilds(target);
+console.log(`${clone.ok ? "clone" : "WARN clone"}: ${clone.message}`);
 for (const line of installStackPlugins(target, stacks)) {
   console.log(line);
 }
 console.log(
   "\nNext: an existing tsconfig.json extends ./tsconfig.base.json; existing code: `bun x oxfmt --write .` (the Ultracite format), then `bun x oxlint --type-aware --type-check -f json | bun .omp/scripts/baseline.ts --init` and `bun .omp/scripts/depcruise.ts --baseline`, and commit; write the project's CLAUDE.md (METHOD.md §3); run `bun run check`; after the kit commit merges, the owner runs METHOD.md §6 (server-side protection) (the Actions policy and the GitHub ruleset)."
 );
+if (!clone.ok) {
+  // The steps above all ran; the exit code still says the project does not build from a fresh clone.
+  process.exitCode = 1;
+}

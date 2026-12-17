@@ -433,9 +433,9 @@ const envRepo = (scripts: Record<string, string>): string => {
 };
 
 test("a fresh clone that needs the ignored local .env fails setup with the build output", () => {
-  expect(() => freshCloneBuilds(envRepo({ build: "test -f .env" }))).toThrow(
-    /does not build/u
-  );
+  const clone = freshCloneBuilds(envRepo({ build: "test -f .env" }));
+  expect(clone.ok).toBe(false);
+  expect(clone.message).toMatch(/does not build/u);
 });
 
 test("a fresh clone that builds without local-only files passes setup, run inside a git repo", () => {
@@ -443,13 +443,14 @@ test("a fresh clone that builds without local-only files passes setup, run insid
     freshCloneBuilds(
       envRepo({ prepare: "git rev-parse --git-dir", build: "true" })
     )
-  ).toBe("a fresh clone installs and builds");
+  ).toEqual({ ok: true, message: "a fresh clone installs and builds" });
 });
 
 test("a project with no build script is reported as install-only, never as built", () => {
-  expect(freshCloneBuilds(envRepo({}))).toBe(
-    "a fresh clone installs; no build script to run"
-  );
+  expect(freshCloneBuilds(envRepo({}))).toEqual({
+    ok: true,
+    message: "a fresh clone installs; no build script to run",
+  });
 });
 
 // Each row: the files before init, then each path's text after (undefined: absent).

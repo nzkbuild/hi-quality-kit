@@ -52,7 +52,10 @@ export const installStackPlugins = (
   });
 };
 
-export const freshCloneBuilds = (root: string): string => {
+/** Installs and builds a fresh clone of the project. A failure is a result, never a throw: init goes on. */
+export const freshCloneBuilds = (
+  root: string
+): { ok: boolean; message: string } => {
   const clone = mkdtempSync(nodePath.join(tmpdir(), "hqk-clone-"));
   try {
     for (const file of cloneFiles(root).filter((path) =>
@@ -71,15 +74,24 @@ export const freshCloneBuilds = (root: string): string => {
         JSON.parse(readFileSync(nodePath.join(clone, "package.json"), "utf-8"))
       );
     if (scripts?.["build"] === undefined) {
-      return "a fresh clone installs; no build script to run";
+      return {
+        ok: true,
+        message: "a fresh clone installs; no build script to run",
+      };
     }
     const built = run(["bun", "run", "build"], clone);
     if (built.code !== 0) {
-      throw new Error(
-        `a fresh clone does not build (a required env var with no default, or a generated file git ignores):\n${`${built.stdout}${built.stderr}`.trim()}`
-      );
+      return {
+        ok: false,
+        message: `a fresh clone does not build (a required env var with no default, or a generated file git ignores):\n${`${built.stdout}${built.stderr}`.trim()}`,
+      };
     }
-    return "a fresh clone installs and builds";
+    return { ok: true, message: "a fresh clone installs and builds" };
+  } catch (error) {
+    return {
+      ok: false,
+      message: `a fresh clone does not install: ${String(error)}`,
+    };
   } finally {
     rmSync(clone, { recursive: true, force: true });
   }

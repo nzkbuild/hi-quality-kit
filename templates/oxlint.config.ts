@@ -9,6 +9,16 @@ import { presetFor } from "./oxlint.presets.ts";
 import projectJson from "./oxlint.project.json" with { type: "json" };
 import { checkedProject, refuseClashes } from "./oxlint.project.ts";
 
+/** Folders that hold build output or reference material, never the project's own code. */
+export const BUILD_OUTPUT = [
+  "**/.next/**",
+  "**/dist/**",
+  "**/out/**",
+  "**/build/**",
+  "**/coverage/**",
+  "design/**",
+];
+
 const project = checkedProject(projectJson);
 const frameworks = project.frameworks.map((name) => {
   const preset = presetFor(name);
@@ -28,7 +38,12 @@ export default defineConfig({
   env: core.env,
   extends: extended,
   // Not core's ignore list: it skips build/, generated/, *.gen.* and more, which the old template linted.
-  ignorePatterns: ["**/routeTree.gen.ts", ...project.ignorePatterns],
+  // Build output and design/ (reference mockups) are never the project's own code.
+  ignorePatterns: [
+    "**/routeTree.gen.ts",
+    ...BUILD_OUTPUT,
+    ...project.ignorePatterns,
+  ],
   plugins: [
     "eslint",
     "typescript",
