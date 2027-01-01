@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Answers from the repo's code map, refreshed first so it is never stale: cg callers|impact <symbol>, cg affected <files>.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if [ -d .codegraph ]; then
+  codegraph sync >/dev/null
+else
+  exclude=$(git rev-parse --git-path info/exclude)
+  mkdir -p "$(dirname "$exclude")"
+  grep -qx '.codegraph/' "$exclude" 2>/dev/null || echo '.codegraph/' >>"$exclude"
+  codegraph init -y >/dev/null
+fi
+exec codegraph "$@"

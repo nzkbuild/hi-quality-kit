@@ -19,6 +19,8 @@ The project's `CLAUDE.md` holds `Autonomy: L1|L2|L3`; `kit-setup` sets it. Defau
 - **L2:** the agent merges the release PR once CI and the verifier's clean verdict are in. The `deploy` job in `check.yml` waits for the owner's approval in the `production` environment.
 - **L3:** as L2, with no reviewer on `production`, and the deploy job rolls back on a failed live drive. Set only by an owner DECISIONS row naming N clean L2 releases; then `gh variable set AUTONOMY_LEVEL --body L3`.
 
+At every level OMP asks the owner on screen before a push or a merge. An unattended run has no screen: it stops with the work committed and lists what waits for the owner's yes.
+
 The deploy job runs the TRD §5e command (`bun run deploy`, which needs a `deploy` script in `package.json`; a host-hook project adds a script that runs its hook), then `bun run verify:live`. It runs on pushes to `main` only.
 
 ## 2. Task loop

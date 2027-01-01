@@ -1,0 +1,117 @@
+import { expect, test } from "bun:test";
+import { homedir } from "node:os";
+
+import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
+import { BashTool } from "@oh-my-pi/pi-coding-agent/tools/bash";
+import { checkToolInterception } from "@oh-my-pi/pi-coding-agent/tools/tool-interceptor";
+
+import { SEND_TO_BASH } from "../scripts/ask-first";
+import { kitSettings } from "../scripts/lib";
+
+// OMP's own bash tool judges the commands, with the exact value install.ts writes.
+const settings = Settings.isolated({
+  "bash.patterns": JSON.parse(kitSettings(4)["bash.patterns"] ?? "[]"),
+});
+const tool: BashTool = Reflect.construct(BashTool, [{ settings, cwd: "/tmp" }]);
+const asks = (command: string): boolean => {
+  const decision = tool.approval({ command });
+  return typeof decision === "object" && decision.policy === "prompt";
+};
+
+test.each([
+  "git push",
+  "git push -u origin feat/x",
+  "cd app && git add . && git push",
+  "git -C /root/app push origin main",
+  "timeout 60 git push",
+  "rtk git push origin feat",
+  "cd app && rtk git add . && rtk git push",
+  "timeout 60 rtk git push",
+  "rtk gh pr merge 12 --squash",
+  "gh pr merge 12 --squash",
+  "gh release create v1",
+  "gh repo delete me/app --yes",
+  "npm publish",
+  "bun run deploy",
+  "bunx vercel --prod",
+  "vercel deploy --prod --yes",
+  "bun x wrangler deploy",
+  "git reset --hard HEAD~1",
+  "git clean -fd",
+  "git branch -D old",
+  "git worktree remove ../old --force",
+  "git stash drop",
+  `rm -rf ${homedir()}/app`,
+  "rm -rf ~/app",
+  'rm -rf "$HOME/app"',
+  "rm -r ../other",
+  "rm -rf .git",
+  "rm -rf .",
+  "rm -fr ./",
+  "rm --recursive ../other",
+  "bun test && rm -rf ~/app",
+])("asks the owner before: %s", (command) => {
+  expect(asks(command)).toBe(true);
+});
+
+const sentToBash = async (name: string, args: unknown): Promise<boolean> => {
+  const result = await checkToolInterception(name, args, {
+    rules: SEND_TO_BASH,
+  });
+  return result.block;
+};
+
+test.each([
+  "print(sh('git push origin feat'))",
+  "await sh`git push`",
+  "import subprocess\nsubprocess.run(['git', 'push', 'origin', 'feat'])",
+  "subprocess.run(['git', '-C', '/root/app', 'push'])",
+  "await Bun.$`cd app && git push`",
+  'Bun.spawnSync(["gh", "pr", "merge", "12"])',
+  "sh('rm -rf ~/app')",
+  "sh('rm -rf ../app')",
+  "sh('bunx vercel --prod')",
+  "sh('bunx wrangler deploy')",
+])("an eval cell cannot run: %s", async (code) => {
+  expect(await sentToBash("eval", { language: "py", code })).toBe(true);
+});
+
+test.each([
+  "print('git push')",
+  "sh('git status')",
+  "sh('git log --oneline')",
+  "sh('rm -rf /tmp/work')",
+  "sh('rm -rf .cache dist')",
+  "sh('bun test'); stack.push(1)",
+  "subprocess.run(['rg', 'deploy', 'docs'])",
+])("an eval cell may run: %s", async (code) => {
+  expect(await sentToBash("eval", { language: "py", code })).toBe(false);
+});
+
+test("the GitHub tool cannot push but may read and open a PR", async () => {
+  expect(await sentToBash("github", { op: "pr_push" })).toBe(true);
+  expect(await sentToBash("github", { op: "pr_create" })).toBe(false);
+  expect(await sentToBash("github", { op: "repo_view" })).toBe(false);
+});
+
+test.each([
+  "git status",
+  "git commit -m 'stop git push and rm -rf ~ by accident'",
+  "git branch -d merged",
+  "git clean -n",
+  "git worktree remove-old-notes.txt",
+  "git reset HEAD a.ts",
+  "git fetch origin",
+  "gh pr create --fill",
+  "gh pr checks --watch",
+  "vercel deploy",
+  "wrangler dev",
+  "bun run check",
+  "rm -rf node_modules dist",
+  "rm -rf /tmp/work",
+  "rm notes.txt",
+  "rg 'vercel --prod' docs",
+  "echo git push",
+])("never asks before: %s", (command) => {
+  expect(asks(command)).toBe(false);
+});

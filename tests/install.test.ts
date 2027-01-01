@@ -198,7 +198,6 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
       'alias a=b\n# >>> hi-quality-kit >>>\n. "$HOME/.local/share/hqk/shell.sh"\n# <<< hi-quality-kit <<<\n',
     ".zshrc": "# >>> hi-quality-kit >>>\nx\n# <<< hi-quality-kit <<<\n",
     ".local/bin/codebase-memory-mcp": "x",
-    ".local/bin/codegraph": "x",
     ".local/bin/eza": "x",
     ".cache/codebase-memory-mcp/db": "x",
     "agent/agents/codebase-memory.md": "x",
@@ -221,7 +220,6 @@ test("upgrade cleanup removes what kits before 3.0.0 left, and keeps the owner's
   for (const gone of [
     ".zshrc",
     ".local/bin/codebase-memory-mcp",
-    ".local/bin/codegraph",
     ".local/bin/fd",
     ".local/bin/eza",
     ".local/share/hqk",
@@ -256,10 +254,16 @@ test("upgrade cleanup deletes no tool when the kit left no footprint", () => {
   }
 });
 
-test("an old kit entry in mcp.json is a footprint", () => {
-  const home = tree({ ".local/bin/codegraph": "x" });
+test("an old kit entry in mcp.json is a footprint; the codegraph install.ts just linked stays", () => {
+  const home = tree({
+    ".local/bin/codebase-memory-mcp": "x",
+    ".local/bin/codegraph": "x",
+  });
   cleanLegacy(home, nodePath.join(home, "agent"), true);
-  expect(existsSync(nodePath.join(home, ".local/bin/codegraph"))).toBe(false);
+  expect(
+    existsSync(nodePath.join(home, ".local/bin/codebase-memory-mcp"))
+  ).toBe(false);
+  expect(existsSync(nodePath.join(home, ".local/bin/codegraph"))).toBe(true);
 });
 
 test("a manifest entry outside the kit's bin and hqk folders is kept", () => {

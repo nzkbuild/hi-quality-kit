@@ -123,7 +123,6 @@ export const cleanLegacy = (
     ...files.filter((file) => inKit(file)),
     hqk,
     nodePath.join(bin, "codebase-memory-mcp"),
-    nodePath.join(bin, "codegraph"),
     nodePath.join(home, ".local", "lib", "node_modules", "@colbymchenry"),
     nodePath.join(home, ".cache", "codebase-memory-mcp"),
     nodePath.join(agent, "skills", "codebase-memory"),

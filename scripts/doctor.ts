@@ -30,6 +30,7 @@ import {
   binDir,
   differsFromDefault,
   kitSettings,
+  platformKey,
   modelRoles,
   roleModel,
   kitRoleModels,
@@ -133,6 +134,9 @@ check(
 );
 
 for (const [name, pin] of Object.entries(versions.binaries)) {
+  if (pin.assets[platformKey] === undefined) {
+    continue;
+  }
   const path = nodePath.join(binDir, exe(name));
   const out = existsSync(path) ? installedVersion(path) : "";
   check(

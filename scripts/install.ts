@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   renameSync,
   rmSync,
+  symlinkSync,
 } from "node:fs";
 import { availableParallelism, homedir, tmpdir } from "node:os";
 import nodePath from "node:path";
@@ -33,6 +34,7 @@ import {
   exe,
   fetchVerified,
   installedVersion,
+  platformKey,
   kitSettings,
   mustRun,
   ompConfig,
@@ -144,6 +146,38 @@ const installFromRelease = async (
       chmodSync(target, 0o755);
     }
     return target;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+};
+
+/** Unpacks a pinned release that is a folder, not one file, and links its launcher into the bin folder. */
+const installBundle = async (name: string): Promise<string> => {
+  const pin = versions.binaries[name];
+  if (pin?.assets[platformKey] === undefined) {
+    return `${name}: no release for ${platformKey}, skipped`;
+  }
+  const link = nodePath.join(binDir, name);
+  const dir = nodePath.join(homedir(), ".local", "share", name);
+  if (
+    existsSync(dir) &&
+    existsSync(link) &&
+    installedVersion(link).includes(pin.version)
+  ) {
+    return `${link}: already ${pin.version}`;
+  }
+  const work = mkdtempSync(nodePath.join(tmpdir(), `hqk-${name}-`));
+  try {
+    const archive = nodePath.join(work, "archive");
+    const asset = await fetchVerified(pin, archive);
+    console.log(`${asset.file}: checksum ok`);
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    mustRun(["tar", "-xzf", archive, "-C", dir, "--strip-components=1"]);
+    mkdirSync(binDir, { recursive: true });
+    rmSync(link, { force: true });
+    symlinkSync(nodePath.join(dir, "bin", name), link);
+    return link;
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -269,6 +303,17 @@ const agent = agentDir();
 
 step(`gitleaks ${versions.binaries["gitleaks"]?.version}`);
 console.log(await installFromRelease("gitleaks", "gitleaks"));
+
+// The code map behind `cg` (D145).
+step(`codegraph ${versions.binaries["codegraph"]?.version}`);
+console.log(await installBundle("codegraph"));
+const codegraph = nodePath.join(binDir, "codegraph");
+if (existsSync(codegraph)) {
+  mustRun([codegraph, "telemetry", "off"]);
+  const cg = nodePath.join(binDir, "cg");
+  copyFileSync(nodePath.join(KIT_ROOT, "scripts", "cg"), cg);
+  chmodSync(cg, 0o755);
+}
 
 step("MCP servers");
 const mcpFile = nodePath.join(agent, "mcp.json");
