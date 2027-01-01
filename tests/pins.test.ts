@@ -245,3 +245,13 @@ test("every stack plugin names a pinned plugin", () => {
     }
   }
 });
+
+test("the core rule sets up the pinned ultracite", () => {
+  const rule = readFileSync(
+    nodePath.join(KIT_ROOT, "rules", "hqk-core.md"),
+    "utf-8"
+  );
+  expect(rule).toContain(
+    `ultracite@${versions.devDependencies["ultracite"]} init`
+  );
+});

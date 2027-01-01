@@ -11,6 +11,15 @@ export const sourceRoots = (root: string): string[] =>
     existsSync(nodePath.join(root, dir))
   );
 
+const PLAIN_TYPE_STEP =
+  /^(?:tsc(?: --noEmit)?|vite build|turbo (?:run )?check-types)$/u;
+
+/** True when every `check-types` script only runs plain tsc or a build: `oxlint --type-check` reports the same errors, and CI builds. */
+export const repeatsLint = (checkTypes: string[]): boolean =>
+  checkTypes.every((script) =>
+    script.split("&&").every((step) => PLAIN_TYPE_STEP.test(step.trim()))
+  );
+
 // Files the gates depend on: a scaffold's own copy would silently drop the kit's checks, so the kit's version
 // wins and the old one is kept beside it as <name>.bak.
 export const GATE_FILES: Record<string, true> = {

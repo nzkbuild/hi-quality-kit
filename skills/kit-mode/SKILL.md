@@ -5,7 +5,7 @@ description: The kit's router for pstack playbooks. Use for any non-trivial codi
 
 # Kit mode
 
-Pick one playbook per task. Read it, copy its steps into `todo`, apply the OMP mapping below, and finish at the kit gates. When the task changes behaviour or structure, pick its checks with `skill://proof-ladder` before the first edit.
+For Normal and Risky jobs (`rules/hqk-core.md` "Jobs"); a Small job needs no playbook. Pick one, read it and apply the OMP mapping below. The job type decides the steps: drop any playbook step it does not have. When the task changes behaviour or structure, pick its checks with `skill://proof-ladder` before the first edit.
 
 ## Playbooks
 
@@ -36,6 +36,7 @@ One owner per topic: `tdd` is the mattpocock skill from the kit's pinned plugins
 
 ## OMP mapping
 
+- A playbook says to delegate the code, or to run `architect`, `arena` or `interrogate` → do the work inline. Use them only when the owner asks or two designs are still open after you compared them yourself.
 - Task or generalPurpose subagent → OMP `task` tool with an agent type. Read-only work → `scout`. Code-writing work → `kit-worker`.
 - AskQuestion → `ask`, one form, with the pick preselected.
 - Transcripts → eval `archive`.
@@ -51,12 +52,6 @@ One owner per topic: `tdd` is the mattpocock skill from the kit's pinned plugins
 - Stop and run `pause-safely` when: the guard reports the same failure again (it asks for the owner); the same gate fails 3 times; two fixes share one premise and fail the same gate (`principle-attack-the-premise`).
 - Then write the owner one paragraph: what ran, what failed, the premise, the next step.
 
-## Kit gates (every playbook ends here)
-
-1. `bun run check` passes.
-2. The task's tests pass.
-3. A `verify-<app>` drive is saved as evidence.
-4. One review: `thermo-nuclear-code-quality-review`, plus `security-auditor` or `interface-reviewer` when the diff needs it.
-5. PR CI is green.
+Every playbook ends at "Done" in `rules/hqk-core.md` "Checks".
 
 Verification: use pstack's `create-verification-skill`, `maintain-verification-skill`, `create-formal-verification-skill` and `maintain-formal-verification-skill`, then read `skill://kit-mode/verification-addendum.md` for the kit's paths, proof standards, TLA+ recipe and worker rules.

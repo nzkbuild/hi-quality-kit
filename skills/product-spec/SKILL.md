@@ -132,7 +132,7 @@ Read `references/requirements.md` §Non-functional. Answer all nine ISO/IEC 2501
    - PRD flows and screens: every screen and route; main flow per role from start to outcome; branches; empty, loading, error and success state per screen; who may open each screen (`ux-ui` Parts 3C, 3D).
    - TRD: stack and why, context and constraints, assumptions marked, layers, integrations (system, direction, trigger, source of truth, failure handling), environments, deploy, backup and rollback, non-functional answers; "Data and API": entities, fields with types and constraints, relations, indexes, permissions per entity, endpoints with request, response and refusal codes, background jobs.
    - DBD: brand, tokens, components with states, motion level and concept; "feedback only" and "none" are valid levels (`ux-ui` Part 1, `ux-motion` sections 1, 2).
-   - IPD: phases as vertical slices; each task has an ID, the requirement IDs it covers, files touched, a "Done when" test, and a checkbox; done criteria per phase. Risks go to the PRD Risks table.
+   - IPD: phases as vertical slices, the thinnest working one online first (`METHOD.md` §1 step 5); each task has an ID, the requirement IDs it covers, files touched, a "Done when" test, and a checkbox; done criteria per phase. Risks go to the PRD Risks table.
 4. Trace IDs across docs: F → R → screen → table or endpoint → T → test.
 5. Cross-check before any code; each miss is a gap to close first:
    - Every Must feature has a PRD flow, TRD data and IPD tasks.
@@ -145,11 +145,10 @@ Read `references/requirements.md` §Non-functional. Answer all nine ISO/IEC 2501
 
 1. Run Steps 0–7. Before building anything large, show the owner the summary, the Must list, the engine rules and the plan.
 2. Build from `docs/IPD.md`, task by task (`METHOD.md` §2).
-3. Order: data model and engine with a test for every engine rule and key edge case → API → screens (`ux-ui`) → motion (`ux-motion`).
-4. Finish one Must feature end to end before starting the next.
-5. Every requirement maps to code and a test.
-6. Done when every Must feature passes its acceptance criteria, every engine rule has a passing test, every applicable edge case has defined and implemented behavior, and every non-functional requirement is checked. Each PRD §6 rule and §6b edge case names its test file in the Test column; the docs check fails a named file that does not exist, and a release PR waits while any row still has none.
-7. Build Later features only when asked; list them as suggestions.
+3. Finish one Must feature end to end before starting the next. Inside a feature: data model and engine with a test for every engine rule and key edge case → API → screens (`ux-ui`) → motion (`ux-motion`).
+4. Every requirement maps to code and a test.
+5. Done when every Must feature passes its acceptance criteria, every engine rule has a passing test, every applicable edge case has defined and implemented behavior, and every non-functional requirement is checked. Each PRD §6 rule and §6b edge case names its test file in the Test column; the docs check fails a named file that does not exist, and a release PR waits while any row still has none.
+6. Build Later features only when asked; list them as suggestions.
 
 ## Audit mode
 

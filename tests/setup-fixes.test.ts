@@ -6,6 +6,7 @@ import nodePath from "node:path";
 import {
   COVERAGE_SCRIPT,
   ignoreNextOutput,
+  repeatsLint,
   sourceRoots,
 } from "../scripts/init-config";
 import { WRITTEN } from "../scripts/project-setup";
@@ -26,6 +27,19 @@ test("a Next.js app/ or pages/ layout counts as a source root", () => {
   expect(sourceRoots(tree({ "src/a.ts": "x", "docs/a.md": "x" }))).toEqual([
     "src",
   ]);
+});
+
+test.each([
+  [
+    ["turbo run check-types", "tsc --noEmit", "vite build && tsc --noEmit"],
+    true,
+  ],
+  [["tsc"], true],
+  [["turbo run check-types", "tsc --noEmit", "vue-tsc --noEmit"], false],
+  [["vite build && svelte-check"], false],
+  [["tsc -p tsconfig.strict.json"], false],
+])("check-types %j only repeats the lint type check: %p", (scripts, plain) => {
+  expect(repeatsLint(scripts)).toBe(plain);
 });
 
 test("bun test skips Playwright specs under e2e/ with the template bunfig and the coverage script", () => {
