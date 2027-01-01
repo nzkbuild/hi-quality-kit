@@ -7,9 +7,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: version-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   version:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     env:
       TITLE: ${{ github.event.pull_request.title }}
     steps:

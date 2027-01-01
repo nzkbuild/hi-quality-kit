@@ -34,8 +34,11 @@ Pick the type before you start. When unsure, pick the higher one; move up when t
 - Linting and formatting in JavaScript and TypeScript is Ultracite. A project with no linter gets it once, after `.gitignore` lists `node_modules`: `bun x ultracite@8.3.2 init -y --pm bun --linter oxlint --type-aware`, then `typeCheck: true` beside `typeAware` in `oxlint.config.ts` (without it type errors pass). Run `ultracite fix`, then `ultracite check`. Add no other linter, formatter or separate `tsc` step. A project that already has a linter keeps it until the owner asks. Other languages use their standard tool (Rust: clippy and rustfmt).
 - New screens with no design: design them first, in Doop when the project uses it.
 - Work inline. Use a subagent only for parallel independent parts or a fresh-context review. At most one agent at a time drives a browser or runs tests, and one heavy command runs at a time.
+- Add or update a package only when the job needs it. Then scan it (`bun audit`, `npm audit`, `cargo audit`), and scan again before going live. A high or critical hole that reaches users blocks the release.
 - Commits are Conventional Commits: `type: subject` (`feat`, `fix`, `chore`, `docs`, `test`), the subject starting with a lower-case word, body lines at most 100 characters.
-- Related fixes go in one PR: one review and one CI run, not one per fix.
+- One job, one branch, one PR, with its related fixes: one review and one CI run, not one per fix. Use a worktree only when another session works in the same repo.
+- Commit each step that works. Push when the branch is finished and its checks pass here; batch later fixes into one push, since each push to a PR starts the online checks again. Never push to find out whether something works.
+- CI fails: read the failed step's log (`gh run view <id> --log-failed`), fix it here, push once. Rerun without a change only when the log shows a network or runner fault. Wait with `gh pr checks --watch`, never by asking again and again.
 - Find code with `rg`, `read` and `lsp`. Read line ranges, not whole files.
 
 ## Checks
