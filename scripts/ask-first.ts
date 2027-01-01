@@ -61,10 +61,9 @@ const LIVE = [
   ...["npm", "pnpm", "yarn", "bun", "cargo"].flatMap((program) =>
     withFlags(program, words(["publish"]))
   ),
-  ...["npm", "pnpm", "yarn", "bun"].flatMap((program) => [
-    ...withFlags(program, ["run deploy*", "deploy*"]),
-    ...words([`${program} run -* deploy`]),
-  ]),
+  ...["npm", "pnpm", "yarn", "bun"].flatMap((program) =>
+    withFlags(program, ["deploy*", "run deploy*", ...words(["run -* deploy"])])
+  ),
   ...words([
     "yarn npm publish",
     "fly deploy",
