@@ -9,7 +9,7 @@ A coding agent writes code fast and says "done" early. The kit turns quality int
 ## What's in it
 
 - **Process:** `METHOD.md`. Spec, design, then a short task loop: test first, prove, one review, PR.
-- **Kit skills:** `kit-mode` (routes each task to a pstack playbook), `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review`. Verification skills (`create-verification-skill` and the three others) come from pstack; `skills/kit-mode/verification-addendum.md` holds the kit's rules on top.
+- **Kit skills:** `kit-mode` (routes each task to a pstack playbook), `proof-ladder` (picks the strongest check for each promise), `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review`. Verification skills (`create-verification-skill` and the three others) come from pstack; `skills/kit-mode/verification-addendum.md` holds the kit's rules on top.
 - **Review agents:** `thermo-nuclear-code-quality-review` checks code, `interface-reviewer` checks screens (changes over 20 lines), `security-auditor` checks money, sign-in, permissions, secrets and webhooks. Each runs once per PR.
 - **Plugins**, pinned to exact commits:
   - Core (always installed): ponytail, caveman, mattpocock skills, taste-skill, anti-slop, security-audit, interfaces, emil, web-quality, pstack.
@@ -75,7 +75,7 @@ React Grab loads in development only and is not in the production build.
 
 | Path | What |
 |---|---|
-| `skills/` | `kit-mode`, `kit-setup`, `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review` |
+| `skills/` | `kit-mode`, `kit-setup`, `proof-ladder`, `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review` |
 | `agents/` | `kit-worker`, `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor`, `verifier`, `browser` |
 | `extensions/` | `caveman-voice`: terse reply rules for every session. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
 | `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `project-plugins.ts`, `init-config.ts` and `ultracite-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `baseline.ts` with `baseline-read.ts`, `baseline-report.ts`, `baseline-prompts.ts` and `baseline-args.ts` (session cost and usage baseline), `lib.ts` with `lib-skills.ts`, `pstack-mirror.ts` (clones the pinned pstack skills), `browser-setup.ts` (finds Chromium, writes the headless `chrome-devtools` config), `owner-settings.ts` (budget models and cost caps, the owner's values) |
