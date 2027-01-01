@@ -10,7 +10,7 @@ if [ "${1:-}" = affected ]; then
     case $arg in
       -*) args+=("$arg") ;;
       *)
-        path=$(git ls-files --full-name --cached --others --exclude-standard -- "$arg")
+        path=$(git --literal-pathspecs -c core.quotePath=false ls-files --full-name --cached --others --exclude-standard -- "$arg")
         [ -n "$path" ] || { echo "cg: no such file in this repo: $arg" >&2; exit 1; }
         while IFS= read -r file; do args+=("$file"); done <<<"$path"
         ;;

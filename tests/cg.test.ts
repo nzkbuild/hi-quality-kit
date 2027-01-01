@@ -82,6 +82,9 @@ test("cg affected names files from the root, wherever it runs, and refuses an un
       out: "affected src/a.ts\n",
     });
   }
+  writeFileSync(nodePath.join(src, "[é].ts"), "");
+  writeFileSync(nodePath.join(src, "é.ts"), "");
+  expect(cg(["affected", "[é].ts"], {}, src).out).toBe("affected src/[é].ts\n");
   const unknown = cg(["affected", "gone.ts"]);
   expect(unknown.code).not.toBe(0);
   expect(unknown.out).toBe("");

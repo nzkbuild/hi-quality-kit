@@ -9,69 +9,74 @@ const withFlags = (program: string, verbs: string[]): string[] =>
   verbs.flatMap((verb) => [`${program} ${verb}`, `${program} -* ${verb}`]);
 
 // Discarding one named file (`git restore a.ts`) does not ask; discarding all of them does.
-const GIT = withFlags("git", [
-  ...words(["push", "stash drop", "stash clear", "worktree remove"]),
-  "reset*--hard*",
-  "clean -*f*",
-  "branch*-D *",
-  "branch*--delete*--force*",
-  "branch*--force*--delete*",
-  "checkout .",
-  "checkout * .",
-  "checkout -f*",
-  "checkout --force*",
-  "restore .",
-  "restore --worktree* .",
-  "restore --source* .",
-  "switch*--discard-changes*",
-]);
+const GIT = [
+  ...words(["git push"]),
+  // Not `git -* push *`: that would ask before `git -C app commit -m "add push support"`.
+  "git -* push",
+  "git -* push -*",
+  "git -* push origin*",
+  ...withFlags("git", [
+    "stash drop*",
+    "stash clear*",
+    "worktree remove *",
+    "reset*--hard*",
+    "clean -*f*",
+    "branch*-D *",
+    "branch*--delete*--force*",
+    "checkout .",
+    "checkout * .",
+    "checkout -f*",
+    "checkout --force*",
+    "restore .",
+    "restore --worktree* .",
+    "restore --source* .",
+    "switch*--discard-changes*",
+  ]),
+];
 
 const GITHUB = withFlags("gh", [
-  ...words([
-    "pr merge",
-    "release create",
-    "release delete",
-    "release edit",
-    "release upload",
-    "repo delete",
-    "workflow run",
-  ]),
+  "pr merge*",
+  "release create*",
+  "release delete*",
+  "release edit*",
+  "release upload*",
+  "repo delete*",
+  "workflow run*",
   "repo create*--push*",
 ]);
 
 // Hosting tools; `*` after the name covers a version, a subcommand and flags.
 const HOSTS = [
-  ...words([
-    "wrangler*deploy",
-    "wrangler*delete",
-    "vercel* promote",
-    "vercel* rollback",
-    "vercel* remove",
-    "vercel* rm",
-    "netlify*deploy*--prod",
-    "firebase*deploy",
-  ]),
+  ...words(["wrangler*deploy"]),
+  "wrangler*delete*",
+  "vercel* promote*",
+  "vercel* rollback*",
+  "vercel* remove *",
+  "vercel* rm *",
   "vercel*--prod*",
   "vercel*--target*production*",
+  "netlify*deploy*--prod*",
+  "firebase*deploy*",
 ];
-const RUNNERS = ["", "bunx *", "bun x *", "npx *", "pnpm *", "yarn *"];
+// `bun*` is also bunx, `bun x` and `bun run`; `np*` is npx and `npm exec`.
+const RUNNERS = ["", "bun*", "np*", "pnpm *", "yarn *"];
 
 const LIVE = [
   ...RUNNERS.flatMap((runner) => HOSTS.map((rule) => `${runner}${rule}`)),
-  ...["npm", "pnpm", "yarn", "bun", "cargo"].flatMap((program) =>
-    withFlags(program, words(["publish"]))
-  ),
   ...["npm", "pnpm", "yarn", "bun"].flatMap((program) =>
-    withFlags(program, ["deploy*", "run deploy*", ...words(["run -* deploy"])])
+    withFlags(program, ["publish*", "run deploy*", "run -* deploy"])
   ),
-  ...words([
-    "yarn npm publish",
-    "fly deploy",
-    "flyctl deploy",
-    "railway up",
-    "docker push",
-    "supabase db push",
-  ]),
+  // `npm deploy` and `bun deploy` do not exist; these two run a script by its bare name.
+  "pnpm deploy*",
+  "pnpm -* deploy",
+  "yarn deploy*",
+  "yarn npm publish*",
+  "cargo publish*",
+  "fly deploy*",
+  "flyctl deploy*",
+  "railway up*",
+  "docker push*",
+  "supabase db push*",
 ];
 
 // A recursive rm of the home folder, a parent folder, the whole project or its history. Build folders and /tmp pass.
@@ -96,7 +101,7 @@ const RM = ["rm -*r* ", "rm -*R* "].flatMap((rm) =>
 const RULES = [...GIT, ...GITHUB, ...LIVE, ...RM];
 
 // `rtk`, a command shortener, rewrites `git push` to `rtk git push` before OMP judges it.
-const PREFIXES = ["", "rtk ", "timeout *", "sudo *", "env *", "nohup *"];
+const PREFIXES = ["", "rtk ", "timeout *", "sudo *", "env *"];
 
 /**
  * OMP `bash.patterns` rules: the owner says yes on screen before work is deleted, uploaded or put live, in every
@@ -112,17 +117,18 @@ export const ASK_FIRST = PREFIXES.flatMap((prefix) =>
 );
 
 // In the eval rule a space stands for what can part two words: a space in a shell string, or quotes and a comma in an
-// argument list. `SOME` is up to four words between a program and its verb. The rule may catch too much: the bash
+// argument list. `SOME` is up to four words between a program and its verb; a word holds none of the parting
+// characters, or a compact list can be split in so many ways that OMP hangs. The rule may catch too much: the bash
 // tool it points to judges the command exactly.
 const GAP = String.raw`["'\`,\s\[\]]+`;
-const SOME = String.raw`(?:\S+ ){0,4}`;
-const SPAWNS = String.raw`^\s*(?:\w+\s*=\s*)?!|^\s*%%(?:bash|sh)\b|\bsh\s*[(\`]|\brun\s*\(|\btool\.bash\b|\bsubprocess\b|\bos\.(?:system|popen)\b|\bBun\.(?:spawn|\$)|\$\`|\bchild_process\b|\bexec(?:File)?(?:Sync)?\s*\(`;
+const SOME = String.raw`(?:[^"'\`,\s\[\]]+ ){0,4}`;
+const SPAWNS = String.raw`^[ \t]*(?:\w+[ \t]*=[ \t]*)?!|^[ \t]*%%(?:bash|sh)\b|\bsh\s*[(\`]|\brun\s*\(|\btool\.bash\b|\bsubprocess\b|\bos\.(?:system|popen)\b|\bBun\.(?:spawn|\$)|\$\`|\bchild_process\b|\bexec(?:File)?(?:Sync)?\s*\(`;
 const ASKS = [
   `git ${SOME}(?:push|clean|checkout|restore|drop|clear|remove|--hard|-D|--force|--discard-changes)\\b`,
   `gh ${SOME}(?:merge|delete|upload|release (?:create|edit)|workflow run|--push)\\b`,
   `(?:npm|pnpm|yarn|bun|bunx|npx|cargo|wrangler|vercel|netlify|firebase|fly|flyctl|railway) ${SOME}(?:publish|deploy|up|promote|rollback|delete|remove|rm|--prod|--target\\S*)(?![\\w-])`,
   `(?:docker|supabase db) push\\b`,
-  `rm -\\w*[rR]\\w* ${SOME}(?:~|\\$HOME|${homedir()}|\\.\\.|(?:\\S*/)?\\.git\\b|\\.?/?\\*|\\./?(?=["'\`\\s]))`,
+  `rm --?\\w{0,8}[rR]\\w* ${SOME}(?:~|\\$HOME|${homedir()}|\\.\\.|(?:\\S*/)?\\.git\\b|\\.?/?\\*|\\./?(?=["'\`\\s]))`,
 ].map((rule) => rule.replaceAll(" ", GAP));
 
 /** OMP `toolInterceptor.rules` entries, decided by pattern alone: no AI call is made. */

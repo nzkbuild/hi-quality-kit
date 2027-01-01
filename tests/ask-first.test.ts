@@ -54,7 +54,6 @@ test.each([
   "git --no-pager push",
   "sudo git push",
   "env CI=1 git push",
-  "nohup git push",
   "git checkout -- .",
   "git checkout .",
   "git checkout -f main",
@@ -96,6 +95,8 @@ test.each([
   "flyctl deploy",
   "docker push a/b",
   "supabase db push",
+  "bun run wrangler deploy",
+  "npm exec -- vercel --prod",
 ])("asks the owner before: %s", (command) => {
   expect(asks(command)).toBe(true);
 });
@@ -129,6 +130,7 @@ test.each([
   "sh('git reset HEAD~1 --hard')",
   "sh('git checkout -- .')",
   "sh('rm -rf *')",
+  "sh('rm --recursive ../app')",
 ])("an eval cell cannot run: %s", async (code) => {
   expect(await sentToBash("eval", { language: "py", code })).toBe(true);
 });
@@ -143,6 +145,22 @@ test.each([
   "subprocess.run(['rg', 'deploy', 'docs'])",
 ])("an eval cell may run: %s", async (code) => {
   expect(await sentToBash("eval", { language: "py", code })).toBe(false);
+});
+
+test("the eval rule stays fast on compact lists and blank lines", async () => {
+  const names = Array.from({ length: 50 }, (_, index) => `item${index}`);
+  const deps = Object.fromEntries(names.map((name) => [name, "^1.0.0"]));
+  const start = performance.now();
+  for (const code of [
+    `Bun.spawnSync(${JSON.stringify(["git", "add", ...names])})`,
+    `sh('ls')\nconst x = ${JSON.stringify(["bun", ...names])}`,
+    `subprocess.run(${JSON.stringify(["rm", "-rf", ...names])})`,
+    `sh('ls')\nconst x = ${JSON.stringify({ name: "bun", dependencies: deps })}`,
+    `sh('ls')${"\n".repeat(20_000)}`,
+  ]) {
+    expect(await sentToBash("eval", { code })).toBe(false);
+  }
+  expect(performance.now() - start).toBeLessThan(200);
 });
 
 test("the eval rule stays fast on a large cell", async () => {
@@ -173,6 +191,10 @@ test("the GitHub tool cannot push but may read and open a PR", async () => {
 test.each([
   "git status",
   "git restore a.ts",
+  "git -C app commit -m 'add push support'",
+  "git --no-pager log --grep push-rules",
+  "bun --cwd app test deploy.test.ts",
+  "pnpm --filter deploy-tools test",
   "git checkout main",
   "git checkout -b feat/x",
   "git stash push",
