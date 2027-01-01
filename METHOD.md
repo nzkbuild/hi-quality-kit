@@ -5,9 +5,9 @@ The owner states goals and steers. The agent does the rest and proves quality wi
 ## 1. Pipeline
 1. **Spec.** `product-spec` writes the docs (§3) and a plain summary for the owner.
 2. **Stack.** Pick from `STACKS.md`. Verify the versions and pin them in TRD §3; `package.json` holds the same exact pins.
-3. **Design** (screens only). `ux-ui`, then Doop (§4), before any scaffold or screen code. No screen code before the design gate passes.
+3. **Design** (screens only). `ux-ui`, then Doop (§4), before any scaffold or screen code. No screen code before the design gate passes. Design the screens of the current phase, not of the whole product.
 4. **Scaffold.** Run `bun <kit>/scripts/init-project.ts .`. Do IPD tasks 0.x until `bun run check` passes and a `verify-<app>` skill exists (`create-verification-skill`).
-5. **Build.** Run the task loop (§2) for each IPD task, and the phase-end gates (§5) at the end of each phase.
+5. **Build.** Run the task loop (§2) for each IPD task, and the phase-end gates (§5) at the end of each phase. Phase 1 puts the thinnest working slice on a test address; each later phase adds one thing a user can do and ends with the owner trying it there.
 6. **Release.** After a phase passes its gates (§5), open a release PR from `staging` into `main`; CI refuses it while a gate row is missing or stale, and while the verifier has no clean verdict on the release's code. Merging tags `vX.Y.Z` and starts the `deploy` job in `check.yml` (see Autonomy levels): it deploys, drives the live app with `verify-<app>`, and at L3 rolls back on a failed drive. The `package.json` needs `deploy`, `verify:live` and `rollback` scripts (TRD §5e); the job's preflight fails before any deploy when one is missing. A failed drive at L1 or L2 is the owner's call; the fix then goes through the task loop. Send the owner a plain summary. Steps only the owner can do go through `wizard`.
 7. **Operate.** Alerts and service levels come from TRD §5c. A bug in production: roll back when users are hurt, find the cause (`diagnosing-bugs`), then fix it through the task loop with a failing test first. Once per phase, `bun outdated`; updates are a `fix` task like any other, pins stay exact.
 
@@ -19,19 +19,16 @@ The project's `CLAUDE.md` holds `Autonomy: L1|L2|L3`; `kit-setup` sets it. Defau
 - **L2:** the agent merges the release PR once CI and the verifier's clean verdict are in. The `deploy` job in `check.yml` waits for the owner's approval in the `production` environment.
 - **L3:** as L2, with no reviewer on `production`, and the deploy job rolls back on a failed live drive. Set only by an owner DECISIONS row naming N clean L2 releases; then `gh variable set AUTONOMY_LEVEL --body L3`.
 
+At every level OMP asks the owner on screen before a push or a merge. An unattended run has no screen: it stops with the work committed and lists what waits for the owner's yes.
+
 The deploy job runs the TRD §5e command (`bun run deploy`, which needs a `deploy` script in `package.json`; a host-hook project adds a script that runs its hook), then `bun run verify:live`. It runs on pushes to `main` only.
 
 ## 2. Task loop
-Each task runs through `kit-mode`, which picks one pstack playbook and ends at the gates below.
-1. **Read** the task and the doc sections and frames it names.
-2. **Branch** from `staging`: `feat/<task>` or `fix/<thing>`.
-3. **Test first.** Name the promise and pick the layer that enforces it (`proof-ladder`). Write the test from "Done when" and watch it fail, then write the smallest code that passes. For a risky task (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a short threat model first, and turn each item into a failing test. When the promise depends on the order of events (retries, concurrency, sync across devices, a payment or sign-in state machine), also run that area's formal `verify-<area>` skill, or `create-formal-verification-skill` when the area has none; each counterexample becomes a failing test.
-4. **Prove.** For a risky task, run the `proof-ladder` mutation check on the changed lines; each survivor gets a test or a reason in the PR body. Run `bun run check`, the task's tests and the journeys for the routes the change touches (CI runs them all), then drive every feature the task touched with `verify-<app>` and save the evidence under `evidence/`. Screens: compare against the frame at 390 and 1440 px wide. Then tick the IPD task.
-5. **Review** once, at the end (`rules/hqk-core.md` "Reviews"). Fix blockers in one commit, with a failing test for each behaviour bug. A new blocker in the second review that comes with a named fix gets one more fix and a third review; stop and tell the owner when the same blocker returns or the third review is still blocked.
-6. **PR** into `staging` (`pr` skill): task id, checks run, evidence paths, and the review's non-blocking findings. When CI is green, merge and delete the branch.
-7. **Tell** the owner in one plain line what changed for them.
-
-A mistake that repeats goes in `docs/LESSONS.md` (`rules/hqk-core.md` "Lessons").
+The steps of each job type are in `rules/hqk-core.md` "Jobs"; `kit-mode` picks a playbook for Normal and Risky ones. A kit project adds only this:
+- **Before:** read the doc sections and frames the task names. Branch from `staging`: `feat/<task>` or `fix/<thing>`.
+- **Test:** the failing test comes from the task's "Done when". When the promise depends on the order of events (retries, concurrency, sync across devices, a payment or sign-in state machine), also run that area's formal `verify-<area>` skill, or `create-formal-verification-skill` when the area has none; each counterexample becomes a failing test.
+- **Prove:** compare changed screens against the frame at 390 and 1440 px wide. Risky: each surviving mutant gets a test or a reason in the PR body, and evidence goes under `evidence/`. CI runs every journey. Then tick the IPD task.
+- **PR** into `staging` (`pr` skill): task id, checks run, evidence paths, and the review's non-blocking findings. When CI is green, merge and delete the branch.
 
 ## 3. Docs
 Templates are in `templates/docs/`. `Size:` near the top of the PRD sets the doc set; `bun run check` enforces it.

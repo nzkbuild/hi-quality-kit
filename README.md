@@ -15,6 +15,7 @@ A coding agent writes code fast and says "done" early. The kit turns quality int
   - Core (always installed): ponytail, caveman, mattpocock skills, taste-skill, anti-slop, security-audit, interfaces, emil, web-quality, pstack.
   - Stack plugins (Stripe, Expo, Docker, Hono, Vercel, Supabase, Playwright and more) install into a project only when `init-project.ts` detects that stack.
 - **Design tools:** Doop and Mobbin. Installed but switched off; the agent turns them on only for design work, so they cost nothing the rest of the time.
+- **Ask first:** OMP asks the owner on screen before a command that deletes work, uploads or goes live, in every project (`scripts/ask-first.ts`).
 - **Project templates (`templates/`):** doc templates, oxlint and oxfmt, TypeScript, `bun test`, dependency-cruiser, jscpd, knip, gitleaks, commitlint, git hooks, CI, and the guard and gate scripts.
 - **Guard:** blocks only what can damage your work: secrets, pushing to `main`, force pushes, history rewrites, skipping hooks, destructive deletes, and quietly loosening a gate. Only you can approve a looser gate.
 
@@ -31,7 +32,7 @@ Do every step in order. A step is done only when its check passes. Steps marked 
 2. **Bun.** `bun --version` prints `1.4.5`. If not, run `curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"`.
 3. **Clone.** If `~/hi-quality-kit` is missing: `git clone https://github.com/nzkbuild/hi-quality-kit ~/hi-quality-kit`. If it exists: `git -C ~/hi-quality-kit pull --ff-only`.
 4. **Packages.** In `~/hi-quality-kit`, run `bun install --frozen-lockfile`. It must exit 0.
-5. **Kit install.** In `~/hi-quality-kit`, run `bun scripts/install.ts`. It installs the core plugins, gitleaks, the MCP servers (design tools switched off) and the settings, and removes anything an older kit version installed. Done when it prints `Done.`
+5. **Kit install.** In `~/hi-quality-kit`, run `bun scripts/install.ts`. It installs the core plugins, gitleaks, CodeGraph (a code map, used through `cg`), the MCP servers (design tools switched off) and the settings, and removes anything an older kit version installed. Done when it prints `Done.`
    - If plugins from other marketplaces, or loose skills with a pinned name, are present, it stops. **Owner** decides whether the kit replaces them. On yes, run `bun scripts/install.ts --yes`.
 6. **Restart.** **Owner** quits OMP (`/exit`) and runs `omp --continue` in a new terminal. Done when the status line shows `✔ hi-quality-kit <version>` and `command -v gitleaks` prints `$HOME/.local/bin/gitleaks`. If it doesn't, add `export PATH="$HOME/.local/bin:$PATH"` to the shell profile and restart again.
 7. **Models.** `install.ts` sets these roles:
@@ -47,7 +48,7 @@ Do every step in order. A step is done only when its check passes. Steps marked 
 
 ## What the kit sets and what you set
 
-`bun scripts/install.ts` sets only kit-owned OMP settings: updates off (the kit pins OMP), auto-learn and advisor off, secrets redacted, task isolation on, and subagents at half the cores. `bun scripts/doctor.ts` fails when one of those drifts.
+`bun scripts/install.ts` sets only kit-owned OMP settings: updates off (the kit pins OMP), auto-learn and advisor off, secrets redacted, task isolation on, and subagents at half the cores, rounded up. `bun scripts/doctor.ts` fails when one of those drifts.
 
 You set models and the cost warning, which the install never writes. Ask the kit's `kit-setup` skill, or run `bun scripts/install.ts --budget small|medium|large --warn-cost <n>`: without `--apply` it prints the diff and writes nothing. No spend cap exists: spend never stops work. `bun scripts/doctor.ts --probe` makes one paid call per configured model; it is off by default.
 
@@ -78,7 +79,7 @@ React Grab loads in development only and is not in the production build.
 | `skills/` | `kit-mode`, `kit-setup`, `proof-ladder`, `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review` |
 | `agents/` | `kit-worker`, `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor`, `verifier`, `browser` |
 | `extensions/` | `caveman-voice`: terse reply rules for every session. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
-| `scripts/` | `install.ts`, `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `project-plugins.ts`, `init-config.ts` and `ultracite-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `baseline.ts` with `baseline-read.ts`, `baseline-report.ts`, `baseline-prompts.ts` and `baseline-args.ts` (session cost and usage baseline), `lib.ts` with `lib-skills.ts`, `pstack-mirror.ts` (clones the pinned pstack skills), `browser-setup.ts` (finds Chromium, writes the headless `chrome-devtools` config), `owner-settings.ts` (budget models and cost caps, the owner's values) |
+| `scripts/` | `install.ts` with `ask-first.ts` (commands OMP asks the owner about), `cg` (refreshes the code map, then answers), `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `project-plugins.ts`, `init-config.ts` and `ultracite-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `baseline.ts` with `baseline-read.ts`, `baseline-report.ts`, `baseline-prompts.ts` and `baseline-args.ts` (session cost and usage baseline), `lib.ts` with `lib-skills.ts`, `pstack-mirror.ts` (clones the pinned pstack skills), `browser-setup.ts` (finds Chromium, writes the headless `chrome-devtools` config), `owner-settings.ts` (budget models and cost caps, the owner's values) |
 | `templates/` | files copied into a project |
 | `versions.json`, `.omp-plugin/marketplace.json` | pins; a test fails when they disagree |
 

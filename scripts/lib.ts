@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 
 import pinned from "../versions.json" with { type: "json" };
+import { ASK_FIRST, SEND_TO_BASH } from "./ask-first";
 import { stdoutOrThrow } from "./doctor-lib";
 
 export const KIT_ROOT = nodePath.join(import.meta.dir, "..");
@@ -36,7 +37,7 @@ export type Versions = {
 
 export const versions: Versions = pinned;
 export const MARKETPLACE = "hi-quality-kit";
-const platformKey = `${process.platform}-${process.arch}`;
+export const platformKey = `${process.platform}-${process.arch}`;
 
 /**
  * Pinned-plugin skills the method never uses, or whose job another pinned skill owns: hidden so their
@@ -254,12 +255,17 @@ export const kitSettings = (cores: number): Record<string, string> => ({
   "autolearn.enabled": "false",
   // P0a: 1,470 advise calls and 580 guard blocks in 14 days.
   "advisor.enabled": "false",
+  // The owner's yes before work is deleted, uploaded or put live (D145).
+  "bash.patterns": JSON.stringify(ASK_FIRST),
+  // The same commands from an eval cell or the GitHub tool. OMP's own rules stay out: each asks an AI judge per call.
+  "toolInterceptor.enabled": "true",
+  "toolInterceptor.rules": JSON.stringify(SEND_TO_BASH),
   // Redacts secrets from what the agent shows and logs.
   "secrets.enabled": "on",
   // Prototype and arena playbooks run attempts in separate worktrees.
   "task.isolation.enabled": "true",
-  // Half the cores, at least one, so subagents share the machine.
-  "task.maxConcurrency": String(Math.max(1, Math.floor(cores / 2))),
+  // Half the cores, rounded up, so subagents share the machine and two reviews run side by side on three cores.
+  "task.maxConcurrency": String(Math.ceil(cores / 2)),
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
   "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),

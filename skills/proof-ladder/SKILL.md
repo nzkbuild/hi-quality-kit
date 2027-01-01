@@ -64,7 +64,7 @@ These prove a model, not the code. Replay each counterexample as a failing test 
 - A risky release goes behind a flag that is off by default, with a removal task in the IPD. Canary only when there is enough traffic to compare; before that, the live `verify-<app>` drive and `rollback` do the job.
 
 ## 6. Feedback loop
-- While editing: `bun test --changed`. On a clean tree it runs nothing and passes, so it is never the final proof. At the end: the task's tests and `bun run check`. CI runs everything.
+- While editing: `bun test --changed`. On a clean tree it runs nothing and passes, so it is never the final proof. At the end: the checks of the job's type (`rules/hqk-core.md` "Jobs"). CI runs everything.
 - Test order bug suspected: `bun test --randomize`, then replay with the printed `--seed`. Flaky: `--rerun-each=20`, then fix the cause, never add a retry.
 - Same result everywhere: exact pins, `bun install --frozen-lockfile`, tests that own their data.
 

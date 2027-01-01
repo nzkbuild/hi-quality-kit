@@ -19,6 +19,7 @@ import {
   COVERAGE_SCRIPT,
   GATE_FILES,
   ignoreNextOutput,
+  repeatsLint,
   sourceRoots,
 } from "./init-config";
 import {
@@ -39,6 +40,7 @@ import {
   showStackSkills,
   stackDevDependencies,
   unignoreAndBuildRouteTrees,
+  workspaces,
 } from "./project-setup";
 import {
   allowTsImports,
@@ -181,9 +183,16 @@ if (roots.length === 0) {
   );
 }
 // The baseline step runs oxlint with TypeScript diagnostics, so plain tsc is not needed; a scaffold's own
-// `check-types` (vue-tsc, svelte-check, per-package builds) still runs.
+// `check-types` still runs when it does more (vue-tsc, svelte-check).
+const typeScripts = [".", ...workspaces(target)].flatMap((dir) => {
+  const file = nodePath.join(target, dir, "package.json");
+  const script = readJsonFile(file, Pkg).scripts?.["check-types"];
+  return script === undefined ? [] : [script];
+});
 const typecheck =
-  pkg.scripts?.["check-types"] === undefined ? "" : "bun run check-types && ";
+  pkg.scripts?.["check-types"] === undefined || repeatsLint(typeScripts)
+    ? ""
+    : "bun run check-types && ";
 const JSCPD_BASELINE = ".omp/jscpd-baseline.json";
 const jscpd = ["jscpd", ...roots, "--baseline", JSCPD_BASELINE];
 pkg.scripts = {

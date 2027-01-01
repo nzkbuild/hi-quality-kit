@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Answers from the repo's code map, refreshed first so it is never stale: cg callers|impact <symbol>, cg affected <files>.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+if [ "${1:-}" = affected ]; then
+  shift
+  args=(affected)
+  # CodeGraph knows files by their path from the root and answers "no tests" for any other spelling.
+  for arg in "$@"; do
+    case $arg in
+      -*) args+=("$arg") ;;
+      *)
+        path=$(git --literal-pathspecs -c core.quotePath=false ls-files --full-name --cached --others --exclude-standard -- "$arg")
+        [ -n "$path" ] || { echo "cg: no such file in this repo: $arg" >&2; exit 1; }
+        while IFS= read -r file; do args+=("$file"); done <<<"$path"
+        ;;
+    esac
+  done
+  set -- "${args[@]}"
+fi
+cd "$root"
+if [ -d .codegraph ]; then
+  codegraph sync >/dev/null
+else
+  exclude=$(git rev-parse --git-path info/exclude)
+  mkdir -p "$(dirname "$exclude")"
+  grep -qx '.codegraph/' "$exclude" 2>/dev/null || echo '.codegraph/' >>"$exclude"
+  codegraph init -y >/dev/null
+fi
+exec codegraph "$@"
