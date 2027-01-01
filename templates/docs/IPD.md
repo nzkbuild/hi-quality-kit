@@ -12,7 +12,7 @@ Version 0.1 · <date> · Depends on: PRD, DECISIONS, DBD, TRD. Work one task per
 ## Phase 1 — First slice online (deliverable: <the one thing a user can do>, working on a test address)
 | # | Task | Needs | Done when | Size | |
 |---|---|---|---|---|---|
-| 1.1 | <design, data and screens for that one thing> | 0.3 | <test> | M | [ ] |
+| 1.1 | <design, data and screens for that one thing> | 0.3 | its end-to-end test passes: <test> | M | [ ] |
 | 1.2 | Put it on a test address | 1.1 | the owner used it there | S | [ ] |
 
 Each later phase adds one thing a user can do and ends the same way.
