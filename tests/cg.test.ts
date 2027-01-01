@@ -11,6 +11,7 @@ echo "$1" >> "$CALLS"
 [ "$1" = init ] && mkdir .codegraph && touch .codegraph/db
 [ "$1" = sync ] && [ -n "$FAIL_SYNC" ] && exit 1
 [ "$1" = callers ] && echo "callers of $2"
+[ "$1" = affected ] && echo "$*"
 exit 0
 `;
 
@@ -65,6 +66,25 @@ test("cg gives no answer when the refresh fails, never a stale one", () => {
   expect(stale.code).not.toBe(0);
   expect(stale.out).toBe("");
   expect(log().at(-1)).toBe("sync");
+});
+
+test("cg affected names files from the root, wherever it runs, and refuses an unknown one", () => {
+  const { root, cg } = setup();
+  const src = nodePath.join(root, "src");
+  for (const [file, cwd] of [
+    ["src/a.ts", root],
+    ["a.ts", src],
+    ["../src/a.ts", src],
+    [nodePath.join(src, "a.ts"), src],
+  ] as const) {
+    expect(cg(["affected", file], {}, cwd)).toEqual({
+      code: 0,
+      out: "affected src/a.ts\n",
+    });
+  }
+  const unknown = cg(["affected", "gone.ts"]);
+  expect(unknown.code).not.toBe(0);
+  expect(unknown.out).toBe("");
 });
 
 test("cg outside a git repo fails and maps nothing", () => {
