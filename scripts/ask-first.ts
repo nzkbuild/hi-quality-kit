@@ -10,11 +10,8 @@ const withFlags = (program: string, verbs: string[]): string[] =>
 
 // Discarding one named file (`git restore a.ts`) does not ask; discarding all of them does.
 const GIT = [
-  ...words(["git push"]),
-  // Not `git -* push *`: that would ask before `git -C app commit -m "add push support"`.
-  "git -* push",
-  "git -* push -*",
-  "git -* push origin*",
+  // Also asks before `git -C app commit -m "add push support"`: an extra question beats a silent upload.
+  ...words(["git push", "git -* push"]),
   ...withFlags("git", [
     "stash drop*",
     "stash clear*",
@@ -101,7 +98,7 @@ const RM = ["rm -*r* ", "rm -*R* "].flatMap((rm) =>
 const RULES = [...GIT, ...GITHUB, ...LIVE, ...RM];
 
 // `rtk`, a command shortener, rewrites `git push` to `rtk git push` before OMP judges it.
-const PREFIXES = ["", "rtk ", "timeout *", "sudo *", "env *"];
+const PREFIXES = ["", "rtk ", "timeout *", "sudo *", "env *", "nohup *"];
 
 /**
  * OMP `bash.patterns` rules: the owner says yes on screen before work is deleted, uploaded or put live, in every
@@ -128,7 +125,7 @@ const ASKS = [
   `gh ${SOME}(?:merge|delete|upload|release (?:create|edit)|workflow run|--push)\\b`,
   `(?:npm|pnpm|yarn|bun|bunx|npx|cargo|wrangler|vercel|netlify|firebase|fly|flyctl|railway) ${SOME}(?:publish|deploy|up|promote|rollback|delete|remove|rm|--prod|--target\\S*)(?![\\w-])`,
   `(?:docker|supabase db) push\\b`,
-  `rm --?\\w{0,8}[rR]\\w* ${SOME}(?:~|\\$HOME|${homedir()}|\\.\\.|(?:\\S*/)?\\.git\\b|\\.?/?\\*|\\./?(?=["'\`\\s]))`,
+  `rm --?\\w{0,8}[rR]\\w* ${SOME}(?:~|\\$HOME|${homedir()}|\\.\\.|(?:[^"'\`,\\s\\[\\]]*/)?\\.git\\b|\\.?/?\\*|\\./?(?=["'\`\\s]))`,
 ].map((rule) => rule.replaceAll(" ", GAP));
 
 /** OMP `toolInterceptor.rules` entries, decided by pattern alone: no AI call is made. */

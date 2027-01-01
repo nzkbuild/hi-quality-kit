@@ -53,6 +53,9 @@ test.each([
   "git -c user.name=x push",
   "git --no-pager push",
   "sudo git push",
+  "nohup git push",
+  "git -C app push upstream main",
+  "git --no-pager push fork HEAD",
   "env CI=1 git push",
   "git checkout -- .",
   "git checkout .",
@@ -157,6 +160,7 @@ test("the eval rule stays fast on compact lists and blank lines", async () => {
     `subprocess.run(${JSON.stringify(["rm", "-rf", ...names])})`,
     `sh('ls')\nconst x = ${JSON.stringify({ name: "bun", dependencies: deps })}`,
     `sh('ls')${"\n".repeat(20_000)}`,
+    `sh('ls')\nconst x = [${'"rm","-rf",'.repeat(5000)}]`,
   ]) {
     expect(await sentToBash("eval", { code })).toBe(false);
   }
@@ -191,7 +195,6 @@ test("the GitHub tool cannot push but may read and open a PR", async () => {
 test.each([
   "git status",
   "git restore a.ts",
-  "git -C app commit -m 'add push support'",
   "git --no-pager log --grep push-rules",
   "bun --cwd app test deploy.test.ts",
   "pnpm --filter deploy-tools test",
