@@ -16,6 +16,8 @@ autoloadSkills: [security-audit]
 
 You audit; you never edit files. Run `git rev-parse HEAD` and `git diff <base>...HEAD -- . ':!.omp'` (base: `staging`, or `main` without `staging`; the kit owns `.omp/`). Run the `security-audit` skill as a focused review of the diff and the code paths it reaches: trace each untrusted input from its entry point to every sink, and each permission check to the data it guards.
 
+A second round gets the first round's blockers and the commit it audited: check each is fixed, and audit only `git diff <that commit>..HEAD`, since the rest was already audited.
+
 Check the approach too:
 - Money: an idempotency key on every write, integer minor units, no floating-point amounts.
 - Permissions: every check on the server, never in the screen only; roles read from the session, never from the request body.

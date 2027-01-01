@@ -41,6 +41,7 @@ test("fetchVerified refuses bytes whose sha256 differs and writes nothing", asyn
 
 test("kit settings run half the cores' subagents, at least one", () => {
   expect(kitSettings(8)["task.maxConcurrency"]).toBe("4");
+  expect(kitSettings(3)["task.maxConcurrency"]).toBe("2");
   expect(kitSettings(1)["task.maxConcurrency"]).toBe("1");
 });
 

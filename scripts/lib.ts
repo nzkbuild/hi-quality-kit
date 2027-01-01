@@ -264,8 +264,8 @@ export const kitSettings = (cores: number): Record<string, string> => ({
   "secrets.enabled": "on",
   // Prototype and arena playbooks run attempts in separate worktrees.
   "task.isolation.enabled": "true",
-  // Half the cores, at least one, so subagents share the machine.
-  "task.maxConcurrency": String(Math.max(1, Math.floor(cores / 2))),
+  // Half the cores, rounded up, so subagents share the machine and two reviews run side by side on three cores.
+  "task.maxConcurrency": String(Math.ceil(cores / 2)),
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
   "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
   disabledExtensions: JSON.stringify(["mcp:expo:expo"]),

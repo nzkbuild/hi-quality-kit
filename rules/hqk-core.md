@@ -49,10 +49,10 @@ Pick the type before you start. When unsure, pick the higher one; move up when t
 - Done means the steps of the job's type passed and, when there is a PR, its CI is green.
 
 ## Reviews
-- One review of the final change: `thermo-nuclear-code-quality-review` for code, `interface-reviewer` when screen files change by more than 20 lines, `security-auditor` when money, sign-in, permissions, secrets or webhooks change. Docs-only diffs need none.
+- One review of the final change, by only the reviewers it needs, spawned together in the background while you do other work: `thermo-nuclear-code-quality-review` for code, `interface-reviewer` when screen files change by more than 20 lines, `security-auditor` when money, sign-in, permissions, secrets or webhooks change. Docs-only diffs need none.
 - Subagent reports to the main agent are not owner replies: no Now, Next, Needs you lines.
 - A blocker is wrong behaviour, a security issue or a broken test, each with a repro. Everything else goes in the PR body.
-- Fix the blockers in one commit and re-review. When the re-review finds a new blocker and names its fix, fix it and review a third time. Stop and tell the owner when the same blocker comes back or the third review is still blocked.
+- Fix the blockers in one commit, then re-review only the fix: give each reviewer that is still needed the old blockers and `git diff <reviewed sha>..HEAD`, never the whole branch again. When the re-review finds a new blocker and names its fix, fix it and review a third time. Stop and tell the owner when the same blocker comes back or the third review is still blocked.
 
 ## Lessons
 - A mistake seen twice gets a one-line entry in `docs/LESSONS.md` (20 entries at most). Seen a third time, fix it at the highest level that works: code structure that removes the wrong path, then types, then a lint rule whose error names the fix, then a test. Prove the new check fails on the real past mistake; then the entry leaves the list.
