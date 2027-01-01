@@ -5,7 +5,7 @@ description: The kit's router for pstack playbooks. Use for any non-trivial codi
 
 # Kit mode
 
-Pick one playbook per task. Read it, copy its steps into `todo`, apply the OMP mapping below, and finish at the kit gates.
+Pick one playbook per task. Read it, copy its steps into `todo`, apply the OMP mapping below, and finish at the kit gates. When the task changes behaviour or structure, pick its checks with `skill://proof-ladder` before the first edit.
 
 ## Playbooks
 

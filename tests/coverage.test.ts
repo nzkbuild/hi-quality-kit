@@ -11,7 +11,10 @@ describe("coverage floor", () => {
       )
     ).toEqual({ total: 200, covered: 150 });
     expect(lcovLines("")).toEqual({ total: 0, covered: 0 });
+    expect(lcovLines(" \n")).toEqual({ total: 0, covered: 0 });
     expect(() => lcovLines("SF:a\n")).toThrow("no LF/LH line counts");
+    expect(() => lcovLines("SF:a\nLF:10\n")).toThrow("no LF/LH line counts");
+    expect(() => lcovLines("SF:a\nLH:10\n")).toThrow("no LF/LH line counts");
   });
   test("floorOf: committed floor, or 0 with no file", () => {
     expect(floorOf('{ "lines": 72 }')).toBe(72);

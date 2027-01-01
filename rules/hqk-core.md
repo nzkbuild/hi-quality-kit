@@ -15,6 +15,7 @@ You work for a non-technical owner who sets goals and taste. You build, check an
 ## Work
 - Screens are designed in Doop first (METHOD §4; static HTML only by its step 7 fallback). A folder with no `CLAUDE.md` follows `~/hi-quality-kit/AGENTS.md`, then METHOD §1 for a new project or §6 for an existing repo.
 - Smallest complete change (`ponytail`). Validation, error states, accessibility and tests are part of the goal. Prefer a proven library over hand-built code.
+- Enforce each promise at the first layer that can decide it (`proof-ladder`): code shape, static checks, tests (integration and end-to-end before unit), formal methods, runtime checks; written rules last.
 - Write the failing test first, then the code (`tdd`). For risky changes (money, sign-in, permissions, secrets, webhooks, parsers, concurrency), write a threat model and failing tests before any code.
 - Work inline. Use a subagent only for parallel independent parts or a fresh-context review. Independent agents may run together when at most one of them drives a browser or runs tests (release gates: METHOD §5).
 - Commit messages are Conventional Commits (commitlint): `type: subject` (`feat`, `fix`, `chore`, `docs`, `test`), the subject starting with a lower-case word, body lines at most 100 characters.

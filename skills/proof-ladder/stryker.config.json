@@ -1,0 +1,10 @@
+{
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "bun test ${TESTS:?set TESTS to the test files that cover the mutated code}"
+  },
+  "coverageAnalysis": "off",
+  "concurrency": 1,
+  "reporters": ["clear-text"],
+  "tempDirName": ".omp/scratch/stryker"
+}

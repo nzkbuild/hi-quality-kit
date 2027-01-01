@@ -22,7 +22,7 @@ Read after `create-verification-skill`, `maintain-verification-skill`, `create-f
 
 ## Tools pinned
 
-- Pin every verification tool by exact version and hash in TRD §3, with a DECISIONS row.
+- Pin every verification tool by exact version and hash in TRD §3, with a DECISIONS row. The `proof-ladder` mutation command carries its own pin and needs neither.
 
 ## TLA+ recipe (D123)
 
