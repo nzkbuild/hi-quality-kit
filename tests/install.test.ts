@@ -716,6 +716,26 @@ test("plain install writes no owner-only key: models, cost warn, claudeResets, t
   expect(kitSettings(4)["task.isolation.enabled"]).toBe("true");
 });
 
+test("install hides rare skills, keeps the caveman voice off and job splitting off", () => {
+  const settings = kitSettings(4);
+  const globs = z
+    .array(z.string())
+    .parse(JSON.parse(settings["skills.manualSkills"] ?? "[]"));
+  const hidden = [
+    "better-layout",
+    "caveman",
+    "wizard",
+    "design-taste-frontend",
+    "fix-layout-shift",
+    "ponytail",
+  ].filter((name) => globs.some((glob) => new Bun.Glob(glob).match(name)));
+  expect(hidden).toEqual(["better-layout", "caveman", "wizard"]);
+  expect(JSON.parse(settings["disabledExtensions"] ?? "[]")).toContain(
+    "extension-module:caveman-voice"
+  );
+  expect(settings["task.autoParallel"]).toBe("off");
+});
+
 test("a setting already at its wanted value is no change, so a re-run writes nothing", () => {
   const wanted = kitSettings(4);
   const current = new Map(Object.entries(wanted));

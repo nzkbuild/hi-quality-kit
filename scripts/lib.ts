@@ -197,6 +197,28 @@ export const MANUAL_SKILLS: string[] = [
   "gestures",
   "improve-animations",
   "remove-animations",
+  // rarely needed: the owner keeps design-taste-frontend and fix-layout-shift listed (D148)
+  "antislop-copywriting",
+  "antislop-pixel",
+  "better-*",
+  "build-design",
+  "caveman",
+  "caveman-compress",
+  "caveman-stats",
+  "chrome-extensions",
+  "codebase-design",
+  "commandcode",
+  "core-web-vitals",
+  "domain-modeling",
+  "grilling",
+  "nzk-vps-keys",
+  "perfect-docs",
+  "performance",
+  "ponytail-audit",
+  "research",
+  "reverse-engineer-anything",
+  "wizard",
+  "writing-for-agents",
   ...Object.values(STACK_SKILLS).flat(),
 ];
 
@@ -268,8 +290,12 @@ export const kitSettings = (cores: number): Record<string, string> => ({
   "task.maxConcurrency": String(Math.ceil(cores / 2)),
   "skills.ignoredSkills": JSON.stringify(IGNORED_SKILLS),
   "skills.manualSkills": JSON.stringify(MANUAL_SKILLS),
-  disabledExtensions: JSON.stringify(["mcp:expo:expo"]),
-  "task.autoParallel": "on",
+  // The caveman voice clashes with plain-word replies, and the splitter cut up single jobs (D148).
+  disabledExtensions: JSON.stringify([
+    "mcp:expo:expo",
+    "extension-module:caveman-voice",
+  ]),
+  "task.autoParallel": "off",
   "task.agentPrewalkAuto": JSON.stringify({ task: "on" }),
 });
 
@@ -299,7 +325,8 @@ export const kitRoleModels = (
 /**
  * Each plugin's own `defaultMode` key in `<config dir>/<name>/config.json` (`hooks/ponytail-config.js`).
  * caveman has none here: its root package needs a package-manager install OMP cannot run, so the kit pins only its
- * `plugins/caveman` skills, and `extensions/caveman-voice.ts` adds the ultracave voice to every prompt.
+ * `plugins/caveman` skills. `extensions/caveman-voice.ts` adds the ultracave voice where `enabledExtensions`
+ * (OMP 19.4.11 or later) turns it on.
  */
 export const DEFAULT_MODES = { ponytail: "ultra" } as const;
 

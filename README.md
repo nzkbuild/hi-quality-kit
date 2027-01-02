@@ -78,7 +78,7 @@ React Grab loads in development only and is not in the production build.
 |---|---|
 | `skills/` | `kit-mode`, `kit-setup`, `proof-ladder`, `product-spec`, `ux-ui`, `ux-motion`, `burn-down`, `thermo-nuclear-code-quality-review` |
 | `agents/` | `kit-worker`, `thermo-nuclear-code-quality-review`, `interface-reviewer`, `security-auditor`, `verifier`, `browser` |
-| `extensions/` | `caveman-voice`: terse reply rules for every session. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
+| `extensions/` | `caveman-voice`: terse reply rules, off by default; list `extension-module:caveman-voice` in `enabledExtensions` (OMP 19.4.11 or later) to turn them on. `kit-health`: `✔ hi-quality-kit <version>` in the status line, or the fix command when out of date |
 | `scripts/` | `install.ts` with `ask-first.ts` (commands OMP asks the owner about), `cg` (refreshes the code map, then answers), `doctor.ts` with `doctor-lib.ts`, `init-project.ts` with `project-setup.ts`, `project-plugins.ts`, `init-config.ts` and `ultracite-setup.ts`, `freshness.ts` (weekly pin check), `legacy-cleanup.ts` (removes what older kit versions installed), `baseline.ts` with `baseline-read.ts`, `baseline-report.ts`, `baseline-prompts.ts` and `baseline-args.ts` (session cost and usage baseline), `lib.ts` with `lib-skills.ts`, `pstack-mirror.ts` (clones the pinned pstack skills), `browser-setup.ts` (finds Chromium, writes the headless `chrome-devtools` config), `owner-settings.ts` (budget models and cost caps, the owner's values) |
 | `templates/` | files copied into a project |
 | `versions.json`, `.omp-plugin/marketplace.json` | pins; a test fails when they disagree |
